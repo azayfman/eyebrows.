@@ -38,7 +38,23 @@ import { maker, countriesIn, lower } from './names.js';
 import { GROUPS as CRIMES, LIVE } from '../crime/groups.js';
 import { isChannel } from '../cams/camera.js';
 import { isMilitary, planeType } from './planes.js';
-import { SIZE, landName, lasted, leftOut, losses, percent, sizeName, sizeStep, withOthers } from './outages.js';
+import {
+  BEFORE,
+  LONGEST,
+  SIZE,
+  landName,
+  lasted,
+  leftOut,
+  losses,
+  measure,
+  percent,
+  sizeName,
+  sizeStep,
+  suspects,
+  upTo,
+  weakName,
+  withOthers,
+} from './outages.js';
 
 /* A point set: positions in typed arrays, descriptions made only when asked for. */
 export function points(rows, la, lo, describe, meta = {}) {
@@ -412,8 +428,8 @@ export const SIGNALS = {
   'gtr-norm': 'Google traffic',
   'gtr-sarima': 'Google traffic',
 };
-/** Every drop of a whole country in the last four weeks, for all who ask about some part of them: { rows, from, until }, in seconds. */
-export async function recentDrops() {
+/** Every drop of a whole country that IODA lists for the last four weeks: { rows, from, until }, in seconds. */
+async function recentDrops() {
   const until = Math.floor(Date.now() / 6e5) * 600,
     most = 5000, // in one answer, the oldest first
     ask = async days => {
@@ -424,7 +440,60 @@ export async function recentDrops() {
     all = await ask(28); // as many days as it gives for all countries at once
   return all.rows.length < most ? all : ask(8);
 }
-const WEAK = 'Only the background traffic fell, which happens often without an outage, so this is drawn small.';
+const HALF = 1800, // half an hour, the step in which the signals are read
+  LONG = 99 * 86400; // IODA gives less than 100 days of a signal in one answer
+/** These drops with what the signals themselves show of them (see measure), because IODA's list does not say how deep a drop was nor, for some,
+ * when it was over. A drop whose signal did not load stays as it was. Fails only when none loaded. */
+export async function looked(rows, until) {
+  const signals = new Map(),
+    jobs = [];
+  for (const x of rows) (signals.get(x.datasource) || signals.set(x.datasource, []).get(x.datasource)).push(x);
+  for (const [source, l] of signals) {
+    const from = Math.floor((Math.min(...l.map(x => x.start)) - BEFORE) / HALF) * HALF,
+      codes = [...new Set(l.map(x => x.location.slice(-2)))].sort(),
+      parts = Array.from({ length: Math.ceil((until - from) / LONG) }, (_, i) => [
+        from + i * LONG,
+        Math.min(until, from + (i + 1) * LONG),
+      ]);
+    // over more than a week it takes no more than 20 countries at once
+    for (let i = 0; i < codes.length; i += 20) {
+      const some = codes.slice(i, i + 20),
+        theirs = l.filter(x => some.includes(x.location.slice(-2))),
+        needed = ([a, b]) => theirs.some(x => x.start - BEFORE < b && x.start + Math.min(x.duration, LONGEST) > a);
+      jobs.push(
+        Promise.all(
+          parts
+            .filter(needed)
+            .map(([a, b]) =>
+              ioda(
+                `signals/raw/country/${some}?from=${a}&until=${b}&datasource=${source}&maxPoints=${Math.ceil((b - a) / HALF)}`,
+                { timeout: 45000 },
+              ),
+            ),
+        ),
+      );
+    }
+  }
+  const got = await Promise.allSettled(jobs);
+  if (got.length && got.every(x => x.reason)) throw got[0].reason;
+  return measure(
+    rows,
+    got.flatMap(x => x.value || []).flatMap(x => (x.data || []).flat()),
+  );
+}
+/** Every drop of a whole country in the last four weeks, those of the last `days` days looked at in the signals: { rows, from, until }. */
+export async function outageDrops(days) {
+  const { rows, from, until } = await recentDrops(),
+    // the map, the colours and the list of what happens now ask for the same week, so that it is loaded once
+    some = new Set(suspects(rows, Math.max(from, until - Math.max(7, days) * 86400), until)),
+    seen = await looked([...some], until);
+  return { rows: [...rows.filter(x => !some.has(x)), ...seen], from, until };
+}
+/** Says which signals did not load, so that what fell in them is missing, or nothing. */
+export const unreadWords = l =>
+  l.length ? `Drops seen in ${[...new Set(l.map(x => SIGNALS[x] || x))].join(' and ')} are missing: the signal did not load` : '';
+const WEAK =
+  'Only Google traffic or background traffic fell. That happens often without an outage, for example on a holiday, so this is drawn small.';
 /** By GDELT's group. Its own words sound like facts ("Armed fighting"), but a machine reading of a news story can only be a possibility. */
 const REPORT = {
   14: 'Protest',
@@ -697,13 +766,13 @@ const planeLayer = (r, text, meta) => ({
       kind: planeType(a[3]) || 'Type not sent',
       facts: [
         ...(fact ? [fact] : []),
-        ['Callsign', a[1]],
+        ['Call sign', a[1]],
         ['Registration', a[2]],
         ['Type', planeType(a[3])],
         ['Height', a[6] == null ? 'Not sent' : a[6] === 0 ? 'On the ground' : num(a[6]) + ' ft'],
         ['Speed', a[7] == null ? 'Not sent' : Math.round(a[7]) + ' knots'],
         ['Heading', a[8] == null ? 'Not sent' : `${Math.round(a[8])}° (${compass(a[8])})`],
-        ['Address', a[0]],
+        ['Transponder code', a[0]],
       ],
       text,
       ...then,
@@ -945,17 +1014,22 @@ export const paidShare = p =>
   p.got != null && p.revisedRequirements > 0 ? Math.round((p.got / p.revisedRequirements) * 100) + '%' : '';
 
 /* Cameras. roadCam: [name, latitude, longitude, picture, owner, video, 1 if that was off when last asked, date of a picture older than
-   a day]. viewCam: [..., owner, YouTube video or channel, page, park, volcano or place, area, date of the picture]. */
-export const roadCam = (by, r) => ({
+   a day]. viewCam: [..., owner, YouTube video or channel, page, park, volcano or place, area, date of the picture, 1 if it stands only
+   somewhere in that park]. pace: after how many seconds each owner makes a new picture. */
+const inTurn = r => / in turn$/.test(r[0]); // one film of several cameras, so it has no single place
+export const roadCam = (by, r, pace = []) => ({
   id: r[3] || r[5],
   title: r[0],
   sub: by[r[4]],
   run: by[r[4]],
+  by: by[r[4]], // the source of it in a case
   la: r[1],
   lo: r[2],
   kind: r[5] && !r[6] ? 'Traffic camera with video' : 'Traffic camera',
   img: r[3],
   liveImg: !!r[3],
+  pace: pace[r[4]],
+  rough: inTurn(r) ? 'the place is written in the picture' : null,
   video: r[5],
   dark: !!r[6],
   date: r[7],
@@ -966,26 +1040,29 @@ const ownPage = r =>
   /explore\.org/.test(r[6])
     ? 'The park’s video has ended. Explore.org, which runs this camera, shows its live cameras on its own page.'
     : 'This camera can only be watched on its own page.';
-export const viewCam = (by, r) => ({
+export const viewCam = (by, r, pace = []) => ({
   id: r[3] || r[5] || r[6],
   title: r[0],
   sub: r[7] || by[r[4]],
   run: by[r[4]],
+  by: by[r[4]],
   la: r[1],
   lo: r[2],
   kind: ['Park camera', 'Volcano camera', 'Camera on a buoy', 'Volcano camera'][r[4]] || 'River, harbour or city camera',
   img: r[3],
   liveImg: !!r[3],
+  pace: pace[r[4]],
+  rough: inTurn(r) ? '' : r[10] ? 'somewhere in this park' : null,
   yt: r[5],
   date: r[9],
   page: !isChannel(r[5]) && r[6],
   facts: [
     ['Run by', by[r[4]]],
-    ['Place', r[7]],
+    ['Place', r[10] ? 'Somewhere in ' + r[7] : r[7]],
   ],
   text: r[3] || r[5] ? '' : ownPage(r),
   links: [
-    r[6] && !isChannel(r[5]) && ['Open its page', r[6]],
+    r[6] && !isChannel(r[5]) && ['Its own page', r[6]],
     r[3] && ['Open the picture', r[3]],
     r[5] && ['Open on YouTube', isChannel(r[5]) ? r[6] + '/live' : 'https://www.youtube.com/watch?v=' + r[5]],
   ].filter(Boolean),
@@ -1034,7 +1111,7 @@ export const GROUPS = [
       heavy: true,
       name: 'Live traffic cameras',
       color: '#4fc3f7',
-      note: 'From the road authorities of 35 cities, states, provinces and countries. Pictures refresh every 20 seconds.',
+      note: 'From the road authorities of 35 cities, states, provinces and countries. A new picture is fetched as often as they make one.',
       key: [
         ['#c6ff4d', 'Has video', 'with video'],
         ['#4fc3f7', 'Sends pictures', 'with pictures only'],
@@ -1046,7 +1123,7 @@ export const GROUPS = [
             s.data.rows,
             r => r[1],
             r => r[2],
-            r => roadCam(s.data.by, r),
+            r => roadCam(s.data.by, r, s.data.pace),
             fromSnap(s),
           ),
           colors: s.data.rows.map(r => (r[5] && !r[6] ? '#c6ff4d' : '#4fc3f7')),
@@ -1065,7 +1142,7 @@ export const GROUPS = [
           s.data.rows,
           r => r[1],
           r => r[2],
-          r => viewCam(s.data.by, r),
+          r => viewCam(s.data.by, r, s.data.pace),
           fromSnap(s),
         );
       },
@@ -1200,9 +1277,9 @@ export const GROUPS = [
       note: 'Countries with drops in the last 24 hours. The larger the circle, the more was gone',
       every: 6e5,
       load: async () => {
-        const [{ rows, until }, m] = await Promise.all([recentDrops(), byCode()]),
-          { lands, shared } = losses(rows, until - 86400, until),
-          line = x => `${percent(x.deep)} for ${lasted(x.secs)}`,
+        const [{ rows, until }, m] = await Promise.all([outageDrops(1), byCode()]),
+          { lands, shared, unread } = losses(rows, until - 86400, until),
+          line = x => `${upTo(x.deep)} for ${lasted(x.secs)}`,
           dots = points(
             lands.map(x => ({ ...x, c: m.get(x.cc) })),
             x => x.c?.y,
@@ -1212,11 +1289,13 @@ export const GROUPS = [
               return {
                 id: cc,
                 title: landName(cc),
-                sub: weak ? 'Drop in background traffic only' : `${sizeName(x)} drop: ${line(x)}`,
+                sub: weak
+                  ? `Drop in ${weakName(x).replace('Background', 'background traffic')}`
+                  : `${sizeName(x)} drop: ${line(x)}`,
                 kind: 'Outage',
                 seen: until * 1e3,
                 facts: [
-                  ['Fell by', percent(x.deep)],
+                  ['Fell by', upTo(x.deep)],
                   ['Lasted', x.secs > 86000 ? 'All of these 24 hours' : `${lasted(x.secs)} of these 24 hours`],
                   ['Began', when(x.start * 1e3)],
                   ['Seen in', SIGNALS[x.datasource] || x.datasource],
@@ -1234,7 +1313,7 @@ export const GROUPS = [
           );
         return {
           ...dots,
-          note: leftOut(shared, when),
+          note: [leftOut(shared, when), unreadWords(unread)].filter(Boolean).join('. '),
           size: dots.rows.map(x => (x.weak ? 0.12 : [0.12, 0.3, 0.6, 1][sizeStep(x.drops[0])])),
         };
       },
@@ -2631,13 +2710,13 @@ export const MEASURES = [
     source: 'IODA',
     url: 'https://ioda.inetintel.cc.gatech.edu/',
     fmt: percent,
-    note: 'How much was gone in the deepest drop. Drops seen only in background traffic, and those of very many countries at the same moment, are left out.',
+    note: 'How much was gone at the worst moment, compared with the days before. Drops seen only in Google or background traffic, and those of very many countries at the same moment, are left out.',
     load: async () => {
-      const [{ rows, until }, m] = await Promise.all([recentDrops(), byCode()]),
-        { lands } = losses(rows, until - 7 * 86400, until);
+      const [{ rows, until }, m] = await Promise.all([outageDrops(7), byCode()]),
+        { lands, unread } = losses(rows, until - 7 * 86400, until);
       return Object.assign(
         new Map(lands.filter(x => !x.weak && m.has(x.cc)).map(x => [code3(m.get(x.cc)), Math.max(...x.drops.map(d => d.deep))])),
-        { years: 'the last 7 days' },
+        { years: ['the last 7 days', unreadWords(unread)].filter(Boolean).join('. ') },
       );
     },
   },

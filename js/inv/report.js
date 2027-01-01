@@ -4,11 +4,11 @@ import * as G from './model.js';
 import { kindName, node } from './model.js';
 import { byId } from './lookups.js';
 import { events } from './timeline.js';
+import { risky } from './risky.js';
 // The report: everything in the case, who said it and how sure it is. Whatever is left out is stated where it is missing.
 const SHORT = { items: 30, facts: 8, links: 60, events: 40, log: 0, qa: 5 };
 const FULL = { items: Infinity, facts: Infinity, links: Infinity, events: Infinity, log: Infinity, qa: Infinity };
 const src = x => G.sources(x).join(', ');
-const page = u => safeUrl(u) && link('page', u);
 /** c: the case, files: its evidence, full: everything or the main points, odd: with items and dates that only share a name. */
 export function report(c, files, full, odd = false) {
   const max = full ? FULL : SHORT,
@@ -20,6 +20,8 @@ export function report(c, files, full, odd = false) {
     top = G.byLinks(shown).filter(n => odd || !only.has(n.id)),
     left = odd ? 0 : shown.filter(n => only.has(n.id)).length,
     mark = n => only.has(n.id) && h('span', { class: 'cut' }, ' (not confirmed, shares only a name)'),
+    danger = risky(c),
+    page = u => safeUrl(u) && (danger(u) ? 'page not linked, its site was reported for phishing' : link('page', u)),
     called = i => node(i) && [G.nameOf(node(i)), mark(node(i))],
     out = [],
     sec = (t, ...body) => out.push(h('h2', t), ...body.flat().filter(Boolean)),

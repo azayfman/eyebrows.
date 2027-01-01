@@ -7,8 +7,10 @@ import { countryFinder, properNames } from '../js/fusion/names.js';
 import { analyst, pickFor } from '../js/fusion/analyst.js';
 import { SRC, assess, digest, gapText, gaps, keyBelow, keyOf, mergeQuakes, rhythmOf, sureOf } from '../js/fusion/read.js';
 import { byCountry, stories } from '../js/fusion/stories.js';
+import { timeIn } from '../js/fusion/when.js';
 import { hasWord, inOrder, sameWatch, searchItems, searchTerms, subjectsOf, watched } from '../js/fusion/words.js';
-import { apart, cuts, leftOut, losses, ofOne, sizeName, WITNESSES } from '../js/map/outages.js';
+import { apart, cuts, leftOut, listed, losses, measure, ofOne, sizeName, suspects, upTo, WITNESSES } from '../js/map/outages.js';
+import { listedDrop, signal } from './ioda.mjs';
 const { check, done } = checks('fusion'),
   now = Date.now(),
   hour = 36e5,
@@ -344,9 +346,35 @@ check(
     find('cuba strikes trmup'),
   );
   check('also with one other word only', find('cuba zebra').some.length === 2, titles(find('cuba zebra').some));
-  const typed = q => searchItems(l, searchTerms(q, land, { typing: l })).all;
+  const typed = q => searchItems(l, searchTerms(q, land, { within: l, typing: true })).all;
   check('the word being typed may be unfinished', typed('hav').length === 1);
   check('until it is there as a whole word', typed('car').length === 0 && typed('fal').length === 1);
+}
+/* a finished word that stands nowhere is the beginning of longer ones */
+{
+  const l = [
+      item('news', 'Zelenskyy meets ministers', { src: 'A' }),
+      item('news', 'New airstrikes near the coast', { src: 'B' }),
+      item('news', 'Hotels and hospitality grow', { src: 'B' }),
+      item('news', 'An important day for the constructor', { src: 'B' }),
+    ],
+    of = q => searchTerms(q, land, { within: l }),
+    found = q =>
+      searchItems(l, of(q))
+        .all.map(x => x.title.split(' ')[0])
+        .join();
+  check('"zelensk" finds Zelenskyy, and is marked as a beginning', found('zelensk talks ') === '' && of('zelensk')[0].begins);
+  check('which does find him', found('zelensk') === 'Zelenskyy' && !of('zelenskyy')[0].begins, found('zelensk'));
+  check('but never makes another word of one', found('hospital') === '' && found('import') === '', [
+    found('hospital'),
+    found('import'),
+  ]);
+  check(
+    '"air strikes" is also found as one word',
+    found('air strikes') === 'New' && found('strikes') === '',
+    found('air strikes'),
+  );
+  check('a word that is also a name in the language of the code is a word', found('constructor') === 'An');
 }
 /* the forms of a word */
 for (const [w, yes, no] of [
@@ -361,10 +389,32 @@ for (const [w, yes, no] of [
   ['eruption', 'erupts erupted eruptions', ''],
   ['quake', 'earthquake earthquakes', ''],
   ['cyber', 'cyberattacks cybersecurity', ''],
+  ['crypto', 'cryptocurrency cryptocurrencies cryptographic cryptomus', ''],
+  ['cryptocurrency', 'crypto cryptocurrencies', ''],
+  ['europe', 'european europeans', 'euro'],
+  ['european', 'europe europeans', ''],
+  ['africa', 'african africans', ''],
+  ['finance', 'financial finances financing', 'final finished'],
+  ['financial', 'finance finances', 'final'],
+  ['crime', 'crimes criminal criminals', ''],
+  ['globe', 'global', 'glove'],
+  ['defence', 'defense', 'defendant'],
+  ['strike', 'struck striking', 'strict'],
+  ['ceasefire', 'ceasefires cease-fire', 'decease'],
+  ['general', 'generals', 'generation generous generic'],
+  ['press', '', 'pressure president'],
+  ['official', 'officials', 'office'],
+  ['several', '', 'severe'],
+  ['republic', 'republics', 'republicans'],
+  ['generous', '', 'generation generic'],
+  ['health', 'healthcare', 'healing'],
+  ['battle', 'battles battlefield', 'battery'],
+  ['direct', 'directed', 'directory'],
+  ['expert', 'experts', 'experiment'],
   ['bank', 'banks banking', 'bankrupt'],
   ['banned', 'ban bans banning', 'bank'],
   ['economy', 'economic economies', ''],
-  ['war', 'wars', 'warns warm'],
+  ['war', 'wars wartime', 'warns warm'],
   ['news', 'news', 'new'],
 ]) {
   const wrong = [
@@ -387,68 +437,128 @@ check('a heart attack is no fighting', !subjectsOf(item('news', 'Singer dies aft
 
 /* internet outages: what IODA measures, without the noise */
 {
-  const t = now / 1e3,
-    // IODA's score is the share that was lost, in per cent, times the minutes
-    row = (cc, ago, minutes, datasource = 'bgp', deep = 30) => ({
-      location: 'country/' + cc,
-      start: t - ago * 3600,
-      duration: minutes * 60,
-      datasource,
-      score: deep * minutes,
-    }),
+  const t = Math.floor(now / 18e5) * 1800,
+    drop = (cc, ago, minutes, source = 'bgp', deep = 30, more = {}) => ({ cc, ago, hours: minutes / 60, source, deep, ...more }),
+    row = (...d) => listedDrop(drop(...d), t),
+    // IODA's list, and what the signals show of it
+    seen = (l, usual) => {
+      const lines = new Set(l.map(d => d.source + ' ' + d.cc));
+      return measure(
+        l.map(d => listedDrop(d, t)),
+        [...lines].map(k => signal(l, k.split(' ')[1], k.split(' ')[0], { until: t, from: t - 50 * 86400, usual })),
+      );
+    },
     codes = (n, from = 0) => Array.from({ length: n }, (_, i) => 'Z' + String.fromCharCode(65 + from + i)),
     l = cuts(
-      [
-        row('LY', 30, 300),
-        row('LY', 24.5, 30),
-        row('AF', 40, 15),
-        row('PY', 50, 30),
-        row('PY', 50, 30, 'ping-slash24'),
-        row('BR', 60, 600, 'merit-nt'),
-        row('VE', 200, 600),
-        row('MO', 45, 600, 'bgp', 4), // a small part of it for long is no news
+      seen([
+        drop('LY', 30, 300),
+        drop('LY', 24.5, 30),
+        drop('AF', 40, 15),
+        drop('PY', 50, 30),
+        drop('PY', 50, 30, 'ping-slash24'),
+        drop('BR', 60, 600, 'merit-nt', 90),
+        drop('CO', 60, 600, 'gtr', 40), // a holiday does that
+        drop('VE', 200, 600),
+        drop('MO', 45, 600, 'bgp', 4), // a small part of it for long is no news
         // one who reports the routes is silent: a little less everywhere. Or the computer that asks has a fault: everybody seems gone
-        ...['DE', 'FR', 'IT', 'ES', 'PL', 'NL', 'BE'].map((c, i) => row(c, 70 + i / 60, 90, 'bgp', 5 + i)),
-        ...codes(25).map(c => row(c, 90, 90, 'ping-slash24', 92)),
-      ],
+        ...['DE', 'FR', 'IT', 'ES', 'PL', 'NL', 'BE'].map((c, i) => drop(c, 70 + i / 60, 90, 'bgp', 5 + i)),
+        ...codes(25).map(c => drop(c, 90, 90, 'ping-slash24', 92)),
+        // back after an hour and a half, but still open in IODA's list
+        drop('PF', 120, 120 * 60, 'ping-slash24', 26, { real: 1.5 }),
+      ]),
       t,
     ),
     cc = l.map(x => x.cc[0]);
-  check('an outage counts from an hour on, or when two measurements show it', String(cc.sort()) === 'LY,PY', cc);
-  const ly = l.find(x => x.cc[0] === 'LY');
+  check('an outage counts from an hour on, or when two measurements show it', String(cc.sort()) === 'LY,PF,PY', cc);
+  const ly = l.find(x => x.cc[0] === 'LY'),
+    pf = l.find(x => x.cc[0] === 'PF');
   check(
     'two drops shortly after each other are one outage, and it says how deep it was',
-    /30% fewer\), for 6 hours/.test(ly.text) && /Libya/.test(ly.title),
+    /up to 30% fewer\), for 6 hours/.test(ly.text) && /Libya/.test(ly.title),
     ly,
   );
-  const cable = cuts(
-    ['KE', 'TZ', 'SO', 'MW', 'NG', 'BI', 'KM'].map(c => row(c, 20, 90, 'ping-slash24', 25)),
-    t,
+  check('what IODA leaves open ends when the signal is back', /up to 26% fewer\), for 2 hours/.test(pf.text), pf);
+  const going = cuts(seen([drop('GA', 72, 72 * 60, 'ping-slash24', 97, { alarm: 40 })]), t);
+  check(
+    'one that goes on says so, with its worst moment',
+    /up to 97% fewer\), still going on after 3 days/.test(going[0]?.text),
+    going,
   );
+  const cable = cuts(seen(['KE', 'TZ', 'SO', 'MW', 'NG', 'BI', 'KM'].map(c => drop(c, 20, 90, 'ping-slash24', 25))), t);
   check(
     'a deep drop that a few countries share is a broken cable, not a fault',
     cable.length === 7 && cable.every(x => /6 other countries fell at the same moment/.test(x.text)),
     cable[0],
   );
+  const slow = cuts(seen(['KE', 'TZ', 'SO', 'MW', 'NG', 'BI', 'KM'].map(c => drop(c, 20, 90, 'bgp', 25, { alarm: 2 }))), t);
+  check('also when it was shallow as the alarm went off', slow.length === 7, slow);
   const all = [
-      ...codes(25).map((c, i) => row(c, 238, 238 * 60, 'bgp', 1 + i / 2)), // began long before and goes on
-      row('LY', 30, 12 * 60, 'bgp', 40), // half of it lies in the last 24 hours
-      row('LY', 5, 20, 'bgp', 60),
-      row('PR', 50, 50 * 60, 'merit-nt', 80),
-      row('MK', 36 * 24, 36 * 24 * 60, 'ping-slash24', 26), // one whose end was not seen
+      ...codes(25).map((c, i) => drop(c, 238, 238 * 60, 'bgp', 1 + i / 2)), // began long before and goes on
+      drop('LY', 30, 12 * 60, 'bgp', 90, { alarm: 40 }), // half of it lies in the last 24 hours
+      drop('LY', 5, 20, 'bgp', 60),
+      drop('PR', 50, 50 * 60, 'merit-nt', 80),
+      drop('MK', 36 * 24, 36 * 24 * 60, 'ping-slash24', 26), // one whose end was not seen
+      drop('PF', 10 * 24, 10 * 24 * 60, 'ping-slash24', 26, { real: 2 }),
     ],
-    day = losses(all, t - 86400, t);
+    day = losses(seen(all), t - 86400, t);
   check(
-    'only the part of a drop inside the period counts, and what 25 countries share is left out',
+    'only the part of a drop inside the period counts, at its worst, and what 25 countries share is left out',
     day.lands.map(x => x.cc + x.weak).join() === 'LYfalse,PRtrue' &&
       day.lands[0].drops.map(x => [sizeName(x), Math.round(x.deep), x.secs / 3600].join()).join(';') ===
-        'Large,40,6;Large,60,' + 1 / 3 &&
-      day.shared.n === 25,
+        'Very large,90,6;Large,60,' + 1 / 3 &&
+      day.shared.n === 25 &&
+      !day.unread.length,
     day,
   );
   const said = leftOut(day.shared, x => new Date(x).getUTCDate());
   check('and that is told', /^Left out: 25 countries that fell by 1 to 13% together/.test(said), said);
-  check('a drop ends after two weeks when nobody saw its end', !losses(all, t - 7 * 86400, t).lands.some(x => x.cc === 'MK'));
+  const raw = all.map(d => listedDrop(d, t));
+  check(
+    'only what can be a drop of its own is looked at in the signals',
+    suspects(raw, t - 86400, t).map(x => x.location.slice(8)).sort().join() === 'LY,LY,PF,PR',
+    suspects(raw, t - 86400, t),
+  ); // prettier-ignore
+  check(
+    'a drop that could not be looked at is not told, and its signal is named',
+    losses(raw, t - 86400, t).lands.length === 0 &&
+      losses(raw, t - 86400, t)
+        .unread.sort()
+        .join() === 'bgp,merit-nt,ping-slash24',
+    losses(raw, t - 86400, t),
+  );
+  const week = losses(seen(all), t - 7 * 86400, t).lands.map(x => x.cc);
+  check('a drop ends after two weeks when nobody saw its end, or when the signal is back', !/MK|PF/.test(week), week);
+  // Google is asked less at night, and some signals jump all the time
+  const wave = x => 1000 + 800 * Math.sin((x % 86400) / 13750.98),
+    jumpy = x => (Math.floor(x / 1800) % 5 ? 1000 : 600),
+    google = listed(seen([drop('NI', 20, 300, 'gtr', 40)], wave)).drops,
+    often = listed(seen([drop('NF', 20, 300, 'gtr', 0)], jumpy));
+  check(
+    'Google traffic is compared with the same time of other days',
+    google.length === 1 && Math.round(google[0].deep) === 40 && google[0].duration === 5 * 3600,
+    google,
+  );
+  check('a fall that the signal often has is none', !often.drops.length && often.usual === 1, often);
+  const high = listed(seen([drop('IQ', 20, 300, 'merit-nt', 97)], x => (Math.floor(x / 1800) % 5 ? 1000 : 5000))).drops;
+  check('one that often jumps up does not hide a fall', high.length === 1 && high[0].duration === 5 * 3600, high);
+  const again = listed(
+    seen([
+      drop('SY', 100, 100 * 60, 'ping-slash24', 30, { real: 5 }),
+      drop('SY', 50, 3 * 60, 'ping-slash24', 24),
+      drop('SY', 20, 3 * 60, 'ping-slash24', 12),
+    ]),
+  ).drops;
+  check(
+    'a second fall counts when it is deep enough for an alarm of its own',
+    again.filter(x => x.start === t - 100 * 3600 && x.duration === 5 * 3600).length === 1 &&
+      again.every(x => x.start !== t - 100 * 3600 || Math.round(x.deep) === 30),
+    again,
+  );
+  check(
+    'the size goes by the number that is written',
+    [4.4, 4.6, 19.5, 49.6].map(deep => sizeName({ deep, duration: 7200 }) + ' ' + upTo(deep)).join() ===
+      'Small up to 4%,Medium up to 5%,Large up to 20%,Very large up to 50%',
+  );
   // of one country: those asked about with it show what was no drop of its own
   const one = ofOne('ER', [...['ER', ...WITNESSES.slice(0, 7)].map(c => row(c, 900, 60, 'bgp', 12)), row('ER', 700, 60)]);
   check('the drops of one country do not hold those that all had', one.left === 1 && one.own.length === 1, one);
@@ -510,7 +620,11 @@ check(
   r,
 );
 r = ask('health of the economy');
-check('the economy is no outbreak', !r.items?.length && /Nothing collected mentions/.test(r.t), r);
+check(
+  'the economy is no outbreak',
+  !r.items?.some(i => i.feed === 'who') && /(No item has|Nothing collected mentions) “health” and “economy”/.test(r.t),
+  r,
+);
 r = ask('Ransomware in Japan');
 check('ransomware in Japan finds the victims there', r.items?.length === 1 && /Takeda/.test(r.items[0].title), r);
 r = ask('When is the next rocket launch?');
@@ -592,6 +706,118 @@ check('a list that could not be read is no "none"', /could not be read, so I can
   a = q('What did Apple launch this week?');
   check('a launch of another kind is no rocket', !a.items?.some(x => x.feed === 'launches') && /Apple/.test(a.t), a);
 }
+/* times and names of rockets */
+{
+  const y = new Date(now).getFullYear(),
+    M = (t, o = { month: 'long' }) => new Date(t).toLocaleString('en', o),
+    at = (yy, m, d = 15) => +new Date(yy, m, d, 12),
+    fly = (title, t, more = {}) =>
+      item('launches', title, { kind: 'Launch', at: t, cc: [], ...(t < now ? { status: 'Launch Successful' } : {}), ...more }),
+    q = (s, ...l) =>
+      analyst(s, {
+        ...view(),
+        items: [
+          item('ransom', 'Chewy named by Falcon', { kind: 'Ransomware', cc: [], text: 'Retail. An attack.' }),
+          item('aid', `Food aid planned for March ${y + 1}, launches later`, { src: 'A' }),
+          ...l,
+        ],
+      }),
+    flown = [
+      fly('Falcon 9 Block 5 | Starlink Group 1', now - 2 * 24 * hour),
+      fly('Starship | Flight 16', now - 9 * 24 * hour),
+      fly('Long March 2C | Yaogan', now - 12 * 24 * hour),
+    ],
+    plan = [
+      fly('Falcon 9 Block 5 | Crew-14', now + 5 * 24 * hour),
+      fly('Ariane 62 | Galileo L15', now + 20 * 24 * hour),
+      fly('Long March 12 | SatNet', now + 21 * 24 * hour),
+      fly('Starship | Flight 17', now + 30 * 24 * hour, { loose: true }),
+      fly('Electron | Aspera', at(y + 1, 2)),
+      fly('New Glenn | Blue Moon', at(y + 1, 2, 20)),
+    ],
+    all_ = [...flown, ...plan],
+    names = a => (a.items || []).map(x => x.title.split(' | ')[0]).join();
+  let a = q(`How many launches are planned in March ${y + 1}?`, ...all_);
+  check(
+    'a month with its year is understood',
+    names(a) === 'Electron,New Glenn' && a.t.startsWith(`2 launches planned in March ${y + 1}`),
+    a,
+  );
+  a = q(`launch on March 20, ${y + 1}`, ...all_);
+  check('so is a date', names(a) === 'New Glenn', a);
+  a = q(`How many launches were there in ${M(now - 400 * 24 * hour)} ${new Date(now - 400 * 24 * hour).getFullYear()}?`, ...all_);
+  check('a time before the list begins is no "none"', /goes back to .* only, so I cannot say what flew/.test(a.t), a);
+  a = q(`launches in ${y + 1}`, ...all_);
+  check('a year alone', /New Glenn/.test(names(a)) && /The list ends on .*so there can be more/.test(a.t), a);
+  const then = new Date(now - 2 * 24 * hour);
+  a = q(`How many rockets flew on ${then.getDate()} ${M(then)}?`, ...all_);
+  check('a day that is over', names(a) === 'Falcon 9 Block 5' && /^1 launch on .*successful/.test(a.t), a);
+  for (const [s, want] of [
+    ['When is the next Falcon 9?', 'Falcon 9 Block 5 | Crew-14'],
+    ['next Starship flight', 'Starship | Flight 17'],
+    ['When is the next Starship?', 'Starship | Flight 17'],
+    ['When does Starship fly?', 'Starship | Flight 17'],
+    ['When may Starship fly?', 'Starship | Flight 17'],
+    ['next Electron', 'Electron | Aspera'],
+    ['next Long March', 'Long March 12 | SatNet'],
+    ['next Ariane 6', 'Ariane 62 | Galileo L15'],
+    ['next Galileo', 'Ariane 62 | Galileo L15'],
+  ]) {
+    a = q(s, ...all_);
+    check(
+      `"${s}" gives the next one first`,
+      a.items?.[0]?.title === want && /^The next launch with/.test(a.t) && !a.items.some(i => i.at < now),
+      a,
+    );
+  }
+  a = q('last Starship', ...all_);
+  check(
+    'the last one of a rocket',
+    names(a) === 'Starship' && /^The last launch with “Starship”: Starship \| Flight 16/.test(a.t),
+    a,
+  );
+  a = q('next Falcon Heavy', ...all_);
+  check('another rocket of that family is not taken for it', /^No planned launch with “Falcon Heavy”/.test(a.t), a);
+  a = q('last Falcon attack', ...all_);
+  check('a gang with the name of a rocket stays a gang', /Chewy/.test(a.items[0].title), a);
+  a = q('rocket fire from Lebanon', ...all_);
+  check('rocket fire is no launch to space', !a.items?.some(i => i.feed === 'launches'), a);
+}
+/* the time in a question, on a fixed day: Friday, 1 January 2027 */
+{
+  const day = +new Date(2027, 0, 1, 10),
+    d = t => (t === Infinity ? 'open' : new Date(t).toLocaleDateString('sv')); // 2027-01-31
+  for (const [q, back, ahead = back] of [
+    ['launches in march 2027', '2027-03-01 2027-04-01'],
+    ['in december', '2026-12-01 2027-01-01', '2027-12-01 2028-01-01'],
+    ['january', '2027-01-01 2027-02-01'],
+    ['how many flew in 2026', '2026-01-01 2027-01-01'],
+    ['last month', '2026-12-01 2027-01-01'],
+    ['next year', '2028-01-01 2029-01-01'],
+    ['on january 7', '2026-01-07 2026-01-08', '2027-01-07 2027-01-08'],
+    ['the 7th of march 2027', '2027-03-07 2027-03-08'],
+    ['2026-12-28', '2026-12-28 2026-12-29'],
+    ['from 3 to 5 march 2027', '2027-03-03 2027-03-06'],
+    ['on monday', '2026-12-28 2026-12-29', '2027-01-04 2027-01-05'],
+    ['last friday', '2026-12-25 2026-12-26'],
+    ['this weekend', '2026-12-26 2026-12-28', '2027-01-02 2027-01-04'],
+    ['next week', '2027-01-04 2027-01-11'],
+    ['yesterday', '2026-12-31 2027-01-01'],
+    ['3 days ago', '2026-12-29 2026-12-30'],
+    ['in the last two weeks', '2026-12-18 2027-01-01'],
+    ['since 30 december', '2026-12-30 2027-01-01'],
+    ['after february 2027', '2027-03-01 open'],
+    ['next long march'],
+    ['when may starship fly'],
+    ['a protest march in paris'],
+    ['march on washington'],
+    ['over 2000 people'],
+  ]) {
+    const t = timeIn(q, day),
+      got = t && [t.back, t.ahead].map(p => `${d(p.from)} ${d(p.to)}`);
+    check(`"${q}" is the right time`, back ? got && got[0] === back && got[1] === ahead : t === null, got);
+  }
+}
 r = ask('upcoming Falcon launches');
 check('so are other ways to ask for launches', r.items?.length === 2 && /Soon/.test(r.items[0].title), r);
 r = ask('Russia launches attack');
@@ -638,8 +864,29 @@ for (const q of ['Was a hospital hit by a cyberattack?', 'ransomware against hos
 }
 r = ask('What is new with cholera?');
 check('what is new with one thing is a question about that thing', r.items?.length === 1 && /Cholera/.test(r.items[0].title), r);
-r = ask('What happened yesterday?');
-check('a day alone gets the assessment, with its period', /last three days/.test(r.t) && r.all, r);
+r = ask('What matters most today?');
+check('what matters today is the assessment', r.all && /Biggest story|Confirmed|Reported/.test(r.t), r);
+{
+  const days = n => new Date(now).setHours(12, 0, 0, 0) - n * 24 * hour,
+    l = [
+      item('news', 'Harbour closed after the storm', { src: 'A', at: days(1) }),
+      item('news', 'Parliament in Oslo meets', { src: 'A', at: days(4) }),
+    ],
+    on = new Date(days(4)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+    q = s => analyst(s, { ...view(), items: l, told: null });
+  let a = q('What happened yesterday?');
+  check('a day alone gets what was reported on it', String(a.items) === String([l[0]]) && /^1 item yesterday/m.test(a.t), a);
+  a = q(`What happened on ${on}?`);
+  check('so does a date', a.items?.length === 1 && /Oslo/.test(a.items[0].title), [on, a]);
+  a = q('What happened in 1999?');
+  check('and a time before everything says so', !a.items && /from that time: in 1999\. The oldest item is from/.test(a.t), a);
+  a = q('storm yesterday');
+  check('a time and a word', a.items.length === 1 && /1 item yesterday with “storm”/.test(a.t), a);
+  a = q('Oslo yesterday');
+  check('a word of another day is not hidden', /No item|Nothing|other days/.test(a.t) && !/^1 item yesterday/m.test(a.t), a);
+}
+r = ask('What is happening in Latin America?');
+check('a region that is no country is looked for and not dropped', /Latin America/.test(r.t) && !r.all, r);
 r = ask('Any news on Japan?');
 check('news first, planned launches last', r.items.length === 3 && /H3/.test(r.items.at(-1).title), r);
 r = ask('Any volcano erupting?');
@@ -904,7 +1151,11 @@ parts.push(
     };
     t = await fresh();
     check('only the new item is new', /^[\s\S]*1 new item since/.test(t) && /Second visit story/.test(t), t.slice(0, 300));
-    check('a failed source is named there', /Not compared.*Earthquakes/.test(t), t.slice(0, 400));
+    check(
+      'a failed source is named there, with the age of what stands in for it',
+      /Compared only up to an older copy, because there is no newer one: Earthquakes[^.]*\(.*ago|just now\)/.test(t),
+      t.slice(0, 400),
+    );
     await p.reload();
     t = await fresh();
     check('a reload is not a new visit', /1 new item since/.test(t), t.slice(0, 300));
@@ -931,7 +1182,7 @@ parts.push(
       /Last try failed[\s\S]*Time-out[\s\S]*Failing since/.test(await row('Gangs')),
       await row('Gangs'),
     );
-    check('the rhythm is the real one', /Every 6 hours/.test(await row('Events')) && /Every week/.test(await row('Volcanoes')));
+    check('the rhythm is the real one', /every 6 hours/.test(await row('Events')) && /every week/.test(await row('Volcanoes')));
     check('no page errors', !errs.length, errs);
     await ctx.close();
   })(),
@@ -987,6 +1238,11 @@ await Promise.all(parts);
   await p.getByRole('tab', { name: 'Overview' }).click();
   check('it still says so after a redraw', /Not complete/.test(await mid.innerText()));
   await p.reload();
+  check(
+    'the free question of before is still there',
+    await p.locator('.chat .msg.me', { hasText: 'second question' }).isVisible(),
+  );
+  await p.getByRole('button', { name: 'New conversation' }).click();
   await p.getByRole('button', { name: /^Claude’s of/ }).click({ timeout: 20000 });
   check('and after a reload', /Not complete/.test(await mid.locator('.brief').innerText()));
   answer = () => stream(sse(['Nothing failed.']));

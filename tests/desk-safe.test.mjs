@@ -68,6 +68,10 @@ const jobs = [
     await later(3000); // time for the other tab to arrange and save, which it must not do
     let a = await state(p);
     check('undo is still there after another tab took over the change', a.undo === 'adding 1 item', a);
+    // on a busy computer the first tab itself may still be arranging its new item, and saves when that is done
+    const busy = () => p.evaluate(async () => (await import('./js/inv/model.js')).M.c.nodes.some(n => 'vx' in n));
+    for (let i = 0; i < 30 && (await busy()); i++) await later(500);
+    await later(2000);
     const wrote = await q.evaluate(async () => {
       const { idb } = await import('./js/core/store.js'),
         G = await import('./js/inv/model.js'),

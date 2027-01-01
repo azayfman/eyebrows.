@@ -14,8 +14,8 @@ export function registry() {
   let last = 0,
     coming = null;
   /** Lets a picture be drawn when this has gone on for a while. */
-  const breath = () => {
-    if (performance.now() - last < 10) return null;
+  const breath = (ms = 10) => {
+    if (performance.now() - last < ms) return null;
     return new Promise(r => setTimeout(r, 0)).then(() => (last = performance.now()));
   };
   /** What a source holds, ready for the search. Made once, in small steps. */
@@ -134,8 +134,9 @@ export function registry() {
     /**
      * Best matches for typed words as { item, by }. A whole catalogue number comes first however it is written, then whole names,
      * then the rest, each with the best known first. by: the name that fitted, when it is not the one that is shown.
+     * stale: says whether somebody has typed on meanwhile, so that nobody waits for these any more. Then nothing comes.
      */
-    async hits(words, n = 30) {
+    async hits(words, n = 30, stale = () => false) {
       const q = query(words);
       if (!q.key) return [];
       const got = new Map(), // id -> [points, by, item]
@@ -156,6 +157,9 @@ export function registry() {
             const all = await pool(s),
               few = [];
             for (let i = 0; i < all.length; i++) {
+              // one letter fits nearly everything; what is typed next must not wait for that
+              if (i % 500 === 0) await breath(20);
+              if (stale()) return;
               const f = maybe(q, all[i]) && fit(q, apart(s.named.of(i)), s.named.rank(i), s.named.begin);
               if (f) few.push([f, i]);
             }
@@ -166,6 +170,7 @@ export function registry() {
             put(x, fit(q, namesOf(x), x.rank || 0) || [15 + (x.rank || 0)]);
         };
       for (const s of [...sources]) await scan(s);
+      if (stale()) return [];
       // only words that nothing begins with wait for the names that are still on their way
       if (!begun) {
         await R.fetchLater();
@@ -173,7 +178,7 @@ export function registry() {
       }
       if (!got.size) {
         const less = without(words);
-        if (less) return R.hits(less, n);
+        if (less) return R.hits(less, n, stale);
       }
       return [...got.values()]
         .sort((a, b) => b[0] - a[0])

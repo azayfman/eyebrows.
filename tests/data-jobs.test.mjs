@@ -8,11 +8,13 @@ import { lawless } from '../scripts/calls.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';
+import { kept, packed, quarter, yearRows } from '../scripts/lastyear.mjs';
 import { FEEDS, newsItems, newsList, since } from '../scripts/news.mjs';
 import { tagged } from '../scripts/osm.mjs';
 import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
+import { unpacked } from '../js/crime/more.js';
 import { findClaims } from '../js/inv/claims.js';
 import { areasOf, byLand, outline, simpler } from '../scripts/warnings.mjs';
 import { checks } from './lib.mjs';
@@ -950,7 +952,16 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   });
   check('ransom wallets: dated by the newest report', wal.extra.asOf === '2024-10-03', wal.extra);
 
-  const tool = (name, url, o) => ({ name, type: 'url', url, status: 'live', pricing: 'free', opsec: 'passive', ...o }),
+  const tool = (name, url, o) => ({
+      name,
+      type: 'url',
+      url,
+      status: 'live',
+      pricing: 'free',
+      opsec: 'passive',
+      description: 'A tool.',
+      ...o,
+    }),
     fill = Array.from({ length: 600 }, (_, i) => tool(`Map ${i}`, `https://maps.example/${i}`)),
     names = (u, status = /nobody\./.test(u) ? 3 : /lost\d?\./.test(u) ? 2 : 0) => ({
       Status: status,
@@ -965,6 +976,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ['sold.example', page('This domain is for sale')],
       ['drowsy.example', () => { throw new Error('no answer'); }], // prettier-ignore
       ['asleep.example', () => { throw new Error('no answer'); }], // prettier-ignore
+      ['www.google.com/alerts', page('A tool')],
       ['.example/', page('A tool')],
     ],
     dir = await run(
@@ -994,6 +1006,9 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
                       tool('Faces', 'https://pimeyes.com/en'),
                       tool('Nice name', 'https://c.example/', { description: 'A people search engine.' }),
                       tool('Costly', 'http://d.example/', { pricing: 'paid', status: 'degraded' }),
+                      tool('Says nothing', 'https://h.example/', { description: '' }),
+                      tool('Dialler', 'https://i.example/', { description: 'Finds who has a phone number.' }),
+                      tool('Alerts', 'https://www.google.com/alerts', { description: undefined }),
                       tool('No such name', 'https://nobody.example/x'),
                       tool('No such page', 'https://g.example/old'),
                       tool('Sold', 'https://sold.example/'),
@@ -1011,6 +1026,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
               { name: 'Dating', children: [tool('Hearts', 'https://e.example/')] },
               { name: 'IP & MAC Address', children: [{ name: 'IP Loggers', children: [tool('Trap', 'https://f.example/')] }] },
               { name: 'Archives', children: [tool('Lost archive', 'https://nobody.example/y')] },
+              { name: 'Training', children: [tool('Finder', 'http://www.a.example', { description: 'The same' })] },
             ],
           },
         ],
@@ -1019,13 +1035,14 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       { prev: { data: { silent: { 'https://asleep.example/': '2026-01-02', 'https://lost2.example/': '2026-01-02' } } } },
     );
   same('tool directory: dead, doubled and harmful entries stay out, and what to know is marked', dir.data?.rows.slice(600), [
-    ['Finder', 'https://a.example/', 'Finds names.', 1, 'Search', 1 | 8 | 64],
-    ['Costly', 'http://d.example/', '', 1, 'Search', 2 | 32],
-    ['Asleep', 'https://asleep.example/', '', 1, 'Search', 128],
-    ['Drowsy', 'https://drowsy.example/', '', 1, 'Search', 0],
-    ['Lost', 'https://lost.example/', '', 1, 'Search', 128], // nobody can open it, which is said at once
-    ['Not known', 'https://hush.example/', '', 1, 'Search', 0],
-    ['Fill in', 'https://g.example/user/%3Cname%3E', '', 1, 'Search', 16],
+    ['Finder', 'https://a.example/', 'Finds names.', 1, 'Search', 1 | 8 | 64, [[2, '']]], // under two subjects, and one row
+    ['Costly', 'http://d.example/', 'A tool.', 1, 'Search', 2 | 32],
+    ['Alerts', 'https://www.google.com/alerts', 'Sends a mail when Google finds something new for your words.', 1, 'Search', 0],
+    ['Asleep', 'https://asleep.example/', 'A tool.', 1, 'Search', 128],
+    ['Drowsy', 'https://drowsy.example/', 'A tool.', 1, 'Search', 0],
+    ['Lost', 'https://lost.example/', 'A tool.', 1, 'Search', 128], // nobody can open it, which is said at once
+    ['Not known', 'https://hush.example/', 'A tool.', 1, 'Search', 0],
+    ['Fill in', 'https://g.example/user/%3Cname%3E', 'A tool.', 1, 'Search', 16],
   ]);
   check(
     'tool directory: says how many addresses no longer work',
@@ -1040,7 +1057,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     'https://drowsy.example/': now,
     'https://hush.example/': now,
   });
-  same('tool directory: a subject with nothing left is gone', dir.data?.groups, ['Maps', 'Username']);
+  same('tool directory: a subject with nothing left is gone', dir.data?.groups, ['Maps', 'Username', 'Training']);
   const cut = await run(
     'tools',
     [
@@ -1348,6 +1365,87 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       'reports: numbers of laws are no words',
       lawless('BATTERY:SPOUSE/EX SPOUSE/DATE/ETC | 243(E)(1)') === 'DOMESTIC BATTERY',
     );
+  }
+
+  {
+    /* two lists that the police empty on 1 January */
+    const tz = 'America/Toronto',
+      at = s => Date.parse(s),
+      is = (now, from, running) => {
+        const q = quarter(tz, at(now));
+        return new Date(q.from).toISOString() === from && q.running === running;
+      };
+    check(
+      'the last quarter: that of the running year from October on, and that of the year before until then',
+      is('2026-10-02T00:00Z', '2026-10-01T04:00:00.000Z', true) &&
+        is('2027-01-01T04:30Z', '2026-10-01T04:00:00.000Z', true) && // still New Year's Eve there
+        is('2027-01-01T05:30Z', '2026-10-01T04:00:00.000Z', false) &&
+        is('2027-08-01T00:00Z', '2026-10-01T04:00:00.000Z', false),
+    );
+    const day = s => Date.parse(s + 'T05:00Z'),
+      row = (GO_Number, Offence_Category, date, more) => ({
+        attributes: {
+          GO_Number,
+          Offence_Category,
+          Offence_Summary: 'Crime Against Property',
+          Reported_Date: day(date),
+          Reported_Hour: 1500,
+          Intersection: 'BANK ST, GLADSTONE AVE',
+        },
+        geometry: { x: -75.69312, y: 45.40912 },
+        ...more,
+      }),
+      answers = (...rows) => [['CrimeMap_YTD', { features: rows }]],
+      read = async (older, now, ...rows) => {
+        const real = globalThis.fetch;
+        globalThis.fetch = async () => new Response(JSON.stringify(answers(...rows)[0][1]));
+        try {
+          return await yearRows('ottawa', older, at(now));
+        } finally {
+          globalThis.fetch = real;
+        }
+      },
+      short = l => l.map(x => [x.case, x.what, new Date(x.when).toISOString().slice(0, 16)].join(' ')),
+      autumn = await read(
+        [],
+        '2026-12-20T12:00Z',
+        row('20261', 'Mischief', '2026-12-18'),
+        row('20261', 'Arson', '2026-12-18'),
+        row('20262', 'Robbery', '2026-09-30'),
+        row('20263', 'Robbery', '2026-12-18', { geometry: undefined }),
+        row('20264', 'Mental health crisis', '2026-12-18'),
+      );
+    same('the last quarter: what is older, has no place or may not be shown is not kept', short(autumn), [
+      '20261 Mischief 2026-12-18T20:00',
+      '20261 Arson 2026-12-18T20:00',
+    ]);
+    const file = packed(autumn, quarter(tz, at('2026-12-20T12:00Z')).from);
+    same(
+      'the last quarter: the small file gives back what went in',
+      short(unpacked(JSON.parse(JSON.stringify(file)))),
+      short(autumn),
+    );
+    check(
+      'the last quarter: with the place, in words and as a point',
+      unpacked(file)[0].where === 'BANK ST / GLADSTONE AVE' && unpacked(file)[0].lat === 45.4091,
+      unpacked(file)[0],
+    );
+    const prev = { data: { ottawa: file } };
+    same(
+      'the last quarter: it stays when the publisher has emptied its list',
+      short(
+        await read(kept('ottawa', prev, at('2027-01-03T12:00Z')), '2027-01-03T12:00Z', row('20271', 'Mischief', '2027-01-02')),
+      ),
+      short(autumn),
+    );
+    check('the last quarter: a year later it starts anew', !kept('ottawa', prev, at('2027-10-03T12:00Z')).length);
+    same(
+      'the last quarter: as long as the year runs, what the publisher takes back is gone here as well',
+      short(await read(unpacked(file), '2026-12-21T12:00Z', row('20261', 'Arson', '2026-12-18'))),
+      ['20261 Arson 2026-12-18T20:00'],
+    );
+    const down = await run('lastyear', [], { prev: { updated: hoursAgo(12), data: prev.data } });
+    check('the last quarter: a job without any answer fails, and the older file stays', !!down.error, down);
   }
 
   const airport = (type, name, la, lo) => `${type},"${name}",${la},${lo},yes,AAA,AAAA,US,Town\n`,
@@ -1776,12 +1874,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   ]);
 }
 {
+  let n = 50; // each stands at a spot of its own
   const page = 'https://www.nps.gov/media/webcam/view.htm?id=',
     cam = (id, more) => ({
       title: 'Cam ' + id,
       url: page + id,
       status: 'Active',
-      latitude: '44.5',
+      latitude: '44.' + n++,
       longitude: '-110.8',
       relatedParks: [{ parkCode: 'yell', fullName: 'Yellowstone National Park', states: 'WY,MT,ID' }],
       ...more,
@@ -1800,6 +1899,14 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
           cam('test', { title: 'Test' }),
           cam('off', { status: 'Inactive' }),
           cam('quiz', { title: 'Question 3' }),
+          cam('empty'),
+          cam('over'),
+          cam('player'),
+          // the same one again, without its place
+          cam('player2', { title: 'Cam player', latitude: '', longitude: '' }),
+          cam('asks'),
+          // three of different names at one spot
+          ...['Lake', 'Peak', 'Gate'].map(n => cam('spot' + n, { title: n, latitude: '44.1', longitude: '-110.1' })),
         ],
       },
     ],
@@ -1807,6 +1914,15 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['id=still', '<img alt="" id="webcamRefreshImage" src="https&#x3a;&#x2f;&#x2f;www.nps.gov&#x2f;webcams-yell&#x2f;a.jpg" />'],
     ['id=live', '<iframe src="https://www.youtube.com/embed/abcdefghijk?rel=0"></iframe>'],
     ['id=closed', '<iframe src="https://www.youtube.com/embed/notallowed1"></iframe>'],
+    ['watch?v=notallowed1', new Response('', { status: 401 })],
+    ['id=over', '<iframe src="https://www.youtube.com/embed/nolonger901"></iframe>'],
+    ['id=empty', '<title>Webcam (U.S. National Park Service)</title><div class="Multimedia__Webcam"></div>'],
+    [
+      'id=player',
+      '<div class="Multimedia__WebcamContainer"><script src=\'https://share.earthcam.net/embed/Yell/\'></script></div><div class="Multimedia__Content">',
+    ],
+    ['id=asks', '<img id="webcamRefreshImage" src="https://pixelcaster.com/yosemite/webcams/ahwahnee2.jpg" />'],
+    ...['Lake', 'Peak', 'Gate'].map(n => ['id=spot' + n, `<img id="webcamRefreshImage" src="/webcams-yell/${n}.jpg" />`]),
     ['id=gone', '<iframe src="https://www.youtube.com/embed/ended567890"></iframe> Thanks to Explore.org'],
     ['id=film', '<iframe src="https://www.youtube.com/embed/bestof67890"></iframe>'],
     ['watch?v=abcdefghijk', { title: 'x' }],
@@ -1860,9 +1976,27 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   );
   same('parks: the picture or the video of each camera is found on its page, and its place in the list of parks', rows, [
     ['Cam still', 44.5, -110.8, 'https://www.nps.gov/webcams-yell/a.jpg', 0, '', page + 'still', yell, 0],
-    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0],
-    ['Cam closed', 44.5, -110.8, '', 0, '', page + 'closed', yell, 0],
-    ['Cam gone', 44.5, -110.8, '', 0, '', 'https://explore.org/livecams', yell, 0],
+    ['Cam closed', 44.52, -110.8, '', 0, '', page + 'closed', yell, 0],
+    ['Cam gone', 44.53, -110.8, '', 0, '', 'https://explore.org/livecams', yell, 0],
+    // one that can only be watched on its page, once, and one whose owner wants to be asked first
+    ['Cam player', 44.6, -110.8, '', 0, '', page + 'player', yell, 0],
+    ['Cam asks', 44.62, -110.8, '', 0, '', page + 'asks', yell, 0],
+    // without a place of its own: somewhere in this park
+    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0, '', 1],
+    // the park gives one spot to cameras that stand apart
+    ...['Lake', 'Peak', 'Gate'].map(n => [
+      n,
+      44.1,
+      -110.1,
+      `https://www.nps.gov/webcams-yell/${n}.jpg`,
+      0,
+      '',
+      page + 'spot' + n,
+      yell,
+      0,
+      '',
+      1,
+    ]),
     ['Fresh', 19.4, -155.3, 'https://v.example/a.jpg', 1, '', 'https://v.example/', 'Kilauea', 1],
     [
       'North',
@@ -1887,6 +2021,11 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       3,
     ],
   ]);
+  check(
+    'parks: pages that show nothing are left out, and a pace is there for every owner of pictures',
+    !rows.some(x => /empty|over/.test(x[6])) && data.pace.length === data.by.length && data.pace.slice(0, 4).every(n => n >= 60),
+    data.pace,
+  );
   same(
     'parks: every camera belongs to a state, a country or the sea, and each of these to a group',
     [data.in.slice(0, 4), data.land.slice(0, 4)],
@@ -2035,6 +2174,37 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   await fs.rm(dir, { recursive: true });
 }
 
+/* ---- rocket launches for the calendar ---- */
+{
+  const l = (name, net, id, place) => ({
+    name,
+    net,
+    net_precision: id == null ? null : { id },
+    pad: place && { location: { name: place } },
+  });
+  const { data, asked } = await run('launches', [
+    [
+      'll.thespacedevs.com',
+      {
+        results: [
+          l('Falcon 9 | Cargo', '2027-01-07T23:59:00Z', 1, 'Cape Canaveral'),
+          l('Long March | Moon', '2027-01-16T14:00:00Z', 2, 'Wenchang'),
+          l('Electron | Aspera', '2027-01-29T00:00:00Z', 5, null),
+          l('Ariane | Some month', '2027-02-28T00:00:00Z', 7, 'Kourou'),
+          l('Nobody knows when', '2027-02-28T00:00:00Z', null, 'Kourou'),
+          l('Broken', 'soon', 1, 'Kourou'),
+        ],
+      },
+    ],
+  ]);
+  same('launches: those with a known day, and how sure the time is', data, [
+    ['Falcon 9: Cargo', '2027-01-07T23:59Z', 'minute', 'Cape Canaveral'],
+    ['Long March: Moon', '2027-01-16T14:00Z', 'hour', 'Wenchang'],
+    ['Electron: Aspera', '2027-01-29T00:00Z', 'day', ''],
+  ]);
+  check('launches: one question is enough', asked.length === 1, asked);
+}
+
 /* the copies in the repository */
 {
   const read = async f => JSON.parse(await fs.readFile(new URL('../data/' + f, import.meta.url), 'utf8')),
@@ -2047,7 +2217,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       [f?.updated, manifest[id]?.updated, manifest[id]?.v],
     );
   }
-  const bad = [];
+  const bad = [],
+    last = (await read('lastyear.json')).data;
   for (const [id, i, rows] of [
     ['fires', 0],
     ['cityair', 2, 'rows'],
@@ -2072,6 +2243,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     for (const x of rows ? d[rows] : d)
       if (!(Math.abs(x[i]) <= 90 && Math.abs(x[i + 1]) <= 180) || (!x[i] && !x[i + 1])) bad.push([id, x]);
   }
+  for (const x of ['toronto', 'ottawa'].flatMap(k => unpacked(last[k])))
+    if (!(Math.abs(x.lat - 44.5) < 2 && Math.abs(x.lon + 77.5) < 3 && x.what && x.when > 0)) bad.push(['lastyear', x]);
   const sky = (await read('orbiting.json')).data.rows,
     silent = sky.filter(q => !q[11] && !/DEB|R\/B/.test(q[1])),
     missing =

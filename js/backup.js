@@ -32,14 +32,16 @@ const word = x => typeof x === 'string' && x.trim().toLowerCase(),
 const LISTS = {
   'fus.words': [word, 'watch word'],
   'cams.mine': [camera, 'starred camera'],
+  'tools.mine': [name, 'starred tool'],
   'astro.saved': [name, 'saved object in space'],
   watch: [address, 'watched address'],
   devices: [address, 'checked address'],
   'universe.visited': [name],
   'universe.recent': [name],
+  'fus.briefs': [x => typeof x?.text === 'string' && Number.isFinite(x.at) && String(x.at)],
 };
 /* taken only where there is nothing yet: what was read here says more than what was read elsewhere */
-const FIRST = ['fus.seen'];
+const FIRST = ['fus.seen', 'fus.told', 'fus.talk'];
 
 /** What was made or chosen here, by name. */
 const own = () =>

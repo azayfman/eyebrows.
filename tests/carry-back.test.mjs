@@ -1,5 +1,5 @@
 // The shared place, for parts that were open already: the map offers what was chosen elsewhere, and Crime hears of it while it is away.
-import { serve, browser, context, open, checks, phone, together } from './lib.mjs';
+import { SLOW, serve, browser, context, open, checks, phone, together } from './lib.mjs';
 const { base, close } = await serve(),
   br = await browser({ maps: true }),
   { check, done } = checks('carry-back'),
@@ -10,7 +10,7 @@ async function start(name, hash, opts) {
   const c = await context(br, opts),
     { p, errs } = await open(c, base, hash),
     comes = (f, x) =>
-      p.waitForFunction(f, x, { timeout: 25000 }).then(
+      p.waitForFunction(f, x, { timeout: 25000 * Math.min(SLOW, 3) }).then(
         () => true,
         () => false,
       ),
@@ -71,21 +71,17 @@ for (const [on, opts] of [
     check(`${on}: and does not move by itself`, !(await near(59.9, 10.7)));
     await t.p.click('.strip button:text-is("Show Oslo")');
     await t.ok('one press, and its card is there', () => document.querySelector('.seltitle')?.textContent === 'Oslo');
-    await t.ok(
-      'and the map goes there',
-      async () => {
-        const c = (await import('./js/map/map.js')).worldView().map.getCenter();
-        return Math.hypot(c.lat - 59.9, c.lng - 10.7) < 1.5;
-      },
-      null,
-    );
+    // asked from here: waitForFunction does not wait for what an async function finds out
+    let there = false;
+    for (let n = 0; n < 200 && !(there = await near(59.9, 10.7)); n++) await t.p.waitForTimeout(150);
+    check(`${on}: and the map goes there`, there, await t.p.evaluate(center));
     await t.not('then it is offered no longer', button, ['.strip', 'Show Oslo']);
 
     // Crime keeps its board while the map is out of the page
     await t.go('#/map/crime');
     await t.ok('Crime begins with it', () => /,Oslo$/.test(location.hash));
     await t.cams('Denver');
-    await t.p.goBack();
+    await t.p.evaluate(() => history.go(-2)); // one step for the place, one for the screen
     await t.ok('back in Crime, the newer place is offered', button, ['.crimeboard', 'Near Denver']);
     await t.p.click('.crimeboard button:text-is("Near Denver")');
     await t.ok('and Crime goes there', () => /,Denver$/.test(location.hash));
@@ -94,10 +90,14 @@ for (const [on, opts] of [
     await t.cams('London');
     await t.help('Look for crimes near a place');
     await t.ok('the same when one comes through Help', button, ['.crimeboard', 'Near London']);
-    await t.ok('and the search is in sight', () => {
-      const b = document.querySelector('.crimefind input').getBoundingClientRect();
-      return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.crimefind');
-    });
+    const sight = () => {
+      const b = document.querySelector('.crimefind input').getBoundingClientRect(),
+        e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      return { ok: !!e?.closest('.crimefind'), at: [b.x, b.y, innerHeight].map(Math.round), over: e?.outerHTML.slice(0, 200) };
+    };
+    await t.p.waitForFunction(`(${sight})().ok`).catch(() => {});
+    const seen = await t.p.evaluate(sight);
+    check(`${on}: and the search is in sight`, seen.ok, seen);
     await t.go('#/map/world');
     await t.ok('and on the map itself', button, ['.strip', 'Show London']);
     await t.end();
@@ -111,7 +111,7 @@ for (const [on, opts] of [
     await t.p.fill('.crimefind input', '');
     await t.ok('and closes that list when the box is emptied', () => document.querySelector('.crimefind .sugg').hidden);
     await t.cams('Denver');
-    await t.p.goBack();
+    await t.p.evaluate(() => history.go(-2)); // one step for the place, one for the screen
     await t.ok('begins with the one chosen meanwhile', () => /,Denver$/.test(location.hash));
     await t.go('#/map/crime/now');
     await t.ok('the live list opens', () => !document.querySelector('.crimefind') && document.querySelector('.crimeboard'));
@@ -132,7 +132,7 @@ jobs.push(async () => {
   for (const [name, right] of [
     ['Cameras', () => document.querySelector('.camscreen')],
     ['Night sky', () => document.querySelector('#astroplace')?.value === 'My location'],
-    ['Open in Geoint', () => /Shown: your location/i.test(document.querySelector('.desk')?.textContent)],
+    ['Open in Geolocation', () => /Shown: your location/i.test(document.querySelector('.desk')?.textContent)],
     // last, because another section of the map closes the card
     ['Crimes', () => [...document.querySelectorAll('.crimefind button')].some(b => b.textContent === 'Near your location')],
   ]) {
@@ -141,6 +141,13 @@ jobs.push(async () => {
     await t.ok(`${name} has it`, right);
     check(`own place: and it never stands in the address of ${name}`, await bare(), t.p.url());
   }
+  await t.go('#/investigate/around');
+  await t.ok('Around a place offers it', button, ['.tries', 'Start at your location']);
+  await t.p.click('.tries button:text-is("Start at your location")');
+  await t.ok('and looks there', () => /around your location/.test(document.querySelector('.desk')?.textContent));
+  const at = await t.p.evaluate(() => JSON.parse(localStorage.getItem('hb.here')));
+  check('own place: it stays the own one, and not to the door', at.own && at.lat === 41.878 && at.lon === -87.63, at);
+  await t.not('then it is offered no longer', button, ['.tries', 'Start at your location']);
   await t.end();
 });
 await together(jobs, e => check('runs to its end', false, String(e.stack || e).slice(0, 400)));

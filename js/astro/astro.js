@@ -7,6 +7,7 @@ import {
   facts,
   h,
   link,
+  nextId,
   num,
   panel,
   set,
@@ -20,12 +21,12 @@ import {
   zoneName,
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
-import { findPlaces } from '../core/geo.js';
+import { findPlaces, notAName } from '../core/geo.js';
 import { goHere, here, onHere } from '../core/here.js';
 import { cometEvents, lapOf } from './comets.js';
 import { story } from './craft.js';
 import * as E from './ephem.js';
-import { events, riseSet, sunCovered } from './events.js';
+import { events, launchEvents, riseSet, sunCovered } from './events.js';
 import * as O from './objects.js';
 import { pictures, skyPicture } from './pictures.js';
 import { RANGE, view } from './view.js';
@@ -100,8 +101,21 @@ function readDate(v, tell = toast) {
   return t;
 }
 
+/** A small clock face. */
+const sign = () =>
+  h(
+    'svg:svg',
+    { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'timesign' },
+    h('svg:path', {
+      d: 'M12 3.5a8.5 8.5 0 1 1 0 17a8.5 8.5 0 0 1 0-17M12 7.5V12l3.2 2',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': 1.7,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    }),
+  );
 const GREENWICH = { name: 'Greenwich', lat: 51.48, lon: 0 };
-/** The place that somebody looks at in another part of the app, if it has a name. */
 /** The place in an address such as #/astro/sky/41.8781,-87.6298,Chicago, or null. The address then forgets it, so that Back does not set it again. */
 function inAddress() {
   const [la, lo, ...name] = (location.hash.split('/')[3] || '').split(',');
@@ -113,8 +127,9 @@ function inAddress() {
     return null;
   }
 }
+/** The place that somebody looks at in another part of the app, or null. */
 const elsewhere = () =>
-  here()?.name ? { name: here().own ? 'My location' : here().name, lat: here().lat, lon: here().lon, own: here().own } : null;
+  here() ? { name: here().own ? 'My location' : here().name, lat: here().lat, lon: here().lon, own: here().own } : null;
 
 export async function astro() {
   const S = {
@@ -176,6 +191,18 @@ export async function astro() {
 
   /* ---- time ---- */
   const clock = h('span', { class: 'mono clock' }),
+    pace = h('span', { class: 'fine pace' }), // only when it is not simply now
+    controls = h('div', { class: 'timeparts', id: nextId() }),
+    /** Shows the date, and folds the controls away. In the universe they are folded until somebody wants them. */
+    headB = btn(
+      [sign(), h('span', { class: 'timeword' }, 'Time'), clock, pace],
+      () => {
+        put('astro.time', { ...pref('astro.time', {}), [S.mode === 'universe' ? 'universe' : 'else']: !!controls.hidden });
+        fold();
+      },
+      'sm timehead',
+      { 'aria-controls': controls.id, title: 'Show or hide the time controls' },
+    ),
     playB = btn(
       'Pause',
       () => {
@@ -202,7 +229,7 @@ export async function astro() {
       SPEEDS.map(([v, n]) => h('option', { value: v }, n)),
     ),
     backB = btn(
-      'Backwards',
+      'Run time backwards',
       () => {
         S.rate = -S.rate;
         if (Math.abs(S.rate) === 1) S.rate *= 86400; // a clock running backwards in real time shows nothing
@@ -234,10 +261,35 @@ export async function astro() {
       },
       'sm',
     );
-  add(tools, [
-    backB,
+  /** An hour, a day or a month on or back. A month later is the same day of the month, or its last one. */
+  const step = (what, by) => {
+    const x = new Date(S.t);
+    if (what === 'hour') return setT(S.t + by * 36e5);
+    if (what === 'day') return setT(x.setDate(x.getDate() + by));
+    const n = x.getDate();
+    x.setDate(1);
+    x.setMonth(x.getMonth() + by);
+    setT(x.setDate(Math.min(n, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate())));
+  };
+  const stepB = (what, by, short) =>
+    btn(`${by < 0 ? '−' : '+'}1 ${short}`, () => step(what, by), 'sm', {
+      'aria-label': `One ${what} ${by < 0 ? 'back' : 'on'}`,
+    });
+  add(tools, [headB, nowB, controls]);
+  add(controls, [
+    h(
+      'div',
+      { class: 'steps', role: 'group', 'aria-label': 'Step by step' },
+      stepB('month', -1, 'month'),
+      stepB('day', -1, 'day'),
+      stepB('hour', -1, 'hour'),
+      stepB('hour', 1, 'hour'),
+      stepB('day', 1, 'day'),
+      stepB('month', 1, 'month'),
+    ),
     playB,
     speed,
+    backB,
     h('span', { class: 'slide' }, h('span', { class: 'fine' }, '−10 y'), range, h('span', { class: 'fine' }, '+10 y')),
     h(
       'form',
@@ -255,9 +307,13 @@ export async function astro() {
       pickDate,
       btn('Go to date', null, 'sm', { type: 'submit' }),
     ),
-    nowB,
-    clock,
   ]);
+  function fold() {
+    const open = pref('astro.time', {})[S.mode === 'universe' ? 'universe' : 'else'] ?? S.mode !== 'universe';
+    controls.hidden = !open;
+    headB.setAttribute('aria-expanded', open);
+    showTime();
+  }
   // What the date field held when it was last filled in here. Anything else has been typed: it stays until it is used, also while the
   // press on the button is still on its way.
   let written = '';
@@ -273,6 +329,13 @@ export async function astro() {
   function showTime() {
     clock.textContent = when(S.t, true);
     nowB.setAttribute('aria-pressed', S.live); // a tour of the universe can set another time
+    nowB.hidden = S.live && !!controls.hidden;
+    const how = S.live
+      ? ''
+      : !S.play
+        ? 'Stopped'
+        : SPEEDS.find(x => x[0] === Math.abs(S.rate))?.[1] + (S.rate < 0 ? ', backwards' : '');
+    if (pace.textContent !== how) pace.textContent = how;
     const off = (S.t - Date.now()) / DAY;
     if (Math.abs(range.value - off) >= 0.5) range.value = off;
     range.setAttribute('aria-valuetext', day(S.t));
@@ -341,6 +404,7 @@ export async function astro() {
     deep.hidden = m !== 'deep';
     pic.cv.hidden = m === 'deep' || m === 'universe';
     tools.hidden = m === 'deep';
+    fold();
     if (HINT[m]) pic.cv.setAttribute('aria-label', HINT[m] + ALSO);
     // the universe fills the screen and has lists of its own
     el.classList.toggle('whole', m === 'universe');
@@ -411,7 +475,7 @@ export async function astro() {
       if (id === 'sky' && !deep.hidden) gallery();
       if (id === 'asteroids') showNear();
       if (id === 'sats') showPasses();
-      if (id === 'comets') {
+      if (id === 'comets' || id === 'launches') {
         parts.clear(); // the calendar was made without them
         showEvents();
       }
@@ -423,7 +487,7 @@ export async function astro() {
     problem = id => [`${O.FILES[id]} could not be loaded: ${D.failed[id]} `, again(id)];
   /** What is missing, above the picture. The rest goes on working. */
   function tell() {
-    const l = Object.keys(D.failed);
+    const l = Object.keys(D.failed).filter(id => id !== 'launches'); // the calendar says that one where it belongs
     notice.hidden = !l.length;
     set(
       notice,
@@ -724,7 +788,8 @@ export async function astro() {
             h(
               'p',
               { class: 'err' },
-              `“${q}” is not in the built-in list, and the search on the internet found nothing or could not be reached. Try a larger town nearby.`,
+              notAName(q) ||
+                `“${q}” is not in the built-in list, and the search on the internet found nothing or could not be reached. Try a larger town nearby.`,
             ),
           );
       },
@@ -740,6 +805,7 @@ export async function astro() {
             l,
             btn(`Look up “${q}” on the internet`, () => outside(q), 'sm'),
           );
+        if (q === S.place.name) return set(out); // "My location" and "your pin 12 km from Oslo" are in no list
         outside(q);
       };
     return panel(
@@ -1054,12 +1120,14 @@ export async function astro() {
 
   /* ---- right: dates ---- */
   const KINDS = {
-      eclipses: 'Eclipses',
-      moon: 'Moon phases',
+      eclipses: 'Eclipses and transits',
+      moon: 'Moon phases and supermoons',
+      beside: 'The Moon beside planets and stars',
       planets: 'Planets',
       comets: 'Comets',
       meteors: 'Meteor showers',
-      seasons: 'Seasons',
+      launches: 'Rocket launches',
+      seasons: 'Seasons, and how far the Sun is',
     },
     whereB = h('p', { class: 'fine' }),
     eventB = h('ul', { class: 'list' }),
@@ -1105,10 +1173,12 @@ export async function astro() {
     /** The events after a moment, or the number of the first part that has to be worked out before they are known. */
     eventsFrom = (t, n, want) => {
       const out = [];
-      // the rarest kinds that can be chosen come about twice a year: eclipses, and comets while their orbits are known
-      for (let k = Math.floor(t / PART); k < t / PART + (want === 'comets' ? 60 : 180) && k * PART < RANGE[1]; k++) {
+      // the rarest kinds that can be chosen come about twice a year: eclipses, and comets while their orbits are known.
+      // Launches are known for a few weeks
+      const reach = { comets: 60, launches: 4 }[want] || 180;
+      for (let k = Math.floor(t / PART); k < t / PART + reach && k * PART < RANGE[1]; k++) {
         if (!parts.has(k)) return k;
-        out.push(...parts.get(k).filter(e => e.t > t && (!want || e.kind === want)));
+        out.push(...parts.get(k).filter(e => e.t > t && (want ? e.kind === want : !e.minor)));
         if (out.length > n) break;
       }
       return out;
@@ -1127,11 +1197,22 @@ export async function astro() {
       return `From ${p}: ${what}. ${c.late ? `Already going on at sunrise, ${hour(c.from)}` : `Begins ${hour(c.from)}`}, most at ${hour(c.t)}, ${c.soon ? `still going on at sunset, ${hour(c.to)}` : `ends ${hour(c.to)}`}.`;
     }
     const upAt = [e.ecl.from, e.ecl.t, e.ecl.to].filter(Boolean).filter(d => height('moon', d)[0] > 0).length,
-      hidden = e.ecl.type === 'faint' ? 'Only a slight shade on the Moon. ' : '',
+      hidden =
+        e.ecl.type !== 'faint'
+          ? ''
+          : e.ecl.shade < 0.6
+            ? 'The shade is too weak to be seen. '
+            : 'Only a slight shade on the Moon. ',
       span = `${{ total: 'Total', partial: 'In the dark shadow', faint: 'In the shade' }[e.ecl.type]} from ${hour(e.ecl.from)} to ${hour(e.ecl.to)}. `;
     return (
       hidden + span + (upAt === 0 ? `Below the horizon in ${p}` : `The Moon is up in ${p}${upAt === 3 ? '' : ' for part of it'}`)
     );
+  }
+  /** When a planet crosses the Sun, and whether the Sun is up then. */
+  function crossText({ cross: c }) {
+    const up = [c.from, c.t, c.to].filter(d => height('sun', d)[0] > 0).length,
+      p = S.place.name;
+    return `From ${hour(c.from)} to ${hour(c.to)}. The Sun is ${up ? '' : 'not '}up in ${p}${up && up < 3 ? ' for part of it' : ''}. Only for a telescope with a filter made for the Sun.`;
   }
   let eventKey = '',
     working = 0;
@@ -1149,7 +1230,7 @@ export async function astro() {
         const [a, b] = [l * PART, (l + 1) * PART - 1];
         parts.set(
           l,
-          [...events(a, b), ...cometEvents(D.comets, a, b)].sort((x, y) => x.t - y.t),
+          [...events(a, b), ...cometEvents(D.comets, a, b), ...launchEvents(D.launches, a, b)].sort((x, y) => x.t - y.t),
         );
         showEvents();
       });
@@ -1187,14 +1268,24 @@ export async function astro() {
               },
             },
             h('span', { class: 't' }, e.title),
-            h('span', { class: 's' }, when(e.t, true)),
-            (e.note || e.ecl) && h('span', { class: 's' }, e.ecl ? eclipseText(e) : e.note),
+            h('span', { class: 's' }, e.rough ? day(e.date || e.t) : when(e.t, true)),
+            (e.note || e.ecl || e.cross) && h('span', { class: 's' }, e.ecl ? eclipseText(e) : e.cross ? crossText(e) : e.note),
           ),
         ),
       ),
+      !l.length && h('li', h('p', { class: 'note' }, nothing())),
     );
     set(moreB, l.length > many && btn('Show more', () => ((many += 25), showEvents(true)), 'sm'));
   }
+  /** Why the list is empty. */
+  const nothing = () =>
+    kind.value !== 'launches'
+      ? 'Nothing of this kind is known after the date shown.'
+      : D.failed.launches
+        ? problem('launches')
+        : !D.ready.launches
+          ? 'The list of launches is on its way.'
+          : `Launches are only known for the next weeks. This list is from ${day(D.ready.launches.updated)}.`;
   /* ---- when the space stations can be seen ---- */
   const coming = { key: '', from: 0, list: [], done: false };
   let many2 = 5;
@@ -1326,15 +1417,26 @@ export async function astro() {
               h(
                 'p',
                 { class: 'fine' },
-                `Everything known that comes within 7.5 million km until ${day(first + 60 * DAY)}, and after that the larger ones that come within 3 million km until ${day(first + 3650 * DAY)}. From JPL, copied on ${day(first)}.`,
+                `Everything known that comes within 7.5 million km until ${day(first + 60 * DAY)}, and after that the larger ones that come within 3 million km until ${day(first + 3650 * DAY)}. From JPL, copied on ${day(first)}. Most sizes are worked out from the brightness, because nobody knows how dark the ground there is.`,
               ),
               S.t < first - 2 * DAY && h('p', { class: 'note' }, 'The list has nothing before that day.'),
               l.length
                 ? table(
                     [
-                      { t: 'Name', f: x => x[0] },
+                      { t: 'Name and size', f: x => [x[0], h('small', O.sizeOf(x))] },
                       { t: `When (${zoneName(E.time(l[0][5]))})`, f: x => when(E.time(x[5])) },
-                      { t: 'Distance', n: 1, f: x => ((x[2] * E.AU) / 384400).toFixed(1) + ' × Moon' },
+                      {
+                        t: 'Distance and speed',
+                        n: 1,
+                        f: x => {
+                          const moons = (x[2] * E.AU) / 384400;
+                          return [
+                            `${moons.toFixed(moons < 1 ? 2 : 1)}\u00a0×\u00a0Moon`,
+                            h('small', `${x[3].toFixed(1)} km/s`),
+                            moons < 1 && h('span', { class: 'tag warn' }, 'Closer than the Moon'),
+                          ];
+                        },
+                      },
                     ],
                     l,
                     {
@@ -1391,7 +1493,7 @@ export async function astro() {
         new Promise(r => (onLeave = r)),
         new Promise(r => setTimeout(r, 30e3)),
       ]);
-    Promise.all(['sky', 'craft', 'asteroids'].map(fetchFile)).then(() => fetchFile('comets'));
+    Promise.all(['sky', 'craft', 'asteroids', 'launches'].map(fetchFile)).then(() => fetchFile('comets'));
   });
   return {
     el,

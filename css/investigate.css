@@ -85,6 +85,25 @@
   background: var(--sheet);
 }
 
+/* the searches in posts and headlines */
+.choices select {
+  flex: 1 1 130px;
+}
+.acts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.same summary {
+  padding: 4px 0;
+  color: var(--faint);
+  cursor: pointer;
+}
+.older {
+  justify-content: center;
+  margin: 12px 0 4px;
+}
+
 /* the side: an item, its links and its lookups */
 .panel h3.seltitle {
   font-size: 18px;
@@ -149,6 +168,20 @@
 .fine.warn,
 .note.warn {
   color: var(--warn);
+}
+/* a site that was reported for phishing: words in place of the link */
+.alarm {
+  margin: 6px 0;
+  padding: 7px 10px;
+  border: 1px solid var(--bad);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--bad);
+  font-weight: 600;
+}
+.noopen .bad,
+.said dd.bad {
+  color: var(--bad);
 }
 .swatch {
   width: 24px;
@@ -225,6 +258,9 @@
   .qa {
     max-height: 60vh;
   }
+  .tries .btn {
+    min-height: 40px;
+  }
 }
 @media print {
   .casetab > .tabs {
@@ -289,6 +325,28 @@
 .fine.more:not([open]) summary::after {
   content: ' … more';
   color: var(--hot2);
+}
+.brief {
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sheet);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.brief dt {
+  color: var(--faint);
+  font-size: 13px;
+}
+.brief dd {
+  margin: 0;
+  color: var(--text);
+}
+.brief .unknown {
+  color: var(--dim, var(--faint));
 }
 .said {
   display: flex;
@@ -686,5 +744,397 @@
     min-height: 40px;
     margin: -8px 0 -4px; /* a finger needs the height, the eye does not */
     padding: 0 14px;
+  }
+}
+
+/* the parts of Investigate: a name and under it what the trade calls it, groups apart from each other */
+.tabbar {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.subbar .tabbar .tabs {
+  gap: 2px;
+  padding: 3px 4px 4px 8px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.tabbar .tabs button {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  min-height: 38px;
+  padding: 3px 12px;
+  border-radius: 12px;
+  line-height: 1.15;
+  text-align: left;
+}
+.tabbar small {
+  display: block;
+  font: 400 12px/1.2 var(--body);
+  letter-spacing: 0;
+  color: var(--faint);
+}
+.tabbar [aria-selected='true'] small,
+.tabbar [aria-current] small {
+  color: #d9cdf2;
+}
+.tabbar .tight small {
+  display: none;
+}
+.tabbar .tight button {
+  padding: 3px 8px;
+}
+.tabbar .tight [aria-haspopup] {
+  column-gap: 6px;
+}
+.tabbar .begins {
+  position: relative;
+  margin-left: 11px;
+}
+.tabbar .begins::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 7px;
+  bottom: 7px;
+  width: 1px;
+  background: linear-gradient(#b9a2e800, #b9a2e866, #b9a2e800);
+}
+.tabbar .tabs [aria-haspopup] {
+  grid-template-columns: auto auto;
+  column-gap: 9px;
+  align-items: center;
+}
+.tabbar [aria-current] {
+  color: #fff;
+  background-color: var(--lit);
+  box-shadow: var(--ring);
+}
+.tabbar .down {
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  rotate: 45deg;
+  opacity: 0.75;
+}
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .subbar:has(.tabbar) {
+    flex-wrap: nowrap;
+  }
+  .subbar .tabbar .tabs {
+    padding: 2px 0 4px 6px;
+  }
+  .tabbar .tabs button {
+    min-height: 44px;
+  }
+  .subbar .tabbar + .caseid {
+    flex: 0 1 auto;
+    max-width: 52%;
+    margin: 0;
+    padding: 0 4px;
+  }
+}
+/* the searches of a part: all in sight, on two lines when they need it */
+.desk .stack .panel .col > .tabs {
+  flex-wrap: wrap;
+  padding: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Around a place */
+.goto.full input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.around tr > td:nth-of-type(1) .fine {
+  white-space: nowrap;
+}
+.around table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.around th {
+  text-align: left;
+  font-weight: 500;
+}
+.around thead th {
+  padding: 4px 10px 6px 0;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.around .of th {
+  padding: 14px 0 4px;
+  font: 600 14px/1.3 var(--head);
+  color: var(--dim);
+}
+.around td,
+.around tbody th[scope='row'] {
+  padding: 6px 10px 6px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.around .more {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.around .more::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 0 1px;
+  border: solid var(--dim);
+  border-width: 0 1.6px 1.6px 0;
+  rotate: -45deg;
+  transition: rotate 0.2s;
+}
+.around .more[aria-expanded='true']::before {
+  rotate: 45deg;
+}
+.around td .fine {
+  margin: 0;
+}
+.around .does {
+  text-align: right;
+  white-space: nowrap;
+  padding-right: 0;
+}
+.around .does .btn + .btn {
+  margin-left: 5px;
+}
+.around .nearby > td {
+  padding: 2px 0 12px 20px;
+}
+@media (max-width: 860px) {
+  .around thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .around table,
+  .around tbody,
+  .around .nearby,
+  .around .nearby > td {
+    display: block;
+  }
+  .around tr:not(.nearby) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 14px;
+    padding: 6px 0 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .around tr.of {
+    border: 0;
+    padding-bottom: 0;
+  }
+  .around td,
+  .around tbody th[scope='row'] {
+    border: 0;
+    padding: 0;
+  }
+  .around th[scope='row'] {
+    flex: 1 1 100%;
+  }
+  .around .more,
+  .around .btn {
+    min-height: 40px;
+  }
+  .around td[data-t]:not(:empty)::before {
+    content: attr(data-t) ' ';
+    color: var(--faint);
+    font-size: 12.5px;
+  }
+  .around td[data-t]:empty {
+    display: none;
+  }
+  .around .does {
+    flex: 1 1 100%;
+    margin-top: 4px;
+    text-align: left;
+  }
+  .around .nearby > td {
+    padding-left: 12px;
+  }
+}
+
+/* sites that only the reader can look at */
+.byhand {
+  margin-top: 14px;
+}
+.byhand ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.byhand li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 3px 1px 12px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+}
+.byhand li a {
+  margin-right: 6px;
+}
+.byhand .btn {
+  min-width: 30px;
+  padding: 3px 0;
+  border-color: transparent;
+  background: none;
+  color: var(--dim);
+}
+.byhand .yes[aria-pressed='true'] {
+  color: var(--good);
+  background: #7fe0a822;
+}
+.byhand .no[aria-pressed='true'] {
+  color: var(--bad);
+  background: #ff7a8a22;
+}
+.byhand .not a {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+@media (max-width: 860px), (pointer: coarse) {
+  .byhand .btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* what each typed line is taken for, before it is added */
+.guessed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.guessed:empty {
+  display: none;
+}
+.guessed .grow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+.guessed .fine.grow {
+  white-space: normal;
+}
+.guessed select {
+  flex: none;
+  width: 46%;
+  min-height: 32px;
+  padding-block: 3px;
+  font-size: 13px;
+}
+@media (pointer: coarse) {
+  .guessed select {
+    min-height: 40px;
+  }
+}
+
+/* what waits for an answer about the chosen item */
+.asks {
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: #b78ef614;
+}
+.asks p {
+  margin: 0 0 8px;
+}
+dialog.wide {
+  width: min(1100px, calc(100vw - 24px));
+}
+.choose {
+  width: 100%;
+  border-collapse: collapse;
+}
+.choose th {
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.choose th,
+.choose td {
+  padding: 7px 9px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.choose tbody tr {
+  cursor: pointer;
+}
+.choose tbody tr:hover {
+  background: #b78ef612;
+}
+.choose input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+}
+.choose td {
+  overflow-wrap: anywhere;
+}
+/* stays in view below a long table */
+.choosefoot {
+  position: sticky;
+  bottom: -2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0 14px;
+  background: linear-gradient(#0000, #1f192b 12px);
+}
+/* on a narrow screen each entry is a block: its name, and what is known below it */
+@media (max-width: 700px) {
+  .choose,
+  .choose tbody {
+    display: block;
+  }
+  .choose thead {
+    display: none;
+  }
+  .choose tbody tr {
+    display: grid;
+    grid-template-columns: 34px 1fr;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .choose td {
+    grid-column: 2;
+    padding: 1px 0;
+    border: 0;
+  }
+  .choose td:first-child {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+  }
+  .choose td.none {
+    display: none;
+  }
+  .choose td[data-t]:not([data-t='Name'])::before {
+    content: attr(data-t) ': ';
+    color: var(--dim);
   }
 }

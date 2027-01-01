@@ -4,26 +4,27 @@ import * as G from './model.js';
 import { M, bus, KINDS, kindName, guess } from './model.js';
 import { RECIPES, pagesLeft } from './lookups.js';
 import { recipe, jobs } from './jobs.js';
-import { learnPlaces, valid, SAMPLE } from './kinds.js';
+import { aKind, kindWord, learnPlaces, pieces, read, valid, ways, SAMPLE } from './kinds.js';
 import { saveMenu, openFile } from './files.js';
 import { copyBox } from './copies.js';
 import { showBin } from './bin.js';
 // The left side of the graph: adding things, step-by-step lookups, and the saved investigations.
 const MOST = 5000; // items added in one go
-/** "3 websites, 2 addresses" for a list of kinds. */
+/** "3 × website, 2 × IP address" for a list of kinds. */
 const tally = l => {
   const m = new Map();
   for (const k of l) m.set(k, (m.get(k) || 0) + 1);
   return [...m]
     .sort((a, b) => b[1] - a[1])
-    .map(([k, n]) => `${num(n)} × ${kindName(k).toLowerCase()}`)
+    .map(([k, n]) => `${num(n)} × ${kindWord(k)}`)
     .join(', ');
 };
+const ROWS = 8; // how many of the things that were typed are listed with their kind
 function addPanel() {
   const ta = h('textarea', {
       placeholder: 'One per line:\nexample.org\n8.8.8.8\nAcme Holdings Ltd\n@username',
       'aria-label': 'Things to add, one per line',
-      onfocus: () => learnPlaces(),
+      onfocus: () => learnPlaces().then(look),
     }),
     kd = h(
       'select',
@@ -32,44 +33,132 @@ function addPanel() {
       Object.entries(KINDS).map(([k, v]) => h('option', { value: k }, v[0])),
     ),
     lk = h('p', { class: 'fine', 'aria-live': 'polite' }),
-    lines = () => [
-      ...new Set(
-        ta.value
-          .split('\n')
-          .map(x => x.trim())
-          .filter(Boolean),
+    seenB = h('div', { class: 'guessed', role: 'group', 'aria-label': 'What each of these is taken for' }),
+    ask = h('div', { class: 'tries' }), // "What is this?", for a text that could be anything
+    said = new Map(), // text -> kind: the answers
+    parted = new Map(), // line -> whether it is a list, where the person said so
+    kindOf = x => said.get(x) || guess(x),
+    split = x =>
+      x
+        .split(/[,;\t]/)
+        .map(y => y.trim())
+        .filter(Boolean),
+    /** The things in the box: [{ x: text, line }]. A line with a list in it gives several. */
+    things = () => {
+      const had = new Set(),
+        out = [];
+      for (const line of ta.value.split('\n').map(x => x.trim()))
+        for (const x of parted.get(line) === false ? [line] : parted.get(line) ? split(line) : pieces(line))
+          if (x && !had.has(x)) {
+            had.add(x);
+            out.push({ x, line });
+          }
+      return out;
+    };
+  let told = null, // the text the last message was about
+    every = false; // all are listed, not only the first ones
+  /** Asks about the first line that says nothing by its form. Who does not answer gets a topic, which can be changed later. */
+  function askKind(l) {
+    const x = !kd.value && l.slice(0, 50).find(({ x }) => !said.has(x) && guess(x) === 'topic')?.x;
+    set(
+      ask,
+      x && [
+        h('span', { class: 'fine' }, `What is “${x.slice(0, 60)}${x.length > 60 ? '…' : ''}”?`),
+        ...[...ways(x).kinds, 'vessel', 'event', 'topic']
+          .filter((k, i, l) => l.indexOf(k) === i)
+          .map(k =>
+            btn(
+              kindName(k),
+              () => {
+                said.set(x, k);
+                look();
+                ask.querySelector('button')?.focus() ?? add.focus();
+              },
+              'sm',
+            ),
+          ),
+      ],
+    );
+  }
+  /** What each line is taken for, with a press to change it, before anything is added. */
+  function drawSeen(l) {
+    const shown = kd.value ? [] : l.slice(0, every ? 200 : ROWS),
+      lists = kd.value ? [] : [...new Set(l.filter(t => t.x !== t.line).map(t => t.line))].slice(0, 5);
+    set(
+      seenB,
+      lists.map(line =>
+        h(
+          'div',
+          { class: 'row nowrap' },
+          h('span', { class: 'fine grow' }, `“${line.length > 50 ? line.slice(0, 48) + '…' : line}” is taken as a list.`),
+          btn('Keep as one', () => (parted.set(line, false), draw()), 'sm ghost'),
+        ),
       ),
-    ];
-  let told = null; // the text the last message was about
-  const look = debounce(() => {
+      shown.map(({ x, line }) => {
+        const k = kindOf(x),
+          s = h(
+            'select',
+            {
+              'aria-label': `What “${x}” is`,
+              onchange: () => {
+                said.set(x, s.value);
+                askKind(things());
+              },
+            },
+            Object.entries(KINDS).map(([v, t]) => h('option', { value: v, selected: v === k }, t[0])),
+          );
+        return h(
+          'div',
+          { class: 'row nowrap' },
+          h('span', { class: 'grow', title: x }, x),
+          // a name with a comma in it, or two names: only the person knows
+          x === line &&
+            split(x).length > 1 &&
+            k !== 'place' &&
+            k !== 'url' &&
+            btn('Split', () => (parted.set(line, true), draw()), 'sm ghost', { 'aria-label': `Take “${x}” as a list` }),
+          s,
+        );
+      }),
+      l.length > shown.length &&
+        !kd.value && [
+          h('p', { class: 'fine' }, `All ${num(l.length)}: ${tally(l.slice(0, MOST).map(t => kindOf(t.x)))}.`),
+          !every &&
+            btn(`List ${l.length > 200 ? 'the first 200' : `all ${l.length}`}`, () => ((every = true), draw()), 'sm ghost'),
+        ],
+    );
+  }
+  function draw() {
+    const l = things();
+    askKind(l);
+    if (!seenB.contains(document.activeElement) || document.activeElement.tagName !== 'SELECT') drawSeen(l);
     if (ta.value === told) return; // that message must not be written over
     told = null;
-    const l = lines();
-    lk.textContent = !l.length
-      ? ''
-      : (kd.value ? '' : `Looks like: ${tally(l.slice(0, MOST).map(guess))}.`) +
-        (l.length > MOST ? ` ${num(l.length)} lines: the first ${num(MOST)} are added, the rest stays in the box.` : '');
-  }, 200);
+    lk.textContent =
+      l.length > MOST ? `${num(l.length)} lines: the first ${num(MOST)} are added, the rest stays in the box.` : '';
+  }
+  const look = debounce(draw, 200);
   ta.oninput = kd.onchange = look;
   const add = btn(
     'Add',
     async () => {
-      const l = lines();
-      if (!l.length) return ta.focus();
+      if (!things().length) return ta.focus();
       add.disabled = true;
       await learnPlaces(); // so that “New York” is a place and not a person
       add.disabled = false;
-      const now = l.slice(0, MOST),
-        rest = l.slice(MOST),
+      const l = things(),
+        now = l.slice(0, MOST),
+        rest = l.slice(MOST).map(t => t.x),
         had = M.c.nodes.length,
         odd = [];
       G.step(`adding ${plural(now.length, 'item')}`);
       const n = [
         ...new Set(
           now
-            .map(x => {
-              const k = kd.value || guess(x),
-                o = G.add(k, x);
+            .map(({ x }) => {
+              const k = kd.value || kindOf(x),
+                { label, facts } = read(x, k),
+                o = G.add(k, label, { facts });
               if (o && kd.value && !valid(k, o.label)) odd.push(o.label);
               return o;
             })
@@ -80,14 +169,18 @@ function addPanel() {
       G.pick(n.map(x => x.id));
       const fresh = M.c.nodes.length - had,
         known = n.length - fresh;
-      G.log(`You added ${plural(fresh, 'item')}`);
       ta.value = told = rest.join('\n');
+      said.clear();
+      parted.clear();
+      every = false;
+      set(ask);
+      set(seenB);
       lk.textContent = [
         `${plural(fresh, 'item')} added.`,
         known ? `${num(known)} ${known === 1 ? 'was' : 'were'} on the graph already.` : '',
         rest.length ? `${num(rest.length)} lines are left in the box: press Add again.` : '',
         odd.length
-          ? `Not written like ${/^[aeiou]/i.test(kindName(kd.value)) ? 'an' : 'a'} ${kindName(kd.value).toLowerCase()}${SAMPLE[kd.value] ? ` (${SAMPLE[kd.value]})` : ''}, so most lookups will not work: ${odd.slice(0, 5).join(', ')}${odd.length > 5 ? ` and ${odd.length - 5} more` : ''}.`
+          ? `Not written like ${aKind(kd.value)}${SAMPLE[kd.value] ? ` (${SAMPLE[kd.value]})` : ''}, so most lookups will not work: ${odd.slice(0, 5).join(', ')}${odd.length > 5 ? ` and ${odd.length - 5} more` : ''}.`
           : '',
       ]
         .filter(Boolean)
@@ -95,7 +188,7 @@ function addPanel() {
     },
     'hot',
   );
-  return panel('Add to the graph', h('div', { class: 'col' }, ta, h('div', { class: 'row nowrap' }, kd, add), lk), {
+  return panel('Add to the graph', h('div', { class: 'col' }, ta, h('div', { class: 'row nowrap' }, kd, add), lk, ask, seenB), {
     id: 'gadd',
   });
 }

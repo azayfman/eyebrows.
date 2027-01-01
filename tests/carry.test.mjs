@@ -1,5 +1,5 @@
 // One place for the whole app: looked up once, it is there in Crime, Cameras, the Night sky and Geoint, and the card on the map leads on.
-import { serve, browser, context, open, checks, phone } from './lib.mjs';
+import { SLOW, serve, browser, context, open, checks, phone } from './lib.mjs';
 const { base, close } = await serve(),
   br = await browser({ maps: true }),
   { check, done } = checks('carry');
@@ -14,7 +14,7 @@ for (const [on, opts] of [
     go = hash => p.evaluate(h => (location.hash = h), hash),
     /** Whether something comes true on the page. */
     comes = (f, x) =>
-      p.waitForFunction(f, x, { timeout: 25000 }).then(
+      p.waitForFunction(f, x, { timeout: 25000 * Math.min(SLOW, 3) }).then(
         () => true,
         () => false,
       ),
@@ -27,17 +27,20 @@ for (const [on, opts] of [
   await look('Chicago');
   check(
     `${on}: the card of a place leads on to the other parts`,
-    (await p.locator(card + ' button').allTextContents()).join() === 'Crimes,Cameras,Night sky,Open in Geoint',
+    (await p.locator(card + ' button').allTextContents()).join() === 'Crimes,Cameras,Night sky,Open in Geolocation',
     await p.locator(card + ' button').allTextContents(),
   );
 
   // looked up once, and then only the parts are opened
   await go('#/cameras');
   check(
-    `${on}: Cameras offers it`,
-    await comes(() =>
-      [...document.querySelectorAll('.camscreen button')].some(b => b.textContent === 'Near Chicago' && b.offsetWidth),
+    `${on}: Cameras begins with it`,
+    await comes(
+      () =>
+        document.querySelector('.camhead')?.textContent === 'Near Chicago' &&
+        /^#\/cameras\/41\.\d+,-87\.\d+,Chicago$/.test(location.hash),
     ),
+    p.url(),
   );
   await go('#/astro/sky');
   check(`${on}: the Night sky is the one over it`, await comes(() => document.querySelector('#astroplace')?.value === 'Chicago'));
@@ -57,7 +60,7 @@ for (const [on, opts] of [
   for (const [place, button, right] of [
     ['Denver', 'Cameras', () => /Denver/.test(document.querySelector('.camhead')?.textContent)],
     ['Boston', 'Night sky', () => location.hash === '#/astro/sky' && document.querySelector('#astroplace')?.value === 'Boston'],
-    ['Seattle', 'Open in Geoint', () => /Shown: Seattle/.test(document.querySelector('.desk')?.textContent)],
+    ['Seattle', 'Open in Geolocation', () => /Shown: Seattle/.test(document.querySelector('.desk')?.textContent)],
     ['Houston', 'Crimes', () => /^#\/map\/crime\/29\.\d+,-95\.\d+,Houston$/.test(location.hash)],
   ]) {
     await go('#/map/world');
@@ -81,7 +84,7 @@ for (const [on, opts] of [
   c.on('request', r => /41\.87|-87\.6/.test(decodeURIComponent(r.url() + (r.postData() || ''))) && asked.push(r.url()));
   const { p, errs } = await open(c, base, '#/cameras'),
     comes = f =>
-      p.waitForFunction(f, null, { timeout: 25000 }).then(
+      p.waitForFunction(f, null, { timeout: 25000 * Math.min(SLOW, 3) }).then(
         () => true,
         () => false,
       ),

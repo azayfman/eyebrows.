@@ -58,10 +58,11 @@ export async function holder(n, t) {
     const r = await t.ask('ENS (ensideas.com)', 'https://api.ensideas.com/ens/resolve/' + Q(a.toLowerCase()));
     if (ENS.test(a))
       return r.address
-        ? { items: [{ kind: 'crypto', label: r.address, rel: 'points to', c: 3 }] }
+        ? { by: 'ENS', items: [{ kind: 'crypto', label: r.address, rel: 'points to', c: 3 }] }
         : { note: 'This name points to no address, or nobody has registered it.' };
     return r.name
       ? {
+          by: 'ENS',
           items: [{ kind: 'crypto', label: r.name, rel: 'calls itself', c: 2 }],
           note: 'The holder chose this name, so it proves nothing about who they are.',
         }
@@ -81,6 +82,7 @@ export async function holder(n, t) {
     rest = (l?.addresses || []).filter(x => x.address !== a).sort((x, y) => y.incoming_txs - x.incoming_txs),
     many = l?.addresses_count > 1000;
   return {
+    by: W,
     facts: {
       'Name of the wallet': mixed ? '' : r.label,
       'Addresses in the wallet': l && num(l.addresses_count),
@@ -126,6 +128,8 @@ const partners = (m, known) => {
   l.fact = known.ready && m.size ? (l.bad ? `${l.bad} of ${num(l.length)}` : `None of ${num(l.length)}`) : '';
   return l;
 };
+/* Who the partners are says the source of the movements; that one of them is on a list, this page finds by comparing. */
+const BOTH = { [FLAG]: 'This page, from the lists' };
 const count = (m, a) => a && m.set(a, (m.get(a) || 0) + 1);
 /**
  * Asks a computer of the Ethereum network itself what stands at an address: { contract, helper, sent }. sent: movements it
@@ -152,6 +156,7 @@ async function ethereum(a, t) {
     const r = await t.or404(t.ask('Ethplorer', `${E}getTxInfo/${Q(a)}?apiKey=freekey`));
     return r
       ? {
+          by: 'Ethplorer',
           facts: {
             'What it is': 'A movement on Ethereum',
             Date: when(r.timestamp * 1e3),
@@ -176,8 +181,11 @@ async function ethereum(a, t) {
     made = !!r.contractInfo?.creatorAddress || !!r.tokenInfo,
     MOST = 100; // it lists no more tokens than this
   for (const x of l || []) count(m, x.from?.toLowerCase() === a.toLowerCase() ? x.to : x.from);
-  const p = partners(m, known);
+  const p = partners(m, known),
+    CHAIN = 'Ethereum (PublicNode)';
   return {
+    by: 'Ethplorer',
+    from: { ...BOTH, 'Movements sent by it': CHAIN, ...(at && { 'What it is': CHAIN }) },
     facts: {
       'Balance (ETH)': r.ETH?.balance?.toFixed(4),
       'Movements sent by it': at?.sent == null || at.contract ? '' : num(at.sent),
@@ -214,6 +222,8 @@ async function tron(a, t) {
   for (const y of l?.data || []) count(m, y.from === a ? y.to : y.from);
   const p = partners(m, known);
   return {
+    by: 'TronGrid',
+    from: BOTH,
     facts: {
       'Balance (TRX)': ((x.balance || 0) / 1e6).toFixed(2),
       'Balance (USDT)': usdt ? (usdt / 1e6).toFixed(2) : '',
@@ -237,6 +247,8 @@ async function bitcoin(a, t) {
   const last = l?.find(x => x.status.block_time),
     p = partners(m, known);
   return {
+    by: src,
+    from: BOTH,
     facts: {
       [`Balance (${unit})`]: ((s.funded_txo_sum - s.spent_txo_sum) / 1e8).toFixed(6),
       [`Received in total (${unit})`]: (s.funded_txo_sum / 1e8).toFixed(4),

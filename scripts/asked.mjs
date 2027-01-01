@@ -353,11 +353,11 @@ export const UNASKED = Object.fromEntries(
       sanctionssearch.ofac.treas.gov science.nasa.gov search.gleif.org sensor.community service.ct.gov severeweather.wmo.int
       ssd.jpl.nasa.gov tfr.faa.gov thespacedevs.com tietopalvelu.ytj.fi tineye.com urlscan.io virksomhet.brreg.no web-whois.nic.it
       web.archive.org webwhois.cnnic.cn webwhois.denic.de whois.eurid.eu whois.jprs.jp worldview.earthdata.nasa.gov
-      www.accessdata.fda.gov www.bing.com www.cve.org www.digitraffic.fi www.dnsbelgium.be www.esa.int www.google.com www.iana.org
+      www.accessdata.fda.gov www.bing.com www.cve.org www.digitraffic.fi www.dnsbelgium.be www.esa.int www.flightaware.com www.flightradar24.com www.google.com www.iana.org
       www.mapillary.com www.marinetraffic.com www.n2yo.com www.ngdc.noaa.gov www.nhtsa.gov www.openstreetmap.org www.orsr.sk
       www.radio-browser.info www.rainviewer.com www.ransomware.live www.rues.org.co www.sec.gov www.sos.state.co.us
       www.submarinecablemap.com www.swpc.noaa.gov www.uen.gov.sg www.unhcr.org www.usaspending.gov www.usgs.gov www.virustotal.com
-      www.weather.gov xposedornot.com yandex.com zoom.earth`,
+      solucoes.receita.fazenda.gov.br wyszukiwarka-krs.ms.gov.pl www.weather.gov www.zefix.admin.ch xposedornot.com yandex.com zoom.earth`,
     'asked only through the relay of a reader, which the check does not have': 'api.adsb.lol api.gdeltproject.org data.sec.gov',
     'needs the key of a reader': 'api.shodan.io',
     'the player for videos, which says nothing to a page': 'www.youtube-nocookie.com www.youtube.com',

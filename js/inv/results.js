@@ -1,11 +1,14 @@
 import { h, set, panel, btn, link, download, plural, spinner, compact, toast, tabs, csv } from '../core/dom.js';
 import * as G from './model.js';
 import { kindName, clean } from './model.js';
-import { byId, outs } from './lookups.js';
+import { shortAnswer } from './brief.js';
+import { byId, forKind, outs } from './lookups.js';
+import { account, BYHAND } from './accounts.js';
 import { short } from './ask.js';
 import { PICK } from './companies.js';
-import { differ } from './kinds.js';
+import { differ, given } from './kinds.js';
 import { put2graph } from './desk.js';
+import { pageLink, phished, risky } from './risky.js';
 // The Results panel of the searching screens: what each lookup found, in a fixed order, before any of it goes on the graph.
 const SURE = { 3: ['Certain', 'good'], 2: ['Likely', ''], 1: ['Name match only', 'warn'] };
 /** A file name from what was searched, in any script. */
@@ -50,7 +53,7 @@ function small(parts, most, sep = ' ') {
 }
 const sentences = s => s.split(/(?<=[.!?”])\s+(?=[\p{Lu}“"\d])/u);
 const web = v => /^https?:\/\//.test(v);
-const filled = o => Object.entries(o || {}).filter(([, v]) => v != null && v !== '');
+const filled = o => Object.entries(o || {}).filter(([, v]) => given(v));
 /** Keeps what is being read in its place while something is put in above it. */
 function still(list, change) {
   const box = [list.closest('.body'), document.querySelector('#view'), document.scrollingElement].find(
@@ -71,6 +74,7 @@ export function results(title) {
   let root = null, // { kind, label, given: details that came with a chosen entry, lat, lon }
     ids = [], // the lookups of this search, in the order they are listed
     chosen = null, // { label, facts, id, src }: the entry that the person said is the right one
+    unfold = false, // the list of further sources was opened
     view = 0, // 0 all, or only the results that are this sure
     turn = {}; // the search on screen; the answers to an earlier one are dropped
   /* id -> { rows, facts, note, deeper, failed, error, how, el, on }
@@ -79,11 +83,12 @@ export function results(title) {
   const found = new Map(),
     waiting = new Set(); // lookups that have not answered yet
   const head = h('div'),
+    brief = h('div'), // the short answer, for kinds that have one
     top = h('div'),
     list = h('div'),
     end = h('div'),
     start = h('p', { class: 'note' }, 'Results land here first. You choose what goes on the graph.'),
-    el = panel('Results', [head, top, list, end, start], { hide: false });
+    el = panel('Results', [head, brief, top, list, end, start], { hide: false });
   const all = () => ids.map(id => found.get(id)).filter(Boolean),
     rows = () => all().flatMap(g => g.rows),
     count = how => all().filter(g => g.how === how).length,
@@ -91,7 +96,11 @@ export function results(title) {
     seen = r => !view || r.sure === view,
     has = g => g.rows.length > 0 || g.facts.length > 0;
   /** What is known about the thing itself, for the next lookup: the first source in the list wins. */
+  /** Who says a detail: the lookup's source, or the one of its offices that it comes from. */
+  const saidBy = (id, k) => found.get(id)?.from[k] || byId(id).src;
   const known = () => Object.fromEntries([...all().flatMap(g => g.facts), ...filled(root.given)].reverse());
+  /** Which addresses must not be pressed: what the case calls phishing, and what was searched when a list names it. */
+  const bad = () => risky(G.M.c, phished(known()) ? [root.label] : []);
   const asked = () => ({ kind: root.kind, label: root.label, facts: known(), lat: root.lat, lon: root.lon });
 
   function add(l) {
@@ -100,14 +109,14 @@ export function results(title) {
       // what is known about it decides which one of this name in the case is meant, or that it is none of them
       n = G.add(root.kind, root.label, { lat: root.lat, lon: root.lon, by: title, like: known(), far: 30 }),
       of = new Map(); // lookup -> the item that its answer is about
-    for (const [k, v] of filled(root.given)) G.putFact(n, k, v, chosen.src);
+    for (const [k, v] of filled(root.given)) G.putFact(n, k, v, chosen?.src || title);
     for (const id of ids) {
       const facts = Object.fromEntries(found.get(id)?.facts || []),
         other = differ(n, { kind: n.kind, facts }); // two sources can mean two of one name
       if (other && l.length && !l.some(r => r.id === id)) continue;
       const m = other ? G.add(root.kind, root.label, { by: title, like: facts }) : n;
       // every detail keeps its source, and two sources that disagree both keep theirs
-      for (const [k, v] of Object.entries(facts)) G.putFact(m, k, v, byId(id).src);
+      for (const [k, v] of Object.entries(facts)) G.putFact(m, k, v, saidBy(id, k));
       G.dropTwins(m);
       of.set(id, m);
     }
@@ -134,7 +143,12 @@ export function results(title) {
     const { i } = r,
       details = [...filled(i.facts).filter(([k]) => k !== 'Title'), ...filled(i.about)]
         .filter(([, v]) => String(v) !== i.label)
-        .map(([k, v]) => `${k}: ${short(String(v))}`),
+        .map(
+          ([k, v]) =>
+            `${k}: ${short(String(v))
+              .trim()
+              .replace(/(?<!\.)\.$/, '')}`,
+        ),
       [word, look] = SURE[r.sure],
       name = i.facts?.Title || i.label,
       to = i.url || (web(i.label) ? i.label : ''),
@@ -147,7 +161,9 @@ export function results(title) {
       h(
         'div',
         { class: 'grow' },
-        to ? link(name, to, { class: 'name' }) : h('b', { class: 'name' }, name),
+        to && !bad()(to)
+          ? link(name, to, { class: 'name' })
+          : [h('b', { class: 'name' }, name), to && [' ', pageLink('', to, {}, () => true)]],
         h(
           'div',
           { class: 'fine' },
@@ -203,7 +219,17 @@ export function results(title) {
           'dl',
           { class: 'said' },
           g.facts.map(([k, v]) =>
-            h('div', h('dt', k), ' ', h('dd', web(v) ? link('Open', v, { 'aria-label': `Open: ${k}` }) : String(v))),
+            h(
+              'div',
+              h('dt', k),
+              ' ',
+              h(
+                'dd',
+                { class: phished({ [k]: v }) ? 'bad' : '' },
+                web(v) ? pageLink('Open', v, { 'aria-label': `Open: ${k}` }, bad()) : String(v),
+              ),
+              g.from[k] && h('span', { class: 'fine' }, ` ${g.from[k]}`),
+            ),
           ),
         ),
       l.map(rowEl),
@@ -232,6 +258,12 @@ export function results(title) {
             h('span', { class: 'tag' }, kindName(root.kind)),
           ),
           left.length > 0 && btn(view ? `Add these ${left.length} to graph` : 'Add all to graph', () => add(left), 'sm hot'),
+          all().some(g => g.route?.length > 1) &&
+            btn(
+              'Show on the map',
+              async () => (await import('./desk.js')).wayToMap(root.label, all().find(g => g.route).route),
+              'sm',
+            ),
           !l.length && all().some(has) && btn('Add to graph', () => add([]), 'sm hot'),
           (l.length > 0 || all().some(has)) && btn('Export', save, 'sm'),
         ),
@@ -302,7 +334,10 @@ export function results(title) {
       empty = quiet.filter(id => !failed.includes(id) && !unfit.includes(id)),
       able = ids.length - unfit.length,
       nothing = !waiting.size && ids.length > 0 && !all().some(has),
-      told = found.get(empty[0]);
+      told = found.get(empty[0]),
+      hand = root?.kind === 'username' && ids.includes('sweep'),
+      // what else can be asked about this, once the first answers are in
+      more = root && !waiting.size ? forKind(root.kind).filter(L => !ids.includes(L.id) && L.fits(asked())) : [];
     set(
       end,
       nothing &&
@@ -358,12 +393,41 @@ export function results(title) {
                 );
               }),
             ),
+      more.length > 0 &&
+        h(
+          'details',
+          { class: 'grp more', open: nothing || unfold, ontoggle: e => e.target.isConnected && (unfold = e.target.open) },
+          h('summary', `More sources: ${plural(more.length, 'lookup')} not asked yet`),
+          h(
+            'div',
+            { class: 'row' },
+            more.map(L => btn(L.name, () => also([L.id]), 'sm', { 'data-tip': `Asks ${L.src}` })),
+            more.length > 1 && btn('Ask them all', () => also(more.map(L => L.id)), 'sm hot'),
+          ),
+        ),
+      hand && byHand(),
       root &&
         h(
           'div',
           { class: 'row', style: { marginTop: '10px', gap: '3px 12px' } },
           h('span', { class: 'fine' }, 'On other sites:'),
-          outs(root).map(([t, u]) => link(t, u)),
+          outs(root)
+            .filter(([t]) => !hand || !BYHAND.some(x => x[0] === t))
+            .map(([t, u]) => link(t, u)),
+        ),
+    );
+  }
+  function drawBrief() {
+    const l = shortAnswer(root.kind, root.label, id =>
+      !ids.includes(id) ? undefined : waiting.has(id) ? 'waiting' : found.get(id),
+    );
+    set(
+      brief,
+      l.length > 0 &&
+        h(
+          'dl',
+          { class: 'brief', 'aria-label': 'Short answer' },
+          l.map(([q, a, known]) => h('div', h('dt', q), h('dd', { class: known ? '' : 'unknown' }, a))),
         ),
     );
   }
@@ -371,6 +435,7 @@ export function results(title) {
     el.classList.add('fill');
     start.remove();
     drawHead();
+    drawBrief();
     drawTop();
     still(list, () => (id ? drawGroup(id) : ids.forEach(drawGroup)));
     drawEnd();
@@ -386,7 +451,7 @@ export function results(title) {
       csv([
         ['Kind', 'Result', 'Link', 'How sure', 'Source', 'Details', 'Address'],
         ...ids.flatMap(id =>
-          (found.get(id)?.facts || []).map(([k, v]) => ['Detail', String(v), k, '', byId(id).src, '', web(v) ? v : '']),
+          (found.get(id)?.facts || []).map(([k, v]) => ['Detail', String(v), k, '', saidBy(id, k), '', web(v) ? v : '']),
         ),
         ...rows().map(r => [
           kindName(r.i.kind),
@@ -408,8 +473,52 @@ export function results(title) {
   /** Forgets what a lookup said, but not which of its results are on the graph already. */
   const forget = id => {
     const on = found.get(id)?.on;
-    found.set(id, { rows: [], facts: [], note: '', failed: [], on: on || new Set() });
+    found.set(id, { rows: [], facts: [], from: {}, note: '', failed: [], on: on || new Set() });
   };
+  const seenAt = site => account(site, root.label, { by: 'You looked', url: BYHAND.find(x => x[0] === site)[1](root.label) });
+  /** Writes down that the reader looked on a site: true when the account is there, false when it is not. The same again takes it back. */
+  function look(site, there) {
+    root.looked.get(site) === there ? root.looked.delete(site) : root.looked.set(site, there);
+    const g = found.get('sweep'),
+      i = seenAt(site),
+      key = [i.kind, i.label, i.rel].join('|');
+    g.rows = g.rows.filter(r => r.key !== key);
+    if (root.looked.get(site)) g.rows.push({ i, id: 'sweep', g, key, src: 'You looked', sure: 1 });
+    draw('sweep');
+    end.querySelector(`[data-look="${site}|${there}"]`)?.focus({ preventScroll: true });
+  }
+  /** The sites that only the reader can look at, in one row, each with "there" and "not there". */
+  const byHand = () =>
+    h(
+      'div',
+      { class: 'byhand' },
+      h('h4', 'Look yourself'),
+      h(
+        'p',
+        { class: 'fine' },
+        `These sites give an app like this one no answer. Open one, and tick whether ${root.label} is there: what you tick as there joins the results.`,
+      ),
+      h(
+        'ul',
+        BYHAND.map(([site, at]) => {
+          const was = root.looked.get(site),
+            tick = (there, sign, words) =>
+              btn(sign, () => look(site, there), 'sm ' + (there ? 'yes' : 'no'), {
+                'data-look': `${site}|${there}`,
+                'aria-pressed': String(was === there),
+                'aria-label': `${site}: ${words}`,
+                title: words,
+              });
+          return h(
+            'li',
+            { class: was === undefined ? '' : was ? 'there' : 'not' },
+            link(site, at(root.label)),
+            tick(true, '✓', 'the account is there'),
+            tick(false, '✕', 'no such account'),
+          );
+        }),
+      ),
+    );
   /** Takes down what a lookup has found, or has found so far. */
   function keep(id, r) {
     const g = found.get(id),
@@ -422,10 +531,12 @@ export function results(title) {
         // the officers of a company that may be this one are no surer than the company
         const over = i.on && g.rows.find(r => r.i.kind === i.on.kind && r.i.label === i.on.label),
           c = i.c in SURE ? i.c : 2;
-        g.rows.push({ i, id, g, key, src: i.by || L.src, over: over?.i.label, sure: Math.min(c, over?.sure ?? c) });
+        g.rows.push({ i, id, g, key, src: i.by || r.by || L.src, over: over?.i.label, sure: Math.min(c, over?.sure ?? c) });
       };
     g.rows = [];
     g.facts = filled(r.facts);
+    g.from = r.from || (r.by && r.by !== L.src ? Object.fromEntries(g.facts.map(([k]) => [k, r.by])) : {});
+    g.route = r.route;
     g.note = r.note || '';
     g.deeper = r.deeper;
     g.failed = r.failed || [];
@@ -435,6 +546,7 @@ export function results(title) {
       put(one);
       for (const [k, l, rel, c] of i.extra || []) put({ kind: k, label: l, rel, c: c || 1, by: i.by });
     }
+    if (id === 'sweep') for (const [site, there] of root.looked) if (there) put(seenAt(site));
     // the surest first, and otherwise in the order that the source gave
     g.rows.sort((a, b) => b.sure - a.sure);
   }
@@ -468,6 +580,12 @@ export function results(title) {
     waiting.delete(id);
     draw(id);
   }
+  /** Asks further lookups about the same thing; their answers come below the others. */
+  function also(more) {
+    ids.push(...more);
+    more.forEach(id => ask(id));
+    draw();
+  }
   function giveUp() {
     turn.stop.abort();
     turn.stop = new AbortController();
@@ -482,14 +600,15 @@ export function results(title) {
   /** Goes on with one of several entries of the same name: its number is known from here on. */
   const take = r =>
     run(root.kind, root.label, ids, { pick: { label: r.i.label, facts: { ...r.i.facts }, id: r.id, src: r.src } });
-  /** why: a word on how the text was understood. pick: the entry of an earlier search that the person chose. */
-  async function run(kind, label, which, { why, pick } = {}) {
+  /** why: a word on how the text was understood. given: what is known already, such as the number that was typed. pick: the entry of an earlier search that the person chose. */
+  async function run(kind, label, which, { why, pick, given } = {}) {
     turn.stop?.abort();
     const me = (turn = { stop: new AbortController() });
     chosen = pick || null;
-    root = { kind, label, why, given: pick?.facts || {} };
+    root = { kind, label, why, looked: new Map(), given: pick?.facts || given || {} };
     ids = [...which];
     view = 0;
+    unfold = false;
     found.clear();
     waiting.clear();
     list.replaceChildren();

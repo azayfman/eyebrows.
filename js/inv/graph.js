@@ -17,6 +17,7 @@ import {
   apartBy,
   nameOf,
 } from './model.js';
+import { kindWord } from './kinds.js';
 import { branchOrder } from './branches.js';
 import { forceSimulation, forceManyBody, forceLink, forceCollide, forceX, forceY } from '../../vendor/d3-force.js';
 const PATHS = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, new Path2D(v[2])]));
@@ -80,7 +81,8 @@ export function graphView(opts) {
     deg = new Map(),
     order = [],
     lines = [],
-    names = new Map(); // what stands under each item
+    names = new Map(), // what stands under each item
+    settling = null; // ids of the new items that are still looking for their place
   const shown = n => !n.hide && !hidden.has(n.kind),
     R = n => 17 + Math.min(13, Math.sqrt(deg.get(n.id) || 0) * 2.6),
     visible = () => M.c.nodes.filter(shown);
@@ -108,11 +110,12 @@ export function graphView(opts) {
       lines.push({ e, a, b, bend: i ? (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 26 * (e.a < e.b ? 1 : -1) : 0 });
     }
   }
-  const nameUnder = n => {
+  const nameUnder = (n, plain) => {
     // a narrow screen has room for more names when they are shorter
-    const k = (W < 500 ? 's' : 'l') + n.id;
+    const most = plain ? 34 : W < 500 ? 22 : 30,
+      k = most + n.id;
     let t = names.get(k);
-    if (t == null) names.set(k, (t = title(n, W < 500 ? 22 : 30)));
+    if (t == null) names.set(k, (t = title(n, most)));
     return t;
   };
   const widths = new Map();
@@ -126,7 +129,8 @@ export function graphView(opts) {
     }
     return w;
   };
-  /** Draws the graph into any canvas. s: { W, H, D, v }. plain: no selection, for pictures. */
+  /** Draws the graph into any canvas. s: { W, H, D, v }. plain: no selection, for pictures: an array that gets the items whose name
+      found no room. They have a number instead. */
   function draw(c, { W, H, D, v }, plain) {
     const sel = plain ? new Set() : M.sel,
       near = sel.size && sel.size < order.length ? new Set([...sel].flatMap(i => [...linked(i), i])) : null,
@@ -237,7 +241,8 @@ export function graphView(opts) {
         c.fill();
       }
     } else
-      for (const n of here) {
+      // the main items come last, so that no small one covers them
+      for (const n of [...here].reverse()) {
         const r = R(n),
           col = n.color || KINDS[n.kind][1],
           s = (r * 1.08) / 24;
@@ -305,7 +310,7 @@ export function graphView(opts) {
     for (const n of write) {
       const on = sel.has(n.id),
         weight = on ? 600 : 500,
-        t = nameUnder(n),
+        t = nameUnder(n, plain),
         w = widthOf(c, t, `${weight} 12px ${FONT}`) * z,
         r = dot(n),
         // under the item, or else over it or beside it. x and y: the middle of the name and its upper edge
@@ -318,13 +323,39 @@ export function graphView(opts) {
           [n.x - r - 4 * z - w / 2, n.y - 7.5 * z],
         ].filter(([x, y]) => x - w / 2 >= left - 1 && x + w / 2 <= right + 1 && y >= top && y + 15 * z <= low),
         box = ([x, y]) => [x - w / 2, y, x + w / 2, y + 15 * z],
+        /* Further away, where there is still room: a thin line leads there. */
+        away = () => {
+          for (let d = 20; d <= (hubs.has(n) ? 110 : 56); d += 18)
+            for (let i = 0; i < 8; i++) {
+              const a = Math.PI * (0.5 + i / 4),
+                x = n.x + Math.cos(a) * (r + d * z + (w / 2) * Math.abs(Math.cos(a))),
+                y = n.y + Math.sin(a) * (r + d * z) - 7.5 * z;
+              if (x - w / 2 < left || x + w / 2 > right || y < top || y + 15 * z > low || !free(box([x, y]))) continue;
+              return [x, y, true];
+            }
+        },
         at =
           places.find(p => free(box(p))) ||
+          ((plain || hubs.has(n)) && away()) ||
           // the main items are named even where that covers the dots of small ones
-          (hubs.has(n) && places.find(p => free(box(p), true))) ||
+          (hubs.has(n) && (places.find(p => free(box(p), true)) || places[0])) ||
           ((on || n === hover) && (places[0] || [n.x, n.y + r + 3]));
-      if (!at) continue;
+      if (!at) {
+        plain?.push(n);
+        continue;
+      }
       take(box(at));
+      if (at[2]) {
+        const [x, y] = [Math.max(at[0] - w / 2, Math.min(at[0] + w / 2, n.x)), at[1] + (at[1] > n.y ? 0 : 15 * z)],
+          q = r / (Math.hypot(x - n.x, y - n.y) || 1);
+        c.globalAlpha = faint(n) ? 0.15 : 0.5;
+        c.beginPath();
+        c.moveTo(n.x + (x - n.x) * q, n.y + (y - n.y) * q);
+        c.lineTo(x, y);
+        c.strokeStyle = INK;
+        c.lineWidth = z * 0.8;
+        c.stroke();
+      }
       c.globalAlpha = faint(n) ? 0.22 : 1;
       c.font = `${weight} ${size.toFixed(2)}px ${FONT}`;
       c.lineWidth = 3.5 * z;
@@ -334,6 +365,18 @@ export function graphView(opts) {
       c.fillText(t, at[0], at[1] + 11 * z);
     }
     c.globalAlpha = 1;
+    // a number on the item itself; what it stands for is written below the picture
+    plain?.forEach((n, i) => {
+      const t = String(i + 1),
+        s = Math.max(9.5, 9.5 / v.k),
+        r = dot(n),
+        w = widthOf(c, t, `600 9.5px ${FONT}`) * (s / 9.5) + s * 0.7;
+      c.fillStyle = INK;
+      c.fillRect(n.x - w / 2, n.y + r - s * 1.15, w, s * 1.25);
+      c.fillStyle = GROUND;
+      c.font = `600 ${s.toFixed(2)}px ${FONT}`;
+      c.fillText(t, n.x, n.y + r - s * 0.18);
+    });
     if (box && !plain) {
       c.setTransform(D, 0, 0, D, 0, 0);
       c.strokeStyle = HOTFILL;
@@ -373,12 +416,14 @@ export function graphView(opts) {
     if (fitting) fit();
     wake();
   }).observe(el);
-  const edges = l => {
+  /** The edges of the graph. names: with room for the whole name under each item, for pictures. */
+  const edges = (l, names) => {
     let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const n of l) {
-      a = Math.min(a, n.x);
+      const w = names ? Math.max(0, widthOf(g, nameUnder(n, true), `500 12px ${FONT}`) / 2 - 48) : 0;
+      a = Math.min(a, n.x - w);
       b = Math.min(b, n.y);
-      c = Math.max(c, n.x);
+      c = Math.max(c, n.x + w);
       d = Math.max(d, n.y);
     }
     return [a - 60, b - 45, c + 60, d + 55];
@@ -402,6 +447,7 @@ export function graphView(opts) {
     turn = 0;
   const halt = () => {
     sim?.stop();
+    settling = null;
     paused = rough = false;
     turn++;
     // what the simulation leaves behind on the items
@@ -409,6 +455,8 @@ export function graphView(opts) {
   };
   /** Lets items find their places. only: ids that may move; everything else stays where it is. */
   function organic(only) {
+    // results that come in quickly must not stop the ones before them halfway, on top of each other
+    if (only && settling && !M.c.hand) only = new Set([...settling, ...only]);
     halt();
     prepare();
     const l = visible(),
@@ -418,6 +466,7 @@ export function graphView(opts) {
       q = turn,
       refit = !only || !own;
     if (!l.length) return;
+    settling = only || null;
     rough = big;
     for (const n of l)
       if (n.pin || (only && !only.has(n.id))) {
@@ -736,7 +785,7 @@ export function graphView(opts) {
       if (n !== hover || e2 !== over) {
         cv.style.cursor = n || e2 ? 'pointer' : '';
         cv.title = n
-          ? `${nameOf(n)}, ${KINDS[n.kind][0].toLowerCase()}`
+          ? `${nameOf(n)}, ${kindWord(n.kind)}`
           : e2
             ? `${nameOf(node(e2.a))}: ${e2.label} ${nameOf(node(e2.b))}. Press to change this link.`
             : '';
@@ -953,7 +1002,7 @@ export function graphView(opts) {
       h(
         'div',
         h('p', { class: 'big' }, 'Nothing here yet'),
-        h('p', 'Add a name, a company, a website or an address,'),
+        h('p', 'Add a name, a company, a website or a place,'),
         h('p', 'or start one of the step-by-step lookups.'),
       ),
     );
@@ -999,7 +1048,8 @@ export function graphView(opts) {
     fitting = true;
     // a file from elsewhere may have no positions at all
     const [a, b, c, d] = edges(M.c.nodes);
-    if (M.c.nodes.length > 1 && c - a < 122 && d - b < 102) organic();
+    if ((M.loose.delete(M.c.id) && !M.c.hand) || (M.c.nodes.length > 1 && c - a < 122 && d - b < 102))
+      layout(M.c.layout, { quiet: true });
     requestAnimationFrame(fit);
   };
   bus.addEventListener('open', opened);
@@ -1038,6 +1088,14 @@ export function graphView(opts) {
       paint();
       return l;
     },
+    /** Goes closer to one item: as near as it takes to read its neighbours, and nearer with each further call. */
+    near(id) {
+      const n = node(id);
+      if (!n) return;
+      v = { x: -n.x, y: -n.y, k: Math.min(4, Math.max(1.2, v.k * 1.6)) };
+      own = true;
+      paint();
+    },
     show(id) {
       const n = node(id);
       if (!n) return;
@@ -1051,14 +1109,30 @@ export function graphView(opts) {
       prepare();
       const l = visible();
       if (!l.length) throw new Error('There is nothing on the graph to save.');
-      const [x0, y0, x1, y1] = edges(l),
+      const [x0, y0, x1, y1] = edges(l, true),
         w = Math.max(620, x1 - x0),
         t = y1 - y0,
-        k = Math.min(2, 7000 / Math.max(w, t)), // browsers refuse much larger pictures
-        foot = 46,
-        c = h('canvas', { width: Math.ceil(w * k), height: Math.ceil((t + foot) * k) }),
-        q = c.getContext('2d');
-      draw(q, { W: w * k, H: t * k, D: 1, v: { x: -(x0 + x1) / 2, y: -(y0 + y1) / 2, k } }, true);
+        view = k => ({ W: w * k, H: t * k, D: 1, v: { x: -(x0 + x1) / 2, y: -(y0 + y1) / 2, k } }),
+        cols = Math.max(1, Math.floor((w - 36) / 290)),
+        below = l => (l.length ? 30 + Math.ceil(l.length / cols) * 17 : 0), // the room for the list of numbers
+        // browsers refuse much larger pictures
+        fits = more => Math.min(2, 7000 / Math.max(w, t + more)),
+        foot = 46;
+      let k = fits(0);
+      // a list below makes the whole smaller, which can take the room from more names
+      for (let i = 0; i < 3; i++) {
+        const none = [];
+        draw(h('canvas', { width: 1, height: 1 }).getContext('2d'), view(k), none);
+        k = fits(below(none));
+      }
+      const rest = [],
+        c = h('canvas'),
+        q = c.getContext('2d'),
+        pen = h('canvas', { width: Math.ceil(w * k), height: Math.ceil(t * k) });
+      draw(pen.getContext('2d'), view(k), rest);
+      c.width = pen.width;
+      c.height = Math.ceil((t + foot + below(rest)) * k);
+      q.drawImage(pen, 0, 0);
       q.setTransform(k, 0, 0, k, 0, 0);
       q.fillStyle = INK;
       q.textAlign = 'left';
@@ -1086,6 +1160,16 @@ export function graphView(opts) {
         q.setLineDash([]);
         q.fillText(name, x + 41, t + 33);
         x += 60 + q.measureText(name).width;
+      }
+      if (rest.length) {
+        const rows = Math.ceil(rest.length / cols),
+          y = t + foot + 8;
+        q.font = '12px ' + FONT;
+        rest.forEach((n, i) => {
+          const at = 18 + Math.floor(i / rows) * 290;
+          q.fillText(i + 1, at, y + 8 + (i % rows) * 17);
+          q.fillText(title(n, 38), at + 30, y + 8 + (i % rows) * 17);
+        });
       }
       // the ground goes in behind everything
       q.setTransform(1, 0, 0, 1, 0, 0);

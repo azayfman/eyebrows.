@@ -138,7 +138,7 @@ const line = (r, { ring, color, says, open }) =>
       'button',
       { type: 'button', class: 'item crimeitem', 'data-id': r.id, onclick: () => open(r) },
       h('i', { class: ring ? 'ringed' : '', style: { '--lc': color } }),
-      h('span', { class: 't' }, r.what, r.detail && h('span', { class: 'more' }, ` ${r.detail}`)),
+      h('span', { class: 't' }, r.what, r.detail && h('span', { class: 'more', lang: r.s.lang }, ` ${r.detail}`)),
       h('span', { class: 's' }, says(r).filter(Boolean).join(', ')),
     ),
   );
@@ -667,7 +667,7 @@ export function near(ctx, wish) {
   const there = h('span', { class: 'row' }),
     offer = () => {
       const p = here(),
-        other = p?.name && p.by !== 'crime' && !same(p, now.at);
+        other = p && p.by !== 'crime' && !same(p, now.at);
       there.hidden = !other;
       // on a phone the board is left with the results in sight and the search above them, so it stands under their first line
       (compact() ? head : me).after(there);
@@ -716,7 +716,7 @@ export function near(ctx, wish) {
   // a visit without a place begins with the one that was looked at in another part of the app
   const elsewhere = () => {
       const p = here();
-      return !now.at && p?.name && !p.own ? p : null;
+      return !now.at && p && !p.own ? p : null;
     },
     first = wish || inAddress() || elsewhere();
   // so does one that goes on after the reader was there and has not had a place yet

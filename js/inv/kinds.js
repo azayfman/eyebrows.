@@ -1,5 +1,7 @@
 import { fold } from '../core/dom.js';
 import { parseCoords } from '../core/coords.js';
+import { byCode } from './wmi.js';
+import { FIRST as GIVEN, FAMILY } from './names.js';
 import { STATES, km } from '../core/geo.js';
 import { snap } from '../core/net.js';
 // What kinds of item there are, how to tell them apart, and when two texts mean the same thing.
@@ -11,8 +13,8 @@ export const KINDS = {
     'M4 21V5l8-3v19zM13 9h7v12h-7zM6.5 7h2v2h-2zM6.5 11h2v2h-2zM6.5 15h2v2h-2zM15.5 12h2v2h-2zM15.5 16h2v2h-2z',
   ],
   domain: ['Website', '#57e0a5', 'M12 2a10 10 0 1 0 .01 0zM12 4c2 2 3 5 3 8s-1 6-3 8c-2-2-3-5-3-8s1-6 3-8zM4 11h16v2H4z'],
-  ip: ['Address', '#7fd4ff', 'M3 4h18v7H3zM3 13h18v7H3zM6 6.5h3v2H6zM6 15.5h3v2H6z'],
-  asn: ['Network', '#6fa8ff', 'M12 2l3 3-3 3-3-3zM5 14l3 3-3 3-3-3zM19 14l3 3-3 3-3-3zM11 8h2v5h5v2H6v-2h5z'],
+  ip: ['IP address', '#7fd4ff', 'M3 4h18v7H3zM3 13h18v7H3zM6 6.5h3v2H6zM6 15.5h3v2H6z'],
+  asn: ['Network (AS)', '#6fa8ff', 'M12 2l3 3-3 3-3-3zM5 14l3 3-3 3-3-3zM19 14l3 3-3 3-3-3zM11 8h2v5h5v2H6v-2h5z'],
   url: ['Page', '#9be8c6', 'M5 2h10l4 4v16H5zM8 9h8v2H8zM8 13h8v2H8zM8 17h5v2H8z'],
   email: ['Email', '#ffd873', 'M2 5h20l-10 8zM2 7.5l10 8 10-8V19H2z'],
   username: [
@@ -33,6 +35,11 @@ export const KINDS = {
   ],
   country: ['Country', '#e7a06b', 'M5 2h2v20H5zM8 3h12l-3 5 3 5H8z'],
   aircraft: ['Aircraft', '#b9d1ff', 'M12 1l2 7 8 5v2l-8-2-1 5 3 2v2l-4-1-4 1v-2l3-2-1-5-8 2v-2l8-5z'],
+  flight: [
+    'Flight',
+    '#9fc4ff',
+    'M2 17h20v2.5H2zM3 9l2-.6 3 2.3 4-1.1-5-6 2.4-.7 7.2 5.2 4-1.1c1.4-.4 2.6.1 2.8 1 .2.9-.6 1.8-2 2.2L6.6 14z',
+  ],
   vessel: ['Ship', '#7cc7d8', 'M11 2h2v4h5v6l4 1-3 7H5l-3-7 4-1V6h5zM8 8v3l4-1 4 1V8z'],
   vehicle: [
     'Vehicle',
@@ -40,8 +47,9 @@ export const KINDS = {
     'M6 6h12l2 6v7h-3v-2H7v2H4v-7zM7.5 8l-1 4h11l-1-4zM7 14.5a1 1 0 1 0 .01 0zM17 14.5a1 1 0 1 0 .01 0z',
   ],
   crypto: ['Wallet', '#f0b541', 'M3 6h15v3h3v10H3zM15 12v4h6v-4z'],
-  hash: ['File', '#c4b3ff', 'M6 2h8l5 5v15H6zM13 3.5V8h4.5z'],
-  cve: ['Weakness', '#ff7a7a', 'M12 2l10 19H2zM11 9v6h2V9zM11 16.5v2h2v-2z'],
+  bank: ['Bank account', '#d9c27a', 'M12 2l10 6v2H2V8zM4 11h3v7H4zM10.5 11h3v7h-3zM17 11h3v7h-3zM2 19h20v3H2z'],
+  hash: ['File fingerprint (hash)', '#c4b3ff', 'M6 2h8l5 5v15H6zM13 3.5V8h4.5z'],
+  cve: ['Security flaw (CVE)', '#ff7a7a', 'M12 2l10 19H2zM11 9v6h2V9zM11 16.5v2h2v-2z'],
   malware: [
     'Malware',
     '#ff5d6e',
@@ -54,6 +62,10 @@ export const KINDS = {
   note: ['Note', '#f1eef6', 'M4 3h16v12l-6 6H4zM7 7h10v2H7zM7 11h7v2H7z'],
 };
 export const kindName = k => KINDS[k]?.[0] || 'Item';
+/** The name of a kind inside a sentence: “website”, but “IP address”. */
+export const kindWord = k => kindName(k).replace(/^[A-Z](?![A-Z])/, x => x.toLowerCase());
+/** The same with its article: “a website”, “an IP address”. */
+export const aKind = k => `${/^[aeiou]/i.test(kindName(k)) ? 'an' : 'a'} ${kindWord(k)}`;
 
 /* ---- internet names ---- */
 // the endings in use, from IANA (29 Dec 2026); two-letter ones are the country codes
@@ -190,6 +202,7 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['united states of america', 'US'],
     ['uk', 'GB'],
     ['great britain', 'GB'],
+    ['britain', 'GB'],
     ['england', 'GB'],
     ['turkey', 'TR'],
     ['turkiye', 'TR'],
@@ -234,12 +247,19 @@ let towns;
 export const learnPlaces = (wait = 2500) =>
   Promise.race([
     (towns ||= snap('cities')
-      .then(({ data }) => data.forEach(c => c[5] > 1e5 && TOWNS.add(fold(c[0]))))
+      .then(({ data }) =>
+        data.forEach(c => {
+          // as it is written, and as words() gives it: “st. louis” and “st louis”
+          if (c[5] > 1e5) TOWNS.add(fold(c[0])).add(words(c[0]));
+        }),
+      )
       .catch(() => {
         towns = null;
       })),
     new Promise(ok => setTimeout(ok, wait)),
   ]);
+/** Whether these words, as words() gives them, are the name of a larger city, as far as their list is here already. */
+export const isTown = w => TOWNS.has(w);
 const SMALL = 'van|von|der|den|de|la|le|bin|ibn|al|el|da|di|do|dos|du|del|della|ter|ten|zu|af|av|y|e|bint|abu|ben',
   NAME = new RegExp(`^\\p{Lu}[\\p{L}'’.-]*(?:\\s(?:(?:${SMALL})\\s)*\\p{Lu}[\\p{L}'’.-]*){1,4}$`, 'u'),
   FORM =
@@ -256,6 +276,9 @@ const HEX = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{96}|[0-9a-f]{12
 export function guess(text) {
   const s = refang(String(text).trim());
   if (!s) return 'topic';
+  const no = numberOf(s);
+  if (no) return no.kind;
+  if (dated(s)) return 'event';
   if (/^https?:\/\/[^\s/]+/i.test(s)) return 'url';
   if (/^[^\s@]+@[^\s@]+$/.test(s) && isHost(s.split('@')[1])) return 'email';
   if (/^@[\w.-]+@[^\s@]+$/.test(s) && isHost(s.split('@')[2])) return 'account';
@@ -272,21 +295,182 @@ export function guess(text) {
   if (/\d[.,]\d|[°º]|\d\s*[NSEW]\b|^geo:|\+/i.test(s) && !/^\+[\d\s().-]+$/.test(s) && parseCoords(s)) return 'place';
   if (/^\d{1,2}[C-X]\s?[A-Z]{2}(?:\s?\d{2,5}){2}$/.test(s) && parseCoords(s)) return 'place';
   if (isPhone(s)) return 'phone';
-  if (isVin(s)) return 'vehicle';
   if (/^(?:N[1-9]\d{0,4}[A-HJ-NP-Z]{0,2}|[A-Z]{1,2}-[A-Z0-9]{3,5})$/.test(s) && !/^N\d{1,2}$/.test(s)) return 'aircraft';
-  if (FILES.test(s) && !/\s/.test(s)) return /\.(?:pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|txt|csv)$/i.test(s) ? 'document' : 'topic';
+  if (TAIL.test(s)) return 'aircraft';
+  // "node.js" is the name of a thing more often than that of a file
+  if (FILES.test(s) && !/\s/.test(s)) return /\.(?:js|ts|jsx|tsx|css|php|asp|jsp)$/i.test(s) ? 'topic' : 'document';
   const slash = s.search(/[/?#]/);
   if (slash > 0 && !/\s/.test(s) && isHost(s.slice(0, slash).replace(/:\d+$/, '')))
     return s.length - slash > 1 ? 'url' : 'domain';
   if (isHost(s.replace(/:\d{1,5}$/, ''))) return 'domain';
   if (countryOf(s)) return 'country';
   if (TOWNS.has(fold(s))) return 'place';
+  if (STREET.test(s)) return 'place';
+  if (SHIP.test(s)) return 'vessel';
   const parts = s.split(',');
+  if (parts.length === 2 && /\S\s+\d{1,4}\s?[a-z]?$/i.test(parts[0]) && TOWNS.has(fold(parts[1]))) return 'place';
   if (parts.length > 1 && parts.length < 4 && (TOWNS.has(fold(parts[0])) || countryOf(parts.at(-1)))) return 'place';
   if (FORM.test(s) || FORM_CASED.test(s)) return 'org';
   if (/^[A-Za-z0-9_.-]{3,30}$/.test(s) && /[\d_]|[a-z]\.[a-z]/.test(s) && /[a-z]/i.test(s)) return 'username';
-  if (NAME.test(s)) return s.split(/\s+/).some(w => WORDS.has(w.toLowerCase())) ? 'topic' : 'person';
+  const known = s.split(/[\s-]+/).some(w => GIVEN.has(fold(w)) || FAMILY.has(fold(w)));
+  if (NAME.test(s)) {
+    if (s.split(/\s+/).some(w => WORDS.has(w.toLowerCase()))) return 'topic';
+    // in capitals only, as lists of ships have them: a person when one of the words is a name that people have
+    return known || s !== s.toUpperCase() || !/[A-Z]/.test(s) ? 'person' : 'vessel';
+  }
+  if (/^\p{Lu}\p{L}+$/u.test(s) && GIVEN.has(fold(s))) return 'person';
   return /^\p{Lu}[\p{L}\p{N}&'’-]+$/u.test(s) && !WORDS.has(s.toLowerCase()) ? 'org' : 'topic';
+}
+/* Registrations that begin with a digit or have one in front, as in 9V-SMF, 9M-MRO, 4X-EKA and T7-ABC. */
+const TAIL =
+    /^(?:2|3[ABCDX]|4[KLORWX]|5[ABHNRTUVWXY]|6[OVWY]|7[OPQT]|8[PQR]|9[AGHJKLMNQSTUVY]|9XR|A[2-9]C?|C[2359]|D[246]|E[3-7]|H4|J[2-8]|P[24]|S[2579]|T[378]|V[2-8]|Z[36])-[A-Z]{3,4}$/i,
+  /* What stands before the name of a ship: MV Example, HMS Victory, MSC Oscar. */
+  SHIP = /^(?:M\/?V|M\/?T|M\/?Y|S\/?Y|F\/?V|MSC|CMA CGM|COSCO|HMS|HMAS|HMCS|INS|RMS|RRS|USS|USNS|USCGC)\s+\p{Lu}[\p{L}\d .'-]+$/u;
+/* A house number with a street, as it is written in English, and in German, French, Spanish and Italian. */
+const STREET =
+  /^\d{1,5}[a-z]?(?:\s?[-–/]\s?\d{1,5}[a-z]?)?,?\s+(?:\S+\s+){1,5}?(?:street|st|road|rd|avenue|ave|av|lane|ln|drive|dr|way|square|sq|place|pl|court|ct|boulevard|blvd|highway|hwy|terrace|parkway|pkwy|row|close|crescent|quay|plaza|gardens|mews|hill|circle|embankment|broadway)\b\.?(?:\s*$|\s*,|\s+\p{Lu})|^(?:\p{L}[\p{L}.-]*\s?){0,4}(?:stra(?:ß|ss)e|str\.|platz|allee|weg|gasse|damm|ufer|laan|straat|gade|gatan)\s+\d{1,4}\s?[a-z]?(?:\s*$|\s*,)|^(?:\d{1,4}(?:\s?bis)?,?\s+)?(?:rue|avenue|boulevard|quai|place|via|viale|piazza|corso|calle|carrer|paseo|plaza|avenida|rua|praça)\s+(?:\p{L}[\p{L}'’.-]*\s*){1,6},?\s*\d{1,4}(?:\s*$|\s*,)|^\d{1,4}(?:\s?bis)?,?\s+(?:rue|avenue|boulevard|quai|place|impasse|allée)\s+\p{L}/iu;
+/* Airlines by their two signs (on tickets) and three letters (on the radio): "AB123" alone could be anything. */
+const TICKET = new Set(
+    'AA AC AF AH AI AK AM AR AS AT AV AY AZ BA BG BI BR BT BX B6 CA CI CM CX CZ DE DL DY D8 EI EK EN ET EW EY FD FI FR FX FZ F9 GA GF GK G3 G4 G9 HA HO HU HV HX HY IB IR IX I2 JD JL JQ JU JX J2 KC KE KK KL KM KQ KU KX LA LG LH LJ LO LS LX LY ME MF MH MM MS MU NH NK NX NZ OA OD OK OS OU OZ PC PD PG PK PR PS PW PX PY QF QP QR QS QZ RJ RO RX SA SG SK SL SN SQ SU SV SY TG TK TO TP TR TS TU TW UA UK UL UP UU UX U2 VA VB VF VJ VN VS VT VY VZ WB WF WM WN WS WY W4 W6 W9 XJ XQ XY YX ZE ZH Z0 Z2 2B 3K 3U 4U 5J 5X 5Y 6E 7C 7G 8M 9C 9W'.split(
+      ' ',
+    ),
+  ),
+  RADIO = new Set(
+    'AAL AAR AAY ABX ABY ACA AEA AFL AFR AIC ALK AMC AMU AMX ANA ANG ANZ ARG ASA ASL AUA AUI AVA AXM AZE AZU BAW BBC BCS BEL BHA BKP BTI CAL CAO CCA CEB CES CFC CFE CFG CHH CLX CMP CPA CQH CRK CSA CSC CSN CSZ CTM CTN CXA DAH DAL DHK DKH DLA DLH EIN EJA EJU ELY ETD ETH EVA EWG EXS EZS EZY FDB FDX FFT FIN GAF GEC GFA GIA GLO GTI GWI HAL HVN IBE IBS ICE IGO IRA ITY JAF JAI JAL JBU JJA JSA JST KAC KAL KLM KNE KQA KZR LAN LGL LOT MAS MEA MMA MSR NAX NJE NKS NOZ OAL OCN OMA PAL PGT PIA POE QFA QTR RAM RCH REU RJA ROT RPA RRR RWD RYR SAS SCO SCX SIA SJX SVA SWA SWR SXS TAM TAP TAR TCV TGW THA THY TOM TRA TSC TUI TVF TVS TWB UAE UAL UPS UZB VIR VIV VJC VLG VOZ WIF WJA WMT WUK WZZ'.split(
+      ' ',
+    ),
+  );
+/* The check digits of a bank account number: its first four signs are read last. */
+const ibanOf = s => {
+  const x = s
+    .replace(/^IBAN[\s:]*/i, '')
+    .replace(/[\s-]/g, '')
+    .toUpperCase();
+  return /^[A-Z]{2}\d\d[A-Z\d]{11,30}$/.test(x) && codeName(x.slice(0, 2)) && ownCheck(x.slice(4) + x.slice(0, 4)) ? x : '';
+};
+/* Where the number of the bank stands in it. */
+const BANK = { AE: [4, 7], AT: [4, 9], BE: [4, 7], CH: [4, 9], DE: [4, 12], DK: [4, 8], ES: [4, 8], FI: [4, 7], FR: [4, 9], GB: [4, 8], IE: [4, 8], IT: [5, 10], LI: [4, 9], LU: [4, 7], NL: [4, 8], NO: [4, 8], PL: [4, 12], PT: [4, 8], SA: [4, 6], SE: [4, 7], TR: [4, 9] }; // prettier-ignore
+const ownDigits = s => [...s.slice(0, 6)].reduce((a, d, i) => a + d * (7 - i), 0) % 10 === +s[6], // of a ship's number
+  ownCheck = s => [...s].reduce((a, c) => (a * (c > '9' ? 100 : 10) + parseInt(c, 36)) % 97, 0) === 1; // of a legal entity number
+/**
+ * What a number belongs to when its form or its check digits leave no doubt: { kind, label, facts, what }. Else null.
+ * facts: the number under the name that the lookups know it by.
+ */
+export function numberOf(text) {
+  const s = String(text).trim(),
+    u = s.toUpperCase();
+  let x;
+  if ((x = /^(?:LEI[\s:]*)?([A-Z\d]{18}\d\d)$/.exec(u)) && /[A-Z]/.test(x[1]) && ownCheck(x[1]))
+    return { kind: 'org', label: x[1], facts: { LEI: x[1] }, what: 'the legal entity number of a company' };
+  if ((x = /^CIK[\s:#]*0*(\d{1,10})$/.exec(u)))
+    return {
+      kind: 'org',
+      label: 'CIK ' + x[1],
+      facts: { 'SEC number': x[1] },
+      what: 'a company number of the US stock market office',
+    };
+  if ((x = /^KRS[\s:]*(\d{10})$/.exec(u)))
+    return { kind: 'org', label: 'KRS ' + x[1], facts: { 'Company number': 'PL ' + x[1] }, what: 'a Polish company number' };
+  if ((x = /^(?:CNPJ[\s:]*)?(\d\d)\.(\d{3})\.(\d{3})\/(\d{4})-(\d\d)$/.exec(u)))
+    return {
+      kind: 'org',
+      label: s,
+      facts: { 'Company number': 'BR ' + x.slice(1).join('') },
+      what: 'a Brazilian company number',
+    };
+  if ((x = /^CHE[\s-]?(\d{3})\.?(\d{3})\.?(\d{3})(?:\s*(?:MWST|TVA|IVA))?$/.exec(u))) {
+    const no = `CHE-${x[1]}.${x[2]}.${x[3]}`;
+    return { kind: 'org', label: no, facts: { 'Company number': 'CH ' + no }, what: 'a Swiss company number' };
+  }
+  if ((x = ibanOf(s))) {
+    const at = BANK[x.slice(0, 2)];
+    return {
+      kind: 'bank',
+      label: x.replace(/(.{4})(?=.)/g, '$1 '),
+      facts: { Country: codeName(x.slice(0, 2)), ...(at && { 'Number of the bank': x.slice(...at) }) },
+      what: 'a bank account number (IBAN)',
+    };
+  }
+  // ships have numbers from five million on
+  if (/^[5-9]\d{6}$/.test(s) && ownDigits(s))
+    return { kind: 'vessel', label: 'IMO ' + s, facts: {}, what: 'the number of a ship' };
+  if ((x = /^(\d{1,3}(?:\.\d{1,3}){3}|\[[\da-f:.]+\]):(\d{1,5})$/i.exec(s)) && ipOf(x[1].replace(/[[\]]/g, '')))
+    return { kind: 'ip', label: ipOf(x[1].replace(/[[\]]/g, '')), facts: { Port: x[2] }, what: 'an internet address' };
+  if (
+    (x = /^([A-Z]{2}|[A-Z]\d|\d[A-Z])\s?(\d{3,4})$/.exec(u) || /^([A-Z]{3})\s?(\d{1,4}[A-Z]{0,2})$/.exec(u)) &&
+    (x[1].length === 2 ? TICKET : RADIO).has(x[1]) &&
+    s === u
+  )
+    return { kind: 'flight', label: x[1] + x[2], facts: {}, what: 'a flight number' };
+  if ((x = vinOf(s)))
+    return {
+      kind: 'vehicle',
+      label: x.vin,
+      facts: x.as ? { 'Typed as': s } : {},
+      what: 'a vehicle number',
+      note: x.as && `Read as ${x.vin}: ${x.as}, because a vehicle number never has the letters I, O and Q.`,
+    };
+  return null;
+}
+/** What a typed text is put on the graph as: { kind, label, facts }. kind: when the person chose it. */
+export const read = (text, kind = guess(text)) => {
+  const no = numberOf(refang(String(text))) || (kind === 'vehicle' && vinOf(text, true) ? numberOf('VIN ' + text) : null);
+  if (no?.kind === kind) return { kind, label: no.label, facts: no.facts };
+  const d = kind === 'event' && dated(text);
+  return d ? { kind, label: d.what || String(text).trim(), facts: { Date: d.iso.replace('T', ' ') } } : { kind, label: text };
+};
+/* A date, alone or in front of what happened then: “5 March 2020”, “2020-03-05 Meeting in Bern”. A year alone could be anything. */
+const DAY =
+  /^(\d{4}-\d\d?-\d\d?(?:[T ]\d\d?:\d\d)?|\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?,?\s+\d{4}|[a-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}\.\d{1,2}\.\d{4}|\d{1,2}\/\d{1,2}\/\d{4})(?:\s*[:,–-]?\s+(\S.*))?$/i;
+function dated(text) {
+  const s = String(text).trim(),
+    x = DAY.exec(s),
+    d = x ? readDate(x[1]) : /^(?:[a-z]{3,9}\.?,?\s+\d{4}|\d{4}-\d\d)$/i.test(s) && readDate(s);
+  return d ? { iso: d.iso, what: x?.[2] || '' } : null;
+}
+/* Kinds of which a list may be written in one line. A town or a firm with a comma in its name is no list. */
+const LISTED = new Set(
+  'domain url ip asn email phone vehicle crypto bank cve hash vessel flight account aircraft country'.split(' '),
+);
+/**
+ * The things in one line: “example.org, example.com; 8.8.8.8” are three. A line stays whole unless every part of it is a clear thing
+ * of its own, or the parts are names with semicolons between them.
+ */
+export function pieces(line) {
+  const s = String(line).trim(),
+    cut = by =>
+      s
+        .split(by)
+        .map(x => x.trim())
+        .filter(Boolean);
+  if (!/[,;\t]/.test(s) || (/^\S+$/.test(s) && /^https?:/i.test(s) && !/[,;]https?:/i.test(s))) return s ? [s] : [];
+  const all = cut(/[,;\t]+/);
+  if (all.length < 2) return [s];
+  const clear = x => {
+    const k = guess(x);
+    return LISTED.has(k) && !(k === 'vessel' && !numberOf(x) && !/^(?:IMO|MMSI)/i.test(x));
+  };
+  if (all.every(clear)) return all;
+  const names = cut(/[;\t]+/);
+  return names.length > 1 && names.every(x => guess(x) !== 'topic') ? names : [s];
+}
+/* Kinds that a text shows by its form alone. */
+const CERTAIN = new Set('domain url ip asn email phone vehicle crypto bank cve hash flight account'.split(' '));
+/**
+ * What a text can be looked up as, the likeliest first: { sure, kinds, label, note }. Every search box of the app that takes more than
+ * one kind of thing asks here. sure: its form leaves no doubt. note: a sentence about what was read into it.
+ */
+export function ways(text) {
+  const s = refang(String(text).trim()),
+    kind = guess(s),
+    { label } = read(s, kind);
+  if (CERTAIN.has(kind) || numberOf(s) || /^MMSI[\s:]*\d{9}$/i.test(s))
+    return { sure: true, kinds: [kind], label, note: numberOf(s)?.note };
+  const one = !/\s/.test(s),
+    able = [...(kind === 'topic' || kind === 'event' ? [] : [kind]), 'org', one ? 'username' : 'person', 'place'].filter(k =>
+      valid(k, clean(k, s)),
+    );
+  return { sure: false, kinds: [...new Set(able)], label };
 }
 function isPhone(s) {
   if (!/^\+?[\d\s().\-/]+$/.test(s)) return false;
@@ -309,9 +493,26 @@ export const vinChecks = s => {
     [...s.toUpperCase()].reduce((a, c, i) => a + VIN_VALUE[c] * [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2][i], 0) % 11;
   return s[8].toUpperCase() === (sum === 10 ? 'X' : String(sum));
 };
-function isVin(s) {
-  if (!/^[A-HJ-NPR-Z\d]{13}\d{4}$/i.test(s) || !/[A-Z]/i.test(s)) return false;
-  return s === s.toUpperCase() ? /^[A-Z\d]{2,3}/.test(s) && /[A-Z]/.test(s.slice(0, 8)) : vinChecks(s);
+/**
+ * A vehicle number as people copy it, with spaces, dashes or “VIN:” in front, and with I, O or Q where a 1 or 0 belongs: those three
+ * letters never occur in one. { vin, as: what was read into it } or null. sure: it is said to be one, so only its form counts.
+ */
+function vinOf(text, sure = false) {
+  const s = String(text).trim(),
+    bare = s.replace(/^(?:VIN|FIN|chassis)(?:[\s-]*(?:no|nr|number|code))?[\s.:#-]+/i, ''),
+    whole = bare.replace(/[\s.-]/g, ''),
+    vin = whole.toUpperCase().replace(/I/g, '1').replace(/[OQ]/g, '0');
+  if (!/^[A-Z\d]{17}$/.test(vin) || !/[A-Z]/.test(vin) || !/\d/.test(whole)) return null;
+  const had = [...new Set(whole.toUpperCase().match(/[IOQ]/g))],
+    as = had.map(c => `the letter ${c} as ${c === 'I' ? 'a 1' : 'a zero'}`).join(' and '),
+    found = { vin, as };
+  if (sure || bare !== s) return found;
+  if (!/\d{4}$/.test(vin)) return null;
+  const big = whole === whole.toUpperCase();
+  if (whole === s && !as) return (big ? /[A-Z]/.test(vin.slice(0, 8)) : vinChecks(vin)) ? found : null;
+  // what had to be changed could be something else by chance: “JOHN SMITH OF 12345”
+  const known = !!byCode(vin).land && (whole.match(/\d/g) || []).length > 4;
+  return known && (vinChecks(vin) || (big && !as && /\d{5}$/.test(vin))) ? found : null;
 }
 /** Whether a text can be a thing of this kind, for lookups that need an exact form. */
 export const valid = (kind, label) =>
@@ -328,6 +529,8 @@ export const valid = (kind, label) =>
     crypto: () => /^[A-Za-z0-9:]{20,120}$|^[^\s/]+\.eth$/i.test(label.trim()),
     hash: () => HEX.test(label),
     vehicle: () => /^[A-HJ-NPR-Z\d]{17}$/i.test(label),
+    bank: () => !!ibanOf(label) || /\d{5}/.test(label.replace(/[\s-]/g, '')),
+    flight: () => /^(?:[A-Z]{3}|[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d{1,4}[A-Z]{0,2}$/i.test(label.trim()),
   })[kind]?.() ?? !!String(label).trim();
 /** What a text of this kind should look like, for messages. */
 export const SAMPLE = {
@@ -342,6 +545,8 @@ export const SAMPLE = {
   crypto: 'bc1q…',
   hash: 'an MD5, SHA-1 or SHA-256 code',
   vehicle: 'the 17 characters of a VIN, such as 1HGCM82633A004352',
+  flight: 'BA117 or BAW117',
+  bank: 'an IBAN such as DE89 3704 0044 0532 0130 00',
 };
 
 /** The label an item of this kind gets. */
@@ -370,13 +575,15 @@ export const clean = (k, text) => {
       return s.replace(/^mailto:/i, '').toLowerCase();
     case 'asn':
       return s.toUpperCase().replace(/^AS\s+/, 'AS');
+    case 'flight':
+      return s.toUpperCase().replace(/\s+/g, '');
     case 'cve':
     case 'aircraft':
       return s.toUpperCase();
+    case 'bank':
+      return ibanOf(s).replace(/(.{4})(?=.)/g, '$1 ') || s;
     case 'vehicle':
-      return /^[A-HJ-NPR-Z\d][A-HJ-NPR-Z\d\s-]{15,}$/i.test(s) && s.replace(/[\s-]/g, '').length === 17
-        ? s.replace(/[\s-]/g, '').toUpperCase()
-        : s;
+      return vinOf(s, true)?.vin ?? s;
     default:
       return s;
   }
@@ -611,6 +818,8 @@ export function oneOff(a, b) {
   while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
   return Math.max(a.length, b.length) - i - j <= 1;
 }
+/** Whether a detail says anything. false is left over from a “this && that” for things that the detail is not meant for. */
+export const given = v => v != null && v !== '' && v !== false;
 export const pairKey = (a, b) => [a, b].sort().join('|');
 /** Items that may be one and the same, as [a, b, why]. apart: pairs the person has already said are different. */
 export function doubles(nodes, apart = []) {

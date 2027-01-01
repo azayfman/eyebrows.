@@ -38,6 +38,7 @@
   "source": "d3-celestial (HYG / Hipparcos)",
   "url": "https://github.com/ofrohn/d3-celestial",
   "group": "static",
+  "every": 8760,
   "count": 5044,
   "bytes": 158090,
   "ok": true,
@@ -134,14 +135,14 @@
   "bytes": 1674281
  },
  "cams": {
-  "updated": "2027-01-01T02:15:06.461Z",
+  "updated": "2027-01-01T03:48:46.106Z",
   "source": "New York City DOT, Caltrans (California), Transport for London, City of Austin, Fintraffic (Finland), Iowa DOT, Maryland CHART, Delaware DOT, Seattle DOT, Washington State DOT, City of Calgary, City of Toronto, Transport Department, Hong Kong, NZ Transport Agency, Vegagerðin (Iceland), Minnesota DOT, Missouri DOT, Colorado DOT, Indiana DOT, Kansas DOT, Nebraska DOT, Michigan DOT, Oregon DOT, North Dakota DOT, South Dakota DOT, West Virginia DOT, Alabama DOT, Department of Highways, Thailand (through the iTIC Foundation), iTIC Foundation, Thailand, City of Semarang (Indonesia), Keelung City Government (Taiwan), CITA (Luxembourg), DGT (Spain), eismoinfo.lt (Lithuania), DriveBC (British Columbia), City of Vancouver",
   "group": "daily",
   "every": 24,
-  "count": 23832,
+  "count": 23717,
   "ok": true,
-  "bytes": 3356863,
-  "v": 5
+  "bytes": 3350537,
+  "v": 6
  },
  "volcanoes": {
   "updated": "2026-12-30T01:44:21.656Z",
@@ -189,15 +190,15 @@
   "v": 2
  },
  "sanctions": {
-  "updated": "2026-12-30T01:50:30.510Z",
-  "source": "US Treasury OFAC and UN Security Council",
+  "updated": "2027-01-01T03:30:18.827Z",
+  "source": "US Treasury OFAC, UN Security Council, UK Foreign Office and European Commission",
   "url": "https://sanctionslist.ofac.treas.gov/",
   "group": "daily",
   "every": 24,
-  "count": 21129,
+  "count": 29200,
   "ok": true,
-  "bytes": 3050471,
-  "v": 2
+  "bytes": 5464900,
+  "v": 3
  },
  "radiation": {
   "updated": "2026-12-30T01:44:24.292Z",
@@ -239,14 +240,17 @@
   "bytes": 6413341
  },
  "asteroids": {
-  "updated": "2026-12-30T01:37:58.856Z",
+  "updated": "2027-01-01T04:32:29.190Z",
   "source": "NASA/JPL Small-Body Database",
   "url": "https://ssd.jpl.nasa.gov/",
   "group": "daily",
-  "count": 391,
-  "bytes": 375125,
+  "every": 24,
+  "count": 403,
   "ok": true,
-  "v": 2
+  "asOf": "2027-01-01",
+  "note": "Orbits follow the pull of the planets for eleven years either way, and since 1990 for those that a spacecraft has visited.",
+  "bytes": 554427,
+  "v": 3
  },
  "craft": {
   "updated": "2026-12-31T22:47:58.368Z",
@@ -258,7 +262,7 @@
   "ok": true,
   "asOf": "2026-12-31",
   "note": "Dates after today are the planned path.",
-  "bytes": 528439,
+  "bytes": 528527,
   "v": 3
  },
  "chokepoints": {
@@ -290,6 +294,7 @@
   "source": "CelesTrak",
   "url": "https://celestrak.org/",
   "group": "daily",
+  "every": 6,
   "count": 318,
   "bytes": 140872,
   "ok": true
@@ -300,6 +305,7 @@
   "url": "https://deflock.me/",
   "group": "daily",
   "every": 24,
+  "after": "alpr",
   "count": 162617,
   "ok": true,
   "bytes": 317568
@@ -328,14 +334,14 @@
   "bytes": 629446
  },
  "views": {
-  "updated": "2027-01-01T02:11:16.639Z",
+  "updated": "2027-01-01T03:50:01.939Z",
   "source": "US National Park Service, US Geological Survey, NOAA National Data Buoy Center, GeoNet, Earth Sciences New Zealand, Kinki Regional Development Bureau, Japan, Kyushu Regional Development Bureau, Japan, Nanao City, Japan, City of Rotterdam, Port of Townsville, Australia, Harbour Authority of Portugal Cove, Canada, City of Aransas Pass, Texas",
   "group": "daily",
   "every": 24,
-  "count": 352,
+  "count": 343,
   "ok": true,
-  "bytes": 71756,
-  "v": 4
+  "bytes": 70408,
+  "v": 5
  },
  "calls": {
   "updated": "2026-12-30T16:47:12.082Z",
@@ -489,5 +495,27 @@
   "ok": true,
   "note": "What the gangs claim, not proven. It says whether a name is among the claims, and holds no names.",
   "bytes": 1286965
+ },
+ "launches": {
+  "updated": "2027-01-01T04:10:45.065Z",
+  "source": "Launch Library 2 (The Space Devs)",
+  "url": "https://thespacedevs.com/llapi",
+  "group": "daily",
+  "every": 24,
+  "count": 12,
+  "ok": true,
+  "note": "Launches are often put off, by hours or by months.",
+  "bytes": 1359
+ },
+ "lastyear": {
+  "updated": "2027-01-01T05:00:19.061Z",
+  "source": "Toronto Police Service and Ottawa Police Service",
+  "url": "https://data.torontopolice.on.ca/",
+  "group": "fast",
+  "every": 12,
+  "count": 20565,
+  "ok": true,
+  "note": "The last three months of a year of two lists that start anew every January.",
+  "bytes": 772496
  }
 }

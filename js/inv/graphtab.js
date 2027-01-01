@@ -15,26 +15,67 @@ import {
   download,
   compact,
 } from '../core/dom.js';
-import { hasClaude, into, needKey } from '../core/claude.js';
+import { hasClaude, into, lookNote, mayLook, needKey, price } from '../core/claude.js';
+import { toolbox } from '../fusion/tools.js';
 import * as G from './model.js';
 import { M, bus, KINDS, kindName, node } from './model.js';
 import { LOOKUPS, byId, forKind } from './lookups.js';
 import { graphView, DASH, LEGEND } from './graph.js';
 import { lookup, running } from './jobs.js';
-import { doubles, words as plainWords } from './kinds.js';
-import { brief, briefCut, plain } from './questions.js';
+import { doubles, learnPlaces, words as plainWords } from './kinds.js';
+import { brief, briefCut, examples, plain } from './questions.js';
 import { startSide } from './startside.js';
 import { itemSide, ask, askAll, askLink, askMerge, keepApart } from './itemside.js';
 import { linkForm, dropLink } from './linkform.js';
 import { jobBar } from './jobbar.js';
 import { showBin, inBin } from './bin.js';
 import { branchView } from './branches.js';
+import { risky } from './risky.js';
 // The graph tab: the graph itself, its toolbar, the list view and the questions. The two sides have files of their own.
-export const toMap = async n => {
+/** Goes to the world map. A section of the map that opens lets go of what was chosen, so it is opened before anything is shown. */
+const worldMap = async () => {
   location.hash = '#/map/world';
-  const m = await import('../map/map.js');
-  m.worldView().go({ name: n.label, sub: kindName(n.kind), lat: n.lat, lon: n.lon, zoom: 12 });
+  const S = (await import('../map/map.js')).worldView();
+  S.setModule('world');
+  return S;
 };
+export const toMap = async n => {
+  const way = routeOf(n);
+  if (way) return wayToMap(n.label, way);
+  const S = await worldMap();
+  S.go({ name: n.label, sub: kindName(n.kind), lat: n.lat, lon: n.lon, zoom: 12 });
+};
+/** Opens the part that lists all the app knows around a place. */
+const aroundIt = async n => {
+  location.hash = '#/investigate/around';
+  (await import('./desk.js')).ask('around', 'place', n.label, n.lat != null ? { lat: n.lat, lon: n.lon } : undefined);
+};
+/** Draws the way of a flight on the map: [[lon, lat], ...], the shortest line over the globe from stop to stop. */
+export async function wayToMap(name, stops) {
+  const [S, { shortest }] = await Promise.all([worldMap(), import('../map/measure.js')]),
+    track = shortest(stops),
+    [x, y] = [0, 1].map(i => track.map(p => p[i])),
+    [lon, lat] = stops.at(-1);
+  S.go({
+    name,
+    sub: 'Flight, the ring is where it lands',
+    lon,
+    lat,
+    track,
+    box: [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)],
+  });
+}
+/** The stops of a flight on the graph that are linked with it, or null. */
+export function routeOf(n) {
+  if (n.kind !== 'flight') return null;
+  const stop = rel => {
+      const e = M.c.edges.find(e => e.label === rel && (e.a === n.id || e.b === n.id)),
+        x = e && node(e.a === n.id ? e.b : e.a);
+      return x?.lat != null && [x.lon, x.lat];
+    },
+    l = ['leaves from', 'stops at', 'flies to'].map(stop);
+  return l[0] && l[2] ? l.filter(Boolean) : null;
+}
 const LAYOUTS = [
   ['organic', 'Organic'],
   ['tree', 'Tree'],
@@ -95,7 +136,7 @@ function sharedWords() {
 
 export function graphTab() {
   let whole = false; // the graph fills the screen
-  const V = graphView({ menu: around, open: quick, line: linkForm }),
+  const V = graphView({ menu: around, open: closer, line: linkForm }),
     ALL = LOOKUPS;
   /* ---- what can be done with items ---- */
   const act = {
@@ -148,14 +189,29 @@ export function graphTab() {
       if (other && other !== n) askMerge([n, other]);
     },
     map: toMap,
+    /** Looks for the position of a place or an address, and shows it when there is one answer. */
+    async locate(n) {
+      const c = M.c;
+      await lookup([n], ['where']);
+      const m = c === M.c && node(n.id);
+      if (m?.lat != null) return toMap(m);
+      const e = m && M.c.edges.find(e => e.a === m.id && e.label === 'may be');
+      toast(
+        e
+          ? 'Several places fit. Choose the right one under “Selected”.'
+          : `No place was found for “${n.label}”. Try it with the town and the country.`,
+      );
+    },
+    way: routeOf,
+    around: aroundIt,
     unlink: dropLink,
-    /** o is not n. What came along with o only, such as the board of that other company, goes too. */
-    refuse(n, o) {
-      const out = new Set([o.id]),
+    /** These are not n. What came along with them only, such as the board of that other company, goes too. */
+    refuse(n, l) {
+      const out = new Set(l.map(o => o.id)),
         mine = q => q.note || q.pin || q.color || q.by === 'You' || G.sources(q).includes('You') || M.c.targets.includes(q.id);
-      for (const i of G.linked(o.id)) {
+      for (const i of l.flatMap(o => [...G.linked(o.id)])) {
         const q = node(i);
-        if (q !== n && !mine(q) && G.linked(i).size === 1) out.add(i);
+        if (q !== n && !mine(q) && [...G.linked(i)].every(k => out.has(k))) out.add(i);
       }
       G.remove([...out], { refuse: true });
       G.pick([n.id]);
@@ -171,17 +227,10 @@ export function graphTab() {
     V.refresh();
     list();
   }
-  /** Double click: the first lookups that fit and were not done yet. */
-  function quick(n) {
-    const l = forKind(n.kind)
-      .filter(L => L.fits(n) && (!n.done?.[L.id] || n.miss?.[L.id]) && !running(n, L.id))
-      .slice(0, 3);
-    if (!l.length) return toast(`Nothing new to look up for ${n.label}. Under “Lookups” each one can be asked again.`);
-    toast(`Looking up ${n.label}: ${l.map(L => L.name).join(', ')}`);
-    lookup(
-      [n],
-      l.map(L => L.id),
-    );
+  /** Double click: goes closer, with the details beside it. It asks nobody anything: a name only leaves here when a lookup is chosen. */
+  function closer(n) {
+    G.pick([n.id]);
+    V.near(n.id);
   }
   function around(n, x, y) {
     if (!n)
@@ -229,8 +278,11 @@ export function graphTab() {
       many && { t: 'Link…', run: () => askLink(s) },
       many && { t: 'Merge…', run: () => askMerge(s) },
       { t: 'Copy', run: () => copy(s.map(q => q.label).join('\n')) },
-      !many && /^https?:/i.test(n.url) && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
-      !many && n.lat != null && { t: 'Show on the map', run: () => toMap(n) },
+      !many &&
+        /^https?:/i.test(n.url) &&
+        !risky()(n.url) && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
+      !many && (n.lat != null || routeOf(n)) && { t: 'Show on the map', run: () => toMap(n) },
+      !many && n.kind === 'place' && { t: 'Everything around it', run: () => aroundIt(n) },
       { t: s.every(q => M.c.targets.includes(q.id)) ? 'Stop watching' : 'Watch in this case', run: () => act.watch(s) },
       { t: 'Hide', run: () => act.hide(s) },
       { t: 'Delete', run: () => G.remove(s.map(q => q.id)) },
@@ -637,6 +689,7 @@ export function graphTab() {
   const qi = h('input', {
       placeholder: 'Ask about this graph: how are A and B connected?',
       'aria-label': 'Ask about this graph',
+      onfocus: () => learnPlaces(),
     }),
     qa = h('div', { class: 'qa', hidden: true, 'aria-live': 'polite', 'data-clear': '' }),
     qhead = t =>
@@ -646,8 +699,30 @@ export function graphTab() {
         h('b', { class: 'grow' }, t),
         btn('Close', () => (qa.hidden = true), 'sm ghost'),
       ),
-    who = x => (x.by === 'Claude' ? 'Written by Claude' : 'Counted on the graph');
+    who = x => (x.by === 'Claude' ? 'Written by Claude' : 'Counted on the graph'),
+    tries = () =>
+      h(
+        'div',
+        { class: 'row tries' },
+        examples().map(q => btn(q, () => answer(q), 'sm')),
+      );
+  /* an empty field shows what can be asked; that goes away again by itself */
+  let trying = false;
+  const showTries = () => {
+    if (!qa.hidden || qi.value || !examples().length) return;
+    trying = true;
+    qa.hidden = false;
+    set(qa, qhead('Questions that are answered without Claude'), tries());
+  };
+  qi.addEventListener('focus', showTries);
+  qi.addEventListener('blur', () =>
+    setTimeout(() => {
+      if (trying && !qa.contains(document.activeElement) && document.activeElement !== qi) qa.hidden = !(trying = false);
+    }, 200),
+  );
   async function answer(q) {
+    trying = false;
+    await learnPlaces(600); // so that London in “people in London” is a town
     const b = h('div'),
       c = M.c;
     qa.hidden = false;
@@ -672,15 +747,36 @@ export function graphTab() {
       return set(
         b,
         needKey(
-          'Free questions need a Claude key. Without one, these work: who is most linked, how two items are connected, what is known about an item, and how many there are of a kind or linked to an item.',
+          'This question needs a Claude key. Without one, questions like these are answered: who is most linked, how two items are connected, what they share, when something happened, what is known about an item, and how many there are of a kind.',
         ),
+        tries(),
       );
+    // it costs something, so that is said first and done only when wanted
     const cut = briefCut(),
-      letGo = G.hold(c), // opening the case again meanwhile must give this very copy
-      t = await into(b, { task: q, data: brief() }).finally(letGo);
-    if (cut) b.append(h('p', { class: 'fine warn' }, cut));
-    // the answer belongs to the case it was asked in, also when another one is open by now
-    if (t) G.within(c, () => G.answer(q, t + (cut ? `\n\n${cut}` : ''), 'Claude'));
+      data = brief();
+    set(
+      b,
+      a && [
+        h('p', { class: 'answer' }, a.t),
+        h('p', { class: 'fine' }, 'Counted on the graph, without Claude. This is not a full answer.'),
+      ],
+      h(
+        'div',
+        { class: 'row' },
+        btn(
+          `Ask Claude, ${price(data.length)}`,
+          async () => {
+            const letGo = G.hold(c), // opening the case again meanwhile must give this very copy
+              t = await into(b, { task: q, data, tools: mayLook() && toolbox() }).finally(letGo);
+            if (cut) b.append(h('p', { class: 'fine warn' }, cut));
+            // the answer belongs to the case it was asked in, also when another one is open by now
+            if (t) G.within(c, () => G.answer(q, t + (cut ? `\n\n${cut}` : ''), 'Claude'));
+          },
+          'sm',
+        ),
+      ),
+      h('p', { class: 'fine' }, `It reads what is on this graph, with your own key. ${lookNote(data.length)}`),
+    );
   }
   const askBar = h(
     'form',
@@ -700,6 +796,7 @@ export function graphTab() {
     btn(
       'Question log',
       () => {
+        trying = false;
         qa.hidden = false;
         set(
           qa,
@@ -729,18 +826,36 @@ export function graphTab() {
       );
     const c = M.c,
       cut = briefCut(),
+      data = brief(),
       stop = new AbortController(),
       b = h('div'),
+      go = new Promise(ok =>
+        set(
+          b,
+          h(
+            'div',
+            { class: 'row' },
+            btn(`Start, ${price(data.length)}`, () => ok(true), 'hot'),
+          ),
+          h('p', { class: 'fine' }, lookNote(data.length)),
+        ),
+      ),
       d = modal(
         'Claude analysis',
-        h('p', { class: 'note' }, cut || `Reads the ${plural(M.c.nodes.length, 'item')} on this graph.`),
+        h(
+          'p',
+          { class: 'note' },
+          cut || `Reads the ${plural(M.c.nodes.length, 'item')} on this graph. They go to Anthropic with your own key.`,
+        ),
         b,
       );
     d.addEventListener('close', () => stop.abort());
+    await go;
     const t = await into(b, {
       task: 'Analyse this link graph. Sections: What stands out, How the main items are connected, Weak or uncertain points, What to look up next (name lookups a public source could answer). Links marked “name match only” prove nothing by themselves: say so where they matter. Keep it under 450 words.',
-      data: brief(),
+      data,
       signal: stop.signal,
+      tools: mayLook() && toolbox(),
     });
     if (!t) return;
     G.within(c, () => G.answer('Claude analysis', t, 'Claude'));

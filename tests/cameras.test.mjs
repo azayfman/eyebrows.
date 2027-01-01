@@ -244,6 +244,11 @@ await Promise.all([
       (await old.getByRole('link', { name: 'Watch on its own page' }).getAttribute('href')) === 'https://park.test/stream',
     );
     check(
+      'the way to the page of a camera stands on its tile, and not twice where it is watched there',
+      (await p.getByRole('link', { name: 'Its own page: Geyser' }).getAttribute('href')) === 'https://park.test/geyser' &&
+        (await old.getByRole('link').count()) === 1,
+    );
+    check(
       'an older picture says from when it is',
       /An older picture: when the list was made, it was from 2 Mar 2026\./.test(
         await p.locator('.camscreen .tile', { hasText: 'Geyser' }).innerText(),
@@ -337,6 +342,16 @@ await Promise.all([
     check(
       'a camera can be seen on the map',
       (await p.innerText('.seltitle')) === 'Live 3' && (await p.evaluate(() => location.hash)) === '#/map/surveillance',
+    );
+    const sent = await p.evaluate(async () => {
+      const get = f => import(new URL(f, document.baseURI).href),
+        S = (await get('js/map/map.js')).worldView();
+      return (await get('js/map/send.js')).forCase(S.sel, S.at);
+    });
+    check(
+      'and goes to a case from there with its owner, its video and its place',
+      sent.from === 'Road office' && sent.facts.Video === 'https://live.test/3.m3u8' && sent.lat === 39.7392,
+      sent,
     );
     // the map was built only now, and the board under it makes room at the same moment: neither may end the flight
     const at = () =>
@@ -523,6 +538,180 @@ await Promise.all([
     await p.clock.fastForward(3001000);
     check('but not for longer than an hour without a touch', (await videos(p)) === 0, await videos(p));
     check('no errors with a frozen video', !errs.length, errs);
+    await ctx.close();
+  })(),
+]);
+/* going back, other parts of the app, and cameras that send nothing */
+await Promise.all([
+  (async () => {
+    const { ctx, p, errs } = await start('#/cameras', { viewport: { width: 1300, height: 900 }, reducedMotion: 'reduce' }),
+      head = t => until(p, t => document.querySelector('.camhead').textContent === t, t),
+      title = () => p.innerText('.camhead'),
+      hash = () => p.evaluate(() => location.hash);
+    await p.getByRole('button', { name: 'Show more' }).click();
+    const mixed = await names(p);
+    await search(p, 'Denver');
+    await head('Near Denver');
+    await p.getByRole('button', { name: 'Show more' }).click();
+    const down = await p.evaluate(() => {
+      const el = document.querySelector('.camscreen');
+      el.scrollTop = 1200;
+      return el.scrollTop;
+    });
+    check('the list can be rolled', down > 900, down);
+    await p.evaluate(() => (location.hash = '#/investigate'));
+    await p.waitForFunction(() => !document.querySelector('.camscreen'), null, { timeout: 20000 });
+    await p.goBack();
+    await p.waitForSelector('.camscreen .tile');
+    const at = () => p.evaluate(() => document.querySelector('.camscreen').scrollTop);
+    await until(p, y => Math.abs(document.querySelector('.camscreen').scrollTop - y) < 3, down);
+    check(
+      'back from another screen, the list stands where it was left',
+      Math.abs((await at()) - down) < 3 && (await names(p)).length === 23,
+      [await at(), down, (await names(p)).length],
+    );
+    await p.evaluate(() => (location.hash = '#/cameras/43.6135,-116.2035,Boise')); // the search box would roll the list up first
+    await head('Near Boise');
+    await p.getByRole('button', { name: /^Great Test/ }).click();
+    await head('Great Test');
+    await p.goBack();
+    await head('Near Boise');
+    check('each place is a step for going back', (await title()) === 'Near Boise' && /,Boise$/.test(await hash()), await title());
+    await p.goBack();
+    await head('Near Denver');
+    await until(p, y => Math.abs(document.querySelector('.camscreen').scrollTop - y) < 3, down);
+    check(
+      'the one before it too, rolled as far as it was and with as many cameras',
+      (await title()) === 'Near Denver' && Math.abs((await at()) - down) < 3 && (await names(p)).length === 23,
+      [await title(), await at(), (await names(p)).length],
+    );
+    await p.goBack();
+    await head('From everywhere');
+    check(
+      'and the mix from the beginning, the same as it was',
+      (await title()) === 'From everywhere' && (await names(p)).join() === mixed.join(),
+      [await title(), await names(p), mixed],
+    );
+    await p.goForward();
+    await head('Near Denver');
+    check('forward works as well', (await title()) === 'Near Denver' && /,Denver$/.test(await hash()));
+    await p.click('.nav.areas a.cameras');
+    await p.waitForTimeout(300);
+    check('the tab keeps the place and its address', (await title()) === 'Near Denver' && /,Denver$/.test(await hash()));
+    check('no errors while going back', !errs.length, errs);
+    await ctx.close();
+  })(),
+  /* a place chosen in another part of the app, and none of the picture, the video and the search answers */
+  (async () => {
+    const ctx = await context(br, {
+      viewport: { width: 1300, height: 1000 },
+      answers: {
+        'pic.test': { status: 404, body: '' },
+        'live.test': { status: 410, body: '' },
+        'photon.komoot.io': { status: 503, body: '' },
+        'nominatim.openstreetmap.org': { status: 503, body: '' },
+      },
+    });
+    await ctx.addInitScript(() => {
+      if (!localStorage['hb.here'])
+        localStorage['hb.here'] = JSON.stringify({ lat: 59.9133, lon: 10.739, name: 'Oslo', at: Date.now(), by: 'map' });
+    });
+    const { p } = await open(ctx, base, '#/cameras');
+    await p.waitForSelector('.camscreen .tile', { timeout: 20000 });
+    check(
+      'who has chosen no place here begins with the one from another part of the app, and it is in the address',
+      (await p.innerText('.camhead')) === 'Near Oslo' &&
+        (await p.evaluate(() => location.hash)) === '#/cameras/59.9133,10.7390,Oslo',
+      await p.innerText('.camhead'),
+    );
+    const sizes = () =>
+      p.locator('.camscreen .tile .camimg:visible').evaluateAll(l => l.map(x => x.offsetWidth / x.offsetHeight));
+    await until(p, () => /not sending a picture/.test(document.querySelector('.camscreen .tile').innerText));
+    check(
+      'a picture that does not come leaves its place with a word in it',
+      /^The camera is not sending a picture right now\.$/.test(await p.innerText('.camscreen .tile .noimg')) &&
+        (await sizes()).every(x => Math.abs(x - 16 / 9) < 0.05),
+      [await sizes(), await p.innerText('.camscreen .tile')],
+    );
+    await search(p, 'Denver');
+    // six at once ask for their stream, and each asks more than once before it gives up
+    await p
+      .waitForFunction(() => /not coming/.test(document.querySelectorAll('.camscreen .tile')[1]?.innerText), null, {
+        timeout: 45000,
+      })
+      .catch(() => {});
+    const second = p.locator('.camscreen .tile').nth(1);
+    check(
+      'so does a video, and the camera is not called live then',
+      /The video is not coming/.test(await second.locator('.noimg').innerText()) &&
+        !(await second.locator('.live').isVisible()) &&
+        (await sizes()).every(x => Math.abs(x - 16 / 9) < 0.05),
+      [await sizes(), await second.innerText()],
+    );
+    await search(p, 'Elm Street 12, Smallville');
+    await until(p, () => /does not answer/.test(document.querySelector('.camfind .sugg').innerText));
+    check(
+      'a search that could not be made is not called a place that does not exist',
+      (await p.innerText('.camfind .sugg')) === 'The search for addresses does not answer right now. Cities still work.',
+      await p.innerText('.camfind .sugg'),
+    );
+    await p.evaluate(async () => {
+      const { goHere } = await import(new URL('js/core/here.js', document.baseURI).href);
+      location.hash = '#/investigate';
+      goHere({ name: 'Boise', lat: 43.6135, lon: -116.2035 }, 'map');
+    });
+    await p.waitForFunction(() => !document.querySelector('.camscreen'), null, { timeout: 20000 });
+    await p.click('.nav.areas a.cameras');
+    await p.waitForSelector('.camscreen .tile');
+    check(
+      'a place that was chosen here is kept, and the newer one from elsewhere is offered',
+      (await p.innerText('.camhead')) === 'Near Denver' && (await p.getByRole('button', { name: 'Near Boise' }).isVisible()),
+      await p.innerText('.camhead'),
+    );
+    /* how often a picture is asked for, and where a camera stands that has no exact place */
+    const facts = await p.evaluate(async () => {
+      const at = f => import(new URL(f, document.baseURI).href),
+        [{ pace, fresh, near, camera }, { roadCam, viewCam }] = await Promise.all([
+          at('js/cams/camera.js'),
+          at('js/map/layers.js'),
+        ]),
+        road = r => roadCam(['Quick', 'Slow'], r, [10, 300]),
+        slow = road(['B', 40, -105, 'https://pic.test/b', 1]),
+        real = Date.now;
+      const same = [0, 299e3, 301e3].map(ms => {
+        Date.now = () => 3e5 * 5e6 + ms;
+        return fresh(slow);
+      });
+      Date.now = real;
+      return {
+        paces: [road(['A', 40, -105, 'https://pic.test/a', 0]), slow, { img: 'x' }, { img: 'x', pace: 10, heavy: true }].map(
+          pace,
+        ),
+        steps: new Set(same).size + ' ' + (same[0] === same[1]),
+        words: camera(slow).innerText,
+        quick: camera(road(['A', 40, -105, 'https://pic.test/a', 0])).textContent,
+        film: await near(road(['Motorway A1, its cameras in turn', 49.6, 6.2, '', 1, 'https://live.test/a1.m3u8'])),
+        park: await near(viewCam(['Parks'], ['Lake', 44.1, -110.1, 'https://pic.test/l', 0, '', '', 'Old Park', 0, '', 1])),
+        spot: await near(viewCam(['Parks'], ['Lake', 39.74, -104.99, 'https://pic.test/l', 0, '', '', 'Old Park', 0])),
+      };
+    });
+    check(
+      'a picture is asked for as often as its owner makes one, and large ones less often',
+      facts.paces.join() === '10,300,60,120' && facts.steps === '2 true',
+      facts,
+    );
+    check(
+      'and that is what it says',
+      /Checks again every 5 minutes\./.test(facts.words) && /Checks again every 10 seconds\./.test(facts.quick),
+      facts,
+    );
+    check(
+      'a film of several cameras and a camera without an exact place name no town',
+      facts.film === 'the place is written in the picture' &&
+        facts.park === 'somewhere in this park' &&
+        facts.spot === 'near Denver, Colorado',
+      facts,
+    );
     await ctx.close();
   })(),
 ]);

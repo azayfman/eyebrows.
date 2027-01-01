@@ -30,8 +30,8 @@ function spread(rows) {
     });
   return at;
 }
-/** Everything about one report, for the panel "Selected". */
-function details(r) {
+/** Everything about one report, for the panel "Selected". near: the name of the place it was looked for around. */
+export function details(r, near) {
   const { s } = r,
     live = s.kind === 'live';
   return {
@@ -50,7 +50,7 @@ function details(r) {
         (r.where || (s.spot ? 'Somewhere in the area around the dot' : 'Only the dot is published')) +
           (r.exact ? '. The publisher gives the house number; it is left out here' : ''),
       ],
-      wide.on ? ['Area', s.area] : ['Distance', `About ${far(r.k)} from ${now.at?.name || 'the place'}`],
+      wide.on && !near ? ['Area', s.area] : ['Distance', `About ${far(r.k)} from ${near || now.at?.name || 'the place'}`],
       ['Outcome', r.state],
       ['Published', s.late[0].toUpperCase() + s.late.slice(1)],
     ],

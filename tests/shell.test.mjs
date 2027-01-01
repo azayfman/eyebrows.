@@ -98,7 +98,7 @@ await Promise.all([
         p.evaluate(() =>
           Math.max(...[...document.querySelectorAll('#view, #view *')].map(e => (e.clientHeight > 100 ? e.scrollTop : 0))),
         );
-    await p.waitForSelector('#view .panel li, #view .panel a[target]', { timeout: 20000 });
+    await p.locator('#view .panel a[target] >> visible=true').first().waitFor({ timeout: 20000 });
     await p.evaluate(() => {
       for (const e of document.querySelectorAll('#view *'))
         if (/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 300) e.scrollTop = 250;
@@ -108,10 +108,17 @@ await Promise.all([
     await go('Investigate', '.caseid');
     await p.waitForTimeout(300);
     check(`${on}: a screen returns as far down as it was left`, (await top()) === 250, await top());
-    await p.click('.tabs button:text-is("Corporate intel")');
-    await p.waitForSelector('[role=tab][aria-selected=true]:text-is("Corporate intel")');
+    // with little room the parts are in menus: one for each group, or one for all
+    const part = async (group, name) => {
+      const direct = p.locator(`.tabbar button:not([aria-haspopup]):has-text("${name}")`);
+      if (await direct.count()) return direct.click();
+      await p.locator(`.tabbar [data-key="${group}"], .tabbar [data-key=all]`).first().click();
+      await p.click(`.menu button:has-text("${name}")`);
+    };
+    await part('People and companies', 'Companies');
+    await p.waitForSelector('.tabbar :is([aria-current=page], [aria-selected=true]):has-text("Companies")');
     await p.waitForTimeout(500);
-    await p.click('.tabs button:text-is("Tools")');
+    await part('', 'Tools');
     await p.waitForTimeout(500);
     check(`${on}: so does a tab of Investigate`, (await top()) === 250, await top());
     await go('Fusion Center', '.work.fus .panel');

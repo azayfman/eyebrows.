@@ -2,8 +2,22 @@
 // cameras are called. The answers of the owners are made up; nothing is downloaded.
 import { deflateSync } from 'node:zlib';
 import { dated, pictures, signature, silent } from '../scripts/camera-check.mjs';
-import { california, indiana, iowa, isCode, keelung, newYork, numbered, thai } from '../scripts/camera-names.mjs';
-import { oneStream, stateFinder } from '../scripts/cameras.mjs';
+import {
+  california,
+  indiana,
+  iowa,
+  iowaView,
+  isCode,
+  keelung,
+  looking,
+  newYork,
+  numbered,
+  oregonView,
+  roadSide,
+  thai,
+  toldApart,
+} from '../scripts/camera-names.mjs';
+import { ROADS, onePicture, oneStream, stateFinder, tidy } from '../scripts/cameras.mjs';
 import { blackness, doubtful, drawn, empty, makeup, squares } from '../scripts/picture.mjs';
 import { pace } from '../scripts/helpers.mjs';
 import { checks } from './lib.mjs';
@@ -483,9 +497,78 @@ same(
   [true, true, true, true, false, false],
 );
 same(
-  'cameras with one name at one spot are numbered',
-  numbered([cam('A', '1', 0), cam('A', '2', 0), cam('A', '3', 1), cam('B', '4', 0)]).map(x => x[0]),
+  'cameras of one owner that still have one name are numbered, also where they stand apart',
+  numbered([cam('A', '1', 0), ['A', 41, -81, '2', 0], cam('A', '3', 1), cam('B', '4', 0)]).map(x => x[0]),
   ['A (1 of 2)', 'A (2 of 2)', 'A', 'B'],
+);
+each('the side of the road, as Caltrans and Michigan write it', roadSide, [
+  ['West', 'westbound side'],
+  ['Traffic closest to camera is traveling north.', 'northbound side'],
+  ['Camera is in the median', 'middle of the road'],
+  ['Intersection', 'at the crossing'],
+  ['', ''],
+]);
+each('where a camera looks', looking, [
+  ['N', 'looking north'],
+  ['Camera Looking East', 'looking east'],
+  ['B', ''],
+  [undefined, ''],
+]);
+each('what Iowa says about a view', iowaView, [
+  ['R28: West View', 'west view'],
+  ['Rest Area: I-80 WB @ Adair - Truck Parking 2', 'truck parking 2'],
+  ['R14: Deck', 'deck'],
+  ['Nothing', ''],
+]);
+same(
+  'what Oregon says in the name of a file',
+  [
+    oregonView('I-84 at Pendleton 215.85 WB_pid4934.jpg', 'I-84 at Pendleton'),
+    oregonView('Exit162 162 NB_pid1.jpg', 'I-5 at Exit 162'),
+    oregonView('plain.jpg', 'I-5'),
+  ],
+  ['mile 215.85, westbound', 'northbound', ''],
+);
+{
+  const say = { 1: 'looking north', 2: 'looking south', 3: 'deck', 4: 'deck', 5: 'looking east' };
+  same(
+    'cameras of one name get the words of their owner, where these tell them apart',
+    toldApart([cam('A', '1', 0), cam('A', '2', 0), cam('B', '3', 0), cam('B', '4', 0), cam('C', '5', 0)], x => say[x[3]]).map(
+      x => x[0],
+    ),
+    ['A, looking north', 'A, looking south', 'B', 'B', 'C'],
+  );
+}
+same(
+  'a picture of one owner is there once; a camera with a video of its own stays with that',
+  onePicture([
+    cam('First', 'https://p.example/1.jpg', 0),
+    cam('Again', 'https://p.example/1.jpg', 0),
+    cam('Again with video', 'https://p.example/1.jpg', 0, 'https://p.example/1.m3u8'),
+    cam('Of another owner', 'https://p.example/1.jpg', 1),
+  ]).map(x => [x[0], x[3]]),
+  [
+    ['First', 'https://p.example/1.jpg'],
+    ['Again with video', ''],
+    ['Of another owner', 'https://p.example/1.jpg'],
+  ],
+);
+same(
+  'a folder is no picture: such a camera stays only with its video',
+  tidy([
+    ['Real', 40, -80, 'https://p.example/cams/1.jpg', '', 0],
+    ['Folder', 40, -80, 'https://p.example/cams', '', 0],
+    ['Folder and video', 40, -80, 'https://p.example/cams', 'https://p.example/2.m3u8', 0],
+  ]),
+  [
+    ['Real', 40, -80, 'https://p.example/cams/1.jpg', 0],
+    ['Folder and video', 40, -80, '', 0, 'https://p.example/2.m3u8'],
+  ],
+);
+check(
+  'owners of pictures have a pace: from the fastest, New York, to every ten minutes',
+  ROADS.filter(o => o.pace).length > 25 && ROADS.every(o => !o.pace || (o.pace >= 10 && o.pace <= 600)),
+  ROADS.map(o => [o.name, o.pace]),
 );
 same(
   'a stream belongs to the camera whose number is in its address',

@@ -306,6 +306,128 @@ const jobs = [
     is('Which companies own Example Energy ASA?', /not answered[^]*other way round/, false);
     is('Which companies are linked?', /not answered/, false);
     is('Which company has the most employees?', /not answered[^]*“most”/, false);
+
+    /* a source is not a place, a name is not an address, and “CEO of Siemens France” may live anywhere */
+    const w = await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js'),
+        { learnPlaces } = await import('./js/inv/kinds.js'),
+        { plain, brief } = await import('./js/inv/questions.js'),
+        by = 'Norway (Brønnøysund registers)';
+      await learnPlaces(9000);
+      await G.fresh();
+      const main = G.add('org', 'Example Shipping ASA', { facts: { 'Registered in': 'NO' }, by: 'GLEIF' }),
+        who = (label, facts, from = by) => G.add('person', label, { facts, by: from }, { node: main, rel: 'has director', c: 3 });
+      who('Ann Example', { Born: '1956' });
+      who('Michael Jordan', { Born: '1963' });
+      who('Jack London', { Born: '1970' });
+      who('Cleo Example', { Described: 'CEO of Example France' }, 'LittleSis');
+      const two = who('Dora Example', { Born: '1971' });
+      G.putFact(two, 'Born', '1972', 'Singapore (ACRA)'); // stands under “Born (Singapore (ACRA))”
+      G.add('org', 'Example Argentina AS', { facts: { 'Registered in': 'NO' }, by: 'GLEIF' });
+      G.add('org', 'Example Page Ltd', { by: 'Register', url: 'https://www.example.co.uk/norway' });
+      G.add('org', 'Example Bank', { facts: { State: 'DE' }, by: 'Register' });
+      G.changed();
+      const go = l => Object.fromEntries(l.map(t => [t, plain(t)])),
+        first = go([
+          'Which people are in Norway?',
+          'Which people live in Norway?',
+          'How many people are from Norway?',
+          'List all people in Norway',
+          'Which people are in Singapore?',
+          'Which people are in Jordan?',
+          'Which people live in London?',
+          'Which people are in France?',
+          'Which people are from the Brønnøysund registers?',
+          'Which people are from the Norway (Brønnøysund registers)?',
+          'How many people are linked by LittleSis?',
+          'Which people are from LittleSis?',
+          'Which companies are in Norway?',
+          'Which companies are in Argentina?',
+          'Which companies are in the UK?',
+          'Which companies are in Delaware?',
+          'Which companies are in Germany?',
+          'How many links are from Norway?',
+          'Who is the most linked person in Norway?',
+        ]);
+      // now something is known about the places
+      const land = G.add('country', 'Norway');
+      G.connect(G.find('person', 'Ann Example'), land, 'lives in');
+      G.connect(two, land, 'formerly lived in');
+      who('Eva Example', { 'Place of birth': 'Bergen, Norway' });
+      who('Finn Example', { Address: 'Storgata 1, Oslo, Norway', Born: '1980' });
+      G.changed();
+      return {
+        first,
+        then: go([
+          'Which people are in Norway?',
+          'Which people are from Norway?',
+          'Which people were born in Norway?',
+          'Which people are in Oslo?',
+        ]),
+        brief: JSON.parse(brief()).items.find(x => x.name === 'Ann Example'),
+      };
+    });
+    const where = (o, t, start, sure, name = t) =>
+        check(name, o[t].sure === sure && start.test(o[t].t) && !/ {2}|“”/.test(o[t].t), o[t]),
+      silent =
+        /^This was not answered[^]*nothing about them mentions “Norway”[^]*only in the name of a source, Norway \(Brønnøysund registers\), for 4 of them/;
+    where(w.first, 'Which people are in Norway?', silent, false, 'whom a register of Norway names need not be in Norway');
+    where(w.first, 'Which people live in Norway?', silent, false);
+    where(w.first, 'How many people are from Norway?', silent, false);
+    where(w.first, 'List all people in Norway', silent, false);
+    where(
+      w.first,
+      'Which people are in Singapore?',
+      /^This was not answered/,
+      false,
+      'nor is the source of a second answer a place',
+    );
+    where(
+      w.first,
+      'Which people are in Jordan?',
+      /not answered[^]*in another way[^]*Michael Jordan\.$/,
+      false,
+      'a family name is no country',
+    );
+    where(w.first, 'Which people live in London?', /not answered[^]*in another way[^]*Jack London\.$/, false, 'nor a town');
+    where(w.first, 'Which people are in France?', /not answered[^]*in another way[^]*Cleo Example\.$/, false);
+    where(
+      w.first,
+      'Which people are from the Brønnøysund registers?',
+      /^4 of 5 /,
+      true,
+      'a source that is asked for by its name counts',
+    );
+    where(w.first, 'Which people are from the Norway (Brønnøysund registers)?', /^4 of 5 /, true);
+    where(w.first, 'How many people are linked by LittleSis?', /^1 of 5 /, true);
+    where(w.first, 'Which people are from LittleSis?', /^1 of 5 [^]*Cleo/, true);
+    where(w.first, 'Which companies are in Norway?', /^2 of 4 [^]*Shipping[^]*Argentina/, true);
+    where(w.first, 'Which companies are in Argentina?', /not answered[^]*in another way[^]*Argentina AS\.$/, false);
+    where(w.first, 'Which companies are in the UK?', /not answered/, false, 'a web address is no place either');
+    where(w.first, 'Which companies are in Delaware?', /^1 of 4 [^]*Example Bank$/, true, 'DE as a state is Delaware');
+    where(w.first, 'Which companies are in Germany?', /not answered/, false, 'and not Germany');
+    where(w.first, 'How many links are from Norway?', /^0 links /, false);
+    where(w.first, 'Who is the most linked person in Norway?', /Not used[^]*“Norway”/, false);
+    where(
+      w.then,
+      'Which people are in Norway?',
+      /^2 of 7 [^]*\nAnn Example\nFinn Example\n2 more mention “Norway” in another way[^]*Dora Example; Eva Example\.$/,
+      false,
+      'who lives there or has an address there is found, and who left it or was only born there is not',
+    );
+    where(
+      w.then,
+      'Which people are from Norway?',
+      /^3 of 7 [^]*\nAnn Example\nEva Example\nFinn Example\n1 more mentions/,
+      false,
+    );
+    where(w.then, 'Which people were born in Norway?', /^1 of 7 [^]*\nEva Example\n/, false);
+    where(w.then, 'Which people are in Oslo?', /^1 of 7 [^]*\nFinn Example$/, true);
+    check(
+      'what Claude reads says source, and not from',
+      w.brief.source === 'Norway (Brønnøysund registers)' && !w.brief.from,
+      w.brief,
+    );
     check('questions without errors', !errs.length, errs.join(' | '));
     await ctx.close();
   },

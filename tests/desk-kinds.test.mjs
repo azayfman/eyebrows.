@@ -6,7 +6,19 @@ const { check, done } = checks('desk-kinds'),
   { p, errs } = await open(await context(br), base, '#/investigate/graph');
 await p.waitForSelector('textarea', { timeout: 20000 });
 const want = {
-  place: ['New York', 'Paris', 'Paris, France', '51.5, -0.12', '40.7128° N 74.006° W', '31U DQ 48251 11932', 'Springfield, IL'],
+  place: [
+    'New York',
+    'Paris',
+    'Paris, France',
+    '51.5, -0.12',
+    '40.7128° N 74.006° W',
+    '31U DQ 48251 11932',
+    'Springfield, IL',
+    '10 Downing Street, London',
+    '221B Baker St',
+    'Unter den Linden 77, Berlin',
+    '5 Avenue Anatole France, Paris',
+  ],
   country: ['United States', 'France', 'Niger', 'Côte d’Ivoire', 'the Netherlands', 'USA'],
   topic: [
     'Machine Learning',
@@ -16,15 +28,28 @@ const want = {
     '12:30:45',
     'aa:bb:cc:dd:ee:ff',
     'node.js',
-    '2026-05-10',
     '1998',
+    '1234567', // a ship of this number would be younger than all others
+    '9074728', // the check digit is wrong
   ],
-  document: ['report.pdf'],
-  username: ['hgcmsummerday1984', 'JohnDoe99', 'john.smith', '@octocat', 'some_name'],
+  event: ['2026-05-10', '5 March 2020', 'March 2020', '12.03.2020', '2020-03-05 Meeting in Bern', '2020-03-05 14:30'],
+  bank: ['DE89 3704 0044 0532 0130 00', 'GB29NWBK60161331926819', 'IBAN: CH93 0076 2011 6238 5295 7'],
+  document: ['report.pdf', 'photo.jpg', 'backup.sql'],
+  username: [
+    'ABC123',
+    'MS13',
+    'AK47',
+    'RVHJWBXLJ1RFUBSY1F31',
+    'hgcmsummerday1984',
+    'JohnDoe99',
+    'john.smith',
+    '@octocat',
+    'some_name',
+  ],
   phone: ['2025550100', '(202) 555-0100', '+44 20 7946 0000', '0044 20 7946 0000', '020 7946 0000'],
   domain: ['example.org', 'example[.]org', 'example.org:8080', 'münchen.de', 'пример.рф', 'example.org/', 'www.example.co.uk'],
   url: ['hxxps://example[.]org/a', 'www.example.org/path', 'https://example.org', 'linkedin.com/in/someone'],
-  ip: ['8.8.8.8', '::1', '2001:4860:4860:0:0:0:0:8888', '8.8.8.0/24', '8.8.8[.]8'],
+  ip: ['8.8.8.8', '::1', '2001:4860:4860:0:0:0:0:8888', '8.8.8.0/24', '8.8.8[.]8', '8.8.8.8:443', '[2001:4860:4860::8888]:53'],
   asn: ['AS13335', 'as 13335'],
   email: ['A@Example.org', 'name[at]example[.]org'],
   account: ['@user@mastodon.social'],
@@ -35,12 +60,45 @@ const want = {
     '0x5c504ed432cb51138bcf09aa5e8a410dd4a1e204ef84bfed1be16dfba1b22060',
   ],
   hash: ['1f3870be274f6c49b3e31a0c6728957f', '3'.padEnd(128, 'a')],
-  person: ['Geoffrey Hinton', 'Ursula von der Leyen', 'Jean-Claude Juncker', 'Владимир Путин', 'Osama bin Laden'],
-  org: ['Acme Holdings Ltd', 'Siemens AG', 'Siemens', 'World Health Organization', 'Bank of America'],
-  vessel: ['IMO 9074729', 'IMO9074729', 'MMSI 636012345'],
-  aircraft: ['N100UN', 'G-BOAC'],
+  person: [
+    'Geoffrey Hinton',
+    'Ursula von der Leyen',
+    'Jean-Claude Juncker',
+    'Владимир Путин',
+    'Osama bin Laden',
+    'John',
+    'JOHN SMITH',
+    'VLADIMIR PUTIN',
+  ],
+  org: [
+    'Acme Holdings Ltd',
+    'Siemens AG',
+    'Siemens',
+    'World Health Organization',
+    'Bank of America',
+    'RVHJWBXLJ1RFUBSY1F30',
+    'CIK 0000012927',
+    'KRS 0000028860',
+    '33.000.167/0001-01',
+    'CHE-105.909.036',
+  ],
+  flight: ['BA117', 'BAW117', 'BA 117', 'RYR4TK', 'U2 123'],
+  vessel: ['9074729', 'IMO 9074729', 'IMO9074729', 'MMSI 636012345', 'EVER GIVEN', 'MSC Oscar', 'MV Example', 'HMS Victory'],
+  aircraft: ['N100UN', 'G-BOAC', '9V-SMF', '9M-MRO', '4X-EKA', 'T7-ABC', '9v-smf'],
   // the last one is written small, which only counts when its check character is right
-  vehicle: ['WVWZZZ1JZXW000001', '1HGCM82633A004352', '1hgcm82633a004352'],
+  vehicle: [
+    'WVWZZZ1JZXW000001',
+    '1HGCM82633A004352',
+    '1hgcm82633a004352',
+    // as people copy it from a paper or a photo
+    '1HGCM 82633 A004352',
+    'VIN: 1HGCM82633A004352',
+    'VIN 1hgcm82633a004352',
+    'FIN: WVW-ZZZ-1JZ-XW-000001',
+    'WVW ZZZ 1JZ XW 000001',
+    '1HGCM82633A0O4352',
+    'IHGCM82633AQ04352',
+  ],
   cve: ['cve-2024-3400'],
 };
 const r = await p.evaluate(async want => {
@@ -49,6 +107,95 @@ const r = await p.evaluate(async want => {
   return Object.fromEntries(Object.values(want).flatMap(l => l.map(x => [x, K.guess(x)])));
 }, want);
 for (const [k, l] of Object.entries(want)) for (const x of l) check(`“${x}” is a ${k}`, r[x] === k, r[x]);
+
+// several things in one line
+const lists = await p.evaluate(async () => {
+  const { pieces, read } = await import('./js/inv/kinds.js');
+  return {
+    many: [
+      'example.org, example.com, example.net',
+      'example.org; 8.8.8.8;name@example.org',
+      'Germany, France, Spain',
+      'https://example.org/a,https://example.org/b',
+      'Siemens AG; Jane Roe',
+      'example.org\t8.8.8.8',
+    ].map(x => pieces(x).length),
+    one: [
+      '10 Downing Street, London',
+      'London, United Kingdom',
+      '47.3769, 8.5417',
+      'Acme Holdings, Inc.',
+      'Bank of America, National Association',
+      'Roe, Jane',
+      'https://example.org/map?at=1,2;3',
+      'a meeting, a phone call, a letter',
+      'March 5, 2020',
+    ].map(x => pieces(x).join('|')),
+    bank: read('de89370400440532013000'),
+    day: read('5 March 2020'),
+    told: read('2020-03-05 Meeting in Bern'),
+  };
+});
+check('a list in one line is taken apart', lists.many.join() === '3,3,3,2,2,2', lists.many);
+check('a name or an address with a comma stays whole', !lists.one.some(x => x.includes('|')), lists.one);
+check(
+  'a bank account says its country and its bank, a date becomes the day of an event',
+  lists.bank.label === 'DE89 3704 0044 0532 0130 00' &&
+    lists.bank.facts.Country === 'Germany' &&
+    lists.bank.facts['Number of the bank'] === '37040044' &&
+    lists.day.facts.Date === '2020-03-05' &&
+    lists.told.label === 'Meeting in Bern' &&
+    lists.told.facts.Date === '2020-03-05',
+  lists,
+);
+
+const read = await p.evaluate(async () => {
+  const { read, ways } = await import('./js/inv/kinds.js');
+  return {
+    lei: read('RVHJWBXLJ1RFUBSY1F30'),
+    cik: read('CIK 0000012927'),
+    port: read('8.8.8.8:443'),
+    imo: read('9074729'),
+    hand: read('9074729', 'topic'),
+    vin: read('VIN: 1HGCM 82633 A0O4352'),
+    vinWay: ways('1HGCM82633A0O4352'),
+    // what only happens to have seventeen signs is no vehicle number
+    other: ['photographer12345', 'UNITED NATIONS 2024', 'Jennifer Lopez 1969', 'FLIGHT NUMBER 12345', 'GOOD MORNING 123456'].map(
+      x => ways(x).kinds.includes('vehicle'),
+    ),
+    sure: ways('BA117'),
+    name: ways('Boeing'),
+    two: ways('Jane Roe'),
+  };
+});
+check(
+  'a number is known by its meaning: company, stock market office, port, ship',
+  read.lei.facts.LEI === 'RVHJWBXLJ1RFUBSY1F30' &&
+    read.cik.facts['SEC number'] === '12927' &&
+    read.port.label === '8.8.8.8' &&
+    read.port.facts.Port === '443' &&
+    read.imo.label === 'IMO 9074729' &&
+    read.hand.label === '9074729',
+  read,
+);
+check(
+  'a vehicle number with spaces, VIN in front or a letter O is read, and it is said what was read into it',
+  read.vin.label === '1HGCM82633A004352' &&
+    read.vin.facts['Typed as'] === 'VIN: 1HGCM 82633 A0O4352' &&
+    read.vinWay.label === '1HGCM82633A004352' &&
+    /letter O as a zero/.test(read.vinWay.note),
+  [read.vin, read.vinWay],
+);
+check('other texts of seventeen signs are none', !read.other.some(Boolean), read.other);
+check(
+  'what a text can be looked up as: one thing when it is sure, else a choice',
+  read.sure.sure &&
+    read.sure.kinds.join() === 'flight' &&
+    !read.name.sure &&
+    read.name.kinds.join() === 'org,username,place' &&
+    read.two.kinds.join() === 'person,org,place',
+  read,
+);
 
 const same = [
   ['ip', '2001:4860:4860::8888', '2001:4860:4860:0:0:0:0:8888'],

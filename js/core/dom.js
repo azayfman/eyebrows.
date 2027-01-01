@@ -139,6 +139,11 @@ export function tabs(list, cur, pick, { of, ...a } = {}) {
       const on = list[i][0] === id;
       b.setAttribute('aria-selected', on);
       b.tabIndex = on ? 0 : -1;
+      // in a strip that is wider than the screen the open one comes into view. Only the strip may move, never the page
+      const see = () => {
+        if (el.scrollWidth > el.clientWidth) el.scrollLeft = b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2;
+      };
+      if (on) el.isConnected ? see() : requestAnimationFrame(see);
     });
   el.addEventListener('keydown', e => {
     const i = bs.indexOf(e.target),
@@ -189,7 +194,8 @@ export function table(cols, rows, { onpick, max = 400, label } = {}) {
         ? {
             tabindex: 0,
             class: 'pick',
-            onclick: () => onpick(r, i),
+            // a button or a link in the row does its own thing
+            onclick: e => e.target.closest('a, button, summary') || onpick(r, i),
             onkeydown: e => {
               if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
@@ -411,6 +417,8 @@ export function menu(x, y, items) {
   m.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 6)) + 'px';
   m.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 6)) + 'px';
   bs[0]?.focus({ preventScroll: true });
+  m.addEventListener('keydown', off); // a quick key counts from the start
+  // the press that opened the menu does not close it at once
   setTimeout(() => {
     if (!m.isConnected) return;
     addEventListener('pointerdown', off, true);

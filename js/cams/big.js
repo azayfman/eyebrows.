@@ -12,9 +12,14 @@ export const kept = (d, x) => ({
   url: d.links?.[0]?.[1] || d.video || '',
   lat: x.la,
   lon: x.lo,
-  note: 'A public camera',
+  note: d.rough ? `A public camera; ${d.rough}` : 'A public camera',
   from: d.run,
 });
+/** The way to the page of a camera, or to its picture where it has none. Not for one that is watched there anyway. */
+export const ownLink = d => {
+  const l = (d.img || d.video || d.yt) && d.links?.[0];
+  return l && link(l[0], l[1], { class: 'btn sm ghost', 'aria-label': `${l[0]}: ${d.title}` });
+};
 /**
  * list: [{ x: camera, k: distance or nothing }], i: which one is shown first. onMap(details, camera) shows it on the map.
  * Videos that start by themselves here are those of the camera the reader has just asked for.
@@ -52,7 +57,7 @@ export function bigView(list, i, { onMap }) {
     set(stage, cam);
     name.textContent = d.title;
     sub.textContent = d.sub + away(k);
-    near(x).then(t => t && list[i].x === x && sub.append(`, ${t}`));
+    near(d).then(t => t && list[i].x === x && sub.append(`, ${t}`));
     count.textContent = `${num(i + 1)} of ${num(list.length)}`;
     back.disabled = !i;
     on.disabled = i === list.length - 1;

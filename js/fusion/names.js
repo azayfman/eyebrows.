@@ -234,6 +234,8 @@ export function countryFinder(list) {
       scan(text, true)
         .filter(inside)
         .map(x => ({ ...x, names: [x.key, OTHER[x.key]].filter(Boolean), code: state.get(x.key) })),
+    /** Names that hold a country's name and are none, as the question writes them: Latin America, the Indian Ocean. */
+    regions: text => [...strip(text).matchAll(re)].map(m => m[0]).filter(w => map.get(w.toLowerCase()) === null),
     /** The text without country names, for looking at the other words. */
     without: text => strip(text).replace(re, ' '),
     /** Display name for a country as the map file writes it, or for a two-letter code. */

@@ -3,7 +3,7 @@ import * as G from './model.js';
 import { bus } from './model.js';
 import { byId, RECIPES } from './lookups.js';
 import { stopped } from './ask.js';
-import { ownBase, valid, SAMPLE, agree, bare, differ, numbersOf, words } from './kinds.js';
+import { ownBase, valid, SAMPLE, agree, bare, differ, given, numberOf, numbersOf, words } from './kinds.js';
 import { may, notThis, sameOrg } from './companies.js';
 // Running lookups: several at a time, each kind of lookup at an easy pace, every result into the case it was started in.
 /** Running jobs: { id, name, c: the case, text, done, total, silent: how many got no answer, now: Set of "item|lookup", stop() } */
@@ -80,7 +80,7 @@ const quiet = j => (j.silent ? ` ${j.silent} of ${plural(j.done, 'lookup')} got 
 
 const FAR = 30, // km: two sources rarely give the same middle of a town
   WIDE = 100, // and even less that of a region
-  given = o => Object.entries(o || {}).filter(([, v]) => v != null && v !== '');
+  filled = o => Object.entries(o || {}).filter(([, v]) => given(v));
 /**
  * Most sources are asked by name, and a name can belong to several. What a result says about the item itself has to fit what is known:
  * the year of birth, the numbers, the position. And of a person whom a register named, something besides the name has to agree: a date,
@@ -88,7 +88,7 @@ const FAR = 30, // km: two sources rarely give the same middle of a town
  * that other one is offered as “may be”. Gives the result to use.
  */
 export function fitting(n, r, L) {
-  const facts = given(r.facts),
+  const facts = filled(r.facts),
     at = r.at?.every(Number.isFinite) ? r.at : null;
   if (!facts.length && !at) return r;
   const x = { kind: n.kind, facts: Object.fromEntries(facts), lat: at?.[0], lon: at?.[1] },
@@ -124,12 +124,18 @@ function sameCompany(n, r) {
       );
     });
 }
-/** Puts what a lookup found on the graph of the case that is being written to. L: { id, src }. Gives the items it touched. */
+/** Puts what a lookup found on the graph of the case that is being written to. L: { id, src }. Gives the items it touched.
+    A lookup with several sources says whose a detail is (r.from), whose an item is (i.by), or whose all of it is (r.by). */
 /* asked: the person chose these results one by one, so nothing is left out. Else what was deleted or refused before stays away,
    and the number of such results is in out.no. */
 export function put2graph(n, r, L, { asked = false } = {}) {
   r = fitting(n, r, L);
-  for (const [k, v] of Object.entries(r.facts || {})) G.putFact(n, k, v, L.src);
+  for (const [k, v] of Object.entries(r.facts || {})) G.putFact(n, k, v, r.from?.[k] || r.by || L.src);
+  // something that was typed as a number gets its name once a register gives it
+  const called = ['Name in English', 'Legal name', 'Name at the SEC', 'Name in the register']
+    .map(k => r.facts?.[k])
+    .find(Boolean);
+  if (called && numberOf(n.label)?.kind === 'org') G.rename(n, called);
   G.dropTwins(n);
   if (r.at && n.lat == null && r.at.every(Number.isFinite)) [n.lat, n.lon] = r.at;
   const out = [],
@@ -143,7 +149,7 @@ export function put2graph(n, r, L, { asked = false } = {}) {
       return true;
     };
   for (const i of r.items || []) {
-    const by = i.by || L.src;
+    const by = i.by || r.by || L.src;
     if (i.on && away({ ...i.on, rel: i.on.rel || 'may be' }, by, n)) continue; // what belongs to a refused company stays away with it
     const from = i.on
       ? G.add(i.on.kind, i.on.label, { by }, i.on.rel && { node: n, rel: i.on.rel, c: i.on.c ?? 3, via: L.id })
@@ -463,7 +469,8 @@ async function follow(c, R, nid, st, rest) {
     seen = new Set(st.seen),
     level = new Map(st.level);
   // until the person moves something or picks another arrangement
-  const tidy = () => st.alone && c === G.M.c && c.layout === R.layout && !c.hand && bus.dispatchEvent(new Event('arrange'));
+  const tidy = () => st.alone && c === G.M.c && c.layout === R.layout && !c.hand && bus.dispatchEvent(new Event('arrange')),
+    had = c.nodes.length;
   tidy();
   let done = st.done || 0;
   try {
@@ -522,6 +529,11 @@ async function follow(c, R, nid, st, rest) {
         j,
         `${stop ? 'Stopped' : 'Finished'} “${name}”: ${plural(j.done, 'lookup')}, ${plural(c.nodes.length, 'item')} on the graph.${quiet(j)}`,
       );
+    }
+    // now that everything is there, all of it gets its place, unless the person has put items where they want them
+    if (!G.isGone(c) && !c.hand && c.nodes.length > had) {
+      if (c === G.M.c) bus.dispatchEvent(new Event('arrange'));
+      else G.M.loose.add(c.id);
     }
     return { done, left: st.left };
   } finally {

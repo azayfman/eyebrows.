@@ -1,7 +1,7 @@
 // The search at the top: one box for places, screens, map layers, things in the Universe and lookups. While somebody types, nothing
 // is sent anywhere: everything comes from lists that belong to the app. Only "Go" and the last lines of the list ask outside.
 import { h, set, fold, spinner, toast, debounce, plural } from './core/dom.js';
-import { findPlaces, localPlaces, parseCoords } from './core/geo.js';
+import { findPlaces, localPlaces, notAName, parseCoords } from './core/geo.js';
 import { snap } from './core/net.js';
 import { BOARDTABS, LAYERNAMES, SCREENS, SETTINGS, UNNAMED } from './find-names.js';
 import { GROUPS, MEASURES, MODULES } from './map/layers.js';
@@ -154,7 +154,7 @@ const universe = {
         large(id),
         id === 'sun' ? 'Our star' : id === 'moon' ? 'Moon of the Earth' : id === 'pluto' ? 'Dwarf planet' : 'Planet',
       );
-    for (const m of moons?.moons || []) put(m[0], m[0], 'Moon of ' + large(m[1]));
+    for (const m of moons?.moons || []) put(m[0], names.moonName(m[0]), 'Moon of ' + large(m[1]), [m[0]]);
     for (const c of sky?.names || []) put('con:' + c[0], c[5] || c[1], 'Constellation', [c[1]]);
     for (const s of sky?.stars || []) if (s[4] && s[6]) put('star:' + s[6], s[4], 'Star', [s[7]]);
     for (const m of sky?.messier || [])
@@ -200,43 +200,43 @@ const DESK = {
   vehicle: ['identity', 'vehicle number'],
   org: ['corporate', 'company'],
   crypto: ['corporate', 'crypto wallet'],
-  cve: ['threat', 'weakness in software'],
+  cve: ['threat', 'security flaw (CVE)'],
   hash: ['threat', 'file by its fingerprint'],
   vessel: ['marint', 'ship'],
   aircraft: ['airint', 'aircraft'],
+  flight: ['airint', 'flight'],
 };
-const CERTAIN = ['domain', 'ip', 'asn', 'email', 'phone', 'vehicle', 'crypto', 'cve', 'hash', 'vessel'];
 const lookups = {
   id: 'lookups',
   title: 'Look it up in Investigate',
   async load() {
-    const { guess, refang } = await import('./inv/kinds.js');
+    const { ways, refang } = await import('./inv/kinds.js');
     return (q, go) => {
-      const text = refang(q.text.trim());
-      let kind = guess(text),
-        label = text;
-      if (kind === 'url')
+      const text = refang(q.text.trim()),
+        w = ways(text); // what it can be looked up as, the same answer as in Investigate
+      let { sure, label, kinds } = w;
+      if (kinds[0] === 'url')
         try {
           label = new URL(/^https?:/i.test(text) ? text : 'https://' + text).hostname.replace(/^www\./, '');
-          kind = 'domain';
+          kinds = ['domain'];
         } catch {
           return [];
         }
+      kinds = kinds.filter(k => DESK[k]);
       const as = k => `as ${/^[aei]/.test(DESK[k][1]) ? 'an' : 'a'} ${DESK[k][1]}`;
       const line = (k, sure) => ({
-        ...(sure ? { name: label, sub: `Look it up ${as(k)}` } : { name: `Look up “${label}” ${as(k)}` }),
+        ...(sure
+          ? { name: label, sub: `Look it up ${as(k)}${w.note ? `. ${w.note}` : ''}` }
+          : { name: `Look up “${label}” ${as(k)}` }),
         score: 4,
         sure,
         further: !sure, // only an offer
         pick: () => go.lookup(DESK[k][0], k, label),
       });
-      if (CERTAIN.includes(kind)) return [line(kind, true)];
+      if (sure && kinds.length) return kinds.map(k => line(k, true));
       if (label.length < 3 || parseCoords(text)) return [];
-      const one = !/\s/.test(label);
       return [
-        ...(kind === 'aircraft' ? [line('aircraft')] : []),
-        line('org'),
-        ...(one ? (label.length < 31 ? [line('username')] : []) : [line('person')]),
+        ...kinds.filter(k => k !== 'username' || label.length < 31).map(k => line(k)),
         { name: `Look for “${label}” in the news`, further: true, pick: () => go.lookup('newsint', '', label) },
       ];
     };
@@ -395,7 +395,8 @@ export function finder(form, input, box, open) {
     group = (title, rows) =>
       h('div', { role: 'group', 'aria-label': title }, h('p', { class: 'head', 'aria-hidden': 'true' }, title), rows);
   function show(q, l, { asked, silent } = {}) {
-    const certain = l.some(g => g.id === 'lookups');
+    const certain = l.some(g => g.id === 'lookups'),
+      why = notAName(q.text); // a link or a mistyped position, which is looked up nowhere
     set(
       box,
       asked &&
@@ -405,7 +406,7 @@ export function finder(form, input, box, open) {
           { class: 'note' },
           silent
             ? 'The search for streets and small places did not answer. Check the connection, or try again in a moment.'
-            : `No place is called “${q.text}”.`,
+            : why || `No place is called “${q.text}”.`,
         ),
       l.map(g => group(g.title, g.rows.map(row))),
       q.t.length > 1 &&
@@ -413,6 +414,7 @@ export function finder(form, input, box, open) {
         group('Search further', [
           l.further.map(row),
           !asked &&
+            !why &&
             h(
               'button',
               { type: 'button', onclick: () => enter(true) },

@@ -1,7 +1,8 @@
 import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
-import { KINDS, clean, keyOf, readDate, numbersOf, agree, differ, pairKey } from './kinds.js';
+import { changes } from './diary.js';
+import { KINDS, clean, keyOf, readDate, numbersOf, agree, differ, given, pairKey } from './kinds.js';
 export { KINDS, kindName, guess, clean } from './kinds.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
 const uid = () => Math.random().toString(36).slice(2, 9),
@@ -24,6 +25,7 @@ export const blank = () => ({
   targets: [],
   auto: false,
   every: 24, // hours between checks of the watched items
+  asks: false, // the file it came from wants these checks to go on by themselves, and nobody has said yes to that here
   group: '', // the collection this case belongs to
   layout: 'organic',
   hand: false, // items were moved by hand, so new ones must not reshuffle them
@@ -38,7 +40,8 @@ export const blank = () => ({
 
 export const bus = new EventTarget();
 const emit = (t, more) => bus.dispatchEvent(Object.assign(new Event(t), more));
-export const M = { c: blank(), sel: new Set() };
+// loose: cases that got many items while another one was open; they are arranged when they are opened
+export const M = { c: blank(), sel: new Set(), loose: new Set() };
 /* Lookups keep writing to the case they were started in, also when another one is open by then. within(c, f) points everything
    below at that case while f runs. f must not wait for anything. */
 let other = null;
@@ -84,6 +87,8 @@ const gist = c => ({
   ...MARKS,
   cut: 0,
   jobs: [],
+  auto: !!(c.auto || c.asks), // waiting for a yes, the checks are still wanted
+  asks: false,
   log: c.log?.filter(x => !x.mute),
   nodes: c.nodes?.map(n => ({
     ...n,
@@ -342,14 +347,52 @@ export const moved = () => save(C());
  * Remembers the state before a change. what: words for the button ("deleted 3 items"). run: a lookup run, whose results
  * count as one step until the person changes something in between. move: positions are part of this step.
  */
-export function step(what = 'the last change', { run, move } = {}) {
-  if (!here()) return;
+export function step(what, { run, move } = {}) {
+  if (!here() || one) return;
   if (run && undo.at(-1)?.run === run) return;
-  undo.push({ s: snap(), what, run, move });
+  tellAll(); // what the step before this one did
+  const x = { s: snap(), what: what || 'the last change', run, move };
+  undo.push(x);
+  if (!run && !move) {
+    told = { c: M.c, x, lines: lines, named: !!what };
+    queueMicrotask(tellAll);
+  }
   let size = undo.reduce((n, x) => n + x.s.length, 0);
   while (undo.length > 1 && (undo.length > 60 || size > 6e7)) size -= undo.shift().s.length;
   redo = [];
   emit('undo');
+}
+let one = false;
+/** Several changes that one Undo takes back together. */
+export function asOne(what, f) {
+  step(what);
+  one = true;
+  try {
+    return f();
+  } finally {
+    one = false;
+  }
+}
+/* ---- what goes into the history ----
+   Whoever changes something by hand calls step() first. When that change is made, the lines for it are worked out, unless it wrote a
+   line of its own. */
+let told = null, // the step whose change is not in the history yet
+  lines = 0; // how many lines were written so far, by anybody
+function tellAll() {
+  const t = told;
+  told = null;
+  if (!t || t.c !== M.c || t.lines !== lines) return;
+  const was = JSON.parse(t.x.s),
+    l = changes(was, M.c);
+  if (!t.named) {
+    const had = new Set(was.nodes.map(n => n.id)),
+      added = M.c.nodes.filter(n => !had.has(n.id));
+    if (added.length) t.x.what = 'adding ' + labels(added);
+  }
+  // going back to the same field again and again is one line
+  const late = M.c.log.slice(-l.length);
+  if (l.length && late.length === l.length && late.every((x, i) => x.text === l[i] && Date.now() - x.t < 6e5)) return;
+  for (const x of l) log(x);
 }
 /** Saves a text field while the person types. One Undo takes back a whole visit to the field; a visit without a change costs none. */
 export function typed(field, what, write) {
@@ -383,12 +426,14 @@ function apply(x) {
   emit('case');
 }
 function goBack(from, to) {
+  tellAll();
   const now = snap();
   while (from.length) {
     const x = from.pop();
     if (x.s === now || (!x.move && still(x.s) === still(now))) continue; // that step changed nothing after all
     to.push({ ...x, s: now });
     apply(x);
+    if (!x.move) log(`You ${from === undo ? 'took back' : 'did again'}: ${x.what}`);
     emit('undo');
     return x.what;
   }
@@ -413,8 +458,14 @@ export const back = () => goBack(undo, redo),
 /** Everyone who said that this item or link is there, or gave one of its details. */
 export const sources = x => [...new Set([x.by, ...(x.more || []), ...Object.values(x.said || {}).flat()])];
 const also = (x, by) => {
-  if (by && by !== x.by && !x.more?.includes(by)) x.more = [...(x.more || []), by];
+  if (!by || by === x.by || x.more?.includes(by)) return;
+  if (partOf(x.by, by)) x.by = by;
+  else x.more = [...(x.more || []).filter(w => !partOf(w, by)), by];
 };
+/* Lookups that ask several sources once gave all their names for everything they found, as in “OFAC, UN, UK Foreign Office”. Now
+   each detail names its own, and takes the place of such a list. */
+const partOf = (all, by) =>
+  String(all).includes(', ') && all !== by && all.split(', ').some(w => w === by || by.startsWith(w + ' '));
 /** Words for how sure a link is. */
 export const sureName = c => ({ 3: 'Certain', 2: 'Likely' })[c] || 'Name match only';
 export const sureOf = e =>
@@ -569,9 +620,10 @@ const text = v => (typeof v === 'object' ? JSON.stringify(v) : v);
  * under a name that says whose it is. Gives true when something changed.
  */
 export function putFact(n, key, value, by = 'You') {
-  if (value == null || value === '') return false;
+  if (!given(value)) return false;
   const v = text(value);
   n.said ||= {};
+  if (n.said[key]?.some(w => partOf(w, by))) n.said[key] = [...new Set(n.said[key].map(w => (partOf(w, by) ? by : w)))];
   // “1970” after “1970-05-01” says the same with less: the full date stays
   if (/^\d{4}(-\d\d)?$/.test(v) && String(n.facts[key]).startsWith(v + '-')) {
     n.said[key] = [...new Set([...(n.said[key] || []), by])];
@@ -711,8 +763,7 @@ export function connect(a, b, label = 'linked to', { maybe = false, c = maybe ? 
     ])
       (around().get(x) || around().set(x, new Set()).get(x)).add(y);
   }
-  for (const [k, v] of Object.entries(about || {}))
-    if (v != null && v !== '' && !e.set?.includes(k)) (e.facts ||= {})[k] = text(v);
+  for (const [k, v] of Object.entries(about || {})) if (given(v) && !e.set?.includes(k)) (e.facts ||= {})[k] = text(v);
   if (via) {
     e.via = via;
     e.seen = Date.now();
@@ -887,7 +938,7 @@ export function refused(i, by) {
       ...numbersOf(i.facts).flatMap(([t, v]) => m.numbers.get(`${i.kind}|${t}|${v}`) || []),
       ...(m.names.get(nameKey(i.kind, i.label)) || []).filter(q => !differ({ ...q, kind: i.kind }, x, { far: 30 })),
     ];
-  return hit.some(q => (q.match && i.rel === 'may be') || q.by.includes(by));
+  return hit.some(q => (q.match && i.rel === 'may be') || q.by.some(w => w === by || partOf(w, by)));
 }
 /** Joins items into the first one. Nothing is lost: other names, answers that differ, sources, position and "watched" all move over. */
 export function merge(ids) {
@@ -969,6 +1020,7 @@ const LINES = 5000;
 /** Adds a line to the history. mute: it says something about this copy of the case and does not make it a newer one. */
 export function log(text, bad, mute) {
   const c = C();
+  if (c === M.c) lines++;
   c.log.push({ t: Date.now(), text, bad: !!bad, ...(mute && { mute }) });
   if (c.log.length > LINES) {
     c.log.splice(0, 500);
@@ -1018,7 +1070,7 @@ function tidy(c) {
     n.by = str(n.by, 200) || 'You';
     n.facts = Object.fromEntries(
       Object.entries(plainObj(n.facts) ? n.facts : {})
-        .filter(([, v]) => v != null && v !== '')
+        .filter(([, v]) => given(v)) // companies of older cases have “Born: false”
         .map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : v]),
     );
     // who said what; cases from before this was kept have one source per item
@@ -1091,6 +1143,7 @@ function tidy(c) {
   c.created = time(c.created);
   c.updated = time(c.updated);
   c.auto = !!c.auto;
+  c.asks = c.asks === true && !c.auto && c.targets.length > 0;
   c.every = [1, 6, 24, 168].includes(+c.every) ? +c.every : 24;
   c.group = str(c.group, 120).trim();
   c.layout = ['organic', 'tree', 'branches', 'circle', 'kind', 'groups', 'list'].includes(c.layout) ? c.layout : 'organic';
@@ -1218,6 +1271,18 @@ export const alike = (a, b) => {
   return same(x, y);
 };
 /**
+ * A case from a file does not ask outside sources about anything until somebody here says yes: whoever made the file may want to
+ * see when it is opened. was: the copy of it that is here already. What was allowed there stays allowed.
+ */
+function quiet(c, was) {
+  if (!c.auto || (was?.auto && c.targets.every(t => was.targets?.includes(t) && sameThing(t, was, c)))) return c;
+  return Object.assign(c, { auto: false, asks: c.targets.length > 0 });
+}
+const sameThing = (id, a, b) => {
+  const [x, y] = [a, b].map(c => c.nodes.find(n => n.id === id));
+  return !!x && !!y && x.kind === y.kind && x.label === y.label;
+};
+/**
  * Stores a case from a file without opening it. how: 'new' (there is none with its number, or it gets a number of its own) or
  * 'instead' (it takes the place of the one here, which goes into the bin). Gives the number it ends up with.
  */
@@ -1226,7 +1291,7 @@ export async function putCase(o, how = 'new') {
   await flush();
   const c = tidy({ ...blank(), ...copyOf(o) }),
     here = await idb.get('cases', c.id),
-    plain = without(c);
+    plain = without(quiet(c, here));
   if (here && how === 'instead') {
     await idb.put('cases', {
       ...here,
@@ -1252,7 +1317,7 @@ export async function putCase(o, how = 'new') {
 export async function load(o) {
   if (!Array.isArray(o?.nodes) || !Array.isArray(o?.edges)) throw new Error('This file is not a saved investigation.');
   if (!(await letGo())) return false;
-  const c = tidy({ ...blank(), ...copyOf(o) });
+  const c = quiet(tidy({ ...blank(), ...copyOf(o) }));
   for (const k of ['rev', 'saved', 'dropped']) delete c[k];
   if (live(c.id) || (await idb.get('cases', c.id))) c.id = code();
   seen.set(c, { rev: 0, base: copyOf(c) }); // it is as old as it says, until something in it changes

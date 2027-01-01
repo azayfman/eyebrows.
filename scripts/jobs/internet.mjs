@@ -204,10 +204,10 @@ export const internet = {
       // when it is still silent weeks later
       for (const x of here) if (seen?.lost.has(x[1]) || weeks(x[1])) x[5] |= MARKS.silent;
       // a tool names its subject by the place in the list, and a subject may have lost its last tool
-      const used = groups.filter((_, i) => here.some(x => x[3] === i)),
+      const used = groups.filter((_, i) => here.some(x => x[3] === i || x[6]?.some(y => y[0] === i))),
         place = groups.map(g => used.indexOf(g));
-      for (const x of here) x[3] = place[x[3]];
-      extra.note = `${left} entries left out that are marked as dead or look up private people${
+      for (const x of here) for (const y of [[x, 3], ...(x[6] || []).map(y => [y, 0])]) y[0][y[1]] = place[y[0][y[1]]];
+      extra.note = `${left} entries left out that are marked as dead, say nothing about themselves or look up private people${
         seen
           ? `, and ${rows.length - here.length} whose address no longer works`
           : '. The addresses could not be checked this time'

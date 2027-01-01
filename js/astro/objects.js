@@ -1,7 +1,7 @@
 // Everything that can be selected in Astro: what it is called, where it is on a day, and how exact that is.
 import { snap } from '../core/net.js';
 import { day, fold, num } from '../core/dom.js';
-import { craftAt, how, known as placed, outside } from './craft.js';
+import { craftAt, hostOn, how, known as placed, outside } from './craft.js';
 import { brightOn, brightness, cometAt, closest, needs, readComets } from './comets.js';
 import * as E from './ephem.js';
 
@@ -11,6 +11,7 @@ export const D = {
   rocks: { orbits: [], near: [], moons: null },
   sky: { stars: [], lines: [], names: [], messier: [] },
   comets: [],
+  launches: [],
   stations: [],
   passes: null, // js/astro/passes.js, once the stations are there
   failed: {},
@@ -21,6 +22,7 @@ export const FILES = {
   craft: 'The spacecraft',
   asteroids: 'The asteroids',
   comets: 'The comets',
+  launches: 'The list of rocket launches',
   sats: 'The space stations',
 };
 let stars = new Map(),
@@ -33,6 +35,7 @@ export async function load(id) {
     const [f, passes] = await Promise.all([snap(id), id === 'sats' && import('./passes.js')]);
     if (id === 'craft') D.craft = f.data;
     else if (id === 'asteroids') D.rocks = f.data;
+    else if (id === 'launches') D.launches = f.data;
     else if (id === 'sats') {
       D.passes = passes;
       D.stations = passes.readStations(f.data);
@@ -198,8 +201,25 @@ export function nameOf(id) {
 /** Without the part in brackets: "1 Ceres", but "(2010 BT56)" stays as it is. */
 export const shortName = id => (find(id)?.type === 'station' ? find(id).x.short : nameOf(id).replace(/^([^(].*?) \(.*$/, '$1'));
 /** The asteroid with this number ("16"), or the comet ("67P"). */
+/**
+ * How large an asteroid of the list of close passes is: measured, or the range that its brightness allows. The same light can come from a
+ * bright small one or a dark large one; most send back between 5% and 25% of it.
+ */
+export function sizeOf([name, , , , H]) {
+  const km = D.rocks.orbits.find(o => o[0] === name)?.[9],
+    write = x => (x < 1 ? `${round2(x * 1000)} m` : `${round2(x)} km`);
+  if (km) return `about ${write(km)} wide`;
+  if (!Number.isFinite(H)) return 'size not known';
+  const [a, b] = [0.25, 0.05].map(p => (1329 / Math.sqrt(p)) * 10 ** (-H / 5));
+  return b < 1 ? `${round2(a * 1000)} to ${write(b)}` : a < 1 ? `${write(a)} to ${write(b)}` : `${round2(a)} to ${write(b)}`;
+}
+const round2 = x => num(+x.toPrecision(2));
 const byNumber = n => D.rocks.orbits.find(o => o[0].startsWith(n + ' ') || o[0].startsWith(n + '/')),
-  hostOf = c => c.then && (E.byId(c.then) ? c.then : byNumber(c.then)?.[0]);
+  /** The id of the body at which a craft is on a day, or at which its path ends. */
+  hostOf = (c, d) => {
+    const to = hostOn(c, d);
+    return to && (E.byId(to) ? to : byNumber(to)?.[0]);
+  };
 /** Position from the Sun in AU, or null when nobody knows it for that day. */
 export function where(id, d) {
   const o = find(id);
@@ -232,7 +252,7 @@ export function about(id, d) {
       : '';
   }
   if (o?.type !== 'craft') return '';
-  const host = hostOf(o.x);
+  const host = hostOf(o.x, d);
   return outside(o.x, d, host && ({ moon: 'the Moon', earth: 'the Earth' }[host] || shortName(host)));
 }
 /** The limits stated here are measured in tests/astro-numbers.test.mjs. */
@@ -264,7 +284,10 @@ export function exact(id, d) {
   if (o.type === 'rock') {
     const p = o.x[12];
     return d >= p[0][0] && d <= p.at(-1)[0]
-      ? "Mostly within 0.001 AU (150,000 km) of JPL's path. For comets, and after a close pass of the Earth, up to 0.01 AU"
+      ? // those that craft have been to, or that come very close, follow JPL's own path
+        p[0][0] < -3000
+        ? "Within 2,000 km of JPL's path"
+        : "Mostly within 0.001 AU (150,000 km) of JPL's path. For comets, and after a close pass of the Earth, up to 0.01 AU"
       : `An estimate: the pull of the planets is only followed from ${new Date(E.time(p[0][0])).getFullYear()} to ${new Date(E.time(p.at(-1)[0])).getFullYear()}`;
   }
   if (o.type === 'comet') {
@@ -300,7 +323,7 @@ export const fixed = o => (o.type === 'messier' ? [o.x[6], o.x[7]] : o.type === 
 export function company(c, d) {
   const v = where(c.id, d);
   if (!v) return '';
-  const list = [...E.PLANETS.map(p => p.id), 'moon', !E.byId(c.then) && hostOf(c)].filter(Boolean),
+  const list = [...E.PLANETS.map(p => p.id), 'moon', !E.byId(hostOn(c, d)) && hostOf(c, d)].filter(Boolean),
     [id, far] = list.map(id => [id, Math.hypot(...where(id, d).map((x, i) => x - v[i])) * E.AU]).sort((a, b) => a[1] - b[1])[0],
     high = far - (find(id).x.r || 0),
     w = how(c, d);

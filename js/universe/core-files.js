@@ -25,7 +25,7 @@ export const CORE = {
   'planets-mercury-1.webp': ['6f0d70f5', 90850],
   'planets-mimas-1.webp': ['735b018f', 136298],
   'planets-moon-1.webp': ['66d47bba', 46902],
-  'planets-moons.json': ['99e8a917', 70394],
+  'planets-moons.json': ['6b7eeb79', 70544],
   'planets-neptune-1.webp': ['ab567aec', 5162],
   'planets-pluto-1.webp': ['ef700a00', 92022],
   'planets-rhea-1.webp': ['8f633336', 132268],

@@ -19,12 +19,14 @@ export const arrange = (list, offAt, hidden) =>
 /**
  * turn(id, on): shows or hides one. all(): hides everything, or brings back what was hidden that way.
  * update(list, hidden): list of { id, name, color, on, text }; hidden: the ids that "Hide all" took away, if it did.
+ * offer(text, f): one more button before all others, which is no layer: f() runs when it is pressed. Without a text it goes away.
  */
 export function strip({ turn, all }) {
   const made = new Map(),
     was = new Map(), // id -> whether it was on
     offAt = new Map(); // id -> the how-manieth change it was
-  let clock = 0;
+  let clock = 0,
+    extra = null; // the button of offer()
   const everything = h('button', { type: 'button', class: 'pill all', onclick: all }),
     row = h('div', { class: 'pills', role: 'group', 'aria-label': 'Shown on the map. Press one to hide it.' }, everything),
     // with fingers one pushes the row itself, so these are only for a mouse. The keyboard reaches every button without them
@@ -73,6 +75,16 @@ export function strip({ turn, all }) {
   );
   return {
     el,
+    offer(text, f) {
+      if (text && text === extra?.textContent) return void (extra.onclick = f);
+      if (!text && !extra) return;
+      extra?.remove();
+      extra = text ? h('button', { type: 'button', class: 'pill hot', onclick: f }, text) : null;
+      if (extra) row.prepend(extra);
+      el.hidden = !extra && !made.size;
+      if (extra) row.scrollTo({ left: 0 });
+      ends();
+    },
     update(items, hidden) {
       let came = false;
       for (const { id, on } of items) {
@@ -83,7 +95,7 @@ export function strip({ turn, all }) {
       }
       const list = arrange(items, offAt, hidden),
         held = document.activeElement;
-      el.hidden = !list.length;
+      el.hidden = !list.length && !extra;
       everything.textContent = hidden ? 'Show again' : 'Hide all';
       everything.disabled = !hidden && !list.some(l => l.on);
       for (const [id, { b }] of made)
@@ -100,9 +112,11 @@ export function strip({ turn, all }) {
         m.c.textContent = !l.on ? '' : typeof l.text === 'number' ? num(l.text) : l.text || '';
       }
       // in the order of the list; what is in its place already is left alone, so that it keeps the focus
+      const from = [...row.children].indexOf(everything) + 1;
       list.forEach((l, i) => {
-        const { b } = made.get(l.id);
-        if (row.children[i + 1] !== b) row.insertBefore(b, row.children[i + 1] || null);
+        const { b } = made.get(l.id),
+          there = row.children[from + i];
+        if (there !== b) row.insertBefore(b, there || null);
       });
       // a button that moved to another place would lose the keyboard
       if (el.contains(held) && document.activeElement !== held) held.focus({ preventScroll: true });

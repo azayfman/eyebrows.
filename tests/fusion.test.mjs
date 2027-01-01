@@ -5,7 +5,7 @@ import { root, serve, browser, context, open, checks, phone } from './lib.mjs';
 import { sse, stream } from './stream.mjs';
 import { countryFinder, properNames } from '../js/fusion/names.js';
 import { analyst, pickFor } from '../js/fusion/analyst.js';
-import { SRC, assess, digest, gaps, keyBelow, keyOf, mergeQuakes, rhythmOf, sureOf } from '../js/fusion/read.js';
+import { SRC, assess, digest, gapText, gaps, keyBelow, keyOf, mergeQuakes, rhythmOf, sureOf } from '../js/fusion/read.js';
 import { byCountry, stories } from '../js/fusion/stories.js';
 import { hasWord, inOrder, sameWatch, searchItems, searchTerms, subjectsOf, watched } from '../js/fusion/words.js';
 import { apart, cuts, leftOut, losses, ofOne, sizeName, WITNESSES } from '../js/map/outages.js';
@@ -555,7 +555,21 @@ check('a list that could not be read is no "none"', /could not be read, so I can
       flew('Electron, Second', now - 5 * day, { status: 'Launch Failure', cc: ['New Zealand'] }),
       flew('Long March, Third', now - 20 * day),
     );
-  let a = q('Was there a rocket launch yesterday?');
+  const part = more => gapText(all({ launches: { n: 3, at: now, ...more } }), new Set()).join(' ');
+  check(
+    'what is missing of the launches is a gap',
+    /^Only part of: Rocket launches \(.*did not answer/.test(part({ flown: false })),
+    part({ flown: false }),
+  );
+  check(
+    'so is an older copy of it',
+    /those that have flown are as of 2 days ago/.test(part({ flown: now - 50 * hour })),
+    part({ flown: now - 50 * hour }),
+  );
+  check('and nothing when all is there', part({ flown: true }) === '', part({ flown: true }));
+  let a = ask('When is the next rocket launch?', all({ launches: { n: 3, at: now, flown: false } }));
+  check('which says nothing about the next one', /^The next launch/.test(a.t) && !a.gap, a);
+  a = q('Was there a rocket launch yesterday?');
   check('yesterday is yesterday', a.items.length === 1 && /^1 launch yesterday, successful\./.test(a.t), a);
   a = q('rocket launches in the last week');
   check(
@@ -732,6 +746,13 @@ const file = (data, updated = stamp, more = {}) =>
 let gdacsUp = false,
   quakesUp = true,
   answer = () => stream(sse(['## News\n', '1. **Reported** one\n2. **Reported** two']));
+const rocket = (name, at, status, place, [latitude, longitude]) => ({
+  id: name,
+  name,
+  net: iso(at),
+  status: { name: status },
+  pad: { name: 'Pad 1', latitude, longitude, location: { name: place } },
+});
 const sent = [],
   answers = {
     'gdacs.org': () => (gdacsUp ? { features: [] } : null),
@@ -749,7 +770,14 @@ const sent = [],
         : null,
     'gatech.edu': () => ({ data: [] }),
     'who.int': () => ({ value: [] }),
-    'thespacedevs.com': () => ({ results: [] }),
+    'thespacedevs.com': u => ({
+      results: String(u).includes('/previous/')
+        ? [rocket('Electron | Flown', now - 50 * hour, 'Launch Successful', 'Mahia Peninsula, New Zealand', [-39.3, 177.9])]
+        : [
+            rocket('Long March | Sooner', now + 50 * hour, 'Go for Launch', 'Jiuquan, China', [41, 100.3]),
+            rocket('Falcon 9 | Later', now + 90 * hour, 'Go for Launch', 'Cape Canaveral SFS, FL, USA', [28.6, -80.6]),
+          ],
+    }),
     'api.anthropic.com': (u, q) => {
       if (q.method() === 'OPTIONS') return { status: 204, headers: { 'access-control-allow-methods': '*' } };
       sent.push(JSON.parse(q.postData()));
@@ -815,6 +843,18 @@ parts.push(
       await find('whatsapp tlaks'),
     );
     await find('');
+    // launches: both lists are read, and the site is known with its state
+    const reply = async q => {
+      const n = await p.locator('.chat .answer').count();
+      await p.getByLabel('Ask the analyst').fill(q);
+      await p.getByRole('button', { name: 'Ask', exact: true }).click();
+      await p.locator('.chat .answer').nth(n).waitFor();
+      return p.locator('.chat .turn').last().innerText();
+    };
+    t = await reply('Any rocket launches in the last week?');
+    check('launches that have flown are read', /1 launch in the last 7 days, successful[\s\S]*Electron \| Flown/.test(t), t);
+    t = await reply('When is the next launch from Florida?');
+    check('the next launch from a state', /The next launch from Florida: Falcon 9 \| Later/.test(t), t);
     // one subject only
     await p.getByRole('button', { name: 'Economy', exact: true }).click();
     check('a subject without items says so', /Nothing collected on this subject/.test(await mid.innerText()));

@@ -89,7 +89,7 @@ export async function fusion() {
       back: [], // entries too old or too small to count. The search and the analyst still find them
       told: null, // stories: items of several sources about the same event. Worked out by told() when something shows them
       // feed -> { busy, n, at, err, late, from: outlet -> since when its headlines are complete, quiet: newest entry, when old,
-      // flown: false when only the launches to come could be read }
+      // flown: false when only the launches to come could be read, a time when those that have flown are an older copy }
       state: {},
       at: 0,
       tab: pref('fus.tab', 'over'), // arrange() goes back to the overview when this screen has no such tab
@@ -535,7 +535,7 @@ export async function fusion() {
       none = terms.filter(t => !every.some(t.test)),
       quoted = l => l.map(t => `“${t.say}”`).join(' and '),
       trades = terms.filter(t => t.trade),
-      miss = gaps(S.state, S.off),
+      miss = missing(),
       many = terms.length > 1,
       head = all.length
         ? `${plural(all.length, 'result')}${many ? ' with all the words' : ''}${all.length > 1 ? ', newest first' : ''}`
@@ -626,7 +626,7 @@ export async function fusion() {
   let writing = false,
     failed = false;
   const lines = () => assess(S.items, S.state, S.off, told()),
-    missing = () => gaps(S.state, S.off);
+    missing = () => gaps(S.state, S.off).filter(m => !m.part);
   /** What the overview says, as text. The labels stay in, also when it is read aloud. */
   const asText = loud => {
     const miss = gapText(S.state, S.off),

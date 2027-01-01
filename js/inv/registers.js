@@ -1,5 +1,5 @@
 import { num, day, plural, regionName, usd } from '../core/dom.js';
-import { Q, plain, mentions } from './ask.js';
+import { Q, plain, mentions, short } from './ask.js';
 import { siteOf, bare } from './kinds.js';
 import { may, PICK, sameOrg, core } from './companies.js';
 // Company registers, and records of courts and offices, that let a page read them.
@@ -606,13 +606,13 @@ async function recalls(n, t) {
   return {
     items: l.slice(0, 5).map(([x]) => ({
       kind: 'event',
-      label: `Recall ${x.recall_number}: ${x.product_description.slice(0, 90)}${x.product_description.length > 90 ? '…' : ''}`,
+      label: `Recall ${x.recall_number}: ${short(x.product_description, 90)}`,
       rel: 'recalled',
       c: sameOrg(x.recalling_firm, n.label) ? 3 : 1,
       by: 'openFDA',
       facts: {
         Company: x.recalling_firm,
-        Reason: x.reason_for_recall?.slice(0, 300),
+        Reason: short(x.reason_for_recall, 300),
         Class:
           {
             'Class I': 'I, may cause serious harm or death',
@@ -621,7 +621,7 @@ async function recalls(n, t) {
           }[x.classification] || x.classification,
         Reported: recallDay(x.report_date),
         State: x.status,
-        Sold: x.distribution_pattern?.slice(0, 160),
+        Sold: short(x.distribution_pattern, 160),
       },
       url: 'https://www.accessdata.fda.gov/scripts/ires/index.cfm',
     })),

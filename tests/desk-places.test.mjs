@@ -158,7 +158,7 @@ const jobs = [
       });
       await keep({ kind: 'place', label: 'A bridge', from: 'OpenStreetMap', lat: 48.1, lon: 11.5 });
     });
-    await p.click('.toast button:text-is("See the list")');
+    await p.click('#toasts button:text-is("See the list")');
     const d = p.locator('dialog[open]'),
       line = d.locator('li', { hasText: 'Earthquake near a town' });
     await line.waitFor();
@@ -192,6 +192,8 @@ const jobs = [
     check('it is stored with the case', kept === 2, kept);
     await d.locator('li', { hasText: 'A bridge' }).locator('button:text-is("Delete")').click();
     check('deleting takes it out', await until(p, async () => (await d.locator('li').count()) === 1));
+    await d.locator('button:text-is("Put it back")').click();
+    check('and it can be put back right there', await until(p, async () => (await d.locator('li').count()) === 2));
     await d.locator('button:text-is("Open the investigation")').click();
     check('and from there on to the graph', (await p.evaluate(() => location.hash)) === '#/investigate/graph');
     check('saved list without errors', !errs.length, errs.join(' | '));

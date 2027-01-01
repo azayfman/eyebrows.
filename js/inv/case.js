@@ -127,6 +127,7 @@ export function caseTab() {
       st = h(
         'select',
         {
+          'aria-label': 'State',
           onchange: () => {
             G.step('changing the state');
             c.status = st.value;

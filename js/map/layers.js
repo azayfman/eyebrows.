@@ -1308,6 +1308,17 @@ export const fewPlaces = t => {
   return l.length > 3 ? `${what}${l[0]}, ${l[1]} and ${l.length - 2} more countries` : t;
 };
 export const GROUPS = [
+  G('mine', 'My investigation', [
+    {
+      id: 'mycase',
+      name: 'My case',
+      color: '#8a4dff',
+      what: 'items of your case',
+      note: 'What has a position in the open investigation, and the links between the places: full lines are certain, dashed ones are likely or run through another item, such as a company with two offices',
+      every: 4000, // it is on this device, and changes while one works on it
+      load: async () => (await import('../inv/onmap.js')).caseLayer(),
+    },
+  ]),
   G('cams', 'Type of camera', [
     {
       id: 'surv',
@@ -2871,17 +2882,6 @@ export const GROUPS = [
           part,
         };
       },
-    },
-  ]),
-  G('mine', 'My investigation', [
-    {
-      id: 'mycase',
-      name: 'My case',
-      color: '#8a4dff',
-      what: 'items of your case',
-      note: 'What has a position in the open investigation, and the links between the places: full lines are certain, dashed ones are not',
-      every: 4000, // it is on this device, and changes while one works on it
-      load: async () => (await import('../inv/onmap.js')).caseLayer(),
     },
   ]),
   G('crime', 'Crimes and incidents', [

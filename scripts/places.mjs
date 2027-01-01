@@ -1,9 +1,11 @@
 // Writes js/core/regions.js (states, provinces, deserts, seas and lakes for the place search), js/core/disputed.js (areas that more
-// than one side claims) and js/core/borderlines.js (where countries meet, exactly) from Natural Earth, which is in the public
-// domain. These hardly ever change, so they are part of the code and not of the hourly data. Run it by hand after changing something here: node scripts/places.mjs [folder with the files]
+// than one side claims) and js/core/borderlines.js (where countries meet, exactly) from Natural Earth and the lines of the US
+// Department of State, which are in the public domain. These hardly ever change, so they are part of the code and not of the hourly
+// data. Run it by hand after changing something here: node scripts/places.mjs [folder with the files]
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const HOME = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/',
   OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../js/core/');
@@ -45,8 +47,12 @@ function boxOf(polys) {
 // countries whose first level has hundreds of small parts are left out, or go by their well-known larger regions
 const SKIP = new Set(['Slovenia', 'Latvia', 'Macedonia', 'Malta', 'Moldova', 'Kosovo', 'Uganda', 'Azerbaijan', 'The Bahamas', 'Seychelles', 'Montenegro', 'Maldives', 'Hong Kong S.A.R.', 'Cape Verde', 'Hungary', 'Thailand', 'Vietnam', 'Philippines', 'Antarctica']), // prettier-ignore
   GROUPED = { Italy: 'region', France: 'region', Spain: 'region', 'United Kingdom': 'geonunit' },
+  // the counties people speak of, of the districts they have been divided into; those of Wales and Scotland that are not listed are whole
+  COUNTIES = { Bedfordshire: 'Bedford|Central Bedfordshire|Luton', Berkshire: 'Bracknell Forest|Reading|Royal Borough of Windsor and Maidenhead|Slough|West Berkshire|Wokingham', Buckinghamshire: 'Buckinghamshire|Milton Keynes', Cambridgeshire: 'Cambridgeshire|Peterborough', Cheshire: 'Cheshire East|Cheshire West and Chester|Halton|Warrington', Cornwall: 'Cornwall', 'County Durham/Durham': 'Durham|Darlington|Hartlepool|Stockton-on-Tees', Cumbria: 'Cumbria', Derbyshire: 'Derbyshire|Derby', Devon: 'Devon|Plymouth|Torbay', Dorset: 'Dorset|Bournemouth|Poole', 'East Sussex': 'East Sussex|Brighton and Hove', Essex: 'Essex|Southend-on-Sea|Thurrock', Gloucestershire: 'Gloucestershire|South Gloucestershire', 'Greater Manchester': 'Bolton|Bury|Manchester|Oldham|Rochdale|Salford|Stockport|Tameside|Trafford|Wigan', Hampshire: 'Hampshire|Portsmouth|Southampton', Herefordshire: 'Herefordshire', Hertfordshire: 'Hertfordshire', 'Isle of Wight': 'Isle of Wight', 'Isles of Scilly': 'Isles of Scilly', Kent: 'Kent|Medway', Lancashire: 'Lancashire|Blackburn with Darwen|Blackpool', Leicestershire: 'Leicestershire|Leicester', Lincolnshire: 'Lincolnshire|North Lincolnshire|North East Lincolnshire', Merseyside: 'Merseyside|Knowsley|Liverpool|Sefton', Norfolk: 'Norfolk', 'North Yorkshire': 'North Yorkshire|York|Middlesbrough|Redcar and Cleveland', Northamptonshire: 'Northamptonshire', Northumberland: 'Northumberland', Nottinghamshire: 'Nottinghamshire|Nottingham', Oxfordshire: 'Oxfordshire', Rutland: 'Rutland', Shropshire: 'Shropshire|Telford and Wrekin', Somerset: 'Somerset|North Somerset|Bath and North East Somerset', 'South Yorkshire': 'Barnsley|Doncaster|Rotherham|Sheffield', Staffordshire: 'Staffordshire|Stoke-on-Trent', Suffolk: 'Suffolk', Surrey: 'Surrey', Sussex: 'East Sussex|West Sussex|Brighton and Hove', 'Tyne and Wear': 'Gateshead|Newcastle upon Tyne|North Tyneside|South Tyneside|Sunderland', Warwickshire: 'Warwickshire', 'West Midlands': 'Birmingham|Coventry|Dudley|Sandwell|Solihull|Walsall|Wolverhampton', 'West Sussex': 'West Sussex', 'West Yorkshire': 'Bradford|Calderdale|Kirklees|Leeds|Wakefield', Wiltshire: 'Wiltshire|Swindon', Worcestershire: 'Worcestershire', Yorkshire: 'North Yorkshire|York|East Riding of Yorkshire|Kingston upon Hull|Bradford|Calderdale|Kirklees|Leeds|Wakefield|Barnsley|Doncaster|Rotherham|Sheffield', 'East Riding of Yorkshire/East Yorkshire': 'East Riding of Yorkshire|Kingston upon Hull', 'Outer Hebrides/Western Isles': 'Eilean Siar', 'Orkney Islands/Orkney': 'Orkney', 'Shetland Islands/Shetland': 'Shetland Islands', 'Argyll and Bute/Argyll': 'Argyll and Bute', 'Perth and Kinross/Perthshire': 'Perthshire and Kinross', Ayrshire: 'East Ayrshire|North Ayshire|South Ayrshire', Lanarkshire: 'North Lanarkshire|South Lanarkshire', 'Isle of Anglesey/Anglesey': 'Anglesey', 'Highland/Scottish Highlands': 'Highland' },
+  // in Wales and Scotland, as they are
+  WHOLE = new Set('Aberdeenshire|Angus|Blaenau Gwent|Carmarthenshire|Ceredigion|Clackmannanshire|Conwy|Denbighshire|Dumfries and Galloway|East Lothian|Fife|Flintshire|Gwynedd|Inverclyde|Midlothian|Monmouthshire|Moray|Neath Port Talbot|Pembrokeshire|Powys|Renfrewshire|Scottish Borders|Torfaen|Vale of Glamorgan|West Lothian'.split('|')),
   ENGLISH = { Lombardia: 'Lombardy', Piemonte: 'Piedmont', Sardegna: 'Sardinia', Sicily: 'Sicily/Sicilia', Toscana: 'Tuscany', "Valle d'Aosta": 'Aosta Valley', 'Trentino-Alto Adige': 'Trentino-South Tyrol', Apulia: 'Apulia/Puglia', Bretagne: 'Brittany', Normandie: 'Normandy', Corse: 'Corsica', 'Bourgogne-Franche-Comté': 'Burgundy-Franche-Comté', Occitanie: 'Occitania', "Provence-Alpes-Côte-d'Azur": "Provence-Alpes-Côte d'Azur/Provence", 'Guyane française': 'French Guiana', Andalucía: 'Andalusia', Aragón: 'Aragon', 'Canary Is.': 'Canary Islands', 'Castilla y León': 'Castile and León', 'Castilla-La Mancha': 'Castile-La Mancha', Cataluña: 'Catalonia', 'Foral de Navarra': 'Navarre', 'Islas Baleares': 'Balearic Islands', 'País Vasco': 'Basque Country', Valenciana: 'Valencian Community' }, // prettier-ignore
-  KIND = { 'Range/mtn': 'Mountains', 'Island group': 'Islands', 'Pen/cape': 'Peninsula', Geoarea: 'Region', Isthmus: 'Region', Foothills: 'Region', Gorge: 'Valley', Lowland: 'Plain' }; // prettier-ignore
+  KIND = { 'Range/mtn': 'Mountains', 'Island group': 'Islands', 'Pen/cape': 'Peninsula', Geoarea: 'Region', Isthmus: 'Region', Foothills: 'Region', Gorge: 'Valley', Lowland: 'Plain', Voivodeship: 'Province', Commissiary: 'Department', Intendancy: 'Department', Préfecture: 'Prefecture', 'Autonomous region': 'Autonomous Region' }; // prettier-ignore
 /* The short form people type: "Dagestan" for "Republic of Dagestan", "Hiroshima" for "Hiroshima Prefecture". */
 const short = n =>
   n
@@ -61,14 +67,20 @@ const add = (names, kind, cc, polys, at) => {
     b = boxOf(polys);
   const inBox = at && at[0] >= b[0] && at[0] <= b[2] && at[1] >= b[1] && at[1] <= b[3];
   const [x, y] = inBox ? at : [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
-  rows.push([[n, ...more].join('/'), kind, cc, r(y), r(x), ...b.map(v => r(v))].join('|'));
+  // some kinds are given in two languages or ways, as "Voivodeship|Province"
+  const first = kind.split('|')[0],
+    row = [[n, ...more].join('/'), KIND[first] || first, cc, r(y), r(x), ...b.map(v => r(v))];
+  if (row.join('|').split('|').length !== 9 || !row.slice(3).every(Number.isFinite)) throw new Error('A broken line: ' + row);
+  rows.push(row.join('|'));
 };
 {
-  const groups = new Map();
+  const groups = new Map(),
+    british = new Map();
   for (const f of await read('ne_10m_admin_1_states_provinces')) {
     const p = f.properties,
       by = GROUPED[p.admin];
     if (!p.name || SKIP.has(p.admin) || !/^[A-Z]{2}$/.test(p.iso_a2)) continue;
+    if (p.admin === 'United Kingdom') british.set(p.name, rings(f.geometry));
     if (by) {
       const k = p[by] || p.name;
       (groups.get(k) || groups.set(k, { cc: p.iso_a2, polys: [], by }).get(k)).polys.push(...rings(f.geometry));
@@ -84,6 +96,11 @@ const add = (names, kind, cc, polys, at) => {
   }
   for (const [k, g] of groups)
     add([ENGLISH[k] || k, ...(ENGLISH[k] ? [k] : [])], g.by === 'geonunit' ? 'Country of the UK' : 'Region', g.cc, g.polys);
+  for (const [k, of] of [...Object.entries(COUNTIES), ...[...WHOLE].map(k => [k, k])]) {
+    const polys = of.split('|').map(n => british.get(n));
+    if (polys.includes(undefined)) throw new Error('Not in the United Kingdom: ' + of);
+    add([k], 'County', 'GB', polys.flat());
+  }
 }
 {
   /* "Lake Ontario" and not only "Ontario", with the other name behind it */
@@ -135,28 +152,29 @@ function thin(l, by) {
   }
   return far > by ? [...thin(l.slice(0, at + 1), by).slice(0, -1), ...thin(l.slice(at), by)] : [a, b];
 }
-// [name, names in Natural Earth, who claims it, what a reader should know, true: the country keeps its name in headings]
+// [name, names in Natural Earth, who claims it, what a reader should know, side: the country whose side of the exact border it is on,
+// where such a border runs along it, like the line of control in Kashmir]
 const AREAS = [
   ['Crimea', ['Crimea'], 'Russia and Ukraine', 'Held by Russia since 2014. The UN General Assembly and most countries count it as part of Ukraine.'],
-  ['Western Sahara', ['W. Sahara'], 'Morocco and the Polisario Front', 'Morocco holds most of it, the Polisario Front the rest. The UN lists it as a territory whose people have yet to decide.'],
-  ['Jammu and Kashmir', ['Jammu and Kashmir'], 'India and Pakistan', 'Held by India.'],
-  ['Azad Kashmir', ['Azad Kashmir'], 'India and Pakistan', 'Held by Pakistan.'],
-  ['Gilgit-Baltistan', ['Gilgit-Baltistan'], 'India and Pakistan', 'Held by Pakistan.'],
-  ['Siachen Glacier', ['Siachen Glacier'], 'India and Pakistan', 'Held by India since 1984.'],
-  ['Aksai Chin', ['Aksai Chin'], 'China and India', 'Held by China.'],
+  ['Western Sahara', ['W. Sahara'], 'Morocco and the Polisario Front', 'Morocco holds most of it, the Polisario Front the rest. The UN lists it as a territory whose people have yet to decide.', 'EH'],
+  ['Jammu and Kashmir', ['Jammu and Kashmir'], 'India and Pakistan', 'Held by India.', 'IN'],
+  ['Azad Kashmir', ['Azad Kashmir'], 'India and Pakistan', 'Held by Pakistan.', 'PK'],
+  ['Gilgit-Baltistan', ['Gilgit-Baltistan'], 'India and Pakistan', 'Held by Pakistan.', 'PK'],
+  ['Siachen Glacier', ['Siachen Glacier'], 'India and Pakistan', 'Held by India since 1984.', 'IN'],
+  ['Aksai Chin', ['Aksai Chin'], 'China and India', 'Held by China.', 'CN'],
   ['Shaksgam Valley', ['Shaksam Valley'], 'China and India', 'Held by China.'],
-  ['Arunachal Pradesh', ['Arunachal Pradesh'], 'China and India', 'Held by India.'],
-  ['Golan Heights', ['Golan Heights'], 'Israel and Syria', 'Held by Israel since 1967. The UN counts it as occupied Syrian land.'],
-  ['East Jerusalem', ['East Jerusalem'], 'Israel and Palestine', 'Held by Israel since 1967. The UN counts it as occupied Palestinian land.'],
-  ['Abkhazia', ['Abkhazia'], 'its own government and Georgia', 'It runs itself with the help of Russia. Most countries count it as part of Georgia.'],
-  ['South Ossetia', ['South Ossetia'], 'its own government and Georgia', 'It runs itself with the help of Russia. Most countries count it as part of Georgia.'],
-  ['Transnistria', ['Transnistria'], 'its own government and Moldova', 'It runs itself with the help of Russia. All UN members count it as part of Moldova.'],
+  ['Arunachal Pradesh', ['Arunachal Pradesh'], 'China and India', 'Held by India.', 'IN'],
+  ['Golan Heights', ['Golan Heights'], 'Israel and Syria', 'Held by Israel since 1967. The UN counts it as occupied Syrian land.', 'IL'],
+  ['East Jerusalem', ['East Jerusalem'], 'Israel and Palestine', 'Held by Israel since 1967. The UN counts it as occupied Palestinian land.', 'PS'],
+  ['Abkhazia', ['Abkhazia'], 'its own government and Georgia', 'It runs itself with the help of Russia. Most countries count it as part of Georgia.', 'GE'],
+  ['South Ossetia', ['South Ossetia'], 'its own government and Georgia', 'It runs itself with the help of Russia. Most countries count it as part of Georgia.', 'GE'],
+  ['Transnistria', ['Transnistria'], 'its own government and Moldova', 'It runs itself with the help of Russia. All UN members count it as part of Moldova.', 'MD'],
   ['Southern Kuril Islands', ['Kuril Is.'], 'Japan and Russia', 'Held by Russia since 1945.'],
   ['Abyei', ['Abyei'], 'South Sudan and Sudan', 'It is to have a special status until its people have voted.'],
   ['Halayib Triangle', ['Halayib Triangle'], 'Egypt and Sudan', 'Held by Egypt.'],
   ['Ilemi Triangle', ['Ilemi Triangle'], 'Kenya and South Sudan', 'Held by Kenya.'],
-  ['Essequibo', ['West of Essequibo River'], 'Guyana and Venezuela', 'Held by Guyana.'],
-  ['Gibraltar', ['Gibraltar'], 'Spain and the United Kingdom', 'Held by the United Kingdom.'],
+  ['Essequibo', ['West of Essequibo River'], 'Guyana and Venezuela', 'Held by Guyana.', 'GY'],
+  ['Gibraltar', ['Gibraltar'], 'Spain and the United Kingdom', 'Held by the United Kingdom.', 'GI'],
   ['Senkaku / Diaoyu Islands', ['Pinnacle Is.'], 'China, Japan and Taiwan', 'Held by Japan.'],
   ['Dokdo / Takeshima', ['Dokdo'], 'Japan and South Korea', 'Held by South Korea.'],
   ['Paracel Islands', ['Paracel Is.'], 'China, Taiwan and Vietnam', 'Held by China.'],
@@ -175,16 +193,17 @@ const fine = await read('ne_10m_admin_0_disputed_areas'),
   shape = (fs, by) =>
     fs
       .flatMap(f => rings(f.geometry))
-      .map(p => (by && size(p[0]) < 0.12 ? square(p[0]) : thin(p[0], by).map(c => c.map(v => r(v, by ? 2 : 3)))))
+      .map(p => (by && size(p[0]) < 0.12 ? square(p[0]) : thin(p[0], by).map(c => c.map(v => r(v, by > 0.01 ? 2 : 3)))))
       .map(l => l.filter((c, i) => !i || c[0] !== l[i - 1][0] || c[1] !== l[i - 1][1]))
       .filter(l => l.length > 3);
-const out = AREAS.map(([n, from, by, say]) => ({
+const out = AREAS.map(([n, from, by, say, side]) => ({
   n,
   by,
   say,
+  side,
   g: shape(
     fine.filter(f => from.includes(f.properties.BRK_NAME)),
-    n === 'Gibraltar' ? 0 : 0.012,
+    n === 'Gibraltar' ? 0 : 0.002,
   ),
 }));
 for (const a of out) if (!a.g.length) throw new Error('No outline for ' + a.n);
@@ -196,71 +215,290 @@ out.push({
 });
 /* ---- where countries meet ---- */
 /* The outlines in data/countries.json are made for drawing: a border can lie some kilometres off, and small islands are missing.
-   These lines and islands are for telling which country a spot is in. */
+   The borders for telling which country a spot is in come from the Large Scale International Boundaries of the US Department of
+   State, which are in the public domain and mostly within 100 m of the truth, rivers and lakes included. They name the two
+   countries of a line but not its sides. Those, the islands and the few borders that are not in there come from Natural Earth. */
 const exact = await read('ne_10m_admin_0_countries'),
-  coarse = (await read('ne_50m_admin_0_countries')).flatMap(f => rings(f.geometry)).map(p => ({ ring: p[0], box: around(p[0]) })),
   codeOf = ({ properties: p }) => (/^[A-Z]{2}$/.test(p.ISO_A2_EH) ? p.ISO_A2_EH : p.NAME_LONG),
-  name = c => c[0].toFixed(5) + ' ' + c[1].toFixed(5),
-  whole = c => c.map(v => Math.round(v * 1000));
+  coarse = (await read('ne_50m_admin_0_countries')).flatMap(f =>
+    rings(f.geometry).map(p => ({ code: codeOf(f), ring: p[0], box: around(p[0]) })),
+  ),
+  whole = (c, by = 1000) => c.map(v => Math.round(v * by)),
+  km = (a, b) => 111.2 * Math.hypot((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]); // good enough for short ways
 function around(ring) {
   const b = [180, 90, -180, -90];
   for (const c of ring) for (const k of [0, 1]) [b[k], b[k + 2]] = [Math.min(b[k], c[k]), Math.max(b[k + 2], c[k])];
   return b;
 }
-/* Every stretch that is in the outlines of two countries, from a to b, with the one on its left and the one on its right. */
-const stretches = new Map();
-for (const f of exact)
-  for (const poly of rings(f.geometry))
-    poly.forEach((ring, hole) => {
-      const turn = ring.reduce((n, c, i) => (i ? n + ring[i - 1][0] * c[1] - c[0] * ring[i - 1][1] : 0), 0),
-        inside = turn > 0 !== hole > 0; // the country is to the left of its outline
-      for (let i = 1; i < ring.length; i++) {
-        const [a, b] = [ring[i - 1], ring[i]],
-          [m, n] = [name(a), name(b)],
-          on = m < n,
-          k = on ? m + '|' + n : n + '|' + m;
-        if (m === n) continue;
-        if (!stretches.has(k)) stretches.set(k, on ? { a, b } : { a: b, b: a });
-        stretches.get(k)[inside === on ? 'left' : 'right'] = codeOf(f);
-      }
-    });
-const pairs = new Map(
-  // Natural Earth has the Vatican as a dot of a hundred metres, so its walls are written down here
-  Object.entries({
-    'IT|VA': [[12.4457, 41.9021], [12.4491, 41.9046], [12.4528, 41.9074], [12.455, 41.9073], [12.4565, 41.9053], [12.4567, 41.9035], [12.4583, 41.9034], [12.4585, 41.9018], [12.4557, 41.9012], [12.4517, 41.9002], [12.4474, 41.9005], [12.4457, 41.9021]], // prettier-ignore
-  }).map(([k, l]) => [k, l.slice(1).map((c, i) => [l[i], c])]),
-);
-const byHand = new Set(pairs.keys());
-for (const { a, b, left, right } of stretches.values()) {
-  if (!left || !right || left === right) continue;
-  const [k, s] = left < right ? [left + '|' + right, [a, b]] : [right + '|' + left, [b, a]];
-  if (!byHand.has(k)) (pairs.get(k) || pairs.set(k, []).get(k)).push(s);
-}
-const lines = [];
-for (const [k, all] of pairs) {
-  const from = new Map(all.map(s => [name(s[0]), s])),
-    to = new Set(all.map(s => name(s[1])));
-  // the open lines from their first point, then those that go all round, like the one of San Marino
-  for (const s of [...all.filter(s => !to.has(name(s[0]))), ...all]) {
-    const way = [s[0]];
-    for (let x = from.get(name(s[0])); x; x = from.get(name(x[1]))) {
-      from.delete(name(x[0]));
-      way.push(x[1]);
+const lands = exact.flatMap(f => rings(f.geometry).map(p => ({ code: codeOf(f), p, box: around(p[0]) }))),
+  inRing = (ring, [x, y]) => {
+    let c = false;
+    for (let i = 1; i < ring.length; i++) {
+      const [a, b] = [ring[i - 1], ring[i]];
+      if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c;
     }
-    if (way.length < 2) continue;
-    const by = size(way) < 0.05 ? 0.0005 : 0.002, // two hundred metres, less where a country is hardly larger
-      half = way.length >> 1,
-      round = name(way[0]) === name(way.at(-1)),
-      l = (round ? [...thin(way.slice(0, half + 1), by), ...thin(way.slice(half), by)] : thin(way, by)).map(whole);
-    lines.push(
-      [k, ...l.map((c, i) => (i ? [c[0] - l[i - 1][0], c[1] - l[i - 1][1]] : c).join(' ')).filter(x => x !== '0 0')].join('|'),
-    );
+    return c;
+  },
+  landAt = ([x, y]) =>
+    lands.find(
+      ({ p, box: b }) =>
+        x > b[0] && x < b[2] && y > b[1] && y < b[3] && inRing(p[0], [x, y]) && !p.slice(1).some(h => inRing(h, [x, y])),
+    )?.code;
+
+/* One file out of a ZIP file in memory. */
+function unzip(buf, file) {
+  let e = buf.length - 22;
+  while (buf.readUInt32LE(e) !== 0x06054b50) e--;
+  for (let at = buf.readUInt32LE(e + 16); buf.readUInt32LE(at) === 0x02014b50;) {
+    const [n, more, note] = [28, 30, 32].map(k => buf.readUInt16LE(at + k));
+    if (file.test(buf.toString('utf8', at + 46, at + 46 + n))) {
+      const off = buf.readUInt32LE(at + 42),
+        from = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28),
+        body = buf.subarray(from, from + buf.readUInt32LE(at + 20));
+      return buf.readUInt16LE(at + 10) ? zlib.inflateRawSync(body) : body;
+    }
+    at += 46 + n + more + note;
+  }
+  throw new Error('Not in the ZIP file: ' + file);
+}
+/* The lines of the Department of State: [{ a, b: the two codes, pocket: name of the second one, label, way: [[x, y], ...] }] */
+async function stateLines() {
+  const zip = unzip(
+      process.argv[2]
+        ? await fs.readFile(path.join(process.argv[2], 'LSIB.zip'))
+        : Buffer.from(await (await fetch('https://data.geodata.state.gov/LSIB.zip')).arrayBuffer()),
+      /LSIB.*\.zip$/,
+    ),
+    [shp, dbf] = [/\.shp$/, /\.dbf$/].map(x => unzip(zip, x)),
+    fields = [];
+  for (let at = 32, from = 1; dbf[at] !== 13; at += 32) {
+    fields.push([dbf.toString('latin1', at, at + 11).replace(/\0.*$/, ''), from, dbf[at + 16]]);
+    from += dbf[at + 16];
+  }
+  const [head, long] = [dbf.readUInt16LE(8), dbf.readUInt16LE(10)],
+    out = [];
+  for (let at = 100, row = 0; at < shp.length; at += 8 + 2 * shp.readInt32BE(at + 4), row++) {
+    const told = Object.fromEntries(
+        fields.map(([n, from, size]) => {
+          const x = head + row * long + from;
+          return [n, dbf.toString('utf8', x, x + size).trim()];
+        }),
+      ),
+      parts = shp.readInt32LE(at + 44),
+      starts = Array.from({ length: parts }, (_, i) => shp.readInt32LE(at + 52 + 4 * i)).concat(shp.readInt32LE(at + 48)),
+      xy = at + 52 + 4 * parts;
+    for (let i = 0; i < parts; i++) {
+      const way = [];
+      for (let k = starts[i]; k < starts[i + 1]; k++)
+        way.push([shp.readDoubleLE(xy + 16 * k), shp.readDoubleLE(xy + 16 * k + 8)]);
+      out.push({ a: told.CC1, b: told.CC2, pocket: told.COUNTRY2, label: told.LABEL, way });
+    }
+  }
+  return out;
+}
+/* Every stretch that is in the outlines of both countries in Natural Earth, as lines. */
+function shared(one, two) {
+  const name = c => c[0].toFixed(5) + ' ' + c[1].toFixed(5),
+    of = code => lands.filter(l => l.code === code).flatMap(l => l.p),
+    there = new Set(of(two).flatMap(r => r.slice(1).flatMap((c, i) => [name(r[i]) + '|' + name(c), name(c) + '|' + name(r[i])]))),
+    out = [];
+  for (const r of of(one)) {
+    let way;
+    for (let i = 1; i < r.length; i++)
+      if (!there.has(name(r[i - 1]) + '|' + name(r[i]))) way = undefined;
+      else if (way) way.push(r[i]);
+      else out.push((way = [r[i - 1], r[i]]));
+  }
+  return out;
+}
+/* What stands beside a line, `far` km to its left and to its right, at some hundred places along it: [[number of the point, left, right], ...] */
+const sides = (way, far) => {
+  const step = Math.max(1, Math.floor(way.length / 300)),
+    out = [];
+  for (let i = step; i < way.length; i += step) {
+    const [a, b] = [way[i - step], way[i]],
+      k = Math.cos((a[1] * Math.PI) / 180),
+      [dx, dy] = [(b[0] - a[0]) * k, b[1] - a[1]],
+      d = far / 111.2 / (Math.hypot(dx, dy) || 1),
+      beside = s => landAt([(a[0] + b[0]) / 2 - (s * dy * d) / k, (a[1] + b[1]) / 2 + s * dx * d]);
+    out.push([i, beside(1), beside(-1)]);
+  }
+  return out;
+};
+/* The north side of the strip between the two parts of Cyprus, which is not in the public domain files: read from OpenStreetMap
+   (ODbL) on 1 January 2027, as the map shows it. Ten-thousandths of a degree, west to east. */
+// prettier-ignore
+const CYPRUS = [
+  '325985 351791|17 -37|17 -22|17 -4|59 4|81 18|24 11|23 23|19 45|1 35|11 16|28 14',
+  '327102 351833|-39 -138|-3 -54|10 -92|47 -73|64 -55|97 -3|65 -15|79 5|56 -7|34 -26|51 -81|56 -11|93 12|78 -24|28 -16|48 -7|54 -67|72 -65|37 -23|30 -28|130 -91|73 -47|23 -44|64 -50|61 -10|23 -11|55 20|8 -2|1 -9|33 -10|44 20|32 25|14 52|-20 79|8 35|139 47|85 8|13 6|42 2|33 -13|55 4|120 -47|20 -24|72 -36|67 10|15 7|14 20|62 12|89 1|58 22|60 -6|88 92|45 30|97 45|24 22|46 67|52 26|2 17|20 35|6 41|60 44|59 25|57 2|52 73|29 4|39 25|97 46|203 44|28 20|54 12|25 16|43 12|58 1|55 -13|36 -17|18 -2|49 17|61 -9|39 -34|16 -35|-5 -12|6 -34|28 -21|27 4|12 -11|19 22|9 -7|36 15|-4 25|41 2|36 29|13 16|-1 10|6 2|-3 10|16 41|78 78|79 44|38 37|17 42|31 23|17 8|29 2|24 14|45 3|38 9|53 -1|182 -26|50 -24|64 -19|47 6|27 -1|2 -6|131 -55|0 -8|77 -21|49 -2|30 -25|54 -12|25 -21|29 -35|18 4|36 -9|-1 -13|12 -9|102 -11|21 8|-4 21|28 11|59 -33|10 -14|23 1|16 -6|-4 -7|43 -21|35 9|32 -11|21 -1|100 34|16 0|21 -13|17 0|37 20|39 45|27 -6|2 -11|19 -4|14 13|1 23|-18 6|3 24|9 18|43 8|0 5|98 -1|4 11|43 -12|6 5|13 -3|24 9|40 -2|8 2|0 6|8 -1|18 -4|-20 -35|17 -18|46 11|11 -8|4 4|3 -10|5 1|-5 -22|-11 -9|9 -8|48 13|35 -4|28 11|17 24|14 1|18 11|-1 74|10 7|15 1|-8 13|5 16|21 16|0 25|9 11|32 14|32 29|27 17|45 -6|74 -2|28 7|13 -10|27 -2|13 -54|-6 -2|0 -23|-15 -16|12 -17|8 -34|56 -46|12 -26|21 4|11 -6|22 -42|-9 -40|-7 -8|-24 -10|-2 -26|-30 -25|11 -3|1 -13|35 9|12 -5|28 -13|36 -28|16 -17|13 -43|21 -39|2 -22|62 -36|12 -27|19 -15|23 -39|13 -7|19 -50|11 -12|-17 -25|14 -10|19 3|8 14|15 3|20 -9|37 -47|4 -21|17 -29|2 -23|49 -26|14 -20|16 -8|47 -109|74 -207|27 -108|-19 -124|-1 -69|-67 -100|-35 -43|-98 -75|-28 0|-41 -16|21 -14|4 -13|-16 -21|-19 -112|13 -10|61 -24|19 -1|10 14|40 17|92 3|30 13|18 28|-4 19|12 19|10 131|55 174|-6 89|8 78|23 15|7 21|49 37|34 13|58 14|24 0|50 -10|-13 -33|10 -1|9 33|27 1|15 10|13 18|38 3|14 8|17 28|35 25|26 7|18 -4|36 11|19 15|24 -17|18 -32|23 -27|32 -6|59 1|27 9|32 -15|10 -34|30 -34|61 -27|16 -11|5 -12|6 -32|-51 -67|7 -22|10 -10|24 -9|81 -21|91 -75|50 -1|21 7|42 37|42 66|66 23|79 2|49 -17|34 -33|13 -23|25 -13|7 -23|10 -7|24 -1|61 -16|115 13|18 13|80 -27|16 -20|7 -2|6 -25|41 -13|149 -62|84 -18|12 -5|0 -10|49 -25|51 31|25 26|2 37|-43 28|-221 91|-14 16|-27 48|11 99|23 44|28 13|128 18|128 100|70 -13|41 -42|-51 -122|-24 -99|-33 12|-29 -9|2 -12|48 -18|-12 -34|-14 -18|0 -15|67 -6|3 31|50 15|205 136|29 -31|33 -11|171 -113|32 -13|92 92|25 -3|54 -22|94 25|51 98|1 11|218 117|17 16|10 -7|7 5|40 -11|50 -25|32 -33|53 -31|22 -3|63 14|31 11|96 55|24 18|12 22|41 47|63 30|-62 128|10 18|-13 28|5 12|-11 5|14 30|42 196|115 -1|21 -76|77 -17|47 -98|11 -5|1 -59|7 -12|16 -11|13 4|-1 3|27 16|17 -25|7 4|26 -45|31 -30|27 -17|-55 -61|-52 -27|-3 5|-33 -13|10 -31|52 -33|150 -25|15 -8|42 7|27 -7|67 19|14 10|38 3|49 22|0 4|12 0|27 15|31 -5|10 -10|50 12|22 10|21 -4|14 -20|41 -12|16 -19|31 -4|56 -20|35 13|97 12|41 0',
+];
+const SAME = { XW: 'PS', XG: 'PS', GF: 'FR' }, // West Bank, Gaza, French Guiana
+  known = new Set([...lands.map(l => l.code), 'GI']),
+  /* Small pieces that two sides claim have codes of their own. Where a line of control is drawn, it counts, and the other side of
+     it is the country that holds the piece. Elsewhere, such as on islands in a river, each side's own line says only that it is
+     near, so that the closer country is told. */
+  control = new Set(),
+  holder = { QO: own => (own === 'CN' ? 'IN' : 'CN'), XO: () => 'IN', SQ: () => 'IN' },
+  lines = [];
+let straight;
+const all = await stateLines();
+for (const l of all) if (/Line of (Actual )?Control/.test(l.label) && !known.has(l.b) && !SAME[l.b]) control.add(l.pocket);
+const put = (left, right, way) => lines.push([left, right, way]),
+  /* Where one side is told as `is` and not as `was` in Natural Earth, from one end of the line on, it gets that name. */
+  cut = (way, side, was, is) => {
+    const seen = sides(way, 4).map(s => [s[0], s[1 + side] === is ? 1 : s[1 + side] === was ? -1 : 0]),
+      sum = seen.reduce((n, s) => n + s[1], 0);
+    let [best, at, run, first] = [Math.abs(sum), 0, 0, sum > 0];
+    for (const [i, v] of seen) {
+      run += v;
+      const score = 2 * run - sum; // the one before this point, the other behind it
+      if (Math.abs(score) > best) [best, at, first] = [Math.abs(score), i, score > 0];
+    }
+    const parts = at ? [way.slice(0, at + 1), way.slice(at)] : [way];
+    return parts.map((p, i) => [first === !i ? is : was, p]);
+  };
+const closed = way => way.length > 3 && km(way[0], way.at(-1)) < 0.02,
+  /* The country around a small piece: that on its side of the nearest border between the two, or the other one when the piece lies in
+     another piece, as in Baarle. Nothing when there is no such border. */
+  countryAround = (a, b, way) => {
+    const [w, so, e, n] = around(way),
+      at = [(w + e) / 2, (so + n) / 2],
+      k = Math.cos((at[1] * Math.PI) / 180),
+      deep = all.filter(l => l.way !== way && closed(l.way) && inRing(l.way, at) && !inRing(way, l.way[0]) && (SAME[l.a] || l.a) === a && (SAME[l.b] || l.b) === b).length; // prettier-ignore
+    let d = 1e9,
+      off = 0,
+      side;
+    for (const [l, r, line] of lines)
+      if (((l === a && r === b) || (l === b && r === a)) && !closed(line))
+        for (let i = 1; i < line.length; i++) {
+          const [p, q] = [line[i - 1], line[i]].map(c => [(c[0] - at[0]) * k, c[1] - at[1]]),
+            [dx, dy] = [q[0] - p[0], q[1] - p[1]],
+            t = Math.max(0, Math.min(1, -(p[0] * dx + p[1] * dy) / (dx * dx + dy * dy || 1))),
+            far = Math.hypot(p[0] + t * dx, p[1] + t * dy),
+            beside = (p[0] * q[1] - p[1] * q[0]) / (Math.hypot(dx, dy) || 1);
+          // at a corner two parts are equally near: the one that the piece lies further beside of knows the side
+          if (far > d + 1e-9 || (far > d - 1e-9 && Math.abs(beside) <= off)) continue;
+          [d, off, side] = [Math.min(d, far), Math.abs(beside), beside > 0 ? l : r];
+        }
+    return side && (deep % 2 ? (side === a ? b : a) : side);
+  };
+// the long lines first, then the pieces inside
+all.sort((x, y) => closed(x.way) - closed(y.way));
+for (const { a: one, b: two, pocket, label, way } of all) {
+  const a = SAME[one] || one;
+  let b = SAME[two] || two;
+  if (label === 'Provisional Administrative Line') straight = { way }; // Ethiopia and Somalia, see below
+  if (straight?.way === way || a === b || [one, two].some(x => x === 'QZ' || x === 'XD')) continue; // inner lines, and the British bases, which the outlines do not have either
+  if (!known.has(b)) {
+    if (control.has(pocket) && /Claim/.test(label)) continue;
+    b = holder[b]?.(a) || a;
+  }
+  if (a === b) {
+    put(a, a, way);
+    continue;
+  }
+  // the two sides: of a piece inside another country, by the border around it; of other lines, as most places along them say, close
+  // to them for the smallest countries and further off where the outlines are rough
+  const is = (x, c) => x === c || (c === 'SO' && x === 'Somaliland') || (c === 'MA' && x === 'EH'),
+    look = at =>
+      at
+        .flatMap(far => sides(way, far))
+        .filter(([, l, r]) => (is(l, a) && is(r, b)) || (is(l, b) && is(r, a)))
+        .map(([, l]) => (is(l, a) ? 1 : -1)),
+    out = closed(way) && countryAround(a, b, way);
+  let votes = look([0.15, 0.5, 1.5, 3, 6, 10]);
+  if (votes.length < 9) votes = look([0.15, 0.5, 1.5, 3, 6, 10, 20, 40]);
+  let n = votes.reduce((x, y) => x + y, 0);
+  if (out) {
+    const turn = way.reduce((n, c, i) => (i ? n + way[i - 1][0] * c[1] - c[0] * way[i - 1][1] : 0), 0);
+    n = (out === b) === turn > 0 ? 1 : -1;
+    console.log('A piece of', out === a ? b : a, 'in', out, way[0].map(v => v.toFixed(3)).join(' '));
+  } else if (Math.abs(n) < votes.length * 0.7)
+    console.log('Unsure about the sides:', a, b, n + ' of ' + votes.length, way[0], way.at(-1));
+  const [left, right] = n > 0 ? [a, b] : [b, a],
+    special = { SO: 'Somaliland', MA: 'EH' },
+    side = special[left] ? 0 : special[right] ? 1 : -1;
+  if (side < 0) put(left, right, way);
+  else {
+    const was = [left, right][side];
+    for (const [name, part] of cut(way, side, was, special[was])) put(...(side ? [left, name] : [name, right]), part);
   }
 }
-/* Islands that are not in the coarser outlines, nor close to them, as the box around each: country|west south|width height */
-const edgeNear = ([x, y]) =>
-  coarse.some(({ ring, box: b }) => {
-    if (x < b[0] - 0.3 || x > b[2] + 0.3 || y < b[1] - 0.06 || y > b[3] + 0.06) return false;
+for (const [a, b] of [
+  ['SO', 'Somaliland'],
+  ['EH', 'MA'],
+  ['ET', 'SO'],
+])
+  for (let way of shared(a, b)) {
+    if (a === 'ET') {
+      // only the part for which the lines of the Department of State have a straight line that runs past the wrong side of towns
+      const ends = [straight.way[0], straight.way.at(-1)].map(e =>
+        way.reduce((m, c, i) => (km(c, e) < km(way[m], e) ? i : m), 0),
+      );
+      if (Math.max(...ends.map((e, i) => km(way[e], i ? straight.way.at(-1) : straight.way[0]))) > 20) continue;
+      way = way.slice(Math.min(...ends), Math.max(...ends) + 1);
+    }
+    const n = sides(way, 3).reduce((n, [, l]) => n + (l === a) - (l === b), 0);
+    put(...(n > 0 ? [a, b] : [b, a]), way);
+  }
+for (const l of CYPRUS) {
+  let at = [0, 0];
+  put('Northern Cyprus', 'CY', l.split('|').map(t => (at = t.split(' ').map((v, i) => at[i] + +v)).map(v => v / 1e4))); // prettier-ignore
+}
+/* Close to a town a line keeps every bend of forty metres, elsewhere of 250. */
+const towns = new Map(),
+  field = (x, y) => Math.floor(x * 4) + ' ' + Math.floor(y * 4);
+for (const c of JSON.parse(await fs.readFile(OUT + '../../data/cities.json', 'utf8')).data) {
+  const k = field(c[4], c[3]);
+  (towns.get(k) || towns.set(k, []).get(k)).push([c[4], c[3]]);
+}
+const room = c => {
+    const wide = Math.ceil(0.25 / Math.cos((c[1] * Math.PI) / 180));
+    for (let i = -wide; i <= wide; i++)
+      for (let j = -1; j <= 1; j++) if (towns.get(field(c[0] + i / 4, c[1] + j / 4))?.some(t => km(c, t) < 7)) return 0.04;
+    return 0.25;
+  },
+  /* like thin(), in km and with more room in some places than in others */
+  fit = (way, may) => {
+    const keep = new Set([0, way.length - 1]),
+      todo = [[0, way.length - 1]];
+    while (todo.length) {
+      const [i, j] = todo.pop(),
+        k = Math.cos((way[i][1] * Math.PI) / 180),
+        [dx, dy] = [(way[j][0] - way[i][0]) * k, way[j][1] - way[i][1]];
+      let far = 1,
+        at = 0;
+      for (let m = i + 1; m < j; m++) {
+        const [x, y] = [(way[m][0] - way[i][0]) * k, way[m][1] - way[i][1]],
+          t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1))),
+          d = (Math.hypot(x - t * dx, y - t * dy) * 111.2) / may[m];
+        if (d > far) [far, at] = [d, m];
+      }
+      if (at) {
+        keep.add(at);
+        todo.push([i, at], [at, j]);
+      }
+    }
+    return [...keep].sort((a, b) => a - b);
+  },
+  drawn = lines.map(([left, right, way]) => {
+    const some = fit(
+        way,
+        way.map(() => 0.01),
+      ).map(i => way[i]),
+      // the two banks of a river or the two edges of a strip must not cross each other
+      l = fit(some, some.map(left === right ? () => 0.01 : room)).map(i => whole(some[i], 1e4));
+    return [
+      left,
+      right,
+      ...l.map((c, i) => (i ? [c[0] - l[i - 1][0], c[1] - l[i - 1][1]] : c).join(' ')).filter(x => x !== '0 0'),
+    ];
+  });
+/* Islands that are not in the coarser outlines of their country, nor close to them, as the box around each:
+   country|west south|width height */
+const edgeNear = (own, [x, y]) =>
+  coarse.some(({ code, ring, box: b }) => {
+    if (code !== own || x < b[0] - 0.3 || x > b[2] + 0.3 || y < b[1] - 0.06 || y > b[3] + 0.06) return false;
     const k = Math.cos((y * Math.PI) / 180);
     let inside = false;
     for (let i = 1; i < ring.length; i++) {
@@ -275,7 +513,7 @@ const edgeNear = ([x, y]) =>
 const islands = exact.flatMap(f =>
   rings(f.geometry)
     .map(p => around(p[0]))
-    .filter(b => b[2] - b[0] < 0.6 && !edgeNear([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]))
+    .filter(b => b[2] - b[0] < 0.6 && !edgeNear(codeOf(f), [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]))
     .map(b => `${codeOf(f)}|${whole([b[0], b[1]]).join(' ')}|${whole([b[2] - b[0], b[3] - b[1]]).join(' ')}`),
 );
 const MADE = '// Made by scripts/places.mjs from Natural Earth (public domain). Change that file, not this one.\n';
@@ -292,7 +530,8 @@ ${rows
 );
 await fs.writeFile(
   OUT + 'disputed.js',
-  `${MADE}// n: name, by: who claims it, say: what a reader should know, g: outlines, in: the country it is told under all the same
+  `${MADE}// n: name, by: who claims it, say: what a reader should know, side: whose side of the exact
+// border it is on, where one runs along it, g: outlines, in: the country it is told under all the same
 export const DISPUTED = [
 ${out.map(a => `  // prettier-ignore\n  ${JSON.stringify(a)},`).join('\n')}
 ];
@@ -300,15 +539,19 @@ ${out.map(a => `  // prettier-ignore\n  ${JSON.stringify(a)},`).join('\n')}
 );
 await fs.writeFile(
   OUT + 'borderlines.js',
-  `${MADE}// Thousandths of a degree, longitude before latitude.
-// One line for each border: the country on its left|the one on its right|first point|from there to the next point|and so on
+  `${MADE}// Longitude before latitude. The borders are those of the US Department of State (LSIB, public domain), the line through Cyprus
+// that of OpenStreetMap (ODbL), in ten-thousandths of a degree: the country on the left|the one on the right|first point|from there
+// to the next point|and so on
 export const LINES = \`
-${lines.sort().join('\n')}
+${drawn
+  .map(l => l.join('|'))
+  .sort()
+  .join('\n')}
 \`;
-// Small islands that are missing in data/countries.json: country|west south|width height
+// Small islands that are missing in data/countries.json, in thousandths of a degree: country|west south|width height
 export const ISLANDS = \`
 ${islands.sort().join('\n')}
 \`;
 `,
 );
-console.log(rows.length, 'names,', out.length, 'disputed areas,', lines.length, 'borders,', islands.length, 'small islands');
+console.log(rows.length, 'names,', out.length, 'disputed areas,', drawn.length, 'borders,', islands.length, 'small islands');

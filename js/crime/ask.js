@@ -2,7 +2,7 @@
 //
 // ask(q) gets the question: { lat, lon, km, days, limit, tz, get, look }, and with question() also since (ms), from and until (dates)
 // and box (the square around the circle). It gives raw rows; tidy.js makes them readable and keeps what lies in the circle.
-// get(url) asks for the reports. look(url) asks for what hardly ever changes, such as the outline of a police beat.
+// get(url, as, via) asks for the reports, see get() in core/net.js for the last two. look(url) asks for what hardly ever changes, such as the outline of a police beat.
 // q.cut is set when the publisher has more than it sent, q.partly when some of its answers did not arrive.
 import { day, moment } from './time.js';
 

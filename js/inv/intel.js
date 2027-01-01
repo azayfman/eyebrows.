@@ -4,7 +4,8 @@ import { get, snap, hasRelay } from '../core/net.js';
 import * as G from './model.js';
 import { clean } from './model.js';
 import { guess, valid, regBase, SAMPLE } from './kinds.js';
-import { byId, pagesLeft } from './lookups.js';
+import { byId, pagesLeft, leakDay } from './lookups.js';
+import { listsOf } from './companies.js';
 import { results } from './results.js';
 import { aboutNumber } from './ships.js';
 import { copyOf, newsint, socmint } from './stream.js';
@@ -43,6 +44,7 @@ const T = {
         'Website',
         'example.org',
         [
+          'behind',
           'dns',
           'loads',
           'permits',
@@ -75,6 +77,7 @@ const T = {
           'registers',
           'states',
           'overseas',
+          'littlesis',
           'sec',
           'spend',
           'records',
@@ -85,7 +88,7 @@ const T = {
           'wiki',
         ],
       ],
-      ['person', 'Director or owner', 'Full name', ['wdperson', 'lists', 'icij', 'frreg']],
+      ['person', 'Director or owner', 'Full name', ['wdperson', 'littlesis', 'openalex', 'lists', 'icij', 'frreg']],
       ['crypto', 'Crypto wallet', 'Address, or a name such as example.eth', ['holder', 'lists', 'extorted', 'wallet']],
     ],
   ],
@@ -94,7 +97,7 @@ const T = {
     'Weaknesses, bad addresses, breaches and ransomware claims.',
     [
       ['ip', 'Suspicious address', '185.220.101.1', ['c2', 'tor', 'internetdb', 'ipwho', 'iprdap']],
-      ['domain', 'Website', 'example.org', ['phish', 'breach', 'ransom', 'dns', 'rdap']],
+      ['domain', 'Website', 'example.org', ['phish', 'breach', 'ransom', 'behind', 'dns', 'rdap']],
       ['cve', 'Weakness', 'CVE-2024-3400', ['cve']],
       ['org', 'Company named by a gang?', 'Company name', ['ransom']],
       ['hash', 'File hash', 'MD5, SHA-1 or SHA-256', ['scanned']],
@@ -403,7 +406,7 @@ function threatLists(b) {
           max: 60,
           onpick: x =>
             toG('event', x.Title + ' breach', {
-              facts: { Date: day(x.BreachDate), Accounts: num(x.PwnCount) },
+              facts: { Date: leakDay(x.BreachDate), Accounts: num(x.PwnCount) },
               url: 'https://haveibeenpwned.com/Breach/' + x.Name,
               by: 'Have I Been Pwned',
             }),
@@ -440,7 +443,7 @@ function marine(b) {
           h(
             'p',
             { class: 'fine' },
-            `${num(v.length)} ships on the US and UN lists. ${copyOf(s)} Press a row to put it on the graph.`,
+            `${num(v.length)} ships on the sanctions lists of the US, the UN and the UK; the EU keeps its ships in a law and not in its list. ${copyOf(s)} Press a row to put it on the graph.`,
           ),
           filter(
             v,
@@ -450,6 +453,7 @@ function marine(b) {
                 [
                   { t: 'Ship', f: r => r[1] },
                   { t: 'IMO number', f: r => (r[6] || []).find(x => x.startsWith('IMO '))?.slice(4) },
+                  { t: 'Lists', f: r => [...new Set(listsOf(r).map(x => x[0]))].join(', ') },
                   { t: 'Programme', f: r => programmes(r[3]) },
                   { t: 'Also known as', f: r => (r[4] || []).slice(0, 3).join('; ') },
                 ],
@@ -459,14 +463,16 @@ function marine(b) {
                   onpick: r =>
                     toG('vessel', r[1], {
                       facts: {
-                        List: r[0],
+                        List: [...new Set(listsOf(r).map(x => x[0]))].join(', '),
                         Programme: programmes(r[3]),
                         'Also known as': (r[4] || []).join('; '),
                         ...Object.fromEntries(
                           (r[6] || []).map(x => /^(IMO|MMSI|Call sign) (.+)$/.exec(x)?.slice(1)).filter(Boolean),
                         ),
                       },
-                      by: r[0] === 'UN' ? 'UN Security Council' : 'US Treasury OFAC',
+                      by:
+                        { UN: 'UN Security Council', UK: 'UK Foreign Office', EU: 'European Commission' }[r[0]] ||
+                        'US Treasury OFAC',
                     }),
                 },
               ),

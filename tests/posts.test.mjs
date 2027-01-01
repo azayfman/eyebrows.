@@ -71,8 +71,8 @@ const start = async opts => {
     out = p.locator('.desk.two .stack').last();
   await p.getByLabel('Word, name or hashtag').fill('big quake');
   await p.keyboard.press('Enter');
-  await out.locator('tbody tr').first().waitFor();
-  return { ctx, p, errs, out, rows: () => out.locator('tbody tr').count() };
+  await out.locator('tbody tr:has(.acts)').first().waitFor();
+  return { ctx, p, errs, out, rows: () => out.locator('tbody tr:has(.acts)').count() };
 };
 await together(
   [
@@ -105,7 +105,7 @@ await together(
         'and today, which is not over yet, is not in it',
         asked.filter(u => /limit=1&/.test(u)).every(u => +new Date(new URL(u).searchParams.get('until')) <= now),
       );
-      const first = out.locator('tbody tr').first();
+      const first = out.locator('tbody tr:has(.acts)').first();
       check(
         'copies of a post are one row',
         /1 more post with the same text or link/.test(await first.innerText()),
@@ -127,10 +127,10 @@ await together(
       check('and stays hidden in the next search', await back.isVisible());
       await p.getByLabel('Order').selectOption({ label: 'Most liked first' });
       await until(
-        () => out.locator('tbody tr').first().innerText(),
+        () => out.locator('tbody tr:has(.acts)').first().innerText(),
         t => /90 likes/.test(t),
       );
-      check('the most liked first', /90 likes/.test(await out.locator('tbody tr').first().innerText()), asked.at(-1));
+      check('the most liked first', /90 likes/.test(await out.locator('tbody tr:has(.acts)').first().innerText()), asked.at(-1));
       check('the sites are asked for them', asked.some(u => /sort=top/.test(u)) && asked.some(u => /api\/v1\/search\?/.test(u)));
       await back.click();
       await until(

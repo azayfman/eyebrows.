@@ -312,6 +312,28 @@
   content: ' … more';
   color: var(--hot2);
 }
+.brief {
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sheet);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.brief dt {
+  color: var(--faint);
+  font-size: 13px;
+}
+.brief dd {
+  margin: 0;
+  color: var(--text);
+}
+.brief .unknown {
+  color: var(--dim, var(--faint));
+}
 .said {
   display: flex;
   flex-wrap: wrap;

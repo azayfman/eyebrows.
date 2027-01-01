@@ -129,7 +129,7 @@ function sameCompany(n, r) {
    and the number of such results is in out.no. */
 export function put2graph(n, r, L, { asked = false } = {}) {
   r = fitting(n, r, L);
-  for (const [k, v] of Object.entries(r.facts || {})) G.putFact(n, k, v, L.src);
+  for (const [k, v] of Object.entries(r.facts || {})) G.putFact(n, k, v, r.from?.[k] || L.src);
   G.dropTwins(n);
   if (r.at && n.lat == null && r.at.every(Number.isFinite)) [n.lat, n.lon] = r.at;
   const out = [],

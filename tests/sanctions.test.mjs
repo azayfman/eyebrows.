@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { jobs } from '../scripts/build-data.mjs';
-import { unSanctions, usSanctions } from '../scripts/jobs/companies.mjs';
+import { euSanctions, joinedLists, nameKey, separated, ukSanctions, unSanctions, usSanctions } from '../scripts/sanctions.mjs';
 import { tooFew } from '../scripts/runner.mjs';
 import { serve, browser, context, open, checks, root } from './lib.mjs';
 const { check, done } = checks('sanctions');
@@ -41,6 +41,79 @@ check(
   un[0],
 );
 
+/* the lists of the UK and the EU, and one row for everybody who is on several */
+const ukHead =
+    'Unique ID,UN Reference Number,Name 6,Name 1,Name 2,Name 3,Name 4,Name 5,Name type,Name non-latin script,Regime Name,Designation Type,D.O.B,Nationality(/ies),Website,Email address,Phone number,IMO number',
+  uk = ukSanctions(
+    [
+      'Report Date: 30-Dec-2026',
+      ukHead,
+      'RUS1,,EXAMPLE OIL COMPANY,,,,,,Primary name,ПРИМЕР,The Russia (Sanctions) (EU Exit) Regulations 2019,Entity,,,https://www.oil.example/en,"Info@Oil.example, b@oil.example",\'00375 17 358-83-83,',
+      'RUS1,,Oil Company Example,,,,,,Alias,,The Russia (Sanctions) (EU Exit) Regulations 2019,Entity,,,,,,',
+      'RUS2,,EXAMPLE,ANN,,,,,Primary Name,,The Russia (Sanctions) (EU Exit) Regulations 2019,Individual,dd/mm/1988,Chad,,,,',
+      'CDR1,CDi.001,EXAMPLE,ANN,,,,,Primary Name,,The Democratic Republic of the Congo (Sanctions) (EU Exit) Regulations 2019,Individual,dd/mm/1971,Chad,,,,',
+      "DPR1,,Ebano,,,,,,Primary name,,The Democratic People's Republic of Korea (Sanctions) (EU Exit) Regulations 2019,Ship,,,,,,IMO7406784",
+    ].join('\r\n'),
+  ),
+  euHead = [
+    'Entity_LogicalId', 'Entity_EU_ReferenceNumber', 'Entity_UnitedNationId', 'Entity_SubjectType', 'Entity_Regulation_Programme', 'Entity_Remark',
+    'NameAlias_WholeName', 'NameAlias_NameLanguage', 'NameAlias_Remark', 'Address_ContactInfo', 'BirthDate_Day', 'BirthDate_Month', 'BirthDate_Year',
+    'Identification_TypeCode', 'Identification_Number', 'Citizenship_CountryDescription',
+  ],
+  euRow = o => euHead.map(k => (/[";\n]/.test(o[k] || '') ? `"${o[k].replace(/"/g, '""')}"` : o[k] || '')).join(';'),
+  eu = euSanctions(
+    [
+      '\ufeff' + euHead.join(';'),
+      euRow({ Entity_LogicalId: '9', Entity_EU_ReferenceNumber: 'EU.1.2', Entity_SubjectType: 'E', Entity_Regulation_Programme: 'UKR', NameAlias_WholeName: 'Пример', NameAlias_NameLanguage: 'RU' }),
+      euRow({ Entity_LogicalId: '9', Entity_EU_ReferenceNumber: 'EU.1.2', Entity_SubjectType: 'E', Entity_Regulation_Programme: 'UKR', NameAlias_WholeName: 'Example Oil Company', NameAlias_NameLanguage: 'EN' }),
+      euRow({ Entity_LogicalId: '9', Entity_EU_ReferenceNumber: 'EU.1.2', Entity_SubjectType: 'E', Entity_Regulation_Programme: 'UKR', Address_ContactInfo: 'PHONE[1;2]\nE-mail "x" a@oil.example' }),
+      euRow({ Entity_LogicalId: '10', Entity_EU_ReferenceNumber: 'EU.3.4', Entity_SubjectType: 'P', Entity_Regulation_Programme: 'COD', NameAlias_WholeName: 'John Doe', NameAlias_NameLanguage: 'EN' }),
+      euRow({ Entity_LogicalId: '10', Entity_EU_ReferenceNumber: 'EU.3.4', Entity_SubjectType: 'P', Entity_Regulation_Programme: 'COD', BirthDate_Day: '12', BirthDate_Month: '2', BirthDate_Year: '1964' }),
+      euRow({ Entity_LogicalId: '11', Entity_EU_ReferenceNumber: 'EU.5.6', Entity_SubjectType: 'P', Entity_Regulation_Programme: 'COD', NameAlias_WholeName: 'John Doe', NameAlias_NameLanguage: 'EN' }),
+      euRow({ Entity_LogicalId: '11', Entity_EU_ReferenceNumber: 'EU.5.6', Entity_SubjectType: 'P', Entity_Regulation_Programme: 'COD', BirthDate_Day: '1', BirthDate_Month: '2', BirthDate_Year: '1964' }),
+    ].join('\n'),
+  ); // prettier-ignore
+check('a name is the same in any order and without accents', nameKey('DOE, José') === nameKey('jose Doe'));
+check(
+  'UK list: names, regime, website, addresses',
+  uk.length === 4 &&
+    uk[0].slice(0, 6).join('|') === 'UK|EXAMPLE OIL COMPANY|entity|Russia|ПРИМЕР|RUS1' &&
+    uk[0][6].join() === 'Site oil.example,Email info@oil.example,Email b@oil.example,Phone 00375173588383',
+  uk[0],
+);
+check('UK list: a year of birth, ships', uk[1][7] === 'DOB 1988; nationality Chad' && uk[3][6][0] === 'IMO 7406784', [
+  uk[1],
+  uk[3],
+]);
+check(
+  'EU list: the name in Latin letters leads, and quotes and line ends stay inside a field',
+  eu.length === 3 && eu[0][1] === 'Example Oil Company' && eu[0][4][0] === 'Пример' && eu[0][6].includes('Email a@oil.example'),
+  eu[0],
+);
+{
+  const j = joinedLists([...us, ...un, ...uk, ...eu]),
+    on = re => j.filter(r => re.test(r[1])).map(r => [r[0], ...(r[8] || []).map(x => x[0])].join('+'));
+  check('a company of one name on two lists is one row', on(/oil/i).join() === 'UK+EU', on(/oil/i));
+  check('a ship is the same by its number', on(/ebano/i).join() === 'US+UK', on(/ebano/i));
+  check(
+    'a person with the same birthday is joined, one with another birthday is not',
+    on(/doe/i).join() === 'US+EU,EU',
+    on(/doe/i),
+  );
+  check(
+    'the number of the UN settles it, and a name with another year of birth is somebody else',
+    on(/^ann ex/i).join() === 'UN+UK,UK',
+    on(/^ann ex/i),
+  );
+  check('two records of one number are one party', joinedLists([us[0], ['US other', ...us[0].slice(1)]]).length === 1);
+  const back = separated(j, 'EU');
+  check(
+    'a list can be taken out again, for a day on which its source is silent',
+    back.length === 3 && joinedLists([...us, ...un, ...uk, ...back]).length === j.length,
+    back,
+  );
+}
+
 /* an empty answer never replaces good data */
 const refuses = (...a) => {
   try {
@@ -60,7 +133,7 @@ check(
   'after two weeks the smaller one is taken',
   !refuses('x', { every: DAY }, 40, { ...old(100), updated: new Date(Date.now() - 20 * DAY).toISOString() }),
 );
-check('the sanctions job has a lowest count', jobs.sanctions.min >= 15000);
+check('the sanctions job has a lowest count', jobs.sanctions.min >= 20000);
 
 /* the check itself, against the real file */
 const { base, close } = await serve(),
@@ -93,7 +166,9 @@ check(
 check('a wallet is found', (await ask(wallet, { kind: 'crypto' })).items[0]?.c === 3, wallet);
 check(
   'a name in another order is found',
-  (await ask('Eric Badege', { kind: 'person' })).items.some(i => i.label === 'UN: ERIC BADEGE'),
+  (await ask('Badege Eric', { kind: 'person' })).items.some(
+    i => /BADEGE/i.test(i.label) && /UN Security Council/.test(i.facts.Lists || i.facts.List),
+  ),
 );
 check(
   'one letter off is found, and said to be',
@@ -104,10 +179,21 @@ check(
   (await ask('Eric Badege', { kind: 'person' })).items.every(i => i.c === 1),
 );
 {
+  const r = await ask('JSC Sovcomflot', { kind: 'org' }),
+    full = r.items.filter(i => i.facts.Match === 'Full name');
+  check(
+    'a company on several lists is one entry that names them all',
+    full.length === 1 &&
+      /OFAC.*UK sanctions list.*EU/.test(full[0].facts.Lists) &&
+      /US \d+; .*UK RUS\d+; EU EU\.[\d.]+$/.test(full[0].facts['Record number']),
+    full,
+  );
+}
+{
   const r = await ask('Zzyzx Qwertyuiop', { kind: 'person' });
   check(
     'nothing found says what was checked',
-    !r.items.length && /Not found\. Checked the name/.test(r.note) && /EU, UK/.test(r.note),
+    !r.items.length && /Not found\. Checked the name/.test(r.note) && /the US, the UN, the UK and the EU/.test(r.note),
     r.note,
   );
   check('a mistyped ship number is pointed out', /not a valid IMO/.test((await ask('IMO 7406785', { kind: 'vessel' })).note));

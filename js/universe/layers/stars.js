@@ -57,6 +57,7 @@ export default {
         kind: 'star',
         rank: notable || rank,
         r: size * RSUN,
+        guess: !r, // the size has not been measured
         teff,
         lum,
         abs,
@@ -421,6 +422,7 @@ export default {
       const old = U.items.find('sun');
       if (!old || old === sun) return;
       old.mesh?.scale.setScalar(0);
+      U.items.remove(['sun']);
       U.items.add(sun);
     };
     alone();

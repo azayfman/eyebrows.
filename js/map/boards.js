@@ -134,15 +134,15 @@ const company = name => lookup('corporate', 'org', name);
 
 /* A board is a panel with tabs under the map. Each tab returns DOM, maybe later. On a phone it covers the map, except for a tab with
    true as its fourth part, which shows something on the map at the same time. */
-function board(title, list) {
+function board(title, pages) {
   return ctx => {
     const body = slot(),
-      first = list.find(t => t[0] === ctx.tab)?.[0] || pref('tab.' + title, list[0][0]);
+      first = pages.find(x => x[0] === ctx.tab)?.[0] || pref('tab.' + title, pages[0][0]);
     let now;
     const open = (id, arg) => {
       put('tab.' + title, (now = id));
-      ctx.tall(!list.find(t => t[0] === id)?.[3]);
-      body.fill(() => (list.find(t => t[0] === id) || list[0])[2](ctx, arg));
+      ctx.tall(!pages.find(x => x[0] === id)?.[3]);
+      body.fill(() => (pages.find(x => x[0] === id) || pages[0])[2](ctx, arg));
     };
     const fb = btn(
       'Full screen',
@@ -153,7 +153,7 @@ function board(title, list) {
     );
     const p = panel(title, body.el, { hide: false, actions: [fb, btn('Hide board', ctx.hide, 'sm ghost')] });
     const t = tabs(
-      list.map(x => [x[0], x[1]]),
+      pages.map(x => [x[0], x[1]]),
       first,
       id => open(id),
       { of: body.el },
@@ -601,7 +601,7 @@ export function v4size(blocks) {
   const l = blocks
     .map(x => {
       const [ip, bits] = x.split('/'),
-        from = ip.split('.').reduce((n, p) => n * 256 + +p, 0);
+        from = ip.split('.').reduce((v, p) => v * 256 + +p, 0);
       return [from, from + 2 ** (32 - bits)];
     })
     .sort((a, b) => a[0] - b[0]);
@@ -614,9 +614,9 @@ export function v4size(blocks) {
   return n;
 }
 /* RIPE lists a network twice when it stands on one side in some routes and the side is not clear in others: one line for each. */
-export function neighbours(list) {
+export function neighbours(links) {
   const m = new Map();
-  for (const x of list) {
+  for (const x of links) {
     const e = m.get(x.asn) || m.set(x.asn, { asn: x.asn, power: 0, left: 0, right: 0 }).get(x.asn);
     e.power += x.power;
     if (x.type in e) e[x.type] += x.power;
@@ -671,7 +671,7 @@ async function networks() {
     const [a, p, n] = await Promise.all([ask('as-overview', as), ask('announced-prefixes', as), ask('asn-neighbours', as)]),
       near = neighbours(n.neighbours),
       // the numbers say nothing to most people. Without the names the list still stands
-      named = near.length ? await ask('as-names', near.slice(0, 100).map(x => 'AS' + x.asn).join()).then(j => j.names || {}, () => ({})) : {}, // prettier-ignore
+      holders = near.length ? await ask('as-names', near.slice(0, 100).map(x => 'AS' + x.asn).join()).then(j => j.names || {}, () => ({})) : {}, // prettier-ignore
       side = { left: 'Usually a provider or a peer', right: 'Usually a customer' },
       pre = p.prefixes.map(x => x.prefix),
       v4 = pre.filter(x => !x.includes(':'));
@@ -701,14 +701,14 @@ async function networks() {
                 t: 'Network',
                 f: x => [
                   btn('AS' + x.asn, () => go('AS' + x.asn), 'sm ghost'),
-                  named[x.asn] && h('div', { class: 'fine' }, named[x.asn]),
+                  holders[x.asn] && h('div', { class: 'fine' }, holders[x.asn]),
                 ],
               },
               { t: 'Side', f: x => side[x.type] || 'Not clear' },
               { t: 'Seen on routes', n: 1, f: x => num(x.power) },
             ],
             near,
-            { max: 12, keep: x => net('AS' + x.asn, named[x.asn], { [`Side of ${as}`]: side[x.type] || 'Not clear' }) },
+            { max: 12, keep: x => net('AS' + x.asn, holders[x.asn], { [`Side of ${as}`]: side[x.type] || 'Not clear' }) },
           ),
         ),
         h(
@@ -892,10 +892,10 @@ async function devices(ctx) {
           if (!v) throw new Error('That name has no address.');
         }
         const d = await device(v),
-          list = pref('devices', []).filter(x => x.ip !== v);
+          before = pref('devices', []).filter(x => x.ip !== v);
         if (d.lat) {
-          list.unshift({ ip: v, lat: d.lat, lon: d.lon, org: d.org, ports: d.ports, at: Date.now() });
-          put('devices', list.slice(0, 200));
+          before.unshift({ ip: v, lat: d.lat, lon: d.lon, org: d.org, ports: d.ports, at: Date.now() });
+          put('devices', before.slice(0, 200));
           if (ctx.S.on.has('devices')) ctx.S.redraw('devices');
         }
         return [
@@ -1007,7 +1007,7 @@ async function devices(ctx) {
   function weak(c) {
     const q = input('CVE number, or a product such as Fortinet', c || ''),
       out = slot(),
-      known = () =>
+      attacked = () =>
         get('https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json', {
           src: 'CISA known exploited list',
           ttl: 36e5,
@@ -1023,7 +1023,7 @@ async function devices(ctx) {
       const [a, e, l] = await Promise.allSettled([
         get('https://cveawg.mitre.org/api/cve/' + id, { src: 'CVE list (MITRE)', ttl: 36e5 }),
         get('https://api.first.org/data/v1/epss?cve=' + id, { src: 'EPSS (FIRST)', ttl: 36e5 }),
-        known(),
+        attacked(),
       ]);
       if (a.reason) throw a.reason.status === 404 ? new Error(`There is no record with the number ${id}.`) : a.reason;
       const n = a.value.containers.cna,
@@ -1069,7 +1069,7 @@ async function devices(ctx) {
     }
     async function many(v) {
       const s = fold(v),
-        r = (await known())
+        r = (await attacked())
           .filter(x => !s || fold(`${x.vendorProject} ${x.product} ${x.vulnerabilityName}`).includes(s))
           .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
       return [
@@ -1880,7 +1880,7 @@ async function refugees() {
   );
 }
 async function plans() {
-  const { plans: l, years, part } = await aidPlans(),
+  const { plans: l, years, part: missing } = await aidPlans(),
     sum = k => l.reduce((n, p) => n + (p[k] || 0), 0),
     name = p => p.planVersion?.shortName || p.planVersion?.name || 'Aid plan',
     places = p => [...new Set((p.locations || []).map(x => x.name).filter(Boolean))],
@@ -1889,8 +1889,8 @@ async function plans() {
     'div',
     { class: 'col' },
     h('h3', `What the UN asks for and what has come in, by plan (${years})`),
-    part && h('p', { class: 'err' }, part + '.'),
-    !part &&
+    missing && h('p', { class: 'err' }, missing + '.'),
+    !missing &&
       tiles([
         [num(l.length), 'plans'],
         [usd(sum('revisedRequirements')), 'asked for'],
@@ -1902,8 +1902,8 @@ async function plans() {
         { t: 'Where', f: p => (places(p).length > 3 ? `${places(p).length} countries` : places(p).join(', ')) },
         { t: 'Year', f: p => p.years?.map(q => q.year).join(', ') || p.y },
         { t: 'Asked for', n: 1, f: p => some(p.revisedRequirements), sort: p => p.revisedRequirements },
-        !part && { t: 'Received', n: 1, f: p => usd(p.got), sort: p => p.got },
-        !part && { t: 'Share', n: 1, f: paidShare, sort: p => (p.revisedRequirements ? p.got / p.revisedRequirements : -1) },
+        !missing && { t: 'Received', n: 1, f: p => usd(p.got), sort: p => p.got },
+        !missing && { t: 'Share', n: 1, f: paidShare, sort: p => (p.revisedRequirements ? p.got / p.revisedRequirements : -1) },
         // many plans have no first figure on record, which is not the same as nothing
         { t: 'At first', n: 1, f: p => some(p.origRequirements), sort: p => p.origRequirements },
       ].filter(Boolean),
@@ -1916,7 +1916,7 @@ async function plans() {
             Where: places(p).join(', '),
             Year: p.years?.map(q => q.year).join(', ') || p.y,
             'Asked for': some(p.revisedRequirements),
-            Received: !part && usd(p.got),
+            Received: !missing && usd(p.got),
             'Figures of': stamp(Date.now()),
           }),
           url: 'https://fts.unocha.org/plans/' + p.id,

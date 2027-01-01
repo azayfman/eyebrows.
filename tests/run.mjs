@@ -69,7 +69,8 @@ const one = x =>
     c.stderr.on('data', d => (out += d));
     const stop = setTimeout(() => {
       out += `FAIL ${title(x)}: still running after 4 minutes\n`;
-      c.kill('SIGKILL');
+      c.kill(); // it says how far it has come
+      setTimeout(() => c.kill('SIGKILL'), 3000).unref();
     }, 240e3);
     c.on('close', code => {
       clearTimeout(stop);

@@ -1,5 +1,6 @@
 // The largest things there are, by hand: clusters, superclusters, voids, lenses, the most distant galaxies, and where telescopes looked longest.
 // [id, name, other names, kind, right ascension, declination, 'z' redshift or 'd' megaparsecs, radius in megaparsecs, rank, text]
+// The id is the thing's own in the whole universe: Hyperion alone is a moon of Saturn (tests/universe-search.test.mjs looks for doubles).
 // Places: NED and SIMBAD, or the papers named in docs/universe/galaxies.md. The edges of walls and voids are a matter of taste; sizes are rough.
 const c = 'galaxy-cluster',
   s = 'structure',
@@ -63,7 +64,7 @@ export const GREAT = [
   ['Quipu', 'Quipu', ['Quipu Superstructure'], s, 74, -30, { z: 0.043 }, 105, 62, 'The largest structure known in our part of the universe, found in 2025: a chain of 68 clusters, 1.4 billion light years long, with threads hanging from it. The name is that of the knotted cords in which the Incas kept their accounts.'],
   ['Saraswati', 'Saraswati Supercluster', [], s, 354.2, 0.3, { z: 0.28 }, 100, 48, 'More than forty clusters, found by Indian astronomers in 2017.'],
   ['BossGreatWall', 'BOSS Great Wall', [], s, 162, 52, { z: 0.47 }, 135, 50, 'Four superclusters side by side, seen as they were almost five billion years ago.'],
-  ['Hyperion', 'Hyperion Proto-Supercluster', [], s, 150.1, 2.3, { z: 2.45 }, 60, 50, 'A supercluster in the making, seen as it was eleven billion years ago.'],
+  ['HyperionSupercluster', 'Hyperion Proto-Supercluster', [], s, 150.1, 2.3, { z: 2.45 }, 60, 50, 'A supercluster in the making, seen as it was eleven billion years ago.'],
   ['HugeLQG', 'Huge Large Quasar Group', [], s, 162, 14, { z: 1.27 }, 500, 44, '73 quasars that seem to form a chain four billion light years long. Whether it is more than chance is disputed.'],
   ['GiantArc', 'Giant Arc', [], s, 209, 39, { z: 0.8 }, 500, 42, 'A curved line of galaxies over three billion light years long, seen by the gas in front of quasars. It may be larger than structures should be, or chance.'],
   ['BigRing', 'Big Ring', ['Big Ring on the Sky'], s, 217, 49.5, { z: 0.8 }, 200, 56, 'A ring 1.3 billion light years wide, found in 2024 by the gas in front of quasars. It lies close to the Giant Arc. Whether it is more than chance is disputed.'],
@@ -116,7 +117,7 @@ export const LENGTH = {
   Quipu: 1400, // Boehringer and others 2025, A&A 695, A59
   Saraswati: 650, // Bagchi and others 2017, ApJ 844, 25
   BossGreatWall: 1260, // Lietzen and others 2016, A&A 588, L4
-  Hyperion: 490, // Cucciati and others 2018, A&A 619, A49
+  HyperionSupercluster: 490, // Cucciati and others 2018, A&A 619, A49
   HugeLQG: 4000, // Clowes and others 2013, MNRAS 429, 2910
   GiantArc: 3300, // Lopez and others 2022, MNRAS 516, 1557
   HerculesCoronaWall: 10000, // Horvath and others 2014, A&A 561, L12

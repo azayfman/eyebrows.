@@ -146,7 +146,9 @@ function build() {
     data: {}, // layer -> what its load() gave
     viewData: {}, // layer -> what its view.load() gave for the part on screen
     kind: {}, // layer -> the one kind of its things that is shown, when somebody chose one
-    state: {}, // layer -> { busy, wait, err, viewErr, stale, at, viewAt, near, far, needs, run, viewRun, stop, asking }
+    // layer -> { busy, asking, blank, wait, err, viewErr, stale, at, viewAt, near, far, needs, run, viewRun, stop }. busy: what it has of the
+    // whole world is on its way. asking: so is what it has in the part in view, and which part; blank: of which nothing is here yet
+    state: {},
     looks: { ...Object.fromEntries(LOOKS.map(l => [l[0], l[2]])), ...pref('looks', {}) },
     measure: null,
   };
@@ -341,6 +343,14 @@ function build() {
     a.kind === b.kind &&
     !a.less === !b.less &&
     (b.frame ? a.frame === b.frame : b.mode === 'copy' && a.updated === b.updated);
+  /** Whether an answer is still to come without which one cannot say what a layer has here. */
+  const lacks = id => {
+    const s = S.state[id] || {};
+    return !!(s.asking && s.blank) || (!!s.busy && !shown(id));
+  };
+  S.lacks = lacks;
+  /* Then its button and its row do not show a number, unless some of it is in view already. */
+  const unread = id => lacks(id) && !(S.viewData[id] && howMany(S.viewData[id], id));
   /** What of a layer's data is shown: the one kind that somebody chose, and nothing that another layer on the map shows already. */
   function narrowed(id, d) {
     const all = d.all || d,
@@ -360,6 +370,7 @@ function build() {
     }
     if (S.viewData[id]) D.show('L-' + id, false);
     rows[id]?.();
+    chips();
   }
   /* After a layer came or went: those that leave something to it. */
   function twins(id) {
@@ -377,7 +388,6 @@ function build() {
     }
     D.order();
     cones();
-    chips();
     area.now();
   }
   async function refresh(id) {
@@ -397,6 +407,7 @@ function build() {
       note(id, { busy: false, err: null, stale: null, at: Date.now() });
       twins(id);
       follow(id);
+      area.draw();
     } catch (e) {
       if (!valid()) return;
       console.warn(id, e);
@@ -459,7 +470,7 @@ function build() {
     const L = LAYERS[id],
       z = map.getZoom(),
       needs = L.needs?.() || '';
-    if (needs) return note(id, { needs, far: false });
+    if (needs) return note(id, { needs, far: false, asking: '' });
     if (S.state[id]?.needs) note(id, { needs: '' });
     if (z < L.view.from || S.data[id]?.whole) {
       S.state[id]?.stop?.abort();
@@ -467,29 +478,32 @@ function build() {
       delete S.viewData[id];
       if (L.load) D.show('L-' + id, true);
       nextRun(id, 'viewRun');
-      note(id, { asking: '', near: false, far: !L.load, viewErr: null, ...((!L.load || S.data[id]) && { busy: false }) });
+      note(id, { asking: '', near: false, far: !L.load, viewErr: null });
       return cones();
     }
-    const b = map.getBounds();
-    if (!again && covers(S.viewData[id], b)) return;
-    const part = [b.toArray(), map.getPitch()].join(); // in short which part of the map this is about
+    const b = map.getBounds(),
+      part = [b.toArray(), map.getPitch()].join(); // in short which part of the map this is about
     if (S.state[id]?.asking === part) return; // the answer is on its way
+    const had = covers(S.viewData[id], b);
+    if (!again && had && !S.state[id]?.asking) return;
     S.state[id]?.stop?.abort(); // the last question is about a part of the map we have left
+    const valid = nextRun(id, 'viewRun');
+    if (!again && had) return note(id, { asking: '' });
     const stop = new AbortController(),
-      valid = nextRun(id, 'viewRun');
-    note(id, { stop, busy: true, asking: part, far: false, wait: '' });
+      tell = st => valid() && (note(id, st), area.draw()); // what is in view says so too
+    tell({ stop, asking: part, blank: !had, far: false, wait: '' });
     try {
-      const all = await L.view.load(b, z, { signal: stop.signal, say: wait => valid() && note(id, { wait }) });
+      const all = await L.view.load(b, z, { signal: stop.signal, say: wait => tell({ wait }) });
       if (!valid()) return;
       const d = narrowed(id, all),
-        had = S.viewData[id],
-        same = had && (d.frame || (d.whole && had.whole)) && unchanged(had, d);
+        old = S.viewData[id],
+        same = old && (d.frame || (d.whole && old.whole)) && unchanged(old, d);
       S.viewData[id] = d;
       if (!same) D.draw(id, d, 'V-' + id);
       if (L.load) D.show('L-' + id, false);
       S.state[id].near = true;
       area.count(id);
-      note(id, { busy: false, asking: '', near: true, viewErr: null, stale: null, viewAt: Date.now() });
+      note(id, { asking: '', near: true, viewErr: null, stale: null, viewAt: Date.now() });
       follow(id);
     } catch (e) {
       if (!valid() || e.name === 'AbortError') return;
@@ -502,7 +516,6 @@ function build() {
         if (L.load) D.show('L-' + id, true);
       }
       note(id, {
-        busy: false,
         asking: '',
         viewAt: Date.now(),
         near: !!keep,
@@ -518,7 +531,7 @@ function build() {
     for (const id of S.on) {
       const L = LAYERS[id],
         s = S.state[id] || {};
-      if (s.busy) continue;
+      if (s.busy || s.asking) continue;
       if (s.needs && !L.needs()) inView(id);
       else if (L.load && s.at && now - s.at > age(id)) refresh(id);
       else if (L.view && s.viewAt && now - s.viewAt > (s.viewErr ? 12e4 : L.view.every || Infinity)) inView(id, true);
@@ -559,7 +572,16 @@ function build() {
       all: () => (away ? bringBack() : hideAll()),
     });
   el.append(line.el);
-  const film = player(map, () => chips()),
+  const film = player(
+      map,
+      () => chips(),
+      l =>
+        toast(
+          l.length > 3
+            ? `${l.length} pictures of the last two hours are not there. They are left out.`
+            : `There is no picture of ${l.map(clockAt).join(' and ')}, so it is left out.`,
+        ),
+    ),
     clockAt = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   let away = null, // what "Hide all" took away
     lastMeasure;
@@ -579,7 +601,7 @@ function build() {
             color: LAYERS[id].color,
             sign: LAYERS[id].mixed && swatch(LAYERS[id]),
             on: S.on.has(id),
-            text: s.err || s.viewErr ? 'failed' : s.busy && !d ? '…' : d?.type === 'points' ? pillText(d, id) : '',
+            text: s.err || s.viewErr ? 'failed' : unread(id) ? '…' : d?.type === 'points' ? pillText(d, id) : '',
           };
         });
     for (let i = l.length; i--;) {
@@ -589,7 +611,7 @@ function build() {
       const run = film.at(id);
       l.splice(i + 1, 0, {
         id: id + '>play',
-        name: !run ? 'Play the last 2 hours' : run.loading ? 'Loading 2 hours…' : clockAt(run.t),
+        name: !run ? 'Play the last 2 hours' : run.going ? clockAt(run.t) + (run.of ? `, loading ${run.have} of ${run.of}` : '') : `Loading ${run.have} of ${run.of}…`, // prettier-ignore
         says: run ? `Stop: ${LAYERS[id].name}` : `Play the last 2 hours: ${LAYERS[id].name}`,
         icon: run ? '■' : '▶',
         on: true,
@@ -778,7 +800,7 @@ function build() {
   }
   const chooseMeasure = id => {
     put('measure.' + S.module, id || '');
-    bar.soon();
+    bar.now();
     return paintCountries(id);
   };
 
@@ -868,7 +890,7 @@ function build() {
   addEventListener('hb:saver', () => (saver.checked = saving())); // it can be changed in Settings too
   const saveOn = () => {
     put('on.' + S.module, [...S.on]);
-    bar.soon();
+    bar.now();
   };
   const side = h('div', { class: 'side l' }),
     right = h('div', { class: 'side r' }),
@@ -880,14 +902,14 @@ function build() {
     const s = S.state[l.id] || {},
       d = shown(l.id);
     if (s.needs) return s.needs;
-    if (s.busy && s.wait) return s.wait;
+    if (s.asking && s.wait) return s.wait;
     if (s.err || s.viewErr) return `Could not load: ${s.err || s.viewErr}`;
     if (s.far) return 'Move closer to load this.';
     return [
       s.stale && `Could not refresh (${s.stale})${s.since ? `, showing what came ${ago(s.since)}` : ''}`,
       d?.aged && `Could not refresh, showing what came ${ago(d.aged)}`,
       l.note,
-      d?.note !== l.note && d?.note,
+      d?.note !== l.note && (typeof d?.note === 'function' ? d.note() : d?.note),
       d?.asOf && `Data from ${dated(d.asOf)}`,
       d?.mode === 'copy' && d.updated && !d.aged && `Copy from ${ago(d.updated)}`,
       d?.kind && `Only this kind is shown: ${d.kind}`,
@@ -938,7 +960,7 @@ function build() {
         ? ''
         : err
           ? 'failed'
-          : s.busy && !d
+          : unread(l.id)
             ? 'loading'
             : !d
               ? ''
@@ -1356,6 +1378,13 @@ function build() {
             },
             'sm',
           ),
+        // on a phone this card covers the button on the map that does the same
+        at &&
+          !d.inCase &&
+          S.module !== 'crime' &&
+          btn('Link to this', showViews, 'sm', {
+            title: 'An address that opens the map here with this chosen, and your saved views',
+          }),
         at && !isPlace && geoint(d.title),
       ),
       // for a place: straight on to what the other parts of the app know about it
@@ -1934,11 +1963,14 @@ function build() {
         c = covered(),
         w = box.clientWidth,
         t = box.clientHeight,
-        edge = Math.min(40, w * 0.05),
-        room = { top: c.top, left: c.left, right: c.right, bottom: Math.min(t * 0.62, Math.max(c.bottom, p.bottom)) };
+        edge = compact() ? 14 : Math.min(40, w * 0.05),
+        few = compact() ? 80 : 120, // pixels that are enough
+        // on a phone a strip above the sheet is all there is, and it holds the whole of it
+        most = compact() ? Math.max(t * 0.62, t - c.top - few) : t * 0.62,
+        room = { top: c.top, left: c.left, right: c.right, bottom: Math.min(most, Math.max(c.bottom, p.bottom)) };
       // a small window whose panels leave hardly any room: then what lies under them counts too
       if (w - room.left - room.right < 200) room.left = room.right = 0;
-      if (t - room.top - room.bottom < 120) room.top = 0;
+      if (t - room.top - room.bottom < few) room.top = 0;
       if (!compact()) map.setPadding(p);
       map.fitBounds(
         [
@@ -2083,7 +2115,8 @@ function build() {
     if (signal.aborted) return;
     paintCountries(S.measure);
     const fresh = [...want].filter(i => !S.data[i] && !S.viewData[i]);
-    for (const i of fresh) note(i, { busy: true });
+    // what only comes for a part of the map asks for it by itself, as soon as the map stands
+    for (const i of fresh) note(i, LAYERS[i].load ? { busy: true } : { asking: 'soon', blank: true });
     // small files first, so that something is on the map soon; the large ones follow one after the other
     await Promise.race([
       Promise.all(fresh.filter(i => !LAYERS[i].heavy).map(i => turn(i, true, true))),
@@ -2208,7 +2241,7 @@ function build() {
       let i = d?.get ? 0 : -1;
       while (i >= 0 && !is(i)) i = i + 1 < d.n ? i + 1 : -1;
       if (i >= 0) return choose({ id, d, i }, spotOf(d, i) || (at ? [at.lon, at.lat] : undefined));
-      if (d && n > 10 && !S.state[id]?.busy) break;
+      if (d && n > 10 && !S.state[id]?.busy && !S.state[id]?.asking) break;
       await new Promise(r => setTimeout(r, 400));
       if (signal.aborted || S.sel || !S.on.has(id)) return; // the reader went on
     }

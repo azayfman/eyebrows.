@@ -285,6 +285,9 @@ check(
     (await sees(side, TAKEN)) && !/older picture|side by side/.test(await text(side)),
     await text(side),
   );
+  // "Older photos" on the card of a place on the map leads here
+  await p.evaluate(() => (location.hash = '#/investigate/geoint/50.000000,10.000000/name=Somewhere&older=1'));
+  check('a link can ask for the older ones at once', await sees(bar, /2 different pictures since 2014/), await text(bar));
   mute = true;
   await go('41.88, -87.63');
   const silent = /When it was taken could not be asked\./;
@@ -533,7 +536,25 @@ await hit(0.6, 0.7);
 check('three points have parts and an area', await sees(m, /Total .* last part .* towards 180° .*area inside/), await text(m));
 await p.getByRole('button', { name: 'Undo' }).click();
 check('the last point can be taken back', !/Total/.test(await text(m)), await text(m));
-await p.getByRole('button', { name: 'Stop measuring' }).click();
+{
+  const before = await text(m);
+  await p.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.5, { steps: 5 });
+  await p.mouse.up();
+  check(
+    'a point can be dragged to another place',
+    (await p
+      .waitForFunction(t => document.querySelector('.gmeas').innerText !== t, before, { timeout: 8000 * SLOW })
+      .then(
+        () => true,
+        () => false,
+      )) && !/Total/.test(await text(m)),
+    [before, await text(m)],
+  );
+}
+await p.keyboard.press('Escape');
+check('Escape ends measuring', await sees(p.getByRole('button', { name: 'Measure', exact: true }), /Measure/));
 await side.getByRole('tab', { name: 'Spot', exact: true }).click();
 await side.getByRole('button', { name: 'Pin the middle of the map' }).click();
 check('a pin can be set without a mouse', await sees(side, /Coordinates\s*-?\d/));

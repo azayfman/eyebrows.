@@ -96,6 +96,17 @@ await Promise.all([
       (await p.getAttribute('.leaf .look:has(.nm:text-is("cdn.pictures.net"))', 'aria-pressed')) === 'true' &&
         (await p.textContent('.seltitle')).includes('cdn.pictures.net'),
     );
+    const apart = await p.evaluate(() =>
+      [...document.querySelectorAll('#glook .look')]
+        .filter(x => x.checkVisibility())
+        .map(x => [x.querySelector('.t'), x.querySelector('small')].map(y => y.getBoundingClientRect()))
+        .map(([a, b]) => Math.round(Math.max(b.left - a.right, b.top - a.bottom))),
+    );
+    check(
+      'beside it each lookup has its source at a distance from its name',
+      apart.length > 3 && apart.every(x => x >= 6),
+      apart,
+    );
     await p.fill('input[aria-label="Find on the graph"]', 'partner-c');
     await p.waitForFunction(() => document.querySelectorAll('.branch').length === 1);
     check('the search leaves what fits', (await read(p))[0].shown.join() === 'partner-c.com');

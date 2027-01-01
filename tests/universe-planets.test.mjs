@@ -309,6 +309,18 @@ const computer = async () => {
       ice.filter(c => Math.min(...c) > 120).every(c => c[1] - (c[0] + c[2]) / 2 < 6),
     ice,
   );
+  const mars = await uni(
+    p,
+    `U.S.t = Date.UTC(2027, 1, 10); const b = P.bodies.get('mars'), look = async (id, far) => { U.jump(id, { far }); await until(() => b.surface?.full() && b.surface.relief()); const out = [];
+       for (let x = -0.6; x < 0.7; x += 0.3) for (let y = -0.6; y < 0.7; y += 0.3) out.push(seen(x, y).map(Math.round)); return out.filter(c => light(c) > 12); };
+     return { ground: await look('mars-gale-crater-curiosity', 900), ice: await look('mars-north-polar-cap', 1700) };`,
+  );
+  check(
+    'the ground of Mars is brown and tan, never blue or violet',
+    mars.ground.length > 8 && mars.ground.every(c => c[0] > c[1] && c[1] > c[2]),
+    mars.ground,
+  );
+  check('and its polar cap is white', mars.ice.filter(c => c[2] > 110 && c[2] > c[0] * 0.9).length > 1, mars.ice);
   const dark = await uni(
     p,
     `const R = U.renderer.render, out = []; U.renderer.render = () => {};
@@ -326,6 +338,20 @@ const small = async () => {
     `U.jump('moon', { from: beside('moon', 20) }); const ok = await until(() => P.bodies.get('moon').surface?.full()); return { ok, c: seen(0, 0) };`,
   );
   check('the Moon on a phone', m.ok && Math.min(...m.c) > 20, m);
+  const holes = await uni(
+    p,
+    `U.S.t = Date.UTC(2027, 0, 1, 8, 30); U.jump('earth'); const b = P.bodies.get('earth'); await until(() => b.surface?.full() && b.clouds?.group.visible);
+     // the hills have risen and every map has come
+     await until(() => b.surface.settled() && b.surface.uniforms.uReach.value.y >= 1 && b.surface.extra.every(e => e.settled()));
+     const u = b.clouds.uniforms.uNearer, was = Object.getOwnPropertyDescriptor(u, 'value'), g = U.renderer.getContext(), W = g.drawingBufferWidth, H = g.drawingBufferHeight;
+     // as it is drawn, with the clouds just where they are, and with the clouds laid over everything
+     const [over, plain, now, again] = [300, 0, null, 300].map(v => { Object.defineProperty(u, 'value', v === null ? was : { get: () => v, set() {}, configurable: true }); U.post.settle?.(); U.draw();
+       const a = new Uint8Array(4 * W * H); g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, a); return a; });
+     Object.defineProperty(u, 'value', was);
+     const differ = a => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - over[i]) + Math.abs(a[i + 1] - over[i + 1]) + Math.abs(a[i + 2] - over[i + 2]) > 40) n++; return n; };
+     return { now: differ(now), plain: differ(plain), again: differ(again) };`,
+  );
+  check('mountains cut no holes into the clouds', holes.plain > 10 && holes.now < holes.plain / 3, holes);
   check('no errors on a phone', !errs.length && !bad.length, [errs, bad]);
   await ctx.close();
 };

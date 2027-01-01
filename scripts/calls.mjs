@@ -190,7 +190,7 @@ export async function callRows(name, older, now = Date.now()) {
   }
   return [
     ...older,
-    ...tidy({ id: name, kind: 'live', exact: true, ...s }, fresh, s, s.reach).rows.map(x => [
+    ...tidy({ id: name, kind: 'live', exact: true, apart: true, ...s }, fresh, s, s.reach).rows.map(x => [
       name,
       x.id.slice(name.length + 1),
       new Date(x.when).toISOString().slice(0, 16) + 'Z',

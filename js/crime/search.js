@@ -1,15 +1,17 @@
 // Looks for reported crimes and emergency calls around a place. The search on screen is kept here, so that the board, the dots on the map
 // and the list always show the same thing. A new search stops the one before.
-import { ago } from '../core/dom.js';
+import { ago, fold } from '../core/dom.js';
 import { get as fetched } from '../core/net.js';
 import { km, borders, countryAt } from '../core/geo.js';
 import { question } from './ask.js';
 import { SOURCES } from './sources.js';
-import { tidy } from './tidy.js';
+import { tally, tidy } from './tidy.js';
+import { dated, there } from './time.js';
 
 const DAY = 864e5,
   MOST = 5000, // reports from one publisher, so that a phone can still draw them
-  WAIT = 40e3; // ms a request may take; some city servers think for half a minute
+  WAIT = 40e3, // ms a request may take; some city servers think for half a minute
+  FRESH = 6e5; // ms after which reports are asked for again, also where those on screen hold all of the question
 export const RADII = [0.5, 1, 2, 5],
   SPANS = [
     [1, '24 hours'],
@@ -49,9 +51,12 @@ export const nearest = (at, n = 3) =>
 /* ---- the search ---- */
 /**
  * at: { name, lat, lon }. parts: one for each source that covers it. only: the group to show, 'guns', 'fires', 'live', or '' for everything.
+ * word, day and hour: shown are only reports with that word in them, of that day ("2026-12-21") or those days
+ * ("2026-12-15/2026-12-21") and of that hour ("23"), on the clock there.
  * older: true once the reader has asked for older ones, because nothing was out yet of the time chosen.
+ * A part: { s, all, rows, asked, at, busy, err, … }: all is what came, for the circle and the days in asked; rows is what of it is shown.
  */
-export const now = { at: null, km: 1, days: 30, only: '', parts: [] };
+export const now = { at: null, km: 1, days: 30, only: '', word: '', day: '', hour: '', parts: [] };
 /** Who chooses the last 24 hours or 7 days wants recent reports, so older ones do not stand in for them unprompted. */
 export const strict = () => now.days <= 7 && !now.older;
 let stop = new AbortController(),
@@ -60,20 +65,54 @@ let stop = new AbortController(),
 export const listen = f => (tell = f);
 const live = p => p.s.kind === 'live';
 
-/** Looks anew. next: any of at, km and days. */
+let outlines = false; // whether the outlines of the countries are there
+/** Looks anew. next: any of at, km and days. What is there already and fits the new question stays in sight. */
 export async function search(next) {
   Object.assign(now, { older: false }, next);
   stop.abort();
   const { signal } = (stop = new AbortController());
-  now.parts = [];
-  now.busy = true;
-  tell();
-  await borders().catch(() => {}); // without the outlines the boxes have to do
-  if (signal.aborted) return;
-  now.parts = SOURCES.filter(s => covers(s, now.at, now.km)).map(s => ({ s, rows: [], busy: true }));
+  if (!outlines) {
+    now.parts = [];
+    now.busy = true;
+    tell();
+    await borders().catch(() => {}); // without the outlines the boxes have to do
+    if (signal.aborted) return;
+    outlines = true;
+  }
+  const had = new Map(now.parts.map(p => [p.s, p]));
+  now.parts = SOURCES.filter(s => covers(s, now.at, now.km)).map(s => carry(had.get(s), s));
   now.busy = false;
+  await fallBack(signal);
+  if (signal.aborted) return;
   tell();
-  await Promise.all(now.parts.map(p => load(p, signal)));
+  await Promise.all(now.parts.filter(p => p.busy).map(p => load(p, signal)));
+}
+/* The days a source is asked for: as much longer as it is late. */
+const daysOf = s => (s.kind === 'live' ? hoursOf(s) / 24 : s.coarse === 'month' ? now.days : now.days + s.lag);
+/* What of an answer fits the question of now. When it holds all of that, its publisher is not asked again. */
+function carry(p, s) {
+  const empty = { s, rows: [], busy: true };
+  if (!p?.all || p.err) return empty;
+  const { at } = now,
+    far = reachOf(s) + (s.slack || 0),
+    days = daysOf(s),
+    moved = km(at.lat, at.lon, p.asked.at.lat, p.asked.at.lon),
+    all = (moved ? p.all.map(r => ({ ...r, k: km(at.lat, at.lon, r.lat, r.lon) })) : p.all).filter(r => r.k <= far + 0.04),
+    whole =
+      !p.cut &&
+      !p.partly &&
+      !p.busy &&
+      Date.now() - p.at < (s.kind === 'live' ? pause(s) : FRESH) &&
+      moved + far <= p.asked.far + 1e-6 &&
+      // a list of months gives the newest months there are, and not those of a time
+      (s.coarse === 'month' ? days === p.asked.days : days <= p.asked.days);
+  if (!whole) return sift({ ...empty, all });
+  return sift({
+    ...p,
+    all,
+    out: p.out.filter(r => r.lat == null || km(at.lat, at.lon, r.lat, r.lon) <= far + 0.04),
+    busy: false,
+  });
 }
 /** Stops what is still on its way, for when the reader leaves. */
 export const halt = () => stop.abort();
@@ -87,9 +126,11 @@ export function resume() {
   if (now.busy) return search({});
   for (const p of now.parts) if (p.busy) load(p, going());
 }
+/* ms between two looks at a list of calls. */
+const pause = s => ((s.every || (s.hours ? 30 : 2)) - 0.5) * 6e4;
 /** Asks the live sources for what has happened since. What was there stays when one of them does not answer. */
 export function refresh() {
-  const due = p => live(p) && !p.busy && Date.now() - (p.tried || 0) > ((p.s.every || (p.s.hours ? 30 : 2)) - 0.5) * 6e4;
+  const due = p => live(p) && !p.busy && Date.now() - (p.tried || 0) > pause(p.s);
   return Promise.all(now.parts.filter(due).map(p => load(p, going())));
 }
 
@@ -111,7 +152,7 @@ export async function ask(s, signal, days, { at, km } = { at: now.at, km: reachO
     }),
     got = tidy(s, await s.ask(q), at, km + (s.slack || 0)),
     rows = got.rows.slice(0, MOST);
-  return { ...got, rows, cut: q.cut || got.rows.length > MOST, partly: q.partly, made: q.made };
+  return { ...got, rows, cut: !!q.cut || got.rows.length > MOST, partly: !!q.partly, made: q.made };
 }
 const within = (rows, days) => {
   const from = Date.now() - days * DAY;
@@ -129,30 +170,35 @@ export function oldCopies(parts) {
     `Copies, not live: ${l.map(p => `${p.s.area} (from ${ago(p.made)})`).join(', ')}. Calls that came in since then are missing here.`
   );
 }
+/* Takes from all that came what the reader has asked for. */
+function sift(p) {
+  const { s } = p,
+    monthly = s.coarse === 'month',
+    days = live(p) ? hoursOf(s) / 24 : now.days;
+  Object.assign(p, { rows: monthly ? p.all : within(p.all, days), moved: monthly ? 'late' : '', older: null });
+  if (monthly && strict()) Object.assign(p, { older: p.all, rows: [] });
+  else if (!live(p) && !p.rows.length) p.older = p.all;
+  return p.out ? Object.assign(p, tally(p.out, monthly ? undefined : Date.now() - days * DAY)) : p;
+}
 /* Does something for a source, and notes how it went. */
 async function load(p, signal, tries = 0) {
-  const { s } = p;
+  const { s } = p,
+    days = daysOf(s),
+    { at } = now;
   p.busy = true;
   p.tried = Date.now();
   if (p.err || !p.at) tell(p);
   try {
-    const got = await ask(s, signal, live(p) ? hoursOf(s) / 24 : s.coarse === 'month' ? now.days : now.days + s.lag);
+    const { rows, ...got } = await ask(s, signal, days);
     if (signal.aborted) return;
-    Object.assign(p, got, { moved: s.coarse === 'month' ? 'late' : '', older: null, err: null, at: Date.now() });
-    if (s.coarse === 'month' && strict()) {
-      p.older = p.rows;
-      p.rows = [];
-    }
-    if (!s.coarse || s.coarse === 'day') {
-      const all = p.rows;
-      p.rows = within(all, live(p) ? hoursOf(s) / 24 : now.days);
-      if (!live(p) && !p.rows.length) p.older = all;
-    }
+    sift(Object.assign(p, got, { all: rows, asked: { at, far: reachOf(s) + (s.slack || 0), days }, err: null, at: Date.now() }));
   } catch (e) {
     if (signal.aborted) return;
     // the same question was asked by the search before, and stopped together with it
     if (e.name === 'AbortError' && !tries) return load(p, signal, 1);
     p.err = inWords(e, s);
+    // what was there of an earlier, smaller question is no answer to this one
+    if (!p.at) Object.assign(p, { rows: [], all: null, older: null });
   }
   p.busy = false;
   await fallBack(signal);
@@ -205,6 +251,21 @@ async function standIn(parts, signal) {
   );
 }
 
+/** When the newest report was that a publisher has sent, in ms, or 0. */
+export const newestOf = p => (p.all || []).reduce((t, r) => Math.max(t, r.when), 0);
+/**
+ * How late a publisher is: by the newest report that it has just sent. As long as there is none, or where nothing may have happened for a
+ * while, by what is known of it.
+ */
+export function lateness(p, before = 'published ') {
+  const { s } = p,
+    when = !live(p) && newestOf(p);
+  if (!when) return before + s.late;
+  if (s.coarse === 'month') return `the newest here is of ${dated({ when, only: 'month' }, s.tz)}`;
+  const quiet = when < Date.now() - (s.lag + 2) * DAY;
+  return `${quiet ? `${before}${s.late}, and ` : ''}the newest here is from ${dated({ when, only: 'day' }, s.tz)}, ${ago(when)}`;
+}
+
 /* ---- what is on screen ---- */
 export const reports = () => now.parts.filter(p => !live(p)).flatMap(p => p.rows);
 export const calls = () => now.parts.filter(live).flatMap(p => p.rows);
@@ -212,10 +273,30 @@ export const calls = () => now.parts.filter(live).flatMap(p => p.rows);
 const newestFirst = l => l.sort((a, b) => b.when - a.when || a.k - b.k || (a.mix < b.mix ? -1 : 1));
 /** Whether a report belongs to what was chosen: a group that one of its offences is in, 'guns' or 'fires'. */
 export const isOf = (r, only) => r.groups.includes(only) || ((only === 'guns' || only === 'fires') && r[only]);
+/** The day and the hour of a report on the clock there, "2026-12-21" and "23". Without a time it has no hour. */
+export const clocked = r => {
+  r.there ??= there(r.when, r.s.tz);
+  return { day: r.there.slice(0, 10), hour: r.only ? '' : r.there.slice(11, 13) };
+};
+/** Whether the words the reader typed are in a report. text: folded, see fold() in core/dom.js. */
+export const says = (r, text) => {
+  r.words ??= fold([r.what, r.detail, ...(r.also || []), r.where, r.state].filter(Boolean).join(' '));
+  return text.split(/\s+/).every(w => r.words.includes(w));
+};
+/** Leaves only what fits the words, day and hour chosen. without: 'day' or 'hour', for a picture that shows all of those. */
+export function filtered(l, without) {
+  const text = fold(now.word),
+    { hour } = now,
+    day = without !== 'day' && now.day,
+    [from, to = from] = (day || '').split('/');
+  return l.filter(r => {
+    if (text && !says(r, text)) return false;
+    if (day && (r.only === 'month' || clocked(r).day < from || clocked(r).day > to)) return false;
+    return !hour || without === 'hour' || clocked(r).hour === hour;
+  });
+}
+/** Those of the chosen kind, from a list of reports. */
+export const ofKind = l => l.filter(r => !now.only || isOf(r, now.only));
 /** The rows of the chosen group. which: 'crime' or 'live'. */
-export const shown = which =>
-  newestFirst(
-    which === 'live'
-      ? calls().filter(r => !now.only || now.only === 'live' || isOf(r, now.only))
-      : reports().filter(r => !now.only || isOf(r, now.only)),
-  );
+export const shown = (which, without) =>
+  newestFirst(filtered(which === 'live' ? (now.only === 'live' ? calls() : ofKind(calls())) : ofKind(reports()), without));

@@ -62,6 +62,7 @@ const FILES = [
   'js/crime/terms.js',
   'js/crime/tidy.js',
   'js/crime/time.js',
+  'js/crime/trend.js',
   'js/crime/usa.js',
   'js/crime/words.js',
   'js/crime/world.js',

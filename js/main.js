@@ -418,7 +418,8 @@ addEventListener('pagehide', () => window.highbrowStarted && remember());
 if (location.hash.length < 2) {
   const last = pref('last');
   if (last && !last.tried && Date.now() - last.at < 864e5 && /^#\/\w/.test(last.hash)) {
-    history.replaceState(null, '', last.hash);
+    // the mark says that the Universe wrote this address itself: it goes on at exactly the same picture (see universe.js)
+    history.replaceState(last.hash.startsWith('#/astro/universe/') ? { universe: 1 } : null, '', last.hash);
     remember(true);
     setTimeout(() => window.highbrowStarted && !document.hidden && remember(), 15000);
   }

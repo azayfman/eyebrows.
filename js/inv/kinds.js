@@ -1,7 +1,7 @@
 import { fold } from '../core/dom.js';
 import { parseCoords } from '../core/coords.js';
 import { refang } from '../core/maplink.js';
-import { ibanOf, ownCheck, vinLike, vinOf } from '../core/numbers.js';
+import { ibanOf, ownCheck, vinLike, plateOf, vinOf } from '../core/numbers.js';
 import { FIRST as GIVEN, FAMILY } from './names.js';
 import { STATES, km } from '../core/geo.js';
 import { snap } from '../core/net.js';
@@ -592,11 +592,13 @@ export function numberOf(text) {
       what: 'a vehicle number',
       note: x.as && readAs(x),
     };
+  if ((x = plateOf(s))) return { kind: 'vehicle', label: x, facts: { Country: 'Netherlands' }, what: 'a Dutch number plate' };
   return null;
 }
 /** What a typed text is put on the graph as: { kind, label, facts }. kind: when the person chose it. */
 export const read = (text, kind = guess(text)) => {
-  const no = numberOf(refang(String(text))) || (kind === 'vehicle' && vinOf(text, true) ? numberOf('VIN ' + text) : null);
+  const no =
+    numberOf(refang(String(text))) || (kind === 'vehicle' ? numberOf((plateOf(text, true) ? 'NL ' : 'VIN ') + text) : null);
   if (no?.kind === kind) return { kind, label: no.label, facts: no.facts };
   const d = kind === 'event' && dated(text);
   return d
@@ -666,7 +668,7 @@ export const valid = (kind, label) =>
     phone: () => label.replace(/\D/g, '').length > 4,
     crypto: () => /^[A-Za-z0-9:]{20,120}$|^[^\s/]+\.eth$/i.test(label.trim()),
     hash: () => HEX.test(label),
-    vehicle: () => /^[A-HJ-NPR-Z\d]{17}$/i.test(label),
+    vehicle: () => /^[A-HJ-NPR-Z\d]{17}$/i.test(label) || !!plateOf(label, true),
     bank: () => !!bankOf(label) || /\d{5}/.test(label.replace(/[\s-]/g, '')),
     flight: () => /^(?:[A-Z]{3}|[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d{1,4}[A-Z]{0,2}$/i.test(label.trim()),
   })[kind]?.() ?? !!String(label).trim();
@@ -682,7 +684,7 @@ export const SAMPLE = {
   phone: '+44 20 7946 0000',
   crypto: 'bc1q…',
   hash: 'an MD5, SHA-1 or SHA-256 code',
-  vehicle: 'the 17 characters of a VIN, such as 1HGCM82633A004352',
+  vehicle: 'the 17 characters of a VIN, such as 1HGCM82633A004352, or a Dutch number plate, such as 18-BXP-9',
   flight: 'BA117 or BAW117',
   bank: 'an IBAN such as DE89 3704 0044 0532 0130 00',
 };
@@ -721,7 +723,7 @@ export const clean = (k, text) => {
     case 'bank':
       return bankOf(s).replace(/(.{4})(?=.)/g, '$1 ') || s;
     case 'vehicle':
-      return vinOf(s, true)?.vin ?? s;
+      return vinOf(s, true)?.vin ?? (plateOf(s, true) || s);
     default:
       return s;
   }

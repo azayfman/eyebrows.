@@ -6,6 +6,7 @@ import { shortest } from '../map/measure.js';
 import { there } from '../crime/time.js';
 import * as G from './model.js';
 import { area, dist, readShapes } from './geotools.js';
+import { draft } from './drafts.js';
 import { ahead, zoneNear } from './geosun.js';
 
 const PINK = '#ff9ecb',
@@ -37,7 +38,8 @@ const boxOf = features => {
 /** X: the desk, with { map(), ready(), tell(position, content), names(id, colour) }. Gives { tab, hit }. */
 export function importedFiles(X) {
   const files = [];
-  let count = 0;
+  let count = 0,
+    pasted = 0;
   /** "1 May 2026, 12:00 (10:00 UTC)" */
   const time = (t, zone) =>
       `${day(there(t, zone).slice(0, 10))}, ${there(t, zone).slice(11, 16)}${zone === 'UTC' ? ' UTC' : ` (${there(t, 'UTC').slice(11, 16)} UTC)`}`,
@@ -155,6 +157,7 @@ export function importedFiles(X) {
         h('b', { class: 'name' }, f.name),
         facts(rows(f)),
         f.lost > 0 && h('p', { class: 'note' }, `${plural(f.lost, 'point')} left out, because the numbers are not a position.`),
+        f.without > 0 && h('p', { class: 'note' }, `${plural(f.without, 'line')} without a position left out.`),
         h(
           'div',
           { class: 'row' },
@@ -209,9 +212,8 @@ export function importedFiles(X) {
             : `${plural(some.length, 'place')} added to the graph`,
         );
       };
-    const choose = async () => {
-      const f = await pickFile('.gpx,.kml,.kmz,.geojson,.json');
-      if (!f) return;
+    /** Puts a file on the map and into the list. Gives whether that worked. */
+    const bring = async f => {
       try {
         const g = { ...(await readShapes(f)), name: f.name, id: 'imp' + count++ };
         g.places = g.features.filter(x => x.geometry.type === 'Point');
@@ -241,10 +243,28 @@ export function importedFiles(X) {
         files.push(g);
         fit(g);
         draw();
+        return true;
       } catch (e) {
         toast(`“${f.name}”: ${e.message}`, 'bad');
       }
     };
+    const choose = async () => {
+      const f = await pickFile('.gpx,.kml,.kmz,.geojson,.json,.csv,.tsv,.txt');
+      if (f) await bring(f);
+    };
+    const lines = h('textarea', {
+        rows: 4,
+        'aria-label': 'Places to show, one on each line',
+        placeholder: '48.8583, 2.2945 Eiffel Tower',
+        spellcheck: false,
+      }),
+      half = draft('geoint|places', { lines }),
+      paste = async () => {
+        if (!lines.value.trim()) return lines.focus();
+        if (!(await bring(new File([lines.value], `Pasted places ${++pasted}`)))) return pasted--;
+        half.drop();
+        lines.value = '';
+      };
     set(
       sideB,
       h(
@@ -253,9 +273,12 @@ export function importedFiles(X) {
         h(
           'p',
           { class: 'note' },
-          'Show a track or a set of places from a GPX, KML, KMZ or GeoJSON file. The file stays on this device. Press a dot or the track on the map to read its name and time.',
+          'Show a track or places from a file: GPX, KML, KMZ, GeoJSON, or a spreadsheet saved as CSV. The file stays on this device. Press a dot or the track on the map to read its name and time.',
         ),
         btn('Choose a file', choose, 'hot'),
+        h('p', { class: 'note' }, 'Or paste places, one on each line. Rows copied from a spreadsheet work too.'),
+        lines,
+        btn('Show these places', paste, '', { type: 'button' }),
       ),
       list,
     );

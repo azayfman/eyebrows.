@@ -2,7 +2,7 @@ import { h, set, btn, modal, plural, ago, when, keepFile, pickFile, toast } from
 import { idb, get as pref, put, caseLock, casesOpen, damaged } from '../core/store.js';
 import * as G from './model.js';
 import { bus } from './model.js';
-import { evidenceEntries, evidenceIn, zip } from './evidence.js';
+import { caseText, evidenceEntries, evidenceIn, zip } from './evidence.js';
 import { parts, mark } from '../backup.js';
 // Copies of everything: all cases with their evidence, and the settings (js/backup.js), in one ZIP file, back again, and a word when
 // the last copy is old.
@@ -117,7 +117,7 @@ export async function openAll(all, tell = toast, name = 'a copy of everything') 
   let same = 0;
   for (const x of info.cases)
     try {
-      const o = JSON.parse(await all.get(x.dir + 'case.json').text()),
+      const o = JSON.parse(await caseText(all.get(x.dir + 'case.json'))),
         here = await idb.get('cases', o.id);
       if (!here || here.dropped) fresh.push({ o, x });
       else if (o.updated === here.updated || G.alike(here, o)) {

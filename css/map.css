@@ -381,7 +381,7 @@
     bottom: calc(44px + env(safe-area-inset-bottom));
   }
   .mapview > .side,
-  .mapview > .side.r,
+  .mapview.mapview > .side.r,
   .mapview > .board,
   .mapview > .board.tall {
     top: 4px;
@@ -712,7 +712,25 @@
 }
 /* ---- what is near a place ---- */
 .nearhere {
-  margin-top: 10px;
+  margin: 8px 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.nearhere h3 {
+  margin: 7px 0 2px;
+}
+.nearhere > .row:first-child .note {
+  margin: 0;
+}
+/* as high from the start as it will be for most places, so that what stands below does not move away from a finger */
+.nearhere.busy {
+  min-height: 168px;
+}
+.nearhere .more {
+  white-space: normal;
+  text-align: left;
+  height: auto;
+  line-height: 1.35;
 }
 .nearhere .near .s {
   display: block;

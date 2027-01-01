@@ -213,6 +213,7 @@ const FILES = [
   'js/map/radiobar.js',
   'js/map/route.js',
   'js/map/send.js',
+  'js/map/side.js',
   'js/map/spot.js',
   'js/map/strip.js',
   'js/map/style.js',

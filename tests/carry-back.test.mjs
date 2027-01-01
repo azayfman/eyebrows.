@@ -104,6 +104,14 @@ for (const [on, opts] of [
     await t.p.waitForFunction(sight, true).catch(() => {});
     const seen = await t.p.evaluate(sight);
     check(`${on}: and the search is in sight`, seen.ok, seen);
+    const offered = await t.p.evaluate(() => {
+      const b = [...document.querySelectorAll('.crimeboard button')]
+          .find(b => b.textContent === 'Near London')
+          .getBoundingClientRect(),
+        e = document.elementFromPoint(b.x + b.width / 2, b.bottom - 2);
+      return { text: e?.closest('button')?.textContent, at: [b.y, b.bottom, innerHeight].map(Math.round) };
+    });
+    check(`${on}: with what is offered beside it`, offered.text === 'Near London', offered);
     const asking = await t.p.evaluate(() => document.querySelector('.crimeboard').innerText);
     answer();
     await t.comes(x => document.querySelector('.crimeboard').innerText !== x, asking);
@@ -130,6 +138,78 @@ for (const [on, opts] of [
     await t.ok('the live list opens', () => !document.querySelector('.crimefind') && document.querySelector('.crimeboard'));
     await t.help('Look for crimes near a place');
     await t.ok('Help leads from the live list to the search', () => document.querySelector('.crimefind')?.offsetWidth > 0);
+    await t.end();
+  });
+  /* what is still loading, or being looked up, when the reader has gone on to another part */
+  jobs.push(async () => {
+    const t = await start(on + ', gone on', '#/fusion', { ...opts, ...CHICAGO });
+    await t.c.addInitScript(() => {
+      // the browser takes its time, as it does while it asks whether it may tell the position
+      const real = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+      navigator.geolocation.getCurrentPosition = (f, ...more) => real(x => (window.TELL = () => f(x)), ...more);
+    });
+    await t.p.evaluate(() =>
+      localStorage.setItem('hb.here', JSON.stringify({ lat: 41.85, lon: -87.65, name: 'Chicago', at: Date.now(), by: 'map' })),
+    );
+    await t.p.reload();
+    await t.ok('it begins', () => window.highbrowStarted);
+    await t.go('#/map/world');
+    await t.ok('the map is there', () => document.querySelector('.mobtabs, .strip'));
+    const late = [];
+    let open = false;
+    await t.c.route(
+      u => u.hostname === 'localhost' && /\/js\/crime\/board\.js/.test(u.pathname),
+      r => (open ? r.continue() : late.push(r)),
+    );
+    await t.go('#/map/crime');
+    for (let n = 0; n < 200 && !late.length; n++) await t.p.waitForTimeout(100);
+    await t.go('#/cameras');
+    await t.ok('Cameras is there', () => document.querySelector('.camscreen')?.offsetWidth > 0);
+    const was = await t.p.evaluate(() => [location.hash, localStorage.getItem('hb.here')]);
+    open = true;
+    for (const r of late) await r.continue();
+    await t.p.evaluate(async () => {
+      await import('./js/crime/board.js');
+      await new Promise(r => setTimeout(r, 700)); // nothing tells that nothing happens
+    });
+    const is = await t.p.evaluate(async () => [
+      location.hash,
+      localStorage.getItem('hb.here'),
+      (await import('./js/crime/search.js')).now.at,
+    ]);
+    check(`${on}: Crime that comes late changes neither the address nor the place`, was.join() === is.slice(0, 2).join(), [
+      was,
+      is,
+    ]);
+    check(`${on}: and looks for nothing yet`, is[2] === null, is[2]);
+    await t.go('#/map/crime');
+    await t.ok('but begins with that place as soon as one is back', () => /,Chicago$/.test(location.hash));
+    // the position comes when one is in another section of the map: nothing of it is for that one
+    await t.p.click('.crimefind button:text-is("Near me")');
+    await t.ok('the position is asked for', () => window.TELL);
+    await t.go('#/map/earth');
+    await t.ok('another section is open', () => !document.querySelector('.crimeboard'));
+    const sheet = () =>
+        t.p.evaluate(() => [document.querySelector('[data-sheet]')?.dataset.sheet, localStorage.getItem('hb.here')].join()),
+      before = await sheet();
+    await t.p.evaluate(() => (window.TELL(), (window.TELL = null)));
+    check(`${on}: the position that comes late for Crime leaves another section alone`, before === (await sheet()), [
+      before,
+      await sheet(),
+    ]);
+    await t.go('#/cameras');
+    await t.p.click('.camscreen button:text-is("Near me")');
+    await t.ok('the position is asked for', () => window.TELL);
+    await t.go('#/fusion');
+    await t.ok('another part is open', () => !document.querySelector('.camscreen'));
+    await t.p.evaluate(() => window.TELL());
+    await t.p.waitForTimeout(500);
+    check(`${on}: one that comes late for Cameras does not fetch the reader back`, /#\/fusion/.test(t.p.url()), t.p.url());
+    await t.go('#/cameras');
+    await t.ok(
+      'but is there when one comes back',
+      () => document.querySelector('.camhead')?.textContent === 'Near your location',
+    );
     await t.end();
   });
 }

@@ -1610,7 +1610,8 @@ export const USA = [
       cols: ['master_incident_number', 'problem', 'address', 'call_disposition'],
       row: (a, tz) => ({
         id: a.master_incident_number,
-        what: (a.problem || '').replace(/^[A-Z0-9]+ ?- ?/, ''),
+        // "Theft C": cold, it happened a while ago. In Texas the same letter is a class of crimes.
+        what: (a.problem || '').replace(/^[A-Z0-9]+ ?- ?/, '').replace(/ C$/, ' cold'),
         when: local(a.response_date, tz),
         where: a.address,
         state: (a.call_disposition || '').replace(/^\w{2}-/, ''),

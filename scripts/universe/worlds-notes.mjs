@@ -205,7 +205,7 @@ export const NOTES = {
   ],
   'HD 80606 b': [
     58,
-    'Its orbit is as stretched as that of a comet. Every 111 days it dives past its star, and its air heats up by 500 degrees within hours.',
+    'Its orbit is as stretched as that of a comet. Every 111 days it dives past its star, and its air heats up from about 500 to 1,200 °C within six hours.',
     { type: 'white' },
   ],
   'Kepler-16 b': [
@@ -469,6 +469,19 @@ export const BETTER = {
   'M62H b': { pl_rade: '7.5', pl_radelim: '1' },
   'HD 41004 B b': { st_teff: '3560', st_rad: '0.42', st_lum: '-1.59', sy_vmag: '12.33' },
   'PSR B1620-26 b': { pl_orbper: '24837', pl_orbeccen: '0.13', st_age: '12.7' },
+  // The heat of the own light of planets that were photographed. Here the archive has nothing, or only what their stars would give them.
+  // From the Open Exoplanet Catalogue, except HIP 99770 b (Bovie and others 2025), PZ Tel b (Maire and others 2016) and
+  // SR 12 c (Santamaría-Miranda and others 2018)
+  'Ross 458 c': { pl_eqt: '695' },
+  'HN Peg b': { pl_eqt: '1130' },
+  '2MASS J02192210-3925225 b': { pl_eqt: '1683' },
+  'AB Pic b': { pl_eqt: '1750' },
+  'HD 100546 b': { pl_eqt: '1028' },
+  '2MASS J04414489+2301513 b': { pl_eqt: '1800' },
+  'USco CTIO 108 b': { pl_eqt: '2350' },
+  'HIP 99770 b': { pl_eqt: '1300' },
+  'PZ Tel b': { pl_eqt: '2700' },
+  'SR 12 AB c': { pl_eqt: '2600' },
   // found by the pull on their stars, and seen later: the archive gives the warmth of their own light here as well.
   // Nowak and others 2020 (GRAVITY), Matthews and others 2024 (Webb)
   'bet Pic c': { seen: true },

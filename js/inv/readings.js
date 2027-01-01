@@ -4,7 +4,7 @@ import { countryOf } from './kinds.js';
 
 /* What a company is, in English and in Russian written with our letters: one list writes “JSC Example”, another “Example AO”. */
 export const FORM = new Set(
-  'the of and ao oao pao zao ooo aktsionernoe aktsionernoye obshchestvo obschestvo publichnoe publichnoye otkrytoe otkrytoye zakrytoe zakrytoye s ogranichennoi ogranichennoj ogranichennoy otvetstvennostyu otvetstvennostju jsc pjsc ojsc cjsc joint stock public open closed private company companies co corp corporation inc incorporated ltd limited liability llc plc gmbh ag sa sal sarl srl spa bv nv fze llp pvt pte pty'.split(
+  'the of and ao oao pao zao ooo aktsionernoe aktsionernoye obshchestvo obschestvo publichnoe publichnoye otkrytoe otkrytoye zakrytoe zakrytoye s ogranichennoi ogranichennoj ogranichennoy otvetstvennostyu otvetstvennostju jsc pjsc ojsc cjsc joint stock public open closed private company companies co corp corporation inc incorporated ltd limited liability llc plc gmbh ag sa sal sarl srl sro spa bv nv fze llp pvt pte pty'.split(
     ' ',
   ),
 );
@@ -30,13 +30,13 @@ const ONLY_FORM = new Set(
     /\b(?:group|company|corporation|forces?|army|party|front|movement|plant|bank|institute|centre|center|agency|unit|jsc|pjsc|ojsc|ooo|oao|llc|ltd)\b/i;
 // what else says no more than the sort of company, next to a name: “Concern Kalashnikov”, “Wagner Group”, “VSK SAO”
 const SORT = new Set(
-    'concern group groupe holding holdings firm enterprise kft rt zrt nyrt sro doo ltda dmcc fzco fzc sas lp lllp kg oy oyj ab aps концерн группа холдинг фирма ао пао оао зао ооо тов прат с'.split(
-      ' ',
-    ),
+  'concern group groupe holding holdings firm enterprise kft rt zrt nyrt sro doo ltda dmcc fzco fzc sas lp lllp kg oy oyj ab aps концерн группа холдинг фирма ао пао оао зао ооо тов прат с'.split(
+    ' ',
   ),
-  // the same in Russian and Ukrainian, which every office writes in its own way: Obshchestvo, Obschestvo, obshestvo
-  RUSSIAN =
-    /^(?:a[kc]t[cs]?[iy]?onern\p{L}+|ob[sc]?[hc]*est(?:vo|va|vom)|o[hg]ranichenn\p{L}+|otve\p{L}*t\p{L}*ost\p{L}*|publichn(?:oe|oye|aya|ogo)|otkryt(?:oe|oye|ogo)|zakryt(?:oe|oye|aye|ogo)|акционерн\p{L}+|обществ[оа]|ограниченн\p{L}+|ответственн\p{L}+|публичн\p{L}+|открыт(?:ое|ого)|закрыт(?:ое|ого)|товариств\p{L}+|обмежен\p{L}+|відповідальн\p{L}+|приватн\p{L}+|акціонерн\p{L}+)$/u;
+);
+/** The same in Russian and Ukrainian, which every office writes in its own way: Obshchestvo, Obschestvo, obshestvo. */
+export const RUSSIAN =
+  /^(?:a[kc]t[cs]?[iy]?onern\p{L}+|ob[sc]?[hc]*est(?:vo|va|vom)|o[hg]ranichenn\p{L}+|otve\p{L}*t\p{L}*ost\p{L}*|publichn(?:oe|oye|aya|ogo)|otkryt(?:oe|oye|ogo)|zakryt(?:oe|oye|aye|ogo)|акционерн\p{L}+|обществ[оа]|ограниченн\p{L}+|ответственн\p{L}+|публичн\p{L}+|открыт(?:ое|ого)|закрыт(?:ое|ого)|товариств\p{L}+|обмежен\p{L}+|відповідальн\p{L}+|приватн\p{L}+|акціонерн\p{L}+)$/u;
 /** The words of a name without what sort of company it is: “Tupolev Public Joint Stock Company” -> ['tupolev']. */
 export function namedBy(name) {
   const w = wordsOf(

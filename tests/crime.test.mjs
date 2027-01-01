@@ -196,7 +196,12 @@ check(
       'Officer, medic or firefighter in trouble|Ems unit needs assistance',
     left({}, 'dpd dems dfd n tro', 'EMS UNIT NEEDS ASSISTANCE'),
   );
-  const registers = ['SEX OFFENDER REGISTRATION', 'Fail to register - sex offender', 'VIOLATION AFTER INCARCERATION'];
+  const registers = [
+    'SEX OFFENDER REGISTRATION',
+    'Fail to register - sex offender',
+    'VIOLATION AFTER INCARCERATION',
+    'Fail Reg Gain/Lv Resid',
+  ];
   check(
     'registers of offenders are left out for a reason of their own',
     registers.every(t => why(t) === 'register'),
@@ -560,6 +565,17 @@ for (const [from, to] of [
   ['TBUT OR DISP AUTO $1,000 < $10,000', 'Theft: auto, $1,000 to $10,000'],
   ['THEFT OF PROP MISLAID $1,000 < $10,000514.050(1)(B) 23476 23H', 'Theft of property mislaid, $1,000 to $10,000'],
   ['IL SALE MANUF.CONTR DRUGS', 'Il sale make contr drugs'],
+  // a publisher that cuts its titles cuts the sums too
+  ['Auto Theft-Theft prop>=$750<$2', 'Auto Theft-Theft property, $750 or more'],
+  ['FINANCIAL ABUSE ELDERLY >=$30K<$150', 'Financial abuse elderly, $30k or more'],
+  ['Theft cattle/horse/exotic LS<$30', 'Theft cattle / horse / exotic LS'],
+  // one letter with two meanings: a class of crimes in Texas
+  ['ASSAULT C', 'Assault, class C'],
+  ['LOCATION RESTRICT KNIFE CLS C', 'Location restrict knife class C'],
+  ['Invade Privacy, Elec Track Device', 'Invade Privacy, electronic Track Device'],
+  ['THEFT OF PROP (E-BIKE/ELEC SCOOTER)', 'Theft of property (e-bike / electric scooter)'],
+  ['Smoke/Elec Smell Inside', 'Smoke / electrical Smell Inside'],
+  ['Petty Theft (Prior Special Conviction Sex Reg Required), Shoplifting', 'Petty Theft, Shoplifting'],
   // titles that are only known once their short forms are words
   ['theft unauth use of ftd', 'Theft with a bank card'],
   ['MMDP - MISD MARIJUANA DIVERISON PROGRAM', 'Marijuana, a small amount'],
@@ -754,6 +770,22 @@ for (const [from, to] of [
     features = (...rows) => ({ features: rows.map(attributes => ({ attributes, geometry: { x: -83.1, y: 42.36 } })) }),
     where = u => new URL(u).searchParams.get('where');
   let asked = [];
+  const [cold] = await ask('boulder', {
+    get: async () => ({
+      features: [
+        {
+          attributes: {
+            master_incident_number: 'B1',
+            problem: 'Theft C',
+            address: '45XX BROADWAY',
+            response_date: Date.now() - DAY,
+          },
+          geometry: { x: -87.63, y: 41.88 },
+        },
+      ],
+    }),
+  });
+  check('and in Boulder it is a call about something that is over', said(cold.what) === 'Theft, a while ago', cold);
   const crimes = await ask('detroit', {
     get: async u => (
       asked.push(u),
@@ -916,11 +948,16 @@ for (const [from, to] of [
   const squares = Array.from({ length: 209 }, (_, i) => 'BG' + (10 + i)),
     ring = [[[-112.08, 33.44], [-112.07, 33.44], [-112.07, 33.45], [-112.08, 33.44]]], // prettier-ignore
     called = await ask('phoenix', {
-      look: async () => ({ features: squares.map(g => ({ attributes: { GRID_NUMBER: g }, geometry: { rings: ring } })) }),
+      // the table of a new year is looked up in the city's catalogue
+      look: async u =>
+        u.includes('package_show')
+          ? { success: true, result: { resources: [{ name: new Date().getUTCFullYear() + ' Calls for Service', id: 'new' }] } }
+          : { features: squares.map(g => ({ attributes: { GRID_NUMBER: g }, geometry: { rings: ring } })) },
       get: async u => {
         asked.push(u);
-        const names = new URL(u).searchParams.get('sql').match(/BG\d+ */g);
-        return { success: true, result: { records: names.slice(0, 1).map(GRID => ({ INCIDENT_NUM: GRID, GRID, CALL_RECEIVED: '12/22/2026 01:05:00 PM' })) } }; // prettier-ignore
+        const sql = new URL(u).searchParams.get('sql'),
+          names = sql.match(/BG\d+ */g);
+        return { success: true, result: { records: names.slice(0, 1).map(GRID => ({ INCIDENT_NUM: GRID + /FROM "(.*?)"/.exec(sql)[1], GRID, CALL_RECEIVED: '12/22/2026 01:05:00 PM' })) } }; // prettier-ignore
       },
     });
   check(
@@ -2452,6 +2489,12 @@ const jobs = [
     );
     const named = await p.evaluate(async () => (await import('./js/core/here.js')).here().name);
     check('and has a name that other parts and a case can use', named === '45.00000, -100.00000', named);
+    const bar = await p.evaluate(() => location.hash);
+    check('the address, which somebody else may open, names no middle of a map', bar === '#/map/crime/45.0000,-100.0000', bar);
+    await p.evaluate(() => (location.hash = '#/map/crime/40.0000,-100.0000'));
+    check('a place without a name in the address can be looked at', await t.says(/within 1 km of the place in the address/));
+    const other = await p.evaluate(async () => (await import('./js/core/here.js')).here().name);
+    check('and is called by its position elsewhere', other === '40.00000, -100.00000', other);
     await t.ctx.close();
     const no = await start('#/map/crime', {}, { permissions: [] });
     await no.board.getByRole('button', { name: 'Near me' }).click();

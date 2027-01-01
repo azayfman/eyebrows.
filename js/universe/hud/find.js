@@ -98,11 +98,16 @@ export function makeFind(U, H) {
     if (made?.words !== w) return none ? [`Looking for “${w}”…`, true] : [];
     if (asked)
       return [`Still looking for “${w}”: some parts are still loading.${none ? '' : ' You can also choose one of these.'}`, true];
-    if (!none && !made?.none) return soon ? ['Some parts are still loading, so more may turn up.', true] : [];
+    const lost = U.items.missing(),
+      gap = lost.length > 0 && `Not loaded, and so missing here: ${lost.join(', ')}.`;
+    if (!none && !made?.none) {
+      if (soon) return ['Some parts are still loading, so more may turn up.', true];
+      return gap && !rows.some(r => r.whole && r.rank >= 50) ? [gap] : []; // "Mars" is what was meant, with or without them
+    }
     if (soon || warming) return [`“${w}” is not here yet. Some parts are still loading.`, true];
     if (H.more()) return [`Nothing here is called “${w}”. Some parts are still loading, so it may turn up in a moment.`, true];
     return [
-      `Nothing here is called “${w}”. Try another spelling or a catalogue number${none ? '' : ', or look through the lists'}.`,
+      `Nothing here is called “${w}”. ${gap || `Try another spelling or a catalogue number${none ? '' : ', or look through the lists'}.`}`,
     ];
   }
   function state() {

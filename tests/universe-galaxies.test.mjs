@@ -488,7 +488,8 @@ check('the ball of the oldest light is drawn', await until(U => U.galaxies?.ligh
 {
   // on a phone one stands further back. The Milky Way, or the large galaxy next to a small one, must not turn off its light
   await p.setViewportSize({ width: 390, height: 844 });
-  await until(U => U.w < 420); // how far back one stands follows from the width of the picture
+  // the picture takes its new size a moment later, and how far away one stops goes with it
+  check('the picture stands upright', await until(U => U.w < U.h));
   for (const id of ['LMC', 'SMC', 'M32']) {
     await uni((U, i) => (U.choose(U.items.find(i)), U.jump(i), U.post.settle(), 1), id);
     const lit =

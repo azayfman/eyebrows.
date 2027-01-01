@@ -175,9 +175,17 @@ export const facts = rows =>
  * cols: { t: heading, f: row => cell, n: number column, sort: row => value } (sort makes the heading a button).
  * Rows past max stay behind a button, so nothing is left out without a word.
  * cards: on a phone each row becomes a card. Its title is the column with head: true, or the first; the others follow with their headings.
+ * now: the row whose chart or details stand beside the table. It is marked, and a press on another row marks that one.
  */
-export function table(cols, rows, { onpick, max = 400, label, cards } = {}) {
-  const title = cols.find(c => c.head) || cols[0];
+export function table(cols, rows, { onpick, max = 400, label, cards, now } = {}) {
+  const title = cols.find(c => c.head) || cols[0],
+    press = (r, i, tr) => {
+      if (now !== undefined) {
+        now = r;
+        for (const x of body.children) x === tr ? x.setAttribute('aria-current', 'true') : x.removeAttribute('aria-current');
+      }
+      onpick(r, i);
+    };
   let shown = max,
     by = null,
     up = false;
@@ -199,14 +207,15 @@ export function table(cols, rows, { onpick, max = 400, label, cards } = {}) {
             tabindex: 0,
             class: 'pick',
             // a button or a link in the row does its own thing
-            onclick: e => e.target.closest('a, button, summary') || onpick(r, i),
+            onclick: e => e.target.closest('a, button, summary') || press(r, i, e.currentTarget),
             onkeydown: e => {
               if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();
-                onpick(r, i);
+                press(r, i, e.currentTarget);
               }
             },
             role: cards ? 'row' : null,
+            'aria-current': now !== undefined && r === now ? 'true' : null,
           }
         : cards
           ? { role: 'row' }

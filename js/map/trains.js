@@ -161,7 +161,7 @@ export async function trains() {
       nocluster: true,
       colors: rows.map(x => LAYERS.trains.key[shade(x.late)][0]),
       left: all.length - rows.length,
-      leftWhy: 'have not been heard for two hours',
+      leftWhy: ['has not been heard for two hours', 'have not been heard for two hours'],
       ...live('Amtraker and Fintraffic / digitraffic.fi', 'https://amtraker.com/'),
       // both licences ask for the name on the map itself
       attribution:

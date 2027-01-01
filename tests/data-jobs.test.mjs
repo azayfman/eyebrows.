@@ -7,6 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { jobs } from '../scripts/build-data.mjs';
 import { NAMES } from '../js/fusion/copies.js';
 import { oneEach } from '../scripts/jobs/reference.mjs';
+import { strayText } from '../scripts/jobs/surveillance.mjs';
 import { lawless } from '../scripts/calls.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
@@ -14,7 +15,7 @@ import { csvObjects, pace } from '../scripts/helpers.mjs';
 import { kept, packed, quarter, yearRows } from '../scripts/lastyear.mjs';
 import { FEEDS, newsItems, newsList, since } from '../scripts/news.mjs';
 import { tagged } from '../scripts/osm.mjs';
-import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
+import { countryFinder, fromOSM, fromWRI, fuelName, isOver, markShut, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
 import { unpacked } from '../js/crime/more.js';
@@ -416,6 +417,46 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ).rows.map(x => x[0]),
     ['Desert', 'Big burner', 'Twice'],
   );
+  same(
+    'plants: a plant is over when its tags say so, and a dam is not over when it was finished',
+    [
+      { power: 'plant', end_date: '2020-05' },
+      { power: 'plant', disused: 'yes' },
+      { power: 'plant', 'disused:power': 'plant' },
+      { 'demolished:power': 'plant' },
+      { power: 'plant', end_date: '2099' },
+      { power: 'plant', end_date: '2003', 'plant:source': 'hydro' },
+      { power: 'plant', 'demolished:power': 'generator' },
+      { power: 'plant', end_date: 'unknown' },
+    ].map(t => isOver(t)),
+    [true, true, true, true, false, false, false, false],
+  );
+  const marked = mergePlants(
+    markShut(
+      [
+        osm('Fukushima II', 37.317, 141.023, '4400 MW'),
+        osm('Reactors over', 10, 10, '280 MW'),
+        osm('One still runs', 20, 20, '2000 MW'),
+        osm('Nothing known', 30, 30, '900 MW'),
+      ],
+      [
+        { la: 10.01, lo: 10, over: true },
+        { la: 20.01, lo: 20, over: true },
+        { la: 20, lo: 20.01, over: false },
+      ],
+    ),
+    [],
+    [],
+    () => 'JPN',
+  );
+  check(
+    'plants: a nuclear plant that is shut has a remark, one with a running reactor has none',
+    /since March 2011/.test(marked.rows[0][8]) &&
+      marked.rows[0][7] === 0 &&
+      /Shut down/.test(marked.rows[1][8]) &&
+      marked.rows.slice(2).every(r => r.length === 7),
+    marked.rows,
+  );
   check('plants: kilowatts called megawatts are left out', !osm('a', 1, 1, '29961 MW', { 'plant:source': 'solar' }));
   check('plants: owners are readable', m.rows[1][6] === 'Société A', m.rows[1]);
   const at = countryFinder([
@@ -686,6 +727,32 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     [4],
   );
   check('devices: without one of the lists the older copy stays', !!(await run('devices', [postpass([['flock', kit], ['removed:', []]])])).error); // prettier-ignore
+}
+
+/* police technology: the sentence of one agency under the name of another */
+{
+  const list = [
+      ['Arizona Counter Terrorism Information Center', 'Phoenix', 'The Boston Regional Intelligence Center is one of 79 fusion centers in the United States.'], // prettier-ignore
+      ['Boston Regional Intelligence Center', 'Boston', 'The Boston Regional Intelligence Center is one of 79 fusion centers in the United States.'], // prettier-ignore
+      ['Macedonia Police Department', 'Macedonia', 'The Mentor Police Department uses Flock Safety readers.'],
+      ['Mentor Police Department', 'Mentor', 'The Mentor Police Department uses Flock Safety readers.'],
+      // names written in two ways, and a sentence about several
+      ['Hazleton Police Department', 'Hazleton', 'The Hazelton Police Department uses body cameras.'],
+      ['Hazelton Police Department', 'Hazelton', ''],
+      [
+        'Maui Police Department',
+        'Wailuku',
+        'The Honolulu Police Department and the state began using it, and then all counties.',
+      ],
+      ['Honolulu Police Department', 'Honolulu', ''],
+      ['Lake County Sheriff', 'Lakeport', 'Body cameras since 2020.'],
+    ],
+    stray = strayText(list.map(x => x[0]));
+  same(
+    'police technology: only a sentence about another agency is left out',
+    list.filter(x => stray(...x)).map(x => x[0]),
+    ['Arizona Counter Terrorism Information Center', 'Macedonia Police Department'],
+  );
 }
 
 /* towns for police technology */

@@ -63,6 +63,10 @@ jobs:
       matrix:
         part: [1, 2]
     runs-on: ubuntu-latest
+    # Playwright's own image has the browser and all it needs, in the version of package-lock.json (tests/publishing.test.mjs looks)
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+      options: --ipc=host
     timeout-minutes: 20
     permissions:
       contents: read
@@ -70,21 +74,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-      # The test browser is downloaded once for each version in package-lock.json
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - run: bash .github/scripts/image.sh
+        env:
+          HOME: /root
       # Untidy code is worth a mark on the run, not a stop
       - if: matrix.part == 1
         continue-on-error: true
         run: npm run lint
       - env:
+          HOME: /root
           PART: ${{ matrix.part }}/2
         run: npm test
   # Writes the note that this commit passed, or how often it failed (see which.sh)

@@ -1,7 +1,7 @@
 // The Crime section: looking for reports around a place, with made-up publishers. The real list of publishers is checked for its form.
 /* global S */ // the map, put on the page by start()
 import { readFileSync } from 'node:fs';
-import { checks, serve, browser, context, open, together, phone } from './lib.mjs';
+import { checks, serve, browser, context, open, together, phone, SLOW } from './lib.mjs';
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
 import { copied, fireName, portugal, seattle } from '../js/crime/more.js';
@@ -227,6 +227,9 @@ for (const [from, to] of [
   ['AGG ASSAULT W/ DEADLY WEAPON', 'Aggravated assault with deadly weapon'],
   ['MVA Non Injury', 'Accident, nobody hurt'],
   ['DUI ANY DRUG', 'DUI any drug'],
+  ['TFMV- Petty Theft From Motor Vehicle', 'Petty Theft From Motor Vehicle'],
+  ['BFMV, Theft Of Motor Vehicle Parts/Acc', 'Theft Of Motor Vehicle Parts'],
+  ['Bmv - preliminary investigation', 'Break-in into a car - preliminary investigation'],
   ['DUI DRUNK DRIVER', 'Drunk driver'],
   ['ANNOYING TELEPHONE CALL', 'Annoying telephone call'],
   ['Weapon law viol', 'Weapon law violation'],
@@ -674,7 +677,7 @@ const start = async (hash, answers, opts = {}) => {
     window.S = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView();
   });
   const p = s.p,
-    until = (f, arg, ms = 40000) =>
+    until = (f, arg, ms = 40000 * (SLOW > 1 ? 3 : 1)) =>
       p.waitForFunction(f, arg, { timeout: ms }).then(
         () => true,
         () => false,

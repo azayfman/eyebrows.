@@ -293,7 +293,7 @@ export async function cameras() {
     put('cams.at', at || undefined);
     far = false;
     if (!quiet) wake();
-    if (!quiet && at?.name) goHere(at, 'cams');
+    if (!quiet && at?.name) goHere({ ...at, own: secret }, 'cams');
     if (!quiet && !secret) {
       // the address holds the place, so that it can be kept or sent to somebody
       const s = !at
@@ -343,11 +343,11 @@ export async function cameras() {
       );
     }),
     // the place that was looked at in another part of the app
-    same = btn('', () => show(here()), '', { hidden: true });
+    same = btn('', () => show(here(), { secret: here().own }), '', { hidden: true });
   function offerHere() {
     const p = here();
     same.hidden = !p?.name || p.by === 'cams' || (at?.lat === p.lat && at?.lon === p.lon);
-    same.textContent = p ? 'Near ' + p.name : '';
+    same.textContent = p ? 'Near ' + (p.own ? 'your location' : p.name) : '';
   }
 
   /* When nobody has touched anything for a long time, the videos stop: they would go on loading all night. */

@@ -27,7 +27,7 @@ const BARE = /^(Harm to civilians|Outbreak|Ransomware|Appeal)$/; // their titles
 const WHEN = /^(When|Seen|Heard|Measured|Looked up)$/; // said better by the time of the thing itself
 /* Many things share a title: every fire, every plate reader. Those get the name of the nearest town and their position. */
 const COMMON =
-    /^(\d|License plate reader|Flock |Security camera|Gunshot microphone|Guard post|Surveillance device|Radiation sensor|Aurora|Heat seen|Fires?$)/,
+    /^(\d|License plate reader|Flock |Security camera|Gunshot microphone|Guard post|Surveillance device|Radiation sensor|Aurora|Heat seen|Strong fire|Fires?$|Power plant$)/,
   CELL = /^(GSM|UMTS|LTE|NR|CDMA|Other)\b/;
 async function town(at) {
   const c = at && (await nearestCity(at[1], at[0]).catch(() => null));

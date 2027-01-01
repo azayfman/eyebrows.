@@ -215,9 +215,9 @@ export function show(at) {
     h('h3', 'Save data'),
     h(
       'label',
-      { class: 'lay' },
+      { class: 'ck' },
       h('input', { type: 'checkbox', checked: saving(), onchange: e => setSaving(e.target.checked) }),
-      h('span', { class: 'n' }, 'Load no pictures ahead'),
+      'Load no pictures ahead',
     ),
     h(
       'p',

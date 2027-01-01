@@ -11,7 +11,7 @@ import {
   landNames,
   longerNames,
   isTown,
-  readDate,
+  dateIn as firstDay,
   regBase,
   ascii,
 } from './kinds.js';
@@ -248,7 +248,9 @@ const placeIn = ([n, key, value]) =>
 /** Whether a link to a place is over. */
 const over = e => {
   const until = e.facts?.Until;
-  return !!e.gone || /\bformer/i.test(e.label) || (!!until && !(readDate(until)?.iso > new Date().toISOString().slice(0, 10)));
+  return (
+    !!e.gone || /\bformer/i.test(e.label) || (!!until && !(firstDay(until)?.from.iso > new Date().toISOString().slice(0, 10)))
+  );
 };
 /**
  * What is written about an item, in parts:
@@ -641,7 +643,7 @@ const MONTH = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi,
   FILL =
     /\b(?:about|circa|ca|before|after|since|until|from|to|in|on|at|and|or|the|early|late|mid|spring|summer|autumn|fall|winter|century|ago|years?|months?|days?|hours?|million|billion|thousand|yes|no|not|known|unknown|active|inactive)\b|(?<=\d)(?:s|st|nd|rd|th)\b/gi;
 /** Whether a detail is only a date, a number, an address on the web or a yes. */
-const mute = v => isWeb(v) || !!readDate(v) || !/\p{L}{2}/u.test(String(v).replace(MONTH, ' ').replace(FILL, ' '));
+const mute = v => isWeb(v) || !!firstDay(v) || !/\p{L}{2}/u.test(String(v).replace(MONTH, ' ').replace(FILL, ' '));
 /** Whether a detail names somebody: neither that, nor only a place or a plain word such as “private”. */
 const namesOne = (k, v) =>
   !mute(v) &&
@@ -894,7 +896,7 @@ const nodesOf = ids => ids.map(node).filter(Boolean);
 const DATED =
   /\b(?:born|died|founded|registered|since|date|expires?|closed|created|first|last|newest|oldest|updated|changed|published|reported|from|until|ended|started|dissolved|seen|listed|filed|archived|built)\b/i;
 const dateIn = (k, v) => {
-  const d = readDate(v);
+  const d = firstDay(v)?.from;
   return d && (DATED.test(k) || !/^\d{4}$/.test(String(v).trim())) ? d : null;
 };
 /* What people say for what stands in the details in other words. */
@@ -932,8 +934,9 @@ function datesOf(n) {
       from = e.facts?.From,
       to = e.facts?.Until,
       own = o?.kind === 'event' || o?.kind === 'document' ? o.facts.Date : '',
-      text = own || [from, to && `until ${to}`].filter(Boolean).join(' '),
-      d = readDate(own || from || to);
+      text =
+        (own && own + (o.facts.Until ? ` until ${o.facts.Until}` : '')) || [from, to && `until ${to}`].filter(Boolean).join(' '),
+      d = firstDay(own || from || to)?.from;
     if (d) out.push({ k: line(e) + doubt(e), v: String(text), at: d.at, e });
   }
   return out.sort((a, b) => a.at - b.at);
@@ -1110,7 +1113,7 @@ const whereIs = (n, born) => {
   const read = reader();
   return ofName(n).flatMap(x =>
     (born ? read(x).birth : read(x).home).places
-      .filter(p => (p[0] !== x || p[1]) && (landIn(p) || (placeIn(p) && !readDate(p[2]))))
+      .filter(p => (p[0] !== x || p[1]) && (landIn(p) || (placeIn(p) && !firstDay(p[2]))))
       .map(([o, k, v, rel]) => (o === x ? `${k}: ${v}` : k ? `${G.nameOf(o)}, ${k}: ${v}` : `${G.nameOf(x)} ${rel} ${v}`)),
   );
 };

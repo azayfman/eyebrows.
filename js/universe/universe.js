@@ -251,7 +251,7 @@ function build(S, el, from, { say, back, time, tick, lost, again }) {
       if (!here() || wanted) return wanted || from;
       if (U.target) return U.target.id; // a flight ends where it was going
       const { at, q } = U.cam,
-        d = U.days(),
+        d = U.f?.d ?? U.days(), // the day of the last picture: the clock may have been set since, and the camera follows with the next one
         one = U.chosen,
         to = one?.at(d),
         // what one is at: it may stand somewhere else the next time

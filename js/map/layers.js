@@ -39,11 +39,12 @@
 //   faded  true for things that move and are shown where they were some time ago
 // An item that get(i) gives can bring reach: how many km around it a faded circle goes. It can bring own(): an element with a stop(), such as a player, shown under its title.
 import { launchState, launchTime } from './launch.js';
+import { harbours, portName } from './harbours.js';
 import { before } from './play.js';
 import { get, snap, manifest, hasRelay, oldAt } from '../core/net.js';
 import { byCode, km, compass } from '../core/geo.js';
 import { num, big, usd, ago, when, day, regionName, serverState, utc, plural, toDate } from '../core/dom.js';
-import { area, dense, dist, height, rain, speed, spot, temp } from '../core/units.js';
+import { area, dense, dist, height, imperial, rain, speed, spot, temp } from '../core/units.js';
 import { get as pref } from '../core/store.js';
 import { square, unpack } from './packed.js';
 import { OTHER, SEVERAL, countriesIn, knownMaker, lower, maker } from './names.js';
@@ -157,6 +158,8 @@ export const box = b => {
     Math.min(180, b.getEast() + w),
   ];
 };
+/* "dome" as "Dome" */
+const cap = s => s && s[0].toUpperCase() + s.slice(1);
 const ql = b => b.map(x => x.toFixed(4)).join(',');
 /* OpenStreetMap puts one of these words in front of a tag when the thing is not standing there. */
 const LIFE = {
@@ -202,17 +205,17 @@ export function osmCam(e) {
     sub: [made, v('model')].filter(Boolean).join(' ') || 'Maker not recorded',
     made,
     run: v('operator'),
-    kind: life ? LIFE[life] : DEVICE[type] || v('camera:type') || type,
+    kind: life ? LIFE[life] : DEVICE[type] || cap(word('camera:type') || type.replace(/_/g, ' ')),
     dir: parseFloat(dir),
     facts: [
       ['State', life && LIFE[life]],
       ['Made by', made === OTHER ? 'A maker that is not on the list here. OpenStreetMap has the name that was typed in' : made],
       ['Model', v('model')],
       ['Run by', v('operator')],
-      ['Kind', word('camera:type')],
-      ['Watches', word('surveillance')],
-      ['Area', word('surveillance:zone')],
-      ['Mounted on', word('camera:mount')],
+      ['Kind', cap(word('camera:type'))],
+      ['Watches', cap(word('surveillance'))],
+      ['Area', cap(word('surveillance:zone'))],
+      ['Mounted on', cap(word('camera:mount'))],
       ['Direction', dir],
       ['Reference', v('ref')],
       ['Since', v('start_date')],
@@ -745,6 +748,7 @@ const FUELS = [
   ['#6fc24a', 'Plants, wood and waste', 'Biomass', 'Waste', 'Waste heat'],
   ['#c9ccd6', 'Storage, heat of the earth, others'],
 ];
+const SHUT = ['#77738a', 'Shut nuclear plant'];
 const fuelColor = f => (FUELS.find(x => x.includes(f, 2)) || FUELS.at(-1))[0];
 const STRONG = 100; // megawatts: about the strongest three of a hundred fires
 const GIBS = (l, z, t, ext) => [
@@ -884,26 +888,37 @@ async function ships() {
       f => {
         const q = f.properties,
           s = names.get(f.mmsi) || {},
-          kind = s.shipType ? SHIP(s.shipType) : 'Ship';
+          kind = s.shipType ? SHIP(s.shipType) : 'Ship',
+          facts = () => {
+            const port = portName(s.destination);
+            return [
+              ['Kind', kind],
+              ['State', SAILING[q.navStat]],
+              ['Speed', q.sog < 102 ? q.sog.toFixed(1) + ' knots' : 'Not sent'],
+              ['Course', q.cog < 360 ? `${q.cog.toFixed(0)}° (${compass(q.cog)})` : 'Not sent'],
+              ['Bound for', port || s.destination],
+              ['As the crew typed it', port && s.destination],
+              ['Expects to arrive', s.eta ? eta(s.eta) : null],
+              [
+                'Depth below water',
+                s.draught ? (imperial() ? height(s.draught / 10) : `${(s.draught / 10).toFixed(1)} m`) : null,
+              ],
+              ['Call sign', s.callSign],
+              ['IMO number', s.imo || null],
+              ['MMSI number', f.mmsi],
+              ['Heard', ago(q.timestampExternal)],
+            ];
+          };
         return {
           id: f.mmsi,
           title: s.name || `Ship ${f.mmsi}`,
           seen: q.timestampExternal,
           sub: `${kind}, ${q.sog < 0.5 ? 'not moving' : q.sog.toFixed(1) + ' knots'}`,
           kind,
-          facts: [
-            ['Kind', kind],
-            ['State', SAILING[q.navStat]],
-            ['Speed', q.sog < 102 ? q.sog.toFixed(1) + ' knots' : 'Not sent'],
-            ['Course', q.cog < 360 ? `${q.cog.toFixed(0)}° (${compass(q.cog)})` : 'Not sent'],
-            ['Bound for', s.destination],
-            ['Expects to arrive', s.eta ? eta(s.eta) : null],
-            ['Depth below water', s.draught ? (s.draught / 10).toFixed(1) + ' m' : null],
-            ['Call sign', s.callSign],
-            ['IMO number', s.imo || null],
-            ['MMSI number', f.mmsi],
-            ['Heard', ago(q.timestampExternal)],
-          ],
+          facts: facts(),
+          // the codes of ports have their names in a list of their own, which comes when a ship is pressed
+          ...(/[A-Z]{2}[ _]?[A-Z2-9]{3}/.test(s.destination) &&
+            !portName(s.destination) && { newest: () => harbours().then(() => ({ facts: facts() })) }),
           text: 'Name, destination and arrival are typed in by the crew and are not always kept up to date.',
           send: ['vessel', s.imo ? 'IMO ' + s.imo : s.name || 'MMSI ' + f.mmsi],
           links: [['Look it up on MarineTraffic', 'https://www.marinetraffic.com/en/ais/details/ships/mmsi:' + f.mmsi]],
@@ -1143,7 +1158,10 @@ async function wind(b, z, { signal }) {
   };
 }
 /* ---- humanitarian ---- */
-/** WHO's outbreak notices of the last twelve months, newest first, with the countries each title names. */
+/**
+ * WHO's outbreak notices of the last twelve months, newest first, with the countries each title names. A title such as "Yellow fever - WHO
+ * African Region" names none: then those its summary names count, and `told` is missing.
+ */
 export async function outbreakNotices() {
   // the day, not the moment: an address that stays the same can be answered from memory
   const since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10),
@@ -1154,17 +1172,22 @@ export async function outbreakNotices() {
       ),
       byCode(),
     ]);
-  const list = j.value.map(x => ({
-    id: x.DonId || x.ItemDefaultUrl,
-    title: x.Title,
-    at: x.PublicationDate,
-    text: (x.Summary || '')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim(),
-    url: 'https://www.who.int/emergencies/disease-outbreak-news/item' + x.ItemDefaultUrl,
-    places: countriesIn(x.Title, names),
-  }));
+  const list = j.value.map(x => {
+    const text = (x.Summary || '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+      told = countriesIn(x.Title, names);
+    return {
+      id: x.DonId || x.ItemDefaultUrl,
+      title: x.Title,
+      at: x.PublicationDate,
+      text,
+      url: 'https://www.who.int/emergencies/disease-outbreak-news/item' + x.ItemDefaultUrl,
+      places: told.length ? told : countriesIn(text, names),
+      ...(told.length && { told: 1 }),
+    };
+  });
   return Object.assign(list, { old: aged(j) });
 }
 /**
@@ -2084,7 +2107,7 @@ export const GROUPS = [
               ['Country', r[6] == null ? '' : regionName(r[4])],
               ['Also called', r[5]],
               ['UN port code', r[6]],
-              ['Ships counted', r[7] && num(r[7])],
+              ['Large ships a year', r[7] && `${num(r[7])}, the average since 2019`],
             ],
             send: ['phrase', 'Port of ' + r[0]],
           }),
@@ -2143,7 +2166,7 @@ export const GROUPS = [
       color: '#eacf83',
       mixed: 7,
       note: '100 MW and larger. The larger the circle, the more power',
-      key: FUELS.map(([color, words]) => [color, words]),
+      key: [...FUELS.map(([color, words]) => [color, words]), SHUT],
       load: async () => {
         const s = await snap('plants'),
           kind = f =>
@@ -2155,12 +2178,13 @@ export const GROUPS = [
             r => r[2],
             r => ({
               title: r[0],
-              sub: `${s.data.fuel[r[4]]}, ${num(r[3])} MW`,
+              sub: `${s.data.fuel[r[4]]}, ${r[8] ? 'shut down' : num(r[3]) + ' MW'}`,
               run: r[6],
-              kind: kinds[r[4]][1],
+              kind: r[8] ? SHUT[1] : kinds[r[4]][1],
               facts: [
+                ['State', r[8]],
                 ['Fuel', s.data.fuel[r[4]]],
-                ['Size', num(r[3]) + ' MW'],
+                [r[8] ? 'Size when it ran' : 'Size', num(r[3]) + ' MW'],
                 ['Owner', r[6]],
                 ['Data from', r[7] || !s.note ? 'Only in a list from 2021, may have closed' : 'OpenStreetMap, as it is now'],
               ],
@@ -2170,8 +2194,8 @@ export const GROUPS = [
           );
         return {
           ...d,
-          brief: i => ({ run: d.rows[i][6], kind: kinds[d.rows[i][4]][1] }),
-          colors: d.rows.map(r => kinds[r[4]][0]),
+          brief: i => ({ run: d.rows[i][6], kind: d.rows[i][8] ? SHUT[1] : kinds[d.rows[i][4]][1] }),
+          colors: d.rows.map(r => (r[8] ? SHUT[0] : kinds[r[4]][0])),
           // the area of a circle is the power, up to the largest dam
           size: d.rows.map(r => Math.min(1, Math.sqrt(r[3] / 22500))),
           nocluster: true,
@@ -2817,7 +2841,7 @@ export const GROUPS = [
       id: 'who',
       name: 'Disease outbreaks',
       color: '#e28bb8',
-      note: 'WHO notices of the last 12 months, by country',
+      note: 'WHO notices of the last 12 months, on the countries that the title or else the summary names',
       every: 36e5,
       load: async () => {
         const notices = await outbreakNotices(),
@@ -2989,8 +3013,47 @@ const WB = (id, name, fmt, more) => ({
 /** Who is in UNHCR's figures here, and who is not. */
 export const FLED =
   'Refugees, and others abroad who need protection. Without people still waiting for an answer on asylum, people displaced inside their own country, and Palestinians cared for by UNRWA.';
+/** Energy from every source in a year, in TWh for a country ('total') or in kWh for each person ('per_capita'). */
+const energy = (id, name, metric, fmt, more) => ({
+  id,
+  name,
+  ...more,
+  source: 'Our World in Data',
+  url: `https://ourworldindata.org/grapher/energy-mix?metric=${metric}&source=total&tab=map`,
+  fmt,
+  load: async () => {
+    const t = await get(
+        `https://ourworldindata.org/grapher/energy-mix.csv?metric=${metric}&source=total&csvType=filtered&tab=map`,
+        { as: 'text', src: 'Our World in Data', ttl: 864e5 },
+      ),
+      rows = [];
+    for (const l of t.trim().split('\n').slice(1)) {
+      // name, three letters, year, value, and the real year where an older figure stands in. Only the name can hold a comma.
+      const [, a3, y, v, real] = l.match(/,([A-Z]{3}),(\d{4}),([\d.eE+-]+)(?:,(\d{4})?)?\s*$/) || [];
+      if (!a3 || isNaN(v)) continue;
+      rows.push([a3, +v, real || y]);
+    }
+    if (!rows.length) throw new Error('Our World in Data sent no figures for this');
+    return figures(rows);
+  },
+});
+/** An amount for one person: "$254", "$89,900". */
+export const each = v => '$' + num(+v.toPrecision(3));
+/* People for every 1,000 inhabitants: "0.02", "7.5", "134". */
+const some = v => (v < 0.001 ? 'almost 0' : v < 10 ? String(+v.toPrecision(v < 1 ? 1 : 2)) : num(Math.round(v)));
+/** A count of people in each country, for every 1,000 who live there. */
+async function perHead(counts) {
+  const [n, people] = await Promise.all([counts, MEASURES.find(m => m.id === 'SP.POP.TOTL').load()]),
+    l = [...n].filter(([c]) => people.get(c) > 0).map(([c, v]) => [c, (v / people.get(c)) * 1000]);
+  return Object.assign(new Map(l), { years: n.years });
+}
 export const MEASURES = [
-  WB('NY.GDP.PCAP.CD', 'Income per person', usd),
+  WB('NY.GDP.PCAP.CD', 'Economic output per person (GDP)', each, {
+    note: 'The value of all that a country makes in a year, divided by its people. In tax havens and small rich countries it is far more than people there earn.',
+  }),
+  WB('NY.GNP.PCAP.PP.CD', 'Income per person, at equal prices', each, {
+    note: 'All income of a country in a year, divided by its people, in dollars that buy the same everywhere. It includes what companies and the state earn, so most people have less.',
+  }),
   WB('SP.POP.TOTL', 'Population', big),
   WB('SP.DYN.LE00.IN', 'Life expectancy', v => v.toFixed(1) + ' years'),
   WB('IT.NET.USER.ZS', 'People online', v => v.toFixed(0) + '%'),
@@ -2999,28 +3062,10 @@ export const MEASURES = [
   WB('EN.POP.DNST', 'Population density', dense),
   WB('VC.IHR.PSRC.P5', 'Murders per 100,000 people', v => v.toFixed(1), { warm: true }),
   WB('EG.ELC.ACCS.ZS', 'People with electricity', v => v.toFixed(0) + '%'),
-  {
-    id: 'energy',
-    name: 'Energy used',
-    source: 'Our World in Data',
-    url: 'https://ourworldindata.org/grapher/energy-mix?metric=total&source=total&tab=map',
-    fmt: v => num(Math.round(v)) + ' TWh',
-    load: async () => {
-      const t = await get(
-          'https://ourworldindata.org/grapher/energy-mix.csv?metric=total&source=total&csvType=filtered&tab=map',
-          { as: 'text', src: 'Our World in Data', ttl: 864e5 },
-        ),
-        rows = [];
-      for (const l of t.trim().split('\n').slice(1)) {
-        // name, three letters, year, value, and the real year where an older figure stands in. Only the name can hold a comma.
-        const [, a3, y, v, real] = l.match(/,([A-Z]{3}),(\d{4}),([\d.eE+-]+)(?:,(\d{4})?)?\s*$/) || [];
-        if (!a3 || isNaN(v)) continue;
-        rows.push([a3, +v, real || y]);
-      }
-      if (!rows.length) throw new Error('Our World in Data sent no figures for this');
-      return figures(rows);
-    },
-  },
+  energy('energy', 'Energy used', 'total', v => num(Math.round(v)) + ' TWh'),
+  energy('energyhead', 'Energy used per person', 'per_capita', v => num(+v.toPrecision(2)) + ' kWh', {
+    note: 'For everything in a year: power, heat, transport and industry. A small country that makes oil, gas or metal for others has a high figure.',
+  }),
   {
     id: 'refo',
     name: 'Refugees and others who fled',
@@ -3032,6 +3077,16 @@ export const MEASURES = [
     load: () => unhcr('coo'),
   },
   {
+    id: 'refohead',
+    name: 'People who fled, per 1,000 inhabitants',
+    warm: true,
+    source: 'UNHCR',
+    url: 'https://www.unhcr.org/refugee-statistics/',
+    fmt: some,
+    note: `For every 1,000 people who live in the country they left. ${FLED}`,
+    load: () => perHead(unhcr('coo')),
+  },
+  {
     id: 'refa',
     name: 'Refugees and others taken in',
     source: 'UNHCR',
@@ -3039,6 +3094,15 @@ export const MEASURES = [
     fmt: big,
     note: FLED,
     load: () => unhcr('coa'),
+  },
+  {
+    id: 'refahead',
+    name: 'Refugees taken in, per 1,000 inhabitants',
+    source: 'UNHCR',
+    url: 'https://www.unhcr.org/refugee-statistics/',
+    fmt: some,
+    note: `Shows where they are many for the size of the country, also in a small one. ${FLED}`,
+    load: () => perHead(unhcr('coa')),
   },
   {
     id: 'ioda',
@@ -3062,7 +3126,7 @@ export const MEASURES = [
     name: 'US federal grants, by state',
     source: 'USAspending',
     url: 'https://www.usaspending.gov/',
-    fmt: v => usd(v) + ' a person',
+    fmt: v => each(v) + ' a person',
     states: true,
     load: async () => {
       const n = new Date(),

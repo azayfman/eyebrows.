@@ -6,7 +6,11 @@ import { pack } from '../js/map/packed.js';
 
 const { check, done } = checks('map data');
 const files = {}, // copies made up for this test
-  { base, close } = await serve(rel => files[rel]);
+  { base, close } = await serve(rel => {
+    // whoever built the data here has real copies of the cameras as well
+    if (rel.startsWith('data/surv/') && !files[rel]) throw new Error('not in this test');
+    return files[rel];
+  });
 const br = await browser();
 const now = Date.now(),
   iso = ms => new Date(ms).toISOString(),
@@ -134,12 +138,13 @@ const answers = {
         ['Cholera - Nigeria and South Sudan', 2],
         ['Measles - Somalia, Romania', 3],
         ['Mpox - Global', 4],
-      ].map(([Title, d]) => ({
+        ['Yellow fever - WHO African Region', 5, 'In Burkina Faso, Ghana and Togo. Not the Sudan virus.'],
+      ].map(([Title, d, sum = 'Hello']) => ({
         Title,
         PublicationDate: iso(now - d * 24 * H),
         ItemDefaultUrl: '/x' + d,
         DonId: 'D' + d,
-        Summary: '<p>Hello</p>',
+        Summary: `<p>${sum}</p>`,
       })),
     });
   },
@@ -178,6 +183,12 @@ const answers = {
           [wb('1W', 'WLD', 8.2e9), wb('1A', 'ARB', 4e8), wb('FR', 'FRA', 6.8e7), wb('XK', 'XKX', 1.6e6), wb('DE', 'DEU', 8.3e7)],
         ]),
   // an older figure stands in for a year that is not there yet, and says so in the last column
+  'energy-mix.csv?metric=per_capita': () => ({
+    status: 200,
+    contentType: 'text/csv',
+    headers: { 'access-control-allow-origin': '*' },
+    body: 'Entity,Code,Year,Total energy supply,Original Year\nChad,TCD,2025,383.3,2024\nIceland,ISL,2025,206917,\n',
+  }),
   'ourworldindata.org/grapher/energy-mix.csv': () => ({
     status: 200,
     contentType: 'text/csv',
@@ -238,6 +249,8 @@ const answers = {
         row('VEN', 417010, 6042706),
         row('COL', 1464, '2810778'),
         row('AAA', '0', '0'),
+        row('FRA', '1020000', '0'),
+        row('DEU', '5000', '0'),
         ...Array.from({ length: 20 }, (_, i) => row('X' + i, '5', '0')),
       ],
     });
@@ -592,6 +605,13 @@ Object.assign(answers, {
               sent_utc: '2026-12-25 19:49:00',
             },
             {
+              vnum: '2',
+              volcano_name: 'Ahyi',
+              alert_level: 'ADVISORY',
+              color_code: 'YELLOW',
+              sent_utc: '2026-12-25 19:49:00',
+            },
+            {
               vnum: '9',
               volcano_name: 'New one',
               alert_level: 'ADVISORY',
@@ -601,7 +621,38 @@ Object.assign(answers, {
           ]
         : [],
     ),
-  getUSVolcanoes: () => J([{ vnum: '1', latitude: 52, longitude: -176, region: 'Alaska', elevation_meters: 1740 }]),
+  getUSVolcanoes: () =>
+    J([
+      { vnum: '1', latitude: 52, longitude: -176, region: 'Alaska', elevation_meters: 1740 },
+      { vnum: '2', latitude: 20.4, longitude: 145, region: 'Mariana Islands', elevation_meters: -55 },
+    ]),
+  'ais/v1/locations': () =>
+    J({
+      features: [1, 2, 3, 4, 5, 6].map(mmsi => ({
+        mmsi,
+        geometry: { coordinates: [20 + mmsi, 59] },
+        properties: { mmsi, sog: 10, cog: 90, heading: 90, navStat: 0, timestampExternal: now - 6e4 },
+      })),
+    }),
+  'ais/v1/vessels': () =>
+    J(
+      ['SEVVK', 'FI KTK>PLGDN', 'FIHEL <=> SEVVK', 'GAETA', 'FOR ORDERS', 'PLGDN VIA NOK'].map((destination, i) => ({
+        mmsi: i + 1,
+        name: 'SHIP ' + (i + 1),
+        destination,
+        shipType: 80,
+        draught: 61,
+      })),
+    ),
+  'port-call/v1/ports': url => {
+    asked.push(url);
+    const at = (locode, locationName) => ({ locode, properties: { locode, locationName } });
+    return J({
+      ssnLocations: {
+        features: [at('SEVVK', 'Vastervik'), at('FIKTK', 'Kotka'), at('PLGDN', 'Gdansk (ex Danzig)'), at('FIHEL', 'Helsinki'), at('GAETA', 'Somewhere'), at('ITGAE', 'Gaeta')], // prettier-ignore
+      },
+    });
+  },
   'mirta/FeatureServer/0/query': () =>
     J({ features: [mirta('NG Camp', 'armyNationalGuard', 'mn'), mirta('Pier', 'usn', 'gu'), mirta('What', 'new', '')] }),
   'mirta/FeatureServer/0?f=json': () => J({ editingInfo: { dataLastEditDate: Date.UTC(2025, 8, 3) } }),
@@ -641,12 +692,13 @@ try {
 const who = await inPage(async m => (await m.all('who')).items.map(x => x.title).sort());
 check(
   'an outbreak is only put on the countries it names',
-  who.join() === ['Democratic Republic of the Congo', 'Nigeria', 'Romania', 'Somalia', 'South Sudan'].join(),
+  who.join() ===
+    ['Burkina Faso', 'Democratic Republic of the Congo', 'Ghana', 'Nigeria', 'Romania', 'Somalia', 'South Sudan', 'Togo'].join(),
   who,
 );
 const who2 = await inPage(async m => {
   const d = await m.all('who');
-  return [d.left, (await m.FEEDS.who()).map(x => x.title + '|' + x.cc)];
+  return [d.left, (await m.FEEDS.who()).map(x => x.title + '|' + x.cc + (x.lat == null ? '|no place' : ''))];
 });
 check('an outbreak notice without a country is counted as such', who2[0] === 1, who2[0]);
 const notices = await inPage(async m => {
@@ -661,8 +713,13 @@ check(
 );
 check(
   'the outbreak feed has one entry for each notice',
-  who2[1].length === 4 && /Nigeria,South Sudan$/.test(who2[1][1]),
+  who2[1].length === 5 && /Nigeria,South Sudan$/.test(who2[1][1]),
   who2[1],
+);
+check(
+  'a notice about a region takes its countries from the summary, and stands on no single one of them',
+  /\|Burkina Faso,Ghana,Togo\|no place$/.test(who2[1][4]),
+  who2[1][4],
 );
 check('the WHO question is asked once and shared', asked.filter(u => /diseaseoutbreak/.test(u)).length === 1);
 const words = await inPage(async m => {
@@ -678,6 +735,8 @@ const words = await inPage(async m => {
     f('South Korea; Guinea-Bissau'),
     f('Dominican Republic'),
     f('Omanyte in Romania'),
+    f('Sudan virus disease in Uganda'),
+    f('United Kingdom of Great Britain and Northern Ireland'),
   ];
 });
 /* codes: islands that carry the code of their country must not take its place */
@@ -699,7 +758,7 @@ check(
   codes.names,
 );
 check('no code stands for two countries', !codes.twice.length && !codes.none, codes);
-check('country names inside other names are not mistaken', words.join(' ') === 'PG NE,NG KR,GW DO RO', words);
+check('country names inside other names are not mistaken', words.join(' ') === 'PG NE,NG KR,GW DO RO UG GB', words);
 
 /* disasters */
 const dis = await inPage(async m => {
@@ -868,6 +927,27 @@ check(
   'energy: every country with a figure, and the real years of the figures',
   JSON.stringify(energy) === '[[["ALB",25.593603],["BES",1.5],["DEU",2789.883]],"2024 to 2025"]',
   energy,
+);
+
+const heads = await inPage(async m => {
+  const M = id => m.MEASURES.find(x => x.id === id),
+    l = async id => [...(await M(id).load())].map(([c, v]) => c + ' ' + M(id).fmt(v)).join('|');
+  return {
+    energy: await l('energyhead'),
+    fled: await l('refohead'),
+    names: [M('NY.GDP.PCAP.CD').name, M('NY.GNP.PCAP.PP.CD').name],
+  };
+});
+check('energy for each person is there as well', heads.energy === 'TCD 380 kWh|ISL 210,000 kWh', heads.energy);
+check(
+  'people who fled are also counted for every 1,000 inhabitants, where both numbers are known',
+  heads.fled === 'FRA 15|DEU 0.06',
+  heads.fled,
+);
+check(
+  'what a country makes is not called the income of its people',
+  /^Economic output.*GDP/.test(heads.names[0]) && /^Income per person/.test(heads.names[1]),
+  heads.names,
 );
 
 const old = await inPage(async m => {
@@ -1366,7 +1446,11 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
       fact(byTitle(all, 'Coast Line 4'), 'Speed') === 'Not sent',
     byTitle(all, 'Coast Line 4'),
   );
-  check('a train that has long been silent is left out and counted', all.left === 1 && /two hours/.test(all.leftWhy), all.left);
+  check(
+    'a train that has long been silent is left out and counted, one of them in the words for one',
+    all.left === 1 && /^has not .* two hours/.test(all.leftWhy[0]) && /^have not/.test(all.leftWhy[1]),
+    [all.left, all.leftWhy],
+  );
   check('a Finnish train has its stations and its delay', f?.sub === 'Helsinki to Oulu, 3 min late' && f.run === 'VR', f);
   check(
     'both railways are named on the map itself',
@@ -1385,15 +1469,66 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
   check('when both fail that is an error, not an empty map', /fault right now/.test(none), none);
 }
 
+/* ships: what the crew typed in as the port they go to */
+{
+  asked.length = 0;
+  const s = await inPage(async m => {
+    const d = await m.LAYERS.ships.load(),
+      bound = x => x.facts.filter(f => /Bound|typed/.test(f[0]) && f[1]).map(f => f[1]),
+      l = [];
+    for (let i = 0; i < d.n; i++) {
+      const x = d.get(i),
+        then = x.newest && (await x.newest());
+      l.push([bound(x), then && bound(then)]);
+    }
+    return { l, again: bound(d.get(0)), draught: d.get(0).facts.find(f => /Depth/.test(f[0]))[1] };
+  });
+  check(
+    'the code of a port has its name, with what the crew typed beside it',
+    JSON.stringify(s.l[0]) === '[["SEVVK"],["Vastervik, Sweden","SEVVK"]]',
+    s.l[0],
+  );
+  check('once the names are there they show at once', s.again[0] === 'Vastervik, Sweden', s.again);
+  check(
+    'two ports and a canal are read as well',
+    s.l[1][0][0] === 'Gdansk, Poland, from Kotka, Finland' &&
+      s.l[2][0][0] === 'Helsinki, Finland and Vastervik, Sweden' &&
+      s.l[5][0][0] === 'Gdansk, Poland, via the Kiel Canal',
+    s.l,
+  );
+  check(
+    'plain words stay as they are, also when they look like a code',
+    s.l[3][0].join() === 'GAETA' && s.l[4][0].join() === 'FOR ORDERS',
+    s.l,
+  );
+  check('the list of ports is read once, and only for a ship that is pressed', asked.length === 1, asked);
+  check('the depth has a decimal', s.draught === '6.1 m', s.draught);
+}
+
+/* ports */
+{
+  const port = await inPage(async m => {
+    const d = await m.LAYERS.ports.load();
+    return d.get(0).facts.find(f => /ships/i.test(f[0]));
+  });
+  check('the ships of a port are counted for a year', /a year/.test(port[0]) && /average since 2019/.test(port[1]), port);
+}
+
 /* volcanoes above their normal level, military sites */
 {
   const d = await inPage(m => m.all('usvolc'));
   check(
     'a volcano alert is put where the volcano is, in words',
-    d.n === 1 && d.items[0].sub === 'Alert level Watch, colour Orange' && /third of four/.test(fact(d.items[0], 'Alert level')),
+    d.n === 2 && d.items[0].sub === 'Alert level Watch, colour Orange' && /third of four/.test(fact(d.items[0], 'Alert level')),
     d.items,
   );
   check('an alert for a volcano that nobody can place is counted', d.left === 1, d.left);
+  check(
+    'a mountain under the sea has a depth and no height below nothing',
+    d.items.some(x => fact(x, 'Height') === '1,740 m') &&
+      d.items.some(x => x.title === 'Ahyi' && fact(x, 'Top under water') === '55 m' && !fact(x, 'Height')),
+    d.items,
+  );
   net.alerts = 0;
   const calm = await inPage(async m => (m.recheck(), (await m.LAYERS.usvolc.load()).text));
   check('no alert at all is told in words', calm === 'none now', calm);

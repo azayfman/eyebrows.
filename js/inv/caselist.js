@@ -3,7 +3,7 @@ import { idb, caseLock } from '../core/store.js';
 import * as G from './model.js';
 import { M, bus } from './model.js';
 import { bytes } from './evidence.js';
-import { saveMenu, openFile } from './files.js';
+import { copyName, saveMenu, openFile, OPENS } from './files.js';
 import { copyBox } from './copies.js';
 import { showBin } from './bin.js';
 // The investigations on this device: the list on the first page of the Case desk, the menu on the name of the open one, and what can
@@ -37,8 +37,8 @@ export const stateTag = c =>
 
 /** Lets the reader choose a case file and opens it. Gives whether one was opened. */
 export async function openPicked() {
-  const f = await pickFile('.json,.zip');
-  if (!f) return false;
+  const f = await pickFile(OPENS, true);
+  if (!f.length) return false;
   try {
     return (await openFile(f)) !== false;
   } catch (e) {
@@ -62,19 +62,17 @@ export async function duplicate(id) {
   const o = await idb.get('cases', id);
   if (!o) throw new Error('This case is not here any more.');
   const at = Date.now(),
-    names = new Set((await G.cases()).map(c => c.name));
-  let name = `${caseName(o)} (copy)`;
-  for (let i = 2; names.has(name); i++) name = `${caseName(o)} (copy ${i})`;
-  const now = await G.putCase({
-    ...o,
-    name,
-    created: at,
-    updated: at,
-    auto: false, // or every item that is watched would be looked up twice
-    bin: [],
-    jobs: [],
-    log: [...(o.log || []), { t: at, text: `Copied from “${caseName(o)}”, ${o.id}` }],
-  });
+    name = await copyName(o),
+    now = await G.putCase({
+      ...o,
+      name,
+      created: at,
+      updated: at,
+      auto: false, // or every item that is watched would be looked up twice
+      bin: [],
+      jobs: [],
+      log: [...(o.log || []), { t: at, text: `Copied from “${caseName(o)}”, ${o.id}` }],
+    });
   let lost = 0;
   for (const f of await idb.files(id)) await idb.put('files', { ...f, id: crypto.randomUUID(), case: now }).catch(() => lost++);
   if (lost)
@@ -125,6 +123,16 @@ const caseDesk = async page => {
   location.hash = '#/investigate/case';
   (await import('./desk.js')).ask('case', page);
 };
+/** The open case stays as it is, and its copy is open from now on. */
+const twice = async () => {
+  try {
+    const was = caseName(M.c);
+    if (await G.open(await duplicate(M.c.id))) toast(`This is the copy now. “${was}” stays as it was.`);
+  } catch (e) {
+    toast(e.message, 'bad');
+  }
+};
+const joinIn = async () => (await import('./bring.js')).join().catch(e => toast(e.message, 'bad'));
 const lockUp = async () => (await import('../caselock.js')).lockNow().catch(e => toast(e.message, 'bad'));
 /** The menu on the name of the open case: another one, a new one, or a copy of this one. */
 export async function caseMenu(at) {
@@ -135,6 +143,8 @@ export async function caseMenu(at) {
     { head: caseName(M.c) },
     { t: 'Name, question and state', run: () => caseDesk('over') },
     { t: 'Save a copy…', run: async () => open(await saveWays(M.c.id)) },
+    M.c.nodes.length > 0 && { t: 'Duplicate this case', run: twice },
+    l.length > 0 && { t: 'Join another case into this one…', run: joinIn },
     l.length > 0 && { head: 'Open another' },
     ...l.slice(0, 7).map(c => ({ t: caseName(c), s: done(c) ? 'Closed' : ago(c.updated), run: () => G.open(c.id) })),
     { t: 'All cases', s: num(l.length + (M.c.rev ? 1 : 0)), run: () => caseDesk('all') },
@@ -287,6 +297,7 @@ export function caseList(view) {
           { class: 'row' },
           btn('New', async () => (await G.fresh()) && view(), 'hot'),
           btn('Open a file', async () => (await openPicked()) && view()),
+          btn('Join cases…', joinIn, '', { title: 'Takes everything of another case into the open one' }),
           h('span', { class: 'grow' }),
           bin,
         ),

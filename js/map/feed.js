@@ -69,8 +69,9 @@ export const FEEDS = {
         title: x.title,
         at: x.at,
         cc: x.places.map(c => c.n),
-        lat: x.places[0]?.y,
-        lon: x.places[0]?.x,
+        // a notice about a whole region has no single place, even if its summary names countries
+        lat: x.told && x.places[0]?.y,
+        lon: x.told && x.places[0]?.x,
         source: 'WHO',
         kind: 'Outbreak',
         text: x.text,

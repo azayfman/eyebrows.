@@ -2,7 +2,7 @@
 import { DAY, csvObjects, get, placed, plain, portwatch, r, unzipFirst } from '../helpers.mjs';
 import { borders } from '../copies.mjs';
 import { anyTagged, findOSM, findSites, tagged } from '../osm.mjs';
-import { countryFinder, fromOSM, fromWRI, mergePlants } from '../plants.mjs';
+import { countryFinder, fromOSM, fromWRI, isOver, markShut, mergePlants } from '../plants.mjs';
 
 /**
  * One row for each country code. Natural Earth lists some islands on their own under the code of their country (Ashmore and Cartier
@@ -166,9 +166,10 @@ export const reference = {
     source: 'OpenStreetMap; WRI Global Power Plant Database (2021)',
     url: 'https://wiki.openstreetmap.org/wiki/Tag:power=plant',
     min: 8000,
-    v: 2,
+    v: 3, // since 3 with a remark on nuclear plants that are shut
     async run({ extra, out }) {
-      const states = ['disused', 'abandoned', 'demolished', 'removed', 'was', 'razed', 'destroyed', 'decommissioned'];
+      const states = ['disused', 'abandoned', 'demolished', 'removed', 'was', 'razed', 'destroyed', 'decommissioned'],
+        life = ['end_date', 'status', ...states];
       const size = '[1-9][0-9][0-9]|GW', // leaves out what cannot be 100 MW; fromOSM() then reads the size properly
         was = states.map(k => k + ':power'),
         all = (
@@ -179,8 +180,18 @@ export const reference = {
             'operator:en',
             'plant:source',
             'plant:output:electricity',
+            ...life,
           ])
         ).list,
+        reactors = (
+          await findOSM(`(${tagged('generator:source', 'nuclear')} OR ${tagged('disused:generator:source', 'nuclear')})`, [
+            'power',
+            ...was,
+            ...life,
+          ])
+        ).list
+          .filter(e => placed(e.lat, e.lon) && [e.tags.power, ...was.map(k => e.tags[k])].includes('generator'))
+          .map(e => ({ la: e.lat, lo: e.lon, over: isOver(e.tags) })),
         gone = (await findOSM(anyTagged(was, 'plant'), ['name'])).list,
         sites = await findSites([
           `["power"="plant"]["plant:output:electricity"~"${size}",i]`,
@@ -188,7 +199,7 @@ export const reference = {
         ]);
       const live = [...all, ...sites.filter(x => x.tags.power === 'plant')].map(fromOSM).filter(Boolean);
       if (live.length < 6000) throw new Error(`OpenStreetMap gave only ${live.length} plants`);
-      const closed = [...gone, ...sites.filter(x => x.tags.power !== 'plant')]
+      const closed = [...gone, ...all.filter(x => isOver(x.tags)), ...sites.filter(x => x.tags.power !== 'plant')]
         .filter(e => placed(e.lat, e.lon))
         .map(e => ({ la: e.lat, lo: e.lon }));
       const wri = csvObjects(
@@ -200,9 +211,10 @@ export const reference = {
         .map(fromWRI)
         .filter(Boolean);
       const countries = await borders(out),
-        data = mergePlants(live, closed, wri, countryFinder(countries)),
-        old = data.rows.filter(x => x[7]).length;
-      extra.note = `${data.rows.length - old} plants are from OpenStreetMap as it is now. The other ${old} are only in a list from 2021, so some of them may have closed.`;
+        data = mergePlants(markShut(live, reactors), closed, markShut(wri, reactors), countryFinder(countries)),
+        old = data.rows.filter(x => x[7]).length,
+        shut = data.rows.filter(x => x[8]).length;
+      extra.note = `${(data.rows.length - old).toLocaleString('en-US')} plants are from OpenStreetMap as it is now. The other ${old.toLocaleString('en-US')} are only in a list from 2021, so some of them may have closed. Of the nuclear ones, ${shut} are marked as shut. Whether a plant runs today is not known here.`;
       return data;
     },
   },

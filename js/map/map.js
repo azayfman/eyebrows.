@@ -932,6 +932,7 @@ function build() {
       selB,
       title,
       sub,
+      d.others?.length > 0 && namesakes(d),
       picture,
       d.embed &&
         h('iframe', {
@@ -990,6 +991,25 @@ function build() {
     if (el.dataset.sheet !== 'details') sheet('item');
     // the card lies over the lower part of the map, so the map moves until the spot is in the middle of what is left
     if (at && !trip) ready.then(() => S.sel === d && !trip && map.easeTo({ center: at, padding: padding(), duration: 350 }));
+  }
+  /* After a search the reader may have meant another place of this name. Two stand there at once, so that a phone keeps its room. */
+  function namesakes(d) {
+    const line = all =>
+      set(
+        el,
+        h('span', { class: 'note' }, 'Meant another one?'),
+        (all ? d.others : d.others.slice(0, 2)).map(o =>
+          btn(
+            o.name === d.title && o.sub ? o.sub : [o.name, o.sub].filter(Boolean).join(', '),
+            () => S.go({ ...o, others: [d.place, ...d.others.filter(x => x !== o)] }),
+            'sm',
+          ),
+        ),
+        !all && d.others.length > 2 && btn(`${d.others.length - 2} more`, () => line(true), 'ghost sm'),
+      );
+    const el = h('div', { class: 'row namesakes', role: 'group', 'aria-label': 'Other places of this name' });
+    line(d.others.length < 4);
+    return el;
   }
   /* Things on top of each other can only be clicked one at a time, so the rest are listed. */
   function others(spot, from) {
@@ -1106,7 +1126,9 @@ function build() {
     ).catch(() => null);
     const near = await nearestCity(lat, lng).catch(() => null);
     if (near) {
-      d.facts.unshift(['Nearest city', `${near.name}, ${near.d.toFixed(0)} km`]);
+      // one across the border says so
+      const over = c && c.a2 !== '-99' && near.cc !== c.a2 ? ` (${regionName(near.cc)})` : '';
+      d.facts.unshift(['Nearest city', `${near.name}${over}, ${near.d.toFixed(0)} km`]);
       if (near.d < 30) {
         const land = near.cc === 'US' ? STATES[near.st] : regionName(near.cc);
         d.here = near.name;
@@ -1622,6 +1644,8 @@ function build() {
         send: p.country && ['country', p.name],
         here: !p.country && !p.area && p.name,
         by: p.by,
+        others: p.others,
+        place: p,
       },
       [p.lon, p.lat],
     );

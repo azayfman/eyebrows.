@@ -174,20 +174,25 @@ const onLand = (lat, lon) => {
   const c = inOutline(lat, lon);
   return c && (besideBorder(lat, lon) || c);
 };
+/* The closest city within d km, and how far it is. Its size does not count: a large one on the other side would hide the town one
+   stands in. */
+function closest(lat, lon, d) {
+  const k = Math.cos(lat * R) * 111.2;
+  let town;
+  nearby(grid().places, lat, lon, t => {
+    const x = Math.hypot((t[4] - lon) * k, (t[3] - lat) * 111.2);
+    if (x < d) [town, d] = [t, x];
+  });
+  return [town, d];
+}
 function findCountry(lat, lon) {
   const c = onLand(lat, lon),
     g = grid(),
     of = t => PART[t[1]] || t[1],
     k = Math.cos(lat * R) * 111.2;
-  // the closest city. Its size does not count: a large one on the other side would hide the town one stands in
-  let town,
-    d = 25;
-  nearby(g.places, lat, lon, t => {
-    const x = Math.hypot((t[4] - lon) * k, (t[3] - lat) * 111.2);
-    if (x < d) [town, d] = [t, x];
-  });
-  const byTown = () =>
-    g.by.get(of(town)) || { n: placeName(town[1]), a2: town[1], a3: '', t: 'MultiPolygon', g: [], bb: [1, 1, 0, 0] };
+  const [town, d] = closest(lat, lon, 25),
+    byTown = () =>
+      g.by.get(of(town)) || { n: placeName(town[1]), a2: town[1], a3: '', t: 'MultiPolygon', g: [], bb: [1, 1, 0, 0] };
   if (c) {
     if (!town || d > TOWN || of(town) === c.a2 || c.a2 === '-99') return c;
     if (!g.own.has(town)) g.own.set(town, onLand(town[3], town[4]));
@@ -234,22 +239,26 @@ const claimed = (lat, lon) =>
   DISPUTED.find(
     ({ box: b, g }) => lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3] && g.some(ring => inRing(ring, lon, lat)),
   );
+const beside = (d, lat, lon, km) => d.g.some(ring => ring.some((p, i) => i && fromEdge(lat, lon, ring[i - 1], p).far < km));
 /* A spot just outside a disputed area, in the water or on land that the outlines draw as one piece with it. Crimea is a part of its
    own there, a little larger than its exact shape, and what is over must not be told as the land of one side. */
 const besideClaimed = (lat, lon) => {
   const near = DISPUTED.filter(
-    ({ box: b, g }) =>
-      lon > b[0] - 0.15 &&
-      lon < b[2] + 0.15 &&
-      lat > b[1] - 0.1 &&
-      lat < b[3] + 0.1 &&
-      g.some(ring => ring.some((p, i) => i && fromEdge(lat, lon, ring[i - 1], p).far < 10)),
+    d =>
+      lon > d.box[0] - 0.15 && lon < d.box[2] + 0.15 && lat > d.box[1] - 0.1 && lat < d.box[3] + 0.1 && beside(d, lat, lon, 10),
   );
   if (!near.length) return;
   const c = inOutline(lat, lon),
     own = c && around(partAt(c, lat, lon)[0]);
+  if (own)
+    return near.find(({ box: b }) => own[0] > b[0] - 0.2 && own[1] > b[1] - 0.2 && own[2] < b[2] + 0.2 && own[3] < b[3] + 0.2);
+  // Adler lies beside Abkhazia and is Russian: the border between them knows, and so does a town that is clearly outside
+  const side = besideBorder(lat, lon),
+    [town] = closest(lat, lon, TOWN);
   return near.find(
-    ({ box: b }) => !own || (own[0] > b[0] - 0.2 && own[1] > b[1] - 0.2 && own[2] < b[2] + 0.2 && own[3] < b[3] + 0.2),
+    d =>
+      (!side || side.a2 === '-99' || d.by.includes(placeName(side.a2))) &&
+      (!town || claimed(town[3], town[4]) === d || beside(d, town[3], town[4], 1.5)),
   );
 };
 /**
@@ -405,6 +414,9 @@ export async function localPlaces(q, n = 6) {
   folded ||= all.map(c => fold(c[0]));
   const nameOf = new Map([...mainOf(ctry, c => c.a2)].map(([k, c]) => [k, c.n])),
     code = nm.length < 4, // two or three letters may be a code as well as a name
+    typed = q.split(',')[0].trim().toLowerCase(),
+    asTyped = names => (names.some(x => x.toLowerCase() === typed) ? 4 : 1), // "Bali" is rather Bali than Bāli
+    span = b => 1e5 * Math.sqrt((b[2] - b[0]) * (b[3] - b[1])), // how much a province counts, as if that many people lived in it
     nick = fold(CITY[nm] || ''),
     /* "Paris, Texas", "London, Ontario", "Berlin, DE" */
     fits = (cc, st, lat, lon) =>
@@ -445,8 +457,7 @@ export async function localPlaces(q, n = 6) {
       same = a.fold.includes(nm) || (code && !!st && st.toLowerCase() === nm);
     if (!same && !a.fold.some(f => f.startsWith(nm)) && !(nm.length > 3 && a.fold[0].includes(' ' + nm))) continue;
     if (rest.length && !(a.cc && fits(a.cc, '', a.lat, a.lon))) continue;
-    const [w, s, e, t] = a.box,
-      big = Math.min(3e5, (e - w) * (t - s) * 1e4), // the larger of two with the same name stands first
+    const big = Math.min(3e5, span(a.box)) * asTyped(a.names), // the larger of two with the same name stands first
       known = /^(US|CA|AU|DE|IN|BR|GB|FR|IT|ES)$/.test(a.cc);
     out.push({
       name: a.names[0],
@@ -488,7 +499,7 @@ export async function localPlaces(q, n = 6) {
       pop: c[5],
       cc: c[1],
       by: 'GeoNames',
-      rank: (same ? 1e10 : 0) + c[5],
+      rank: same ? 1e10 + c[5] * asTyped([c[0]]) : c[5],
       same,
     });
   });
@@ -503,17 +514,15 @@ export async function localPlaces(q, n = 6) {
   // "Niger" means the country, "Lebanon, Pennsylvania" the town, and "Paris" the bigger Paris
   out.sort((a, b) => b.rank - a.rank);
   const [a] = out,
-    b = out.find((o, i) => i && o.same && !a.main?.includes(o));
-  if (a)
-    a.sure =
-      !!a.same &&
-      (!b ||
-        // a state of the same name is as likely as the country, and two letters can stand for several places
-        (a.country && !(code && !ALSO[nm]) && b.area !== 2) ||
-        (!a.country &&
-          !b.country &&
-          (a.area || 0) >= (b.area || 0) &&
-          (a.pop || a.area * 1e6 || 0) > 8 * (b.pop || (b.area || 0) * 1e6 || 1)));
+    /* How often a place is meant, in people: a well-known state like a city of two million, other provinces by their size. */
+    often = o => o.pop || (o.area === 2 ? 2.1e6 : Math.max(1e4, span(o.box))),
+    beats = o =>
+      a.country
+        ? // a state of the same name is as likely as the country, and two letters can stand for several places
+          !(code && !ALSO[nm]) && o.area !== 2
+        : !o.country && often(a) > 8 * often(o);
+  // every other place of the name counts, wherever it stands in the list: Bali is a town in India and an island of Indonesia
+  if (a) a.sure = !!a.same && out.every(o => o === a || !o.same || a.main?.includes(o) || beats(o));
   for (const o of out) delete o.main;
   return out.slice(0, n);
 }

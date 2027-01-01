@@ -139,6 +139,32 @@ for (const [on, opts] of [
     'a building is found with Go',
   );
   check(`${on}: for that OpenStreetMap was asked once`, asked.length === 1, asked);
+  // one name, several places
+  await to(
+    'Ontario',
+    '',
+    () => /Province, Canada/.test(document.querySelector('.side.r .namesakes')?.closest('.panel').textContent),
+    'Ontario is the province',
+  );
+  await p.click('.side.r .namesakes button:has-text("California")');
+  check(
+    `${on}: and the other Ontario is one press away, with a way back`,
+    await p
+      .waitForSelector('.side.r .namesakes button:has-text("Province, Canada")', { timeout: 15000 })
+      .then(() => p.locator('.side.r').innerText())
+      .then(t => /Ontario\s+California, United States/.test(t)),
+    await p.locator('.side.r').innerText(),
+  );
+  await p.evaluate(() => [...document.querySelectorAll('.side.r button')].find(b => b.textContent === 'Deselect').click());
+  await to(
+    'Bali',
+    '',
+    () => {
+      const b = [...document.querySelectorAll('.goto.top .sugg:not([hidden]) button')].map(x => x.textContent);
+      return /^Bali\s*Province, Indonesia/.test(b[0]) && b.some(x => /India$/.test(x)) && !document.querySelector('.namesakes');
+    },
+    'with Bali it asks which one, the island first',
+  );
   await to(
     'drought',
     'Board under',

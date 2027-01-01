@@ -89,7 +89,7 @@ export function lists(U, H, body, panel) {
     set(title, name);
     title.focus({ preventScroll: true });
     const list = h('ul', { class: 'uplain' }),
-      end = h('div', { class: 'uend' }),
+      end = h('div', { class: 'uend', tabindex: -1 }),
       back = btn(
         'All lists',
         () => {
@@ -122,11 +122,20 @@ export function lists(U, H, body, panel) {
     }
     let n = 0,
       busy = false,
-      all = false;
+      all = false,
+      failed = false; // then only the button asks again: without a connection the list would ask for its file without end
+    /** What stands below the list. The keys stay where they are when the button that was pressed goes: to is what has them next. */
+    const below = (what, to) => {
+      const here = end.contains(document.activeElement);
+      set(end, what);
+      if (here) (to || end.querySelector('button') || end).focus({ preventScroll: true });
+    };
     const more = async () => {
       if (busy || all || mine !== turn) return;
       busy = true;
-      if (!n) set(end, spinner());
+      const again = failed;
+      failed = false;
+      if (!n || again) below(spinner());
       try {
         const got = await U.items.list(id, n, STEP);
         // everybody knows the planets in their order from the Sun
@@ -134,18 +143,26 @@ export function lists(U, H, body, panel) {
         if (mine !== turn) return;
         n += got.length;
         all = got.length < STEP;
-        list.append(...got.map(x => row(x, { more: x.lies })));
-        set(end, !all && btn('Show more', more, 'sm'));
+        const rows = got.map(x => row(x, { more: x.lies }));
+        list.append(...rows);
+        below(!all && btn('Show more', more, 'sm'), rows[0]?.firstChild);
       } catch (e) {
         console.error(e);
-        set(end, h('p', { class: 'err' }, 'This list could not be loaded. ', btn('Try again', more, 'sm')));
+        failed = true;
+        if (again) await new Promise(ok => setTimeout(ok, 400)); // or nobody would see that it was tried
+        if (mine !== turn) return;
+        below(h('p', { class: 'err' }, 'This list could not be loaded. ', btn('Try again', more, 'sm')));
+        H.tell('This list could not be loaded.');
       } finally {
         busy = false;
       }
-      // a tall screen may still show the end
-      if (!all && mine === turn && end.getBoundingClientRect().top < body.getBoundingClientRect().bottom + 200) more();
+      // a tall screen may still show the end; a panel that was closed meanwhile shows nothing, and the list waits until it is opened
+      const room = body.getBoundingClientRect();
+      if (room.height && end.getBoundingClientRect().top < room.bottom + 200) onward();
     };
-    watch = new IntersectionObserver(e => e.some(x => x.isIntersecting) && more(), { root: body, rootMargin: '300px' });
+    /** Goes on by itself as long as the end of the list is in sight. */
+    const onward = () => !failed && more();
+    watch = new IntersectionObserver(e => e.some(x => x.isIntersecting) && onward(), { root: body, rootMargin: '300px' });
     watch.observe(end);
     more();
   }

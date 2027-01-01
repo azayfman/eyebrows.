@@ -81,6 +81,50 @@ await page.waitForFunction(() => document.querySelector('canvas.space').universe
     (await row('land').isVisible()) && (await row('town').isVisible()) && (await soon()) === 'land,town',
     await soon(),
   );
+  // the file does not come: the panel says so, and asks for it again only when somebody presses the button
+  const asked = { town: 0, land: 0 };
+  let cut = true;
+  const list = page.locator('.uleft:not([hidden])'),
+    sorry = () => page.waitForFunction(() => /could not be loaded/.test(document.querySelector('.uend')?.textContent), null, { timeout: 20000 * SLOW }); // prettier-ignore
+  await page.route(/data\/(cities|countries)\.json/, r => (asked[/cities/.test(r.request().url()) ? 'town' : 'land']++, cut ? r.abort() : r.fallback())); // prettier-ignore
+  for (const id of ['town', 'land']) {
+    await row(id).click();
+    await sorry();
+    const once = asked[id];
+    await list.locator('.ubody').evaluate(async b => {
+      // whatever brings the end of the list into sight once more is no reason to ask again
+      for (const px of [80, 1, '']) {
+        b.style.maxHeight = px && px + 'px';
+        await new Promise(ok => setTimeout(ok, 400));
+      }
+    });
+    check(`a list that does not come says so and stands still (${id})`, asked[id] === once && once > 0 && /could not be loaded/.test(await list.innerText()), [once, asked]); // prettier-ignore
+    await page.focus('.uend button');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('.uend .spin'), null, { timeout: 5000 * SLOW });
+    await sorry();
+    check('the button asks once more, and the keys stay at it', asked[id] > once && asked[id] <= 2 * once && (await page.evaluate(() => document.activeElement.textContent)) === 'Try again', [once, asked]); // prettier-ignore
+    await page.click('.uleft >> text="All lists"');
+  }
+  await page.keyboard.press('/');
+  await page.keyboard.type('Chengdu');
+  const told = /Not loaded, and so missing here: Countries of the Earth, Cities of the Earth/;
+  await page.waitForFunction(s => new RegExp(s).test(document.querySelector('.ufoot')?.textContent), told.source, { timeout: 20000 * SLOW }).catch(() => {}); // prettier-ignore
+  check('the search says what is missing in it', told.test(await page.textContent('.ufoot')), await page.textContent('.ures'));
+  await page.fill('.ufield', 'Mars');
+  await page.waitForFunction(() => /Mars/.test(document.querySelector('.ures [role=option]')?.textContent), null, { timeout: 20000 * SLOW }); // prettier-ignore
+  const quiet = await page.waitForFunction(() => document.querySelector('.ufoot').hidden, null, { timeout: 20000 * SLOW }).catch(() => {}); // prettier-ignore
+  check('but not to somebody who has found what he wanted', !!quiet, await page.textContent('.ufoot'));
+  await page.fill('.ufield', '');
+  await page.locator('.ubuttons button', { hasText: 'Places' }).click();
+  await row('land').click();
+  await sorry();
+  cut = false;
+  await page.focus('.uend button');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.uleft [data-id^="land:"]', { timeout: 30000 * SLOW });
+  check('and with the file there again the button brings the list, and the keys are at its first row', /^land:/.test(await page.evaluate(() => document.activeElement.dataset.id))); // prettier-ignore
+  await page.click('.uleft >> text="All lists"');
   check('the largest country stands first', /^(China|India)\s+Asia$/.test(await first('land')), await page.locator('.uleft .urow .t').first().innerText()); // prettier-ignore
   check('and the cities were not fetched for that', (await soon()) === 'town', await soon());
   await page.click('.uleft >> text="All lists"');

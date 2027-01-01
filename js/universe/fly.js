@@ -501,13 +501,19 @@ export function makeFly(U) {
     if (x?.id !== chose[0]?.id) chose[1] = chose[0];
     chose[0] = x;
   });
+  /** What is chosen belongs to where one is from now on, and not to a flight that is about to begin: one has come here with it. */
+  const settle = () => (chose[1] = chose[0]);
   const distance = (x, d) => {
       const pl = x?.at(d);
       return pl ? length(rel(pl)) : Infinity;
     },
     /** So close that one is at it, and not only sees it. */
     close = (x, d) => !!x && distance(x, d) < 6 * Math.max(U.viewing(x), x.r || 0),
-    stand = (item, d) => (spot = item ? { item, D: distance(item, d) } : null),
+    /** One has come to a thing, or to where nothing is. */
+    stand = (item, d) => {
+      settle();
+      spot = item ? { item, D: distance(item, d) } : null;
+    },
     stands = d => !!spot && Math.abs(distance(spot.item, d) / spot.D - 1) < 0.25;
   /** What moves the camera along, or will do so with the next picture. */
   function carrier(d) {
@@ -547,6 +553,7 @@ export function makeFly(U) {
     trip = null;
     U.target = null;
     if (!t) return;
+    settle();
     if (!ok && t.back) been.push(t.back); // he did not get there, so that is still where he was before
     if (!ok && fast > 0) {
       // go on in the same direction and slow down softly
@@ -776,6 +783,7 @@ export function makeFly(U) {
     // flying
     for (let i = 0; i < 3; i++) push[i] += (w.go[i] - push[i]) * ease(dt, w.n > 0.02 ? 0.16 : w.brake ? 0.1 : 0.26);
     held = w.n > 0.02 && !w.brake ? held + dt : Math.max(0, held - dt * 5);
+    if (w.n > 0.02) settle(); // by hand one takes along what is chosen
     if (length(push) > 1e-4) {
       const dir = unit(world(push)),
         to = wanted(f, w, dir);
@@ -1106,8 +1114,8 @@ export function makeFly(U) {
     rolled = false;
     last = cam.at;
     board(goal.item || goal.beside, { d }, true);
+    stand(goal.item, d);
     if (goal.back) spot = goal.back.spot;
-    else stand(goal.item, d);
     U.post.settle?.();
     U.wake();
     if (goal.item) U.emit('arrive', goal.item);

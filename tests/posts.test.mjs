@@ -373,7 +373,7 @@ await together(
               far_house: ['Structure fire, 12 Oak Lane', 'Structure fire, 48 Oak Lane', 'https://fire.example/incidents'],
               far_incident: ['Incident 4411: vehicle fire', 'Incident 4412: vehicle fire', 'https://fire.example/log'],
               // and one article each
-              one_live: [
+              doubt_live: [
                 'Talks resume in Geneva',
                 'Talks in Geneva break off',
                 'https://news.example/world/ukraine-war-live-updates',
@@ -388,6 +388,34 @@ await together(
               doubt_decimal: ['Inflation at 3.5 percent', 'Inflation at 3.9 percent', 'https://news.example/inflation'],
               one_slip: ['Bridge colapse in Springfield', 'Bridge collapse in Springfield', 'https://news.example/news'],
               doubt_more: ['HUGE FIRE IN PORTO', 'HUGE FIRE IN PORTO UNDER CONTROL', 'https://news.example/news'],
+              // nobody can tell this from “A man was arrested in Leeds after a robbery” and “Officers found a body in Leeds”
+              doubt_study: [
+                'The new report on ocean heat is out',
+                'The new study of the oceans shows record heat',
+                'https://news.example/science/oceans',
+              ],
+              // the shortest address that a blog gives its posts
+              far_wordpress: ['Fire in Leeds', 'Flood in York', 'https://blog.example/?p=12'],
+              far_ages: ['Missing 14-year-old from Hove', 'Missing 61-year-old from Hove', 'https://police.example/hove'],
+              far_km: ['One dead in crash at km 12', 'One dead in crash at km 47', 'https://police.example/a7'],
+              far_building: ['3 killed in strike on building 12', '3 killed in strike on building 40', 'https://news.example/x7Kq2'],
+              far_york: ['Fire in York', 'Fire in New York', 'https://alarm.example/news'],
+              far_watch: ['Tornado watch for Kern County', 'Tornado warning for Kern County', 'https://warn.example/alerts'],
+              far_niger: ['Coup attempt in Niger', 'Coup attempt in Nigeria', 'https://news.example/x7Kq2'],
+              far_us: ['US seizes tanker', 'UK seizes tanker', 'https://news.example/x7Kq2'],
+              far_no: ['Water in Oslo is safe to drink', 'Water in Oslo is not safe to drink', 'https://news.example/oslo'],
+              far_ship: ['Tanker left Primorsk', 'Tanker on fire off Oman', 'https://ships.example/vessels/235012345'],
+              far_leeds: [
+                'A man was arrested in Leeds after a robbery',
+                'Officers found a body in Leeds',
+                'https://police.example/leeds',
+              ],
+              far_blog: [
+                'War in Ukraine live blog',
+                'Kharkiv power plant on fire',
+                'https://news.example/war-in-ukraine-live-blog',
+              ],
+              one_toll: ['Explosion at plant kills 2', 'Explosion at plant kills 7', 'https://news.example/a/8812345'],
               doubt_toll: ['Ferry sinks off Greece, 3 dead', 'Ferry sinks off Greece, 5 dead', 'https://news.example/latest'],
               one_toll_ja: ['地震 熊本 3人 死亡', '地震 熊本 5人 死亡 確認', 'https://news.example/world'],
             }).map(([k, [a, b, link]]) => [k, names([post('x', a, link), post('x', b, link)])]),
@@ -442,10 +470,6 @@ await together(
           update: names([
             post('paper', 'Bridge collapse in Springfield kills 3', 'https://news.example/bridge'),
             post('paper', 'UPDATE: Bridge collapse in Springfield kills 5', 'https://news.example/bridge'),
-          ]),
-          study: names([
-            post('paper', 'The new report on ocean heat is out', 'https://news.example/science/oceans'),
-            post('paper', 'The new study of the oceans shows record heat', 'https://news.example/science/oceans'),
           ]),
           kana: names([
             post('kisho', '大雨 警報 熊本県', 'https://warn.example/alerts/list'),
@@ -506,7 +530,6 @@ await together(
       for (const k of Object.keys(groups).filter(k => k.startsWith('one_')))
         check(`one article in two wordings is one row: ${k.slice(4)}`, groups[k].length === 1, groups[k]);
       check('an article that is posted once more with other numbers is one row', groups.update.length === 1, groups.update);
-      check('also when its second headline says it in other words', groups.study.length === 1, groups.study);
       check('an article that its paper names twice is still one row', groups.again.join() === 'paper+paper+reader', groups.again);
       check('an app that is advertised under two earthquakes does not join them', groups.app.join() === 'a,b', groups.app);
       check('robots: no errors', !errs.length, errs.join(' | '));

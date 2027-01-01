@@ -3,7 +3,7 @@ import { dice } from '../glsl.js';
 import { LY, PC, SOL, length, place, say } from '../space.js';
 import { starfield, codeOfKelvin } from '../look/starfield.js';
 import { numbers } from './stars-numbers.js';
-import { RSUN, SOOT, SWINGS, UNSURE, explain, foundOf, judge, kindOf, life, power, words } from '../look/starkind.js';
+import { RSUN, SOOT, SWINGS, UNSURE, explain, foundOf, guessed, judge, kindOf, life, power, words } from '../look/starkind.js';
 
 const TIERS = { low: 1, medium: 2, high: 3 }, // how many of the three parts of the catalogue are loaded
   COMPLETE = [9.75, 11, 11.9], // down to which brightness, seen from the Sun, nothing is missing then
@@ -74,6 +74,7 @@ export default {
       extra,
       more,
       v,
+      by, // where its heat and its light come from when nobody has measured them, see guessed()
       ...found // what the builder has found out about it, see judge()
     }) {
       if (items.has(id)) return items.get(id);
@@ -81,15 +82,19 @@ export default {
         [text, notable, own = {}] = notes[id] || [];
       const far = length(at),
         // Dust hides much of the light of far stars, the coolest giants change theirs all the time, and some types are slips: see there
-        star = judge({ ...found, abs, teff, sp, far, r, m, t, own: own.kind }),
+        star = judge({ ...found, abs, teff, sp, far, r, m, t, own: own.kind, unseen: !!by }),
         { unsure, kind, real, size, how } = star,
         full = how === 'type' || how === 'least';
       ({ teff, sp } = star);
       const least = how === 'least' ? 'at least ' : '',
         usual = how === 'least' ? 'as an ordinary star so hot' : sp ? 'usual for its type' : 'usual for a star so hot',
+        dark = by === 'cold', // nobody knows how warm it is either
+        so =
+          by === 'mass' ? ' (usual for a star so heavy)' : by === 'type' ? ' (usual for its type)' : ' (usual for a star so hot)',
         // how the size is known when nobody has measured it
-        by = {
+        told = {
           measured: '',
+          guess: so,
           light: ` (estimated from light and temperature${kind === 'faint' && far > 100 ? ', if no dust dims it' : ''})`,
           dust: ' (estimated from light and temperature, without the dust in front of it)',
           type: ` (${usual}; dust hides much of its light)`,
@@ -127,18 +132,26 @@ export default {
           (sort === 'Star' ? UNSURE : `${sort}. ${explain(kind, teff)}`) +
             (kind === 'giant' && found.soot ? ' ' + SOOT : '') +
             (kind === 'giant' && found.swings ? ' ' + SWINGS : '') +
-            (full || (how === 'dust' && found.dust >= 0.75) ? ' Dust on the way to us hides much of its light.' : ''),
+            (full || (how === 'dust' && found.dust >= 0.75) ? ' Dust on the way to us hides much of its light.' : '') +
+            (v === null ? ' No catalogue says how bright it is.' : ''),
         facts: async () => {
           const span = !unsure && life(real, teff, kind),
             q = more ? await more().catch(() => []) : [];
           return [
             ['Distance from the Sun', far < 3e5 ? `${number((far * PC) / LY, 4)} light years${placed}` : say(far * PC, 3)],
-            ...(v === undefined ? [] : [['Brightness in our sky', `${v.toFixed(1)} mag${v < 6 ? ' (visible to the eye)' : ''}`]]),
+            ...(v === undefined
+              ? []
+              : [
+                  [
+                    'Brightness in our sky',
+                    v === null ? 'not known' : `${v.toFixed(1)} mag${v < 6 ? ' (visible to the eye)' : ''}`,
+                  ],
+                ]),
             ['Kind', sort + (sp ? `, spectral type ${sp}` : '')],
             [
               'Temperature',
-              !unsure
-                ? `${number(teff - 273, 3)} °C${t ? '' : ' (estimated from its light)'}`
+              !unsure && !dark
+                ? `${number(teff - 273, 3)} °C${t ? '' : by ? so : ' (estimated from its light)'}`
                 : kind === 'wind'
                   ? 'several times as hot as the Sun'
                   : 'not known',
@@ -147,13 +160,13 @@ export default {
               'Size',
               how === 'unknown'
                 ? 'not known'
-                : `${least}${['swings', 'brown', 'red', 'white'].includes(how) ? 'about ' : ''}${number(size)} × the Sun${by}`,
+                : `${least}${['swings', 'brown', 'red', 'white'].includes(how) ? 'about ' : ''}${number(size)} × the Sun${told}`,
             ],
             ...(star.mass
               ? [['Mass', `${m ? '' : least}${number(star.mass)} × the Sun${m ? '' : full ? ` (${usual})` : ' (estimated)'}`]]
               : []),
             // within some 300 light years there is hardly any dust. (What a pulsing giant gives at its faintest tells nothing)
-            ...(unsure || how === 'swings'
+            ...(unsure || how === 'swings' || (by && !(r && t))
               ? []
               : [
                   [
@@ -284,6 +297,7 @@ export default {
 
     /* ---- the others with a name: neighbours of the Sun and stars with planets ---- */
     const M = names.more,
+      guesses = new Map(), // row -> what is said of a star whose brightness or heat nobody knows
       mp = new Float32Array(M.length * 3),
       mk = new Float32Array(M.length * 2),
       moreRow = new Map(M.map((m, i) => [m[0], i]));
@@ -291,9 +305,16 @@ export default {
       mp.set(m.slice(3, 6), i * 3);
       mk[i * 2] = m[6] + 5 - 5 * Math.log10(Math.hypot(m[3], m[4], m[5]));
       mk[i * 2 + 1] = codeOfKelvin(m[7]);
+      const [, mass, , t] = known[m[0]] || [],
+        g = guessed({ id: m[0], abs: mk[i * 2], teff: m[7], sp: m[8], m: mass, t });
+      if (!g) return;
+      guesses.set(i, g);
+      mk[i * 2] = g.abs;
+      mk[i * 2 + 1] = codeOfKelvin(g.teff);
     });
     const moreStar = i => {
-      const m = M[i];
+      const m = M[i],
+        g = guesses.get(i);
       return (
         items.get(m[0]) ||
         star({
@@ -302,8 +323,9 @@ export default {
           also: m[2] ? m[2].split('|') : [],
           at: [mp[i * 3], mp[i * 3 + 1], mp[i * 3 + 2]],
           abs: mk[i * 2],
-          teff: m[7],
-          v: m[6],
+          teff: g ? g.teff : m[7],
+          ...(g && { by: g.by, unsure: g.by === 'nothing' }),
+          v: g?.dark ? null : m[6],
           sp: m[8],
           rank: Math.max(4, 22 - m[6]),
         })

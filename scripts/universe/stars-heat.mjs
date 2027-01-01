@@ -4,7 +4,7 @@
 // because lines in a spectrum stay where they are behind dust. Where those say nothing either, nobody knows, and the app shows no number.
 // Checked against 22,000 stars with a temperature from a careful look at their lines (PASTEL; Zorec & Royer 2012): see docs/universe/stars.md.
 import { kelvin } from '../../js/universe/glsl.js';
-import { along, kelvinOfGaia, kelvinOfType, ordinary } from '../../js/universe/look/starkind.js';
+import { along, isVast, kelvinOfGaia, kelvinOfType, ordinary, power } from '../../js/universe/look/starkind.js';
 
 /** How many times two temperatures differ, as a logarithm. */
 const gap = (a, b) => Math.abs(Math.log(a / b)),
@@ -43,6 +43,18 @@ const COLOUR = [
   [45000, -0.325],
 ];
 const BLUE = COLOUR.map(([t, c]) => [c, t]).reverse();
+// The same for cool supergiants, which are redder than that. With these values 22 of them come out as wide as in Levesque and others 2005
+const VAST = [
+    [3000, 1.75],
+    [3650, 1.7],
+    [3800, 1.66],
+    [3950, 1.6],
+    [4250, 1.46],
+    [4400, 1.36],
+    [4750, 1.25],
+    [5270, 1],
+  ],
+  MOST = 320000; // Suns: none of them gives more light than that
 
 /** Gaia's colour of a star so hot without dust. */
 function gaiaColour(t) {
@@ -56,8 +68,8 @@ function gaiaColour(t) {
   return a;
 }
 /** How much light dust has swallowed, in magnitudes, after each of the two colours: dust makes a star redder than others of its heat. */
-const swallowed = ({ bv = null, col = null }, t) => [
-  ...(bv === null ? [] : [3.1 * (bv - along(COLOUR, t))]),
+const swallowed = ({ bv = null, col = null }, t, colour = COLOUR) => [
+  ...(bv === null ? [] : [3.1 * (bv - along(colour, t))]),
   ...(col === null ? [] : [2.3 * (col - gaiaColour(t))]), // what Gaia's colour reddens by is larger for the same dust
 ];
 /**
@@ -73,20 +85,25 @@ export function small(s, t) {
 /**
  * The light that a hot star has lost in dust, in magnitudes; 0 where nobody can tell. Only for stars whose heat comes from their type, because
  * a heat that comes from the colour has the dust in it already, and for the white supergiants. Against published sizes of 32 hot stars this
- * brings the mean error from a quarter too small to nothing, and a typical one from 55 to 24 percent.
+ * brings the mean error from a quarter too small to nothing, and a typical one from 55 to 24 percent. And for the red and orange supergiants:
+ * they were less than half as wide as published, and now a typical one is a fifth off.
  */
 export function dustOf(s, t) {
   const type = kelvinOfType(s.sp),
-    great = t >= 7500 && /^[BA][\d.]*I(?!II|V)/.test(s.sp);
-  if (!type || gap(type, t) > 0.1 || !(t >= 1e4 || great) || s.d < 50) return 0;
-  // (the brightest stars blind Gaia, so its colours of them are often wrong)
-  const l = swallowed(s.v < 4 && s.bv !== null ? { bv: s.bv } : s, t);
+    great = t >= 7500 && /^[BA][\d.]*I(?!II|V)/.test(s.sp),
+    vast = isVast(s.sp);
+  if (!type || gap(type, t) > 0.1 || !(t >= 1e4 || great || vast) || s.d < 50) return 0;
+  // (the brightest stars blind Gaia, so its colours of them are often wrong. And exactly 1.5 is what the catalogue writes for a red star
+  // whose colour nobody has measured)
+  const bv = vast && s.bv === 1.5 ? null : s.bv,
+    l = swallowed(s.v < 4 && bv !== null ? { bv } : { bv, col: s.col }, t, vast ? VAST : COLOUR);
   if (!l.length) return 0;
   // where the two contradict each other the smaller one is safer: gas around a star can glow red as well
   const a = l.length < 2 || Math.abs(l[0] - l[1]) > 1 ? Math.min(...l) : (l[0] + l[1]) / 2,
     // and no type may turn into another one: a star of class V gives about as much light as an ordinary one
     room = /[^IV]I(?![IV])/.test(s.sp) ? 6 : /II/.test(s.sp) ? 3 : /V/.test(s.sp) ? 1 : 1.9,
-    full = s.v + 5 - 5 * Math.log10(s.d) - ordinary(t) + room;
+    abs = s.v + 5 - 5 * Math.log10(s.d),
+    full = vast ? 2.5 * Math.log10(MOST / power(abs, t)) : abs - ordinary(t) + room;
   return Math.min(a, full) < 0.25 ? 0 : Math.min(a, full, 6);
 }
 /** Carbon stars: their soot swallows blue light, so their colour makes them far too cool. Measured ones have 2,800 K, give or take 270 (van Belle and others 2013). */

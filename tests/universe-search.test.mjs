@@ -330,12 +330,19 @@ check(
 
 /* ---- asteroids by their numbers, in every way that a number is written ---- */
 {
+  // as long as the rest of the catalogue has not come, a satellite that has this number too is no answer
+  const early = await uni(`return (await U.items.hits('Asteroid 50,001', 9)).map(h => h.item.id)`);
+  check('"Asteroid 50,001" gives no satellite', !early.some(id => id.startsWith('sat:')), early);
+  await page.waitForFunction(
+    () => ['asteroid 50001', 'asteroid 60123'].every(id => document.querySelector('canvas.space').universe.items.find(id)),
+    null,
+    { timeout: 20000 * SLOW },
+  );
   const ROCKS = {
       'Asteroid 50001': 'asteroid 50001',
       'Asteroid 50,001': 'asteroid 50001',
-      '50,001': 'asteroid 50001',
-      '50 001': 'asteroid 50001',
       'asteroid number 50,001': 'asteroid 50001',
+      'asteroid 5000': '5000 IAU',
       '99,942': '99942 Apophis',
       '(99,942) Apophis': '99942 Apophis',
       'asteroid no. 433': '433 Eros',
@@ -344,6 +351,11 @@ check(
     },
     found = await first(Object.keys(ROCKS));
   for (const [w, id] of Object.entries(ROCKS)) check(`"${w}" gives ${id} first`, found[w]?.id.startsWith(id), found[w]);
+  // the number alone can also be that of a satellite: both are offered
+  for (const w of ['50001', '50,001', '50 001']) {
+    const ids = await uni(`return (await U.items.search(x, 4)).map(i => i.id)`, w);
+    check(`"${w}" offers the asteroid`, ids.includes('asteroid 50001'), ids);
+  }
   // whatever is written on a card is found by it, and the number needs no second time beside it
   const cards = ['Asteroid 50,001', 'Asteroid 60,123'],
     got = await uni(`const out = []; for (const w of x) { const [h] = await U.items.hits(w, 3); out.push([h?.item.name, h?.by || '', h?.whole].join()); } return out;`, cards); // prettier-ignore

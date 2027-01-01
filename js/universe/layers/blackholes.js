@@ -6,6 +6,7 @@ import { holeBody, horizon } from '../look/hole.js';
 import { jets, stream, wideDisc } from '../look/whirl.js';
 import { warmNoise } from '../look/noise-block.js';
 import { orbitLine } from '../look/orbit.js';
+import { the } from '../hud/words.js';
 import { starBody } from '../look/star.js';
 import { axes, kepler } from './worlds.js';
 
@@ -76,7 +77,7 @@ export default {
   async make(U) {
     const { THREE } = U,
       near = new THREE.Group(),
-      data = await U.load('core/worlds-holes.json.gz?v=3', 'json'),
+      data = await U.load('core/worlds-holes.json.gz?v=4', 'json'),
       holes = [];
     let whole = false; // all layers are there
     U.on('complete', () => (whole = true));
@@ -255,10 +256,20 @@ export default {
     }
     function words(h) {
       const g = h.name.replace(/\*$/, '');
-      if (h.sort === 'merger')
-        return `On ${h.when} the Earth trembled by less than the width of an atom’s core: ${h.m1 < 3 && h.m2 < 3 ? 'two neutron stars' : h.m2 < 3 ? 'a black hole and a neutron star' : 'two black holes'} of ${many(h.m1)} and ${many(h.m2)} suns had merged far away. What is left weighs ${many(h.m)} suns.`;
+      if (h.sort === 'merger') {
+        // nobody knows where the heaviest neutron stars end and the lightest black holes begin
+        const two = [h.m1, h.m2].map(m => (m < 2.2 ? 'a neutron star' : m < 5 ? 'something' : 'a black hole')),
+          riddle = two.includes('something') ? ', either the heaviest neutron star or the lightest black hole' : '',
+          pair =
+            two[0] === two[1]
+              ? `two ${two[0].slice(2)}s of ${many(h.m1)} and ${many(h.m2)} suns`
+              : two[0] === 'something'
+                ? `something of ${many(h.m1)} suns${riddle}, and ${two[1]} of ${many(h.m2)} suns`
+                : `${two[0]} of ${many(h.m1)} suns and ${two[1]} of ${many(h.m2)} suns${riddle}`;
+        return `On ${h.when} the Earth trembled by less than the width of an atom’s core: ${pair} had merged far away. What is left weighs ${many(h.m)} suns.`;
+      }
       if (h.sort === 'galaxy')
-        return `The giant black hole in the middle of ${g}. Its mass was measured by what moves around it.`;
+        return `The giant black hole in the middle of ${the(g)}. Its mass was measured by what moves around it.`;
       return `It flared up in X-rays the way black holes do when gas from a star beside them falls in. Most of the time it is too faint to be noticed.${h.sort === 'star' ? ' The star races around something so heavy that it can only be a black hole.' : ''}`;
     }
     const HOW = {

@@ -310,7 +310,17 @@ const jobs = [
       if (tab) await p.locator(tab).tap();
       const box = p.locator(sel).first();
       await box.fill('San Franc');
-      await until(p, () => [...document.querySelectorAll('.sugg')].some(e => !e.hidden && e.querySelector('button')));
+      // the first of them can be pressed, as soon as nothing lies over the page that is still being built
+      const few = viewport.height > 600 ? 3 : 2,
+        seen = await until(
+          p,
+          few =>
+            [...document.querySelectorAll('.sugg:not([hidden]) button')].filter(b => {
+              const { left, top, width, height } = b.getBoundingClientRect();
+              return b.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+            }).length >= few,
+          few,
+        );
       const r = await p.evaluate(() => {
         const e = [...document.querySelectorAll('.sugg')].find(e => !e.hidden),
           { left, right } = e.getBoundingClientRect(),
@@ -322,13 +332,9 @@ const jobs = [
           cut: rows.filter(b => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > right).length,
           rows: rows.length,
           low: Math.min(...rows.map(b => b.getBoundingClientRect().height)),
-          seen: rows.filter(b => {
-            const { left, top, width, height } = b.getBoundingClientRect();
-            return b.contains(document.elementFromPoint(left + width / 2, top + height / 2));
-          }).length,
         };
       });
-      check(`${what}, ${viewport.width} wide: the list of places stays on the screen`, r.rows && r.left >= 6 && r.right >= 6 && r.page <= 0 && !r.cut && r.low >= 40 && r.seen >= (viewport.height > 600 ? 3 : 2), r); // prettier-ignore
+      check(`${what}, ${viewport.width} wide: the list of places stays on the screen`, r.rows && r.left >= 6 && r.right >= 6 && r.page <= 0 && !r.cut && r.low >= 40 && seen, { ...r, seen }); // prettier-ignore
       await ctx.close();
     }
   }),

@@ -421,6 +421,8 @@ const MORE = [
       ['Jordaan', 'Prinsengracht 263, 1016 GV Amsterdam'],
       ['Cam', '4 Market Hill, Cambridge CB2 3NJ'],
       ['Koregaon', 'MG Road, Pune 411001, Maharashtra'],
+      ['Marunouchi', '〒100-0005 東京都千代田区丸の内1-9-2'],
+      ['Arbat', 'ул. Арбат, д. 12, Москва, 119002'],
     ],
     [
       [IN + 'Germany?', '', false, 'Alster'],
@@ -431,6 +433,8 @@ const MORE = [
       [IN + 'the Netherlands?', 'Jordaan', true],
       [IN + 'the United Kingdom?', 'Cam', true],
       [IN + 'India?', 'Koregaon', true],
+      [IN + 'Tokyo, Japan?', 'Marunouchi', true],
+      [IN + 'Moscow?', 'Arbat', true],
       [IN + 'the United States?', /^This was not answered/, false],
     ],
   ],
@@ -491,6 +495,29 @@ const MORE = [
       [IN + 'Queens?', 'Steinway', true],
       [IN + 'Manhattan?', 'Battery', false, 'Hall'],
       [IN + 'York?', 'Minster', true],
+    ],
+  ],
+  // towns that are called like a country somewhere, or whose longer name holds that of another
+  [
+    [
+      ['Boulder', 'Nederland, CO 80466'],
+      ['Spui', 'Spui 7, 2511 BL Den Haag, Nederland'],
+      ['Harbor', '8 Water Street, New London, CT 06320'],
+      ['Strand', '1 Strand, London, England'],
+      ['Market', '42 Market Ave, Canton'],
+      ['Caribe', 'Blvd. Kukulcán Km 9, 77500 Cancún, Q.R.'],
+      ['Saale', 'Am Markt 5, 06108 Halle (Saale)'],
+      ['Allee', 'Frankfurter Allee 10, 10247 Berlin'],
+    ],
+    [
+      [IN + 'Nederland, Colorado?', 'Boulder', true],
+      [IN + 'the Netherlands?', 'Spui', true],
+      [IN + 'New London?', 'Harbor', true],
+      [IN + 'London?', 'Strand', true],
+      [IN + 'Guangzhou?', '', false, 'Market'],
+      [IN + 'Changchun?', /^This was not answered/, false],
+      [IN + 'Germany?', '', false, 'Saale,Allee'],
+      [IN + 'Frankfurt?', /^This was not answered/, false],
     ],
   ],
   // the parts of the United Kingdom

@@ -1,10 +1,11 @@
 // The screen "Cameras": type a place and watch the public cameras around it, live video first.
-import { h, set, btn, panel, num, plural, fold, toast, compact } from '../core/dom.js';
+import { h, set, btn, panel, num, plural, fold, compact } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { km, localPlaces } from '../core/geo.js';
 import { goHere, here, onHere } from '../core/here.js';
 import { keepBtn } from '../core/keep.js';
 import { placeBox } from '../core/placebox.js';
+import { myPosition } from '../core/position.js';
 import { dist } from '../core/units.js';
 import { sources } from '../map/wall.js';
 import { bigView, kept, ownLink } from './big.js';
@@ -365,24 +366,9 @@ export async function cameras() {
       cls: 'wide',
       more,
     }),
-    me = btn('Near me', () => {
-      if (!navigator.geolocation) return toast('This browser cannot tell your location. Type a place instead.');
-      me.disabled = true;
-      navigator.geolocation.getCurrentPosition(
-        x => {
-          me.disabled = false;
-          show({ own: true, lat: x.coords.latitude, lon: x.coords.longitude });
-        },
-        e => {
-          me.disabled = false;
-          toast(
-            e.code === 1
-              ? 'The browser did not allow it. Allow location for this page in its settings, or type a place.'
-              : 'Your location could not be found. Type a place instead.',
-          );
-        },
-        { maximumAge: 6e5, timeout: 15e3 },
-      );
+    me = btn('Near me', async () => {
+      const x = await myPosition({ button: me, type: () => search.input.focus() });
+      if (x) show({ own: true, lat: x.lat, lon: x.lon });
     }),
     // the place that was looked at in another part of the app since then
     same = btn('', () => show(here()), '', { hidden: true }),

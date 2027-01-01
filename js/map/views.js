@@ -145,9 +145,9 @@ const KEY = 'views',
 export const savedViews = () => pref(KEY, []).filter(v => typeof v?.name === 'string' && /^#\/map\/[a-z]/.test(v.hash));
 /**
  * The window with the link to this view and the views that were saved. address: of what the map shows now. name: what to call it.
- * mine: whether the map shows where the reader is. open(hash): goes to a view.
+ * mine: whether the map shows where the reader is. open(hash): goes to a view. picture(): makes a picture of the map.
  */
-export function viewsWindow({ address, name, mine, open }) {
+export function viewsWindow({ address, name, mine, open, picture }) {
   const list = h('div'),
     said = h('p', { class: 'note', role: 'status' }),
     full = hash => location.href.split('#')[0] + hash,
@@ -224,6 +224,9 @@ export function viewsWindow({ address, name, mine, open }) {
       'div',
       { class: 'row', style: { margin: '9px 0' } },
       btn(share ? 'Send a link to this view' : 'Copy link to this view', () => give(address, field.value, mine), 'hot'),
+      btn('Make a picture of it', () => (d.close(), picture()), '', {
+        title: 'With the date, the layers, the scale and the credits, to save or to keep in the case',
+      }),
     ),
     said,
     h(

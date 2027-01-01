@@ -27,7 +27,7 @@ import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3, swatch } from './layers.js';
 import { borders, countries, countryAt, dest, km, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
-import { dist } from '../core/units.js';
+import { dist, imperial } from '../core/units.js';
 import { snap } from '../core/net.js';
 import { feed, hasFeed } from './feed.js';
 import { BOARDS } from './boards.js';
@@ -44,6 +44,10 @@ import { strip } from './strip.js';
 import { latelyUsed, layerFinder, usedLayer } from './layerfind.js';
 import { NOW, hasDate, nearHere, photoWords, sunWords, weatherOf } from './spot.js';
 import { addressBar, readView, viewAddress, viewsWindow } from './views.js';
+import { pictureWindow } from './picture.js';
+import { spotAsker } from './pickspot.js';
+import { WAYS } from './route.js';
+import { whereAmI } from './whereami.js';
 import { keep, keepBtn } from '../core/keep.js';
 import { camera, fresh } from '../cams/camera.js';
 
@@ -201,19 +205,56 @@ function build() {
     };
   }
   for (const k of ['pointerdown', 'keydown', 'wheel']) el.addEventListener(k, bar.used, { capture: true, passive: true });
-  async function showViews() {
+  /* What to call what the map shows. */
+  async function viewName() {
     const c = map.getCenter().wrap(),
       z = map.getZoom(),
       city = z > 7 && (await nearestCity(c.lat, c.lng).catch(() => null)),
-      land = z > 3 && (await borders().catch(() => {}), countryAt(c.lat, c.lng)?.n),
-      crime = S.module === 'crime'; // it has addresses of its own, which never say where the reader is
+      land = z > 3 && (await borders().catch(() => {}), countryAt(c.lat, c.lng)?.n);
+    return city && city.d < 60 ? `Near ${city.name}` : land || MODULES[S.module].name;
+  }
+  async function showViews() {
+    const crime = S.module === 'crime', // it has addresses of its own, which never say where the reader is
+      near = await viewName(),
+      name = S.sel?.title || near,
+      address = crime ? location.hash : viewAddress(S.module, viewNow({ all: true }));
     viewsWindow({
-      address: crime ? location.hash : viewAddress(S.module, viewNow({ all: true })),
-      name: S.sel?.title || (city && city.d < 60 ? `Near ${city.name}` : land || MODULES[S.module].name),
+      address,
+      name,
       mine: !crime && atHome(),
       open: hash => (location.hash = hash),
+      picture: () => pictureWindow(map, () => portrait(S.sel?.mine ? near : name, address), atHome()),
     });
   }
+  /* What a picture of the map says about it: see picture.js. */
+  const portrait = (title, link) => ({
+    title,
+    link,
+    layers: [
+      ...[...S.on].filter(shown).map(id => {
+        const d = shown(id),
+          t = d.asOf ? dated(d.asOf) : d.updated ? when(d.updated) : '',
+          none = d.type === 'points' && !area.any(d), // that there is none is worth knowing as well, but not the names of 35 sources
+          source = d.mode !== 'yours' && !(none && d.source?.length > 90) && d.source;
+        return {
+          name: [nameOf(id), d.kind].filter(Boolean).join(', only: '),
+          color: LAYERS[id].color,
+          from: [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '),
+          key: (none ? [] : d.key || LAYERS[id].key || []).map(([c, t]) => [c, typeof t === 'function' ? t() : t]),
+        };
+      }),
+      S.choro?.classes && { name: S.choro.M.name, color: S.choro.classes[0][0], from: S.choro.M.source, key: S.choro.classes },
+      map.getSource('route-quiet') && { name: 'Planned way', color: '#57e0a5', key: WAYS },
+    ].filter(Boolean),
+    missing: [
+      ...[...S.on].flatMap(id => {
+        const s = S.state[id] || {},
+          why = s.needs ? 'it needs a key' : s.err || s.viewErr ? 'it did not load' : s.far ? 'only from closer' : lacks(id) ? 'it was still loading' : ''; // prettier-ignore
+        return why ? [`${nameOf(id)} (${why})`] : [];
+      }),
+      ...Object.keys(lost).filter(k => lost[k] > 3).map(k => WHAT[k] || LAYERS[k.slice(2)]?.name || k), // prettier-ignore
+    ],
+  });
   // Things can be drawn as soon as the map knows its style. Its 'load' comes later, after every photo in view: too long to wait.
   // The map is built before it stands on the page, with a size of its own. What is in view is asked for when it has the real one.
   let sized;
@@ -234,6 +275,7 @@ function build() {
   /* ---- buttons on the map ---- */
   const tool = measurer(map, {
       changed: on => {
+        if (on) asker.end();
         measureBtn.setAttribute('aria-pressed', on);
         box.classList.toggle('measuring', on);
       },
@@ -246,26 +288,26 @@ function build() {
       'aria-pressed': 'false',
       onclick: () => tool.toggle(),
     });
-  el.append(tool.el);
+  const asker = spotAsker(map, on => {
+    if (on && tool.on) tool.toggle(false);
+    box.classList.toggle('measuring', on);
+  });
+  el.append(tool.el, asker.el);
   const viewBtn = h('button', {
     type: 'button',
     class: 'ctl-view',
-    title: 'Link to this view, and saved views',
-    'aria-label': 'Link to this view, and saved views',
+    title: 'This view: link, picture and saved views',
+    'aria-label': 'This view: link, picture and saved views',
     onclick: showViews,
   });
-  const locate = new maplibregl.GeolocateControl({});
-  locate.on('error', e =>
-    toast(
-      e.code === 1 ? 'Your browser did not allow this page to read your position.' : 'Your position could not be found.',
-      'bad',
-    ),
-  );
-  locate.on('geolocate', ({ coords: { latitude: lat, longitude: lon, accuracy } }) =>
-    S.go({ lat, lon, own: true, name: 'your location', zoom: accuracy > 3000 ? 10 : 13 }),
-  );
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-  map.addControl(locate, 'top-right');
+  map.addControl(
+    whereAmI(D, ready, {
+      type: () => document.querySelector('#top input[type=search]')?.focus(),
+      found: ({ lat, lon, accuracy }) => S.go({ lat, lon, own: true, name: 'your location', zoom: accuracy > 3000 ? 10 : 13 }),
+    }),
+    'top-right',
+  );
   const tiltBtn = h(
     'button',
     { type: 'button', class: 'ctl-3d', title: 'See it in 3D', 'aria-label': '3D view', onclick: () => stand(map.getPitch() < 5) },
@@ -808,6 +850,7 @@ function build() {
         ),
         M.states && wayBtn,
       );
+      S.choro.classes = colors.map((c, i) => [c, words(i)]);
       foldLegend();
       way();
     } catch (e) {
@@ -1787,12 +1830,14 @@ function build() {
   /* keys: pressed with the keyboard, which has Escape to let go and always asks about the middle */
   function press(pt, at, pad, keys) {
     if (tool.on) return tool.click(at, pt);
+    const back = map.project(at),
+      beside = Math.hypot(back.x - pt.x, back.y - pt.y) > 3; // the globe
+    if (asker.on) return beside || asker.click(at);
     const found = under(pt, pad),
-      f = found[0],
-      back = map.project(at);
+      f = found[0];
     if (!f) {
       // beside the globe, or a second press while something is chosen: that lets go of it
-      if (!keys && (S.sel || Math.hypot(back.x - pt.x, back.y - pt.y) > 3)) return select(null);
+      if (!keys && (S.sel || beside)) return select(null);
       return place(at.wrap().lng, at.lat);
     }
     if (f.properties.cluster) return openCluster(f);
@@ -1836,14 +1881,15 @@ function build() {
     }
   });
   addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !(S.sel || tool.on) || !el.isConnected || document.querySelector('dialog[open]')) return;
+    if (e.key !== 'Escape' || !(S.sel || tool.on || asker.on) || !el.isConnected || document.querySelector('dialog[open]'))
+      return;
     if (!el.contains(e.target) && e.target !== document.body) return;
     // the ruler first: with it on the map nothing can be chosen
-    tool.on ? tool.toggle(false) : select(null);
+    tool.on ? tool.toggle(false) : asker.on ? asker.end() : select(null);
   });
   let last;
   map.on('mousemove', e => {
-    if (matchMedia('(hover:none)').matches || tool.on) return void (hint.hidden = true);
+    if (matchMedia('(hover:none)').matches || tool.on || asker.on) return void (hint.hidden = true);
     const f = under(e.point, 3)[0];
     canvas.style.cursor = f ? 'pointer' : '';
     if (!f) {
@@ -1909,6 +1955,8 @@ function build() {
 
   /* ---- news and alerts ---- */
   let feedFor, feedKey;
+  const units = () => (imperial() ? 'miles' : 'km'),
+    newsItem = x => ({ ...x, news: units(), facts: x.facts?.[0]?.[0] === 'When' ? x.facts : [['When', when(x.at)], ...(x.facts || [])] }); // prettier-ignore
   async function showFeed() {
     const id = S.module;
     if (feedFor !== id) {
@@ -1919,6 +1967,8 @@ function build() {
     try {
       const { items, failed, old } = await feed(id);
       if (S.module !== id) return;
+      const sel = S.sel?.news && items.find(x => x.at === S.sel.at && x.lat === S.sel.lat && x.lon === S.sel.lon);
+      if (sel && S.sel.news !== units()) select(newsItem(sel), S.at, { quiet: true });
       const l = items.slice(0, 60),
         k = l.map(x => x.title).join() + failed + old,
         line = x => [
@@ -1948,13 +1998,7 @@ function build() {
                           class: 'item',
                           onclick: () => {
                             bar.leap();
-                            select(
-                              {
-                                ...x,
-                                facts: x.facts?.[0]?.[0] === 'When' ? x.facts : [['When', when(x.at)], ...(x.facts || [])],
-                              },
-                              [x.lon, x.lat],
-                            );
+                            select(newsItem(x), [x.lon, x.lat]);
                             fly([x.lon, x.lat], Math.max(map.getZoom(), 4.5));
                           },
                         },
@@ -2210,6 +2254,14 @@ function build() {
           asideP.titleEl.textContent = title || '';
           if (node && node.parentNode !== asideB) set(asideB, node);
         },
+        /** Asks for a spot on the map, in the middle of whatever the board does: { lat, lon }, or null. what: what it is for. */
+        ask: async what => {
+          full(false);
+          if (compact()) sheet('');
+          const at = await asker.ask(what);
+          if (!signal.aborted && compact() && !el.dataset.sheet) sheet('board');
+          return at;
+        },
         sheet,
         full,
         /** Whether the board covers the map on a phone. */
@@ -2251,6 +2303,7 @@ function build() {
     });
     if (k === 'board' && boardEl.hidden) S.openBoard();
     if (!compact()) return;
+    if (k) asker.end(); // the map is covered now
     if (k !== 'board' || was === k || !box.clientWidth) return pad();
     // back at the list: the map shows again what it showed with it
     const back = (peeps() && before) || (round && circled);
@@ -2294,6 +2347,7 @@ function build() {
     boardEl.classList.remove('full');
     shows(null);
     if (tool.on) tool.toggle(false);
+    asker.end();
     layerPanel();
     S.openBoard();
     select(null);

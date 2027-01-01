@@ -3391,3 +3391,13 @@ main {
     min-height: 80svh;
   }
 }
+/* steps to follow one after the other */
+.inorder {
+  margin: 6px 0;
+  padding-left: 22px;
+  list-style: decimal;
+  line-height: 1.45;
+}
+.inorder li + li {
+  margin-top: 6px;
+}

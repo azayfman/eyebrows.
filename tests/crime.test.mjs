@@ -196,7 +196,12 @@ check(
       'Officer, medic or firefighter in trouble|Ems unit needs assistance',
     left({}, 'dpd dems dfd n tro', 'EMS UNIT NEEDS ASSISTANCE'),
   );
-  const registers = ['SEX OFFENDER REGISTRATION', 'Fail to register - sex offender', 'VIOLATION AFTER INCARCERATION'];
+  const registers = [
+    'SEX OFFENDER REGISTRATION',
+    'Fail to register - sex offender',
+    'VIOLATION AFTER INCARCERATION',
+    'Fail Reg Gain/Lv Resid',
+  ];
   check(
     'registers of offenders are left out for a reason of their own',
     registers.every(t => why(t) === 'register'),
@@ -560,6 +565,17 @@ for (const [from, to] of [
   ['TBUT OR DISP AUTO $1,000 < $10,000', 'Theft: auto, $1,000 to $10,000'],
   ['THEFT OF PROP MISLAID $1,000 < $10,000514.050(1)(B) 23476 23H', 'Theft of property mislaid, $1,000 to $10,000'],
   ['IL SALE MANUF.CONTR DRUGS', 'Il sale make contr drugs'],
+  // a publisher that cuts its titles cuts the sums too
+  ['Auto Theft-Theft prop>=$750<$2', 'Auto Theft-Theft property, $750 or more'],
+  ['FINANCIAL ABUSE ELDERLY >=$30K<$150', 'Financial abuse elderly, $30k or more'],
+  ['Theft cattle/horse/exotic LS<$30', 'Theft cattle / horse / exotic LS'],
+  // one letter with two meanings: a class of crimes in Texas
+  ['ASSAULT C', 'Assault, class C'],
+  ['LOCATION RESTRICT KNIFE CLS C', 'Location restrict knife class C'],
+  ['Invade Privacy, Elec Track Device', 'Invade Privacy, electronic Track Device'],
+  ['THEFT OF PROP (E-BIKE/ELEC SCOOTER)', 'Theft of property (e-bike / electric scooter)'],
+  ['Smoke/Elec Smell Inside', 'Smoke / electrical Smell Inside'],
+  ['Petty Theft (Prior Special Conviction Sex Reg Required), Shoplifting', 'Petty Theft, Shoplifting'],
   // titles that are only known once their short forms are words
   ['theft unauth use of ftd', 'Theft with a bank card'],
   ['MMDP - MISD MARIJUANA DIVERISON PROGRAM', 'Marijuana, a small amount'],
@@ -754,6 +770,22 @@ for (const [from, to] of [
     features = (...rows) => ({ features: rows.map(attributes => ({ attributes, geometry: { x: -83.1, y: 42.36 } })) }),
     where = u => new URL(u).searchParams.get('where');
   let asked = [];
+  const [cold] = await ask('boulder', {
+    get: async () => ({
+      features: [
+        {
+          attributes: {
+            master_incident_number: 'B1',
+            problem: 'Theft C',
+            address: '45XX BROADWAY',
+            response_date: Date.now() - DAY,
+          },
+          geometry: { x: -87.63, y: 41.88 },
+        },
+      ],
+    }),
+  });
+  check('and in Boulder it is a call about something that is over', said(cold.what) === 'Theft, a while ago', cold);
   const crimes = await ask('detroit', {
     get: async u => (
       asked.push(u),

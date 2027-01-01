@@ -50,7 +50,7 @@ const HEALTH =
   WOUND = /\bshot\b|stabbed/i,
   // what people have to do because of an old sentence
   REGISTER =
-    /\b(sex(ual)?|career|gun|violent|arson) (offender|registrant)s?\b(?! assault)|\bsex(ual)? off(en[cs]es?)?\b.{0,12}\b(fail|fl|reg|trans(ient)?|290|upd|duty|comply)|regist.{0,30}(sex|offend|arsonist)|(sex|offend|arsonist).{0,30}regist|update of regist|30 day update|\b290 (viol|reg)|^(tran(sient)?|registrant)\b.{0,12}\bfails?\b|fail\w* to regist(er)?\b(?! vehicle)|violation after incarceration/i,
+    /\b(sex(ual)?|career|gun|violent|arson) (offender|registrant)s?\b(?! assault)|\bsex(ual)? off(en[cs]es?)?\b.{0,12}\b(fail|fl|reg|trans(ient)?|290|upd|duty|comply)|regist.{0,30}(sex|offend|arsonist)|(sex|offend|arsonist).{0,30}regist|update of regist|30 day update|\b290 (viol|reg)|^(tran(sient)?|registrant)\b.{0,12}\bfails?\b|fail\w* to regist(er)?\b(?! vehicle)|fail\w* reg (gain|lv|leav|chang)|violation after incarceration/i,
   // where the publisher gives exact addresses, these would point at the home of somebody who was hurt
   HOME =
     /\bsex|rape|molest|sodomy|incest|fondl|indecent|child|juvenile|\bminor\b(?!\)|.{0,4}(injur|damage|accident|crash|collision|traffic|hurt|offen[cs]e))|under age|domestic|intimate|family|peeping|voyeur|porn|human traff/i,

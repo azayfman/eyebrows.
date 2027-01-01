@@ -127,6 +127,9 @@ const CODE =
 const CLEAR = /^(dui|dwi|oui|owi|ovi|cds|mva|mvc|theft|gypsy|lynch)$/i;
 
 /* ---- parts of titles, in the order in which they are taken ---- */
+/* "$750 to $2,500". Where the publisher cuts its titles, as in "THEFT >=$750<$2", only the lower sum is known. */
+const sum = t => t.replace(/\D/g, '') * (/k$/i.test(t) ? 1e3 : 1),
+  between = (_, from, to) => `, $${from}${sum(to) > sum(from) ? ` to $${to}` : ' or more'}`;
 const PARTS = [
   // signs
   [/[‘’`]/g, "'"],
@@ -167,7 +170,8 @@ const PARTS = [
   [/ \((p|pfe|t|h|sid|breakable|unbreakable|le|law|free text)\)/gi, ''],
   [/\(t\)$|\(h\)$|\(ucw\)|\(uumv\)|\(a \/ c\)/gi, ' '],
   [/\(valid only:[^)]*\)?/i, ''],
-  // that somebody has no home, or how old a person is that was hurt, is nobody's business
+  // that somebody has no home, or how old a person is that was hurt, is nobody's business, nor what the one who stole had done before
+  [/ ?\(prior special conviction\b[^)]*\)?/i, ''],
   [/ unhoused\b/i, ''],
   [/\b(under|less than|u ?\/) \d+ yoa\b/gi, 'under age'],
   [/[ ,(]*\b\d+ ?yo? ?(a|&|and)? ?(up|under|or older|and older|older)?\b\)?/gi, ' '],
@@ -178,7 +182,8 @@ const PARTS = [
   [/ j ?\/ ?[oh]\b/gi, ', just happened'],
   [/: (report )?hot$/i, ', just happened'],
   [/(: ?(rpt|report)? ?| )cold$/i, ', a while ago'],
-  [/(?<=[a-z]{3})(?<!class) C$/i, ', a while ago'],
+  [/^assault C$/i, 'assault, class C'],
+  [/\bcls ([abc])$/i, (_, c) => `class ${c.toUpperCase()}`],
   // whether somebody meant to do it, which every crime of this name needs: intentionally or knowingly
   [/[ -]*\bint ?\/ ?kn(ow)?( ?\/ ?reck)?\b/i, ''],
   [/ ?\(must be supplemental\)| must be supplemental\b/i, ''],
@@ -207,9 +212,10 @@ const PARTS = [
   [/\b(\d+ ?\/ ?)?\d+\(a\) (?=agg)/i, ''],
   [/\(no injury, /i, '('],
   [/ ?([<>]) ?or equals?\b ?/gi, ' $1='],
-  [/ ?(?:>=? ?)?\$([\d,]+k?) ?[<>]=? ?\$?([\d,]+k?)/gi, ', $$$1 to $$$2'],
-  [/-? ?\$?([\d,]+) or > but ?< ?\$([\d,]+)/gi, ', $$$1 to $$$2'],
-  [/-? ?> ?\$?([\d,]+) but ?< ?\$([\d,]+)/gi, ', $$$1 to $$$2'],
+  [/(?<=livestock|\bls) ?<\$30$/i, ''], // cut as well: "<$30K"
+  [/ ?(?:>=? ?)?\$([\d,]+k?) ?[<>]=? ?\$?([\d,]+k?)/gi, between],
+  [/-? ?\$?([\d,]+) or > but ?< ?\$([\d,]+)/gi, between],
+  [/-? ?> ?\$?([\d,]+) but ?< ?\$([\d,]+)/gi, between],
   [/-? ?\$([\d,]+) or less/g, ', up to $$$1'],
   [/ but ?< ?\$/gi, ' but less than $$'],
   [/ ?< ?\$([\d,]+)( loss)?/g, ', up to $$$1'],
@@ -224,7 +230,7 @@ const PARTS = [
   // groups of drugs in the laws of Texas
   [/\bpg ?\d(-?[ab])?(( \/ | or )\d-?[ab]?)?/gi, ''],
   [/ (not in )?pen grp\b( \d(-?[ab])?\b)*(( \/ | or )\d(-?[ab])?\b)*( au\b)?/gi, ''],
-  [/,? ?>= ?\$(\d[\d,]*k?)-\$(\d[\d,]*k?)/gi, ', $$$1 to $$$2'],
+  [/,? ?>= ?\$(\d[\d,]*k?)-\$(\d[\d,]*k?)/gi, between],
   [/ ?>= ?\$([\d,]+k?)/gi, ', $$$1 or more'],
   [/ 2 ?\/ ?more pr[a-z ]*$/i, ', not for the first time'],
   // a list cuts its titles after so many letters: what hangs over says nothing
@@ -436,6 +442,8 @@ const PARTS = [
   [/\bs\.b\. ?injury\b/gi, 'serious injury'],
   [/\btraf\b/gi, 'traffic'],
   [/\bhwy\b/gi, 'highway'],
+  [/\belec(?= (communicat|device|monitor|track|trans))/gi, 'electronic'],
+  [/\belec(?= (bi(cycle|ke)|scooter|vehicle))/gi, 'electric'],
   [/\belec\b/gi, 'electrical'],
   [/\binvest\b/gi, 'investigation'],
   [/\bendagerment\b/gi, 'endangerment'],

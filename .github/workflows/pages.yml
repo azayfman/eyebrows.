@@ -60,11 +60,11 @@ jobs:
   test:
     needs: code
     if: needs.code.outputs.test == 'yes'
-    name: test (${{ matrix.part }} of 3)
+    name: test (${{ matrix.part }} of 4)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     container:
       image: ${{ needs.code.outputs.image }}
@@ -86,7 +86,7 @@ jobs:
         run: npm run lint
       - env:
           HOME: /root
-          PART: ${{ matrix.part }}/3
+          PART: ${{ matrix.part }}/4
         run: npm test
   # Writes the note that this commit passed, or how often it failed (see which.sh)
   tested:

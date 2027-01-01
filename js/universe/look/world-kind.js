@@ -21,6 +21,12 @@ export function mildZone(teff = 5772, lum = 1) {
     far = s(0.3438, 5.8942e-5, 1.6558e-9, -3.0045e-12, -5.2983e-16);
   return [Math.sqrt(lum / near), Math.sqrt(lum / far)];
 }
+/**
+ * Whether the distance of a planet from its star goes with the length of its year, by Kepler's third law and the mass of the star.
+ * A few rows of the archive hold a slip: a year of 3.7 years at a tenth of Mercury's distance.
+ */
+export const goes = (days, au, mass) =>
+  !(days && au && mass) || Math.abs(Math.log(au / Math.cbrt(mass * (days / 365.25) ** 2))) < Math.log(3);
 /** Radius in Earths from the mass, and the other way round (Chen and Kipping 2017, their middle line). */
 export const sizeOf = m => (m < 2.04 ? 1.008 * m ** 0.279 : m < 132 ? 0.808 * m ** 0.589 : 17.7 * m ** -0.044);
 export const massOf = r => (r < 1.23 ? (r / 1.008) ** (1 / 0.279) : r < 14.3 ? (r / 0.808) ** (1 / 0.589) : 318);

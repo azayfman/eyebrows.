@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { fromRaDec } from '../js/universe/space.js';
 import { absOfSize, kindOf, mass, power, radius } from '../js/universe/look/starkind.js';
 import { LIST } from '../js/universe/layers/nebulae-great.js';
-import { browser, checks, context, open, serve, together } from './lib.mjs';
+import { browser, checks, context, open, rough, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-stars');
 
 /* ---- the files ---- */
@@ -269,6 +269,12 @@ const look = async () => {
   check('pointing at Betelgeuse finds it', sky.pick === 'star:27989', sky);
   check('the names of the bright stars come first', sky.names.includes('Sirius'), sky.names);
   check('back home the Sun shines', sky.sun === 'sun', sky.sun);
+  const balls = await uni(
+      p,
+      `const out = []; for (const x of await U.items.list('cluster', 0, 400)) for (const [a, b] of x.facts()) if (/^(Distance|Half|Mass|Stars)/.test(a)) out.push([x.id, a, String(b)]); return out;`,
+    ),
+    fine = balls.filter(x => !rough(x[2]));
+  check('no cluster is given finer than it is known', balls.length > 800 && !fine.length, [balls.length, fine.slice(0, 5)]);
   // a ball of stars: at first a glow, then its stars
   const ball = await uni(
     p,

@@ -2,10 +2,9 @@
 // close up a tiny hot ball with field lines and two beams that turn with it.
 import * as THREE from '../../../vendor/three.mjs';
 import { COMMON, HEAT, LAMP, SPOT, dice } from '../glsl.js';
-import { PC, fromRaDec, place } from '../space.js';
+import { PC, amount, fromRaDec, place, say } from '../space.js';
 
-const LY = 0.306601, // parsecs in a light year
-  R = 12, // kilometres; the size of all of them is between 11 and 13
+const R = 12, // kilometres; the size of all of them is between 11 and 13
   LONG = 1600, // how many radii the beams can be followed
   // Two beams sweep past in every turn. Light that flashes more than three times a second is dangerous for some people, so none turns faster than this
   LEAST = 0.72,
@@ -305,7 +304,7 @@ export default {
       }),
       byName = new Map();
     for (const p of list) for (const t of [p.name, p.title, ...p.also]) if (!byName.has(t)) byName.set(t, p);
-    const say = p =>
+    const lap = p =>
       p.p < 0.1 ? `${(p.p * 1000).toFixed(2)} thousandths of a second` : `${p.p.toFixed(p.p < 1 ? 3 : 2)} seconds`;
     const items = new Map(),
       item = p => {
@@ -313,7 +312,6 @@ export default {
         const pl = place(U.anchor(p.name, p.at)),
           age = p.slow > 0 ? p.p / (2 * p.slow) / 3.156e7 : 0,
           field = p.slow > 0 ? 3.2e19 * Math.sqrt(p.p * p.slow) : 0,
-          big = v => (v < 1e6 ? (+v.toPrecision(2)).toLocaleString('en-US') : v < 1e9 ? `${+(v / 1e6).toPrecision(2)} million` : `${+(v / 1e9).toPrecision(2)} billion`),
           it = {
             id: p.title === 'Crab Pulsar' || p.title === 'Vela Pulsar' ? p.title : p.name,
             name: p.title,
@@ -336,12 +334,12 @@ export default {
                   ? 'The dead core of a star, heavier than the Sun and as wide as a city. Matter from a partner has spun it up to hundreds of turns a second.'
                   : 'The dead core of a star, heavier than the Sun and as wide as a city. It turns like a lighthouse and sends out two beams.'),
             facts: () => [
-              ['One turn takes', say(p)],
-              ['Distance', `${Math.round(p.pc / LY).toLocaleString('en-US')} light years${p.sure ? '' : ' (estimated from its radio waves)'}`],
+              ['One turn takes', lap(p)],
+              ['Distance', p.sure ? say(p.pc * PC, 3) : `about ${say(p.pc * PC, 2)} (estimated from its radio waves)`],
               ...(p.place ? [p.place] : []),
               ['Width', 'about 24 km'],
-              ...(age ? [['Age, from how it slows down', `about ${big(age)} years`]] : []),
-              ...(field ? [['Magnetic field', `${big(field / 0.5)} times that of the Earth`]] : []),
+              ...(age ? [['Age, from how it slows down', `about ${amount(age)} years`]] : []),
+              ...(field ? [['Magnetic field', `about ${amount(field / 0.5)} times that of the Earth`]] : []),
               ...(p.pair ? [['Partner', 'yes, another star circles with it']] : []),
               ...(p.p < LEAST ? [['Shown here', `${+(LEAST / p.p).toPrecision(2)} times slower than it really turns, because fast flashing is harmful to some people`]] : []),
             ],

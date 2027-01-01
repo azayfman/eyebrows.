@@ -48,6 +48,7 @@ The id of a star is `star:<Hipparcos number>`, else `gaia:<number in the third G
 
 - **Orbits**: size, year and stretch as measured. Where today's place is not known, or the way an orbit is turned round the line of sight (it hardly ever is), it is thrown from the name, always the same. The facts say so.
 - **Limits**: the archive marks what is only "at most" or "at least" so much, and the facts say so. An upper limit of a mass says nothing about the kind of world, so the size decides. The same goes for some old masses that would make a small planet denser than iron.
+- **Slips**: a distance from the star that is more than three times too large or too small for the length of the year and the mass of the star (Kepler's third law; `goes` in `world-kind.js`) is not used, and neither are the light and the warmth worked out from it: the app works them out from the year. This concerns Gaia-14 AB b and Kepler-2002 b. Planets that only bent the light of a star are left as they are, both numbers are guesses there.
 - **Masses of black holes** that flare in X-rays come from their own pages in BlackCAT. Where a page has none, 8 suns are taken and the facts say so.
 - **What belongs to a galaxy** stands at the distance of that galaxy (`of` in `worlds-holes.mjs`), even where a paper used another one.
 - **Kind of world**: from size, mass, light and temperature (`guess()` in `world-kind.js`). Size and mass that are missing come from Chen and Kipping 2017. The mild zone is that of Kopparapu and others 2013.

@@ -148,6 +148,24 @@ check(
 );
 check('Cassini is gone after its last day', K.craftAt(by('Cassini'), day('2018-01-01T00:00')) === null);
 check('and the page says why', K.outside(by('Cassini'), day('2018-01-01T00:00')) === by('Cassini').over);
+/* between the launch and the first point of JPL's path */
+{
+  const c = by('JUICE'),
+    d = K.firstDay(c) + 0.3,
+    h = by('Hayabusa');
+  check(
+    'on the day of its launch a craft stands at the Earth, and the page says so',
+    K.how(c, d) === 'start' &&
+      len(rel(K.craftAt(c, d), 'earth', d)) < 1 &&
+      /begins on .* shown at the Earth/.test(K.outside(c, d, '')),
+    K.outside(c, d, ''),
+  );
+  check(
+    'but not for the years that are missing in the path of Hayabusa',
+    K.craftAt(h, day('2005-11-20T00:00')) === null && /begins on 2\d Jan 2009/.test(K.outside(h, day('2005-11-20T00:00'), '')),
+    K.outside(h, day('2005-11-20T00:00'), ''),
+  );
+}
 check('nothing flies before its launch', K.craftAt(by('JUICE'), day('2020-01-01T00:00')) === null);
 check(
   'MESSENGER circled Mercury until 2015',

@@ -158,6 +158,7 @@ const found = await p.evaluate(async () => {
     'Bali',
     'Bali, Indonesia',
     'Santiago',
+    'Santa Cruz',
     'Florida',
   ])
     out[q] = (await g.localPlaces(q, 6)).map(o => ({ name: o.name, sub: o.sub, sure: !!o.sure, box: o.box, cc: o.cc }));
@@ -192,6 +193,13 @@ check(
   'Bali is not taken for a suburb of Kolkata: the island comes first, and it is asked',
   /Indonesia/.test(first('Bali').sub) && !first('Bali').sure && found.Bali.some(x => /India$/.test(x.sub)),
   found.Bali,
+);
+check(
+  'two towns of one name in one country can be told apart',
+  new Set(found.Bali.map(x => x.name + x.sub)).size === found.Bali.length &&
+    found.Bali.some(x => x.sub === 'near Kolkata, India') &&
+    new Set(found['Santa Cruz'].map(x => x.name + x.sub)).size === found['Santa Cruz'].length,
+  [found.Bali, found['Santa Cruz']],
 );
 check('with its country there is no question', first('Bali, Indonesia').sure, first('Bali, Indonesia'));
 check(

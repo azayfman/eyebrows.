@@ -99,7 +99,9 @@ export function heatOf({ sp = '', bv = null, col = null, v, d }, { fit = 0, line
   if (isHot) {
     // above 20,000 K the colour hardly changes any more, so a small difference means nothing
     if (dust < 0.35 && !(seen < 11000 && sort === 'A' && votes < 0)) return yes(type);
-    if ((votes < 0 && /^[AFGKM]$/.test(sort)) || votes <= -4) return yes(seen);
+    // (a hot star with glowing gas around it is often newborn and hides in its own dust: then Gaia has to see cool lines, not only red light)
+    const veiled = /^[OB][^+/]*e/.test(sp) && !lines && !(fit && gap(fit, seen) < NEAR);
+    if ((votes < 0 && /^[AFGKM]$/.test(sort)) || votes <= -4) return veiled ? no(seen) : yes(seen);
     if (d < 100 && dust > 0.8) return yes(seen); // there is no such dust so near to us
     return !/^(e?sd|usd)/.test(sp) && bare > ordinary(type) + 1.7 ? no(seen) : yes(type);
   }

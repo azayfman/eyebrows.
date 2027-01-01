@@ -363,7 +363,10 @@ const jobs = [
     check('most of the height is the map', tabs.y - top.bottom > 200, [top, tabs]);
     // the card of what was chosen takes the height there is
     await p.evaluate(() => S.go({ lat: 10, lon: 10, name: 'Exampletown', sub: 'Somewhere', zoom: 9 }));
-    await until(p, () => document.querySelector('.nearhere [data-id=quakes]'));
+    await until(
+      p,
+      () => document.querySelector('.nearhere [data-id=quakes]') && !document.querySelector('.side.r').getAnimations().length, // it slides in
+    );
     const card = await p.evaluate(() => {
       const r = document.querySelector('.side.r').getBoundingClientRect(),
         q = document.querySelector('.nearhere [data-id=quakes]').getBoundingClientRect();

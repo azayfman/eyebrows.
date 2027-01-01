@@ -91,7 +91,7 @@ const jobs = [
       parts.filter(x => x === 'past').length === 0 && parts.filter(x => x === 'ahead').length === 2,
       d.paths,
     );
-    check('every place has its name', d.paths.filter(x => x.part === 'time').length === 4, d.paths);
+    check('every place has its name', d.paths.filter(x => x.label).length === 4, d.paths);
     check(
       'the address holds this view, for a bookmark, though nobody has touched the map yet',
       await until(p, () => p.evaluate(() => /^#\/map\/world\/@\d[\d.]*,-?[\d.]+,[\d.]+z\?.*mycase/.test(location.hash))),

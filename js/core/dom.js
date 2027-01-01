@@ -255,6 +255,31 @@ export function table(cols, rows, { onpick, max = 400, label } = {}) {
   return h('div', { class: 'wrap' }, h('table', { class: 'tbl', 'aria-label': label }, h('thead', h('tr', head)), body), more);
 }
 export const spinner = (t = 'Loading…') => h('p', { class: 'note' }, h('span', { class: 'spin' }), ' ', t);
+/* Messages stand at the foot of the page, and so do fields and answers: those marked with data-clear stay free, now and when they open
+   or grow while a message is there. */
+const keepClear = () => {
+  const box = $('#toasts'),
+    at = () => box.getBoundingClientRect();
+  if (!at().height) return;
+  box.style.bottom = '100px'; // what a pixel is here: the box can be zoomed
+  const up = at().bottom;
+  box.style.bottom = '';
+  const b = at(),
+    px = (innerHeight - up) / 100 || 1;
+  let y = b.bottom;
+  for (const r of [...document.querySelectorAll('[data-clear]')]
+    .map(x => x.getBoundingClientRect())
+    .sort((p, q) => q.top - p.top))
+    if (r.height && r.left < b.right && r.right > b.left && r.top < y + 8 && r.bottom > y - b.height && r.top - 8 - b.height > 0)
+      y = r.top - 8;
+  if (y < b.bottom) box.style.bottom = `${(innerHeight - y) / px}px`;
+};
+let sizes = null,
+  moved = 0;
+const onMove = () => {
+  clearTimeout(moved);
+  moved = setTimeout(keepClear, 120);
+};
 /**
  * A short message. kind 'bad' stays longer and is announced at once, 'stay' waits until it is closed, and is given back. It is shown
  * above any open window. act: { t: word, run } puts a button into it, such as Undo, and gives time to reach it.
@@ -275,9 +300,16 @@ export function toast(t, kind, act) {
     box.showPopover();
   }
   box.append(d);
+  sizes ||= new ResizeObserver(keepClear);
+  for (const x of [box, ...document.querySelectorAll('[data-clear]')]) sizes.observe(x);
+  addEventListener('scroll', onMove, { capture: true, passive: true });
+  keepClear();
   const drop = () => {
     d.remove();
-    if (!box.childElementCount && box.matches?.(':popover-open')) box.hidePopover();
+    if (box.childElementCount) return;
+    sizes.disconnect();
+    removeEventListener('scroll', onMove, { capture: true });
+    if (box.matches?.(':popover-open')) box.hidePopover();
   };
   if (stay) return d; // a tap beside its button must not lose it
   d.addEventListener('click', drop);

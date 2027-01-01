@@ -486,7 +486,7 @@ export function graphTab() {
     sureOf = n => (best(n) ? G.sureName(best(n)) : 'No link');
 
   /* ---- kinds, legend and possible duplicates ---- */
-  const chipB = h('div', { class: 'chips' }),
+  const chipB = h('div', { class: 'chips', 'data-clear': '' }),
     dupB = h('span');
   let pairs = [];
   function chips() {
@@ -638,7 +638,7 @@ export function graphTab() {
       placeholder: 'Ask about this graph: how are A and B connected?',
       'aria-label': 'Ask about this graph',
     }),
-    qa = h('div', { class: 'qa', hidden: true, 'aria-live': 'polite' }),
+    qa = h('div', { class: 'qa', hidden: true, 'aria-live': 'polite', 'data-clear': '' }),
     qhead = t =>
       h(
         'div',
@@ -686,6 +686,7 @@ export function graphTab() {
     'form',
     {
       class: 'ask',
+      'data-clear': '',
       onsubmit: e => {
         e.preventDefault();
         const q = qi.value.trim();

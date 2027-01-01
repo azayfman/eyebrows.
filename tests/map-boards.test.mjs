@@ -214,6 +214,29 @@ const jobs = [
   /* searches and failures on the other boards */
   async () => {
     let kev = 503;
+    const outage = {
+      down: true, // the question about one country
+      rows: url => {
+        const q = new URL(url).searchParams,
+          // how many hours ago it began, how many it lasted, and how deep it was in per cent
+          drop = (cc, datasource, ago, hours, deep) => ({
+            location: 'country/' + cc,
+            start: q.get('until') - ago * 3600,
+            duration: hours * 3600,
+            datasource,
+            score: deep * hours * 60,
+          });
+        return [
+          drop('LS', 'gtr', 30, 10, 37),
+          drop('BI', 'bgp', 100, 50, 6),
+          drop('PR', 'merit-nt', 50, 50, 80),
+          drop('IR', 'gtr', 400, 20, 40),
+          ...['IR', ...Array.from({ length: 24 }, (_, i) => 'Z' + String.fromCharCode(65 + i))].map((c, i) =>
+            drop(c, 'bgp', 240, 240, 1 + i / 2),
+          ),
+        ].filter(x => !q.has('entityCode') || q.get('entityCode').includes(x.location.slice(8)));
+      },
+    };
     const { ctx, p, errs, board } = await start('#/map/internet', {
       'searchcomplete/data.json': () =>
         J({
@@ -243,21 +266,14 @@ const jobs = [
                 { cveID: 'CVE-2026-1', vendorProject: 'Fortinet', product: 'X', vulnerabilityName: 'Y', dateAdded: '2026-12-01' },
               ],
             }),
-      'ioda.inetintel': url =>
-        url.includes('/events')
-          ? { status: 500, body: '' }
-          : J({
-              data: url.includes('/summary')
-                ? [
-                    {
-                      entity: { code: 'LS', name: 'Lesotho' },
-                      scores: { 'bgp.median': 180000, 'gtr.median': 1e3, overall: 18e7 },
-                    },
-                    { entity: { code: 'BI', name: 'Burundi' }, scores: { 'bgp.median': 9000, overall: 9000 } },
-                    { entity: { code: 'PR', name: 'Puerto Rico' }, scores: { 'merit-nt.median': 8e5, overall: 8e5 } },
-                  ]
-                : [],
-            }),
+      'ioda.inetintel': url => {
+        if (/entityCode=/.test(url)) return outage.down ? { status: 500, body: '' } : J({ data: outage.rows(url) });
+        if (url.includes('/events')) return J({ data: outage.rows(url) });
+        const q = new URL(url).searchParams,
+          secs = q.get('until') - q.get('from'),
+          bgp = { datasource: 'bgp', from: +q.get('from'), step: 86400, values: Array(Math.ceil(secs / 86400)).fill(500) };
+        return secs < 100 * 86400 ? J({ data: [[bgp]] }) : { status: 400, body: '{"error":"less than 100 days"}' };
+      },
     });
     check(
       'a part of a board that did not load is named',
@@ -265,12 +281,36 @@ const jobs = [
       await board.innerText(),
     );
     check(
-      'drops are small or large, not scores of millions',
-      await says(p, /Lesotho\s*Very large, 30 h\s*Burundi\s*Medium, 2 h[\s\S]*Only in background traffic.*Puerto Rico/),
+      'drops say how deep they were and how long they lasted in the period',
+      await says(p, /last 7 days\s*Lesotho\s*Large, 37% for 10 h\s*Burundi\s*Medium, 6% for 50 h[\s\S]*Only in background traffic.*Puerto Rico/),
+      await board.innerText(),
+    ); // prettier-ignore
+    const long = await p.evaluate(() => [...document.querySelectorAll('.board .bars .b')].map(b => parseFloat(b.style.width)));
+    check('and their bars go up in steps', long.join() === '75,50', long);
+    check(
+      'what very many countries have at one moment is not in the list, and that is told',
+      await says(p, /Left out: 25 countries that fell by 1 to 13% together with many others/),
       await board.innerText(),
     );
-    const long = await p.evaluate(() => [...document.querySelectorAll('.board .bars .b')].map(b => parseFloat(b.style.width)));
-    check('and their bars go up in steps', long.join() === '100,50', long);
+    outage.down = false;
+    await board.getByRole('button', { name: '90 days' }).click();
+    check(
+      'nor among the drops of one country',
+      await says(p, /Started[\s\S]*20 h[\s\S]*40%[\s\S]*Large[\s\S]*Left out: 1 drop that many countries had/),
+      await board.innerText(),
+    );
+    await board.getByRole('button', { name: '1 year' }).click();
+    check(
+      'the signals of a year are asked for in parts',
+      (await says(p, /Past drops here, last year/)) &&
+        /Routes announced/.test(await board.innerText()) &&
+        !/signals did not load/.test(await board.innerText()),
+      await board.innerText(),
+    );
+    check(
+      'a longer period says how far back all countries can be compared',
+      await says(p, /anywhere, last 28 days\s*IODA lists/),
+    );
     await board.getByRole('tab', { name: 'Censorship' }).click();
     await says(p, /No end given/);
     const began = await p.evaluate(() =>

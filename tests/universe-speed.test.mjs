@@ -91,6 +91,7 @@ check('one level more only where it would still be quick', room(3, 'medium', 'hi
   await tick();
   const n = asked.length;
   F.load('more', 'json').then(() => got.push('more'));
+  F.load('web', 'json', 'soon').then(() => got.push('web'));
   await tick();
   check('nothing is fetched while nobody looks', asked.length === n && !F.state.busy.length, F.state);
   F.pause(false);
@@ -98,7 +99,13 @@ check('one level more only where it would still be quick', room(3, 'medium', 'hi
     await tick();
     asked.forEach(x => x.end());
   }
-  check('and afterwards everything arrives', got.sort().join() === 'big1,big2,big3,first,mars,more' && F.due === F.done, got);
+  const order = asked.slice(n).map(x => x.name);
+  check(
+    'what one flies to comes before the other catalogues',
+    order.indexOf('web') > order.indexOf('more') && order.indexOf('web') < order.indexOf('big1'),
+    order,
+  );
+  check('and afterwards everything arrives', got.sort().join() === 'big1,big2,big3,first,mars,more,web' && F.due === F.done, got);
   globalThis.fetch = real;
 }
 

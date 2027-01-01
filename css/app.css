@@ -939,7 +939,7 @@ label.ck {
   z-index: 90;
   pointer-events: none;
   width: max-content;
-  max-width: 92vw;
+  max-width: min(92vw, 620px);
 }
 #toasts div {
   background: linear-gradient(150deg, #54398a, #372655);
@@ -1421,6 +1421,18 @@ select.found {
   font: 12px var(--mono);
 }
 .pill.all {
+  font-weight: 600;
+}
+/* not a layer but a place from another part of the app, which the map can go to */
+.pill.hot {
+  display: block;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--gem);
+  border-color: #a577ee66;
+  color: #fff;
   font-weight: 600;
 }
 .pill:disabled {

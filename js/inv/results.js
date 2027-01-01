@@ -4,6 +4,7 @@ import { kindName, clean } from './model.js';
 import { byId, outs } from './lookups.js';
 import { short } from './ask.js';
 import { PICK } from './companies.js';
+import { differ } from './kinds.js';
 import { put2graph } from './desk.js';
 // The Results panel of the searching screens: what each lookup found, in a fixed order, before any of it goes on the graph.
 const SURE = { 3: ['Certain', 'good'], 2: ['Likely', ''], 1: ['Name match only', 'warn'] };
@@ -95,20 +96,37 @@ export function results(title) {
 
   function add(l) {
     G.step();
-    const n = G.add(root.kind, root.label, { lat: root.lat, lon: root.lon, by: title });
+    const had = new Set(G.M.c.nodes.map(x => x.id)),
+      // what is known about it decides which one of this name in the case is meant, or that it is none of them
+      n = G.add(root.kind, root.label, { lat: root.lat, lon: root.lon, by: title, like: known(), far: 30 }),
+      of = new Map(); // lookup -> the item that its answer is about
     for (const [k, v] of filled(root.given)) G.putFact(n, k, v, chosen.src);
-    // every detail keeps its source, and two sources that disagree both keep theirs
-    for (const id of ids) for (const [k, v] of found.get(id)?.facts || []) G.putFact(n, k, v, byId(id).src);
+    for (const id of ids) {
+      const facts = Object.fromEntries(found.get(id)?.facts || []),
+        other = differ(n, { kind: n.kind, facts }); // two sources can mean two of one name
+      if (other && l.length && !l.some(r => r.id === id)) continue;
+      const m = other ? G.add(root.kind, root.label, { by: title, like: facts }) : n;
+      // every detail keeps its source, and two sources that disagree both keep theirs
+      for (const [k, v] of Object.entries(facts)) G.putFact(m, k, v, byId(id).src);
+      G.dropTwins(m);
+      of.set(id, m);
+    }
     const touched = new Set();
     for (const r of l) {
-      put2graph(n, { items: [r.i] }, { src: r.src, id: r.id }, { asked: true });
+      put2graph(of.get(r.id) || n, { items: [r.i] }, { src: r.src, id: r.id }, { asked: true });
       r.g.on.add(r.key);
       touched.add(r.id);
     }
     G.changed();
     // a search may find details of the thing itself and nothing linked to it
     G.log(`${title}: ${l.length ? plural(l.length, 'result') + ' for ' : ''}${n.label} put on the graph`);
-    toast(l.length ? `${plural(l.length, 'item')} added to the graph` : `${n.label} added to the graph, with its details`);
+    const twin = !had.has(n.id) && G.namesakes(n).find(x => had.has(x.id)),
+      said = l.length ? `${plural(l.length, 'item')} added to the graph` : `${n.label} added to the graph, with its details`;
+    toast(
+      twin
+        ? `${said}. Another item of this name is in the case already: ${G.nameOf(twin)}. If both are one, join them on the graph.`
+        : said,
+    );
     drawHead();
     for (const id of touched) drawGroup(id);
   }

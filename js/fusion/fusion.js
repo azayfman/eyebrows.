@@ -39,6 +39,8 @@ import {
   magOf,
   mergeQuakes,
   nameOf,
+  outlets,
+  reach,
   rhythmOf,
   short,
   sureOf,
@@ -86,7 +88,9 @@ export async function fusion() {
       items: [], // all that count: what has happened, newest first, then what is planned, soonest first
       back: [], // entries too old or too small to count. The search and the analyst still find them
       told: null, // stories: items of several sources about the same event. Worked out by told() when something shows them
-      state: {}, // feed -> { busy, n, at, err, late, from: outlet -> since when its headlines are complete, quiet: newest entry, when old }
+      // feed -> { busy, n, at, err, late, from: outlet -> since when its headlines are complete, quiet: newest entry, when old,
+      // flown: false when only the launches to come could be read, a time when those that have flown are an older copy }
+      state: {},
       at: 0,
       tab: pref('fus.tab', 'over'), // arrange() goes back to the overview when this screen has no such tab
       subject: '',
@@ -107,13 +111,15 @@ export async function fusion() {
   /* ---- visits: what was there last time ----
      known: every item seen so far, by source. base: what was known when this visit began. Each source is kept apart, so one
      that fails today does not make all its old items look new tomorrow. */
-  const KEYS = 2; // raise when keyOf() changes
+  const KEYS = 3; // raise when keyOf() changes, or a source gives more than before
   const readSeen = () => {
     const v = pref('fus.seen');
     if (!v || Array.isArray(v) || !v.known) return { v: KEYS, known: {}, base: null, last: 0 };
     if (v.v !== KEYS) {
-      // these lists were noted under other keys. Forgetting them is better than calling all of them new
-      for (const o of [v.known, v.base?.feeds || {}]) for (const id of ['gdacs', 'volcanoes', 'quakes']) delete o[id];
+      // these lists were noted under other keys, or without the launches that have flown. Forgetting them is better than calling
+      // all of them new
+      const ids = [...(v.v === 2 ? [] : ['gdacs', 'volcanoes', 'quakes']), 'launches'];
+      for (const o of [v.known, v.base?.feeds || {}]) for (const id of ids) delete o[id];
       v.v = KEYS;
     }
     return v;
@@ -274,6 +280,7 @@ export async function fusion() {
         at: now,
         late: got.old || (e?.updated && isLate(e) ? e.updated : null),
         from: file === 'news' ? await since(l) : null,
+        flown: got.flown,
       };
       return learn(id, l);
     } catch (e) {
@@ -284,13 +291,15 @@ export async function fusion() {
       gather();
     }
   }
-  /** Since when the headlines of each outlet are complete. A copy made before this was noted only shows how far back it goes. */
+  /**
+   * Since when the headlines of each outlet in this list are complete. Outlets that only stand in the copy, such as the central banks,
+   * are not read here and so do not count. A copy made before this was noted only shows how far back it goes.
+   */
   async function since(l) {
-    const f = (await snap('news').catch(() => null))?.from;
-    if (f) return f;
-    const out = {};
-    for (const x of l) if (!out[x.src] || x.at < Date.parse(out[x.src])) out[x.src] = new Date(x.at).toISOString();
-    return out;
+    const f = (await snap('news').catch(() => null))?.from || {},
+      oldest = {};
+    for (const x of l) oldest[x.src] = Math.min(oldest[x.src] ?? Infinity, x.at);
+    return Object.fromEntries(Object.entries(oldest).map(([k, t]) => [k, f[k] || new Date(t).toISOString()]));
   }
   const where = x => {
     if (x.cc?.length) return [...new Set(x.cc.map(c => land.name(c)))];
@@ -517,28 +526,52 @@ export async function fusion() {
     so = h('div', { role: 'status' });
   const search = () => {
     const q = sq.value.trim(),
-      terms = searchTerms(q, land, { typing: true });
+      every = [...S.items, ...S.back],
+      terms = searchTerms(q, land, { typing: every });
     if (q.length < 2 || !terms.length) return set(so);
     const { all, some } = searchItems(S.items, terms),
-      older = searchItems(S.back, terms).all,
-      miss = gaps(S.state, S.off);
+      old = searchItems(S.back, terms),
+      // words that stand nowhere at all, often a typing error
+      none = terms.filter(t => !every.some(t.test)),
+      quoted = l => l.map(t => `“${t.say}”`).join(' and '),
+      trades = terms.filter(t => t.trade),
+      miss = missing(),
+      many = terms.length > 1,
+      head = all.length
+        ? `${plural(all.length, 'result')}${many ? ' with all the words' : ''}${all.length > 1 ? ', newest first' : ''}`
+        : `Nothing${old.all.length ? ' recent' : ''}${many ? ' has all the words' : ''}`;
     set(
       so,
       h(
         'p',
         { class: 'fine' },
-        `${!all.length && older.length ? 'Nothing recent' : plural(all.length, 'result')}${terms.length > 1 ? ' with all the words' : ''}${all.length > 1 ? ', newest first' : ''}.${miss.length ? ` ${plural(miss.length, 'source')} could not be searched.` : ''}`,
+        [
+          `${head}.`,
+          none.length && many && `No item has ${quoted(none)}.`,
+          ...trades.map(t => `“${t.say}” also finds victims in the line of business “${t.trade}”.`),
+          miss.length && `${plural(miss.length, 'source')} could not be searched.`,
+        ]
+          .filter(Boolean)
+          .join(' '),
       ),
-      feedList(all, 'find ' + q, 30),
-      older.length > 0 && [
-        h('h3', `Older or small, ${num(older.length)}`),
+      all.length > 0 && feedList(all, 'find ' + q, 30),
+      old.all.length > 0 && [
+        h('h3', `Older or small, ${num(old.all.length)}`),
         h('p', { class: 'fine' }, 'From more than 90 days ago, or earthquakes below M 4.5.'),
-        feedList(inOrder(older), 'old ' + q, 6),
+        feedList(inOrder(old.all), 'old ' + q, 6),
       ],
       some.length > 0 && [
         h('h3', `With only some of the words, ${num(some.length)}`),
         feedList(some, 'some ' + q, all.length ? 6 : 14),
       ],
+      // the last resort, so that the page is never empty while something fits
+      !all.length &&
+        !old.all.length &&
+        !some.length &&
+        old.some.length > 0 && [
+          h('h3', `Older or small, with only some of the words, ${num(old.some.length)}`),
+          feedList(old.some, 'oldsome ' + q, 14),
+        ],
     );
   };
   sq.oninput = debounce(search, 200);
@@ -593,7 +626,7 @@ export async function fusion() {
   let writing = false,
     failed = false;
   const lines = () => assess(S.items, S.state, S.off, told()),
-    missing = () => gaps(S.state, S.off);
+    missing = () => gaps(S.state, S.off).filter(m => !m.part);
   /** What the overview says, as text. The labels stay in, also when it is read aloud. */
   const asText = loud => {
     const miss = gapText(S.state, S.off),
@@ -615,7 +648,7 @@ export async function fusion() {
       l = S.items.filter(x =>
         x.at > now
           ? x.at < now + 7 * DAY
-          : now - x.at < (['news', 'aid', 'cyber', 'gdelt', 'ransom', 'quakes'].includes(x.feed) ? 3 : 30) * DAY,
+          : now - x.at < (['news', 'aid', 'cyber', 'gdelt', 'ransom', 'quakes', 'launches'].includes(x.feed) ? 3 : 30) * DAY,
       );
     return { ...digest(l, S.state, S.off, isNew, { limit: 200000 }), all: S.items.length };
   }
@@ -731,8 +764,9 @@ export async function fusion() {
     O.cost.textContent = d
       ? `For Claude: ${d.used === d.all ? `all ${num(d.all)} items` : `${num(d.used)} of the ${num(d.all)} items, the newest of each list,`} are sent to Anthropic with your key, ${estimate(d.text.length)}.`
       : '';
-    const from = (S.state.news || S.state.aid || S.state.cyber)?.from,
-      r = rhythmOf(S.items, from);
+    const from = outlets(S.state, S.off),
+      r = rhythmOf(S.items, from),
+      less = reach(from).short;
     set(
       O.charts,
       h(
@@ -768,7 +802,7 @@ export async function fusion() {
         h(
           'p',
           { class: 'fine' },
-          `In all lists except the rocket launches.${small.matches ? '' : ' Press a name to see its items.'}`,
+          `In all lists except the rocket launches.${less ? ' ' + less : ''}${small.matches ? '' : ' Press a name to see its items.'}`,
         ),
       ),
     );
@@ -913,14 +947,14 @@ export async function fusion() {
         h(
           'p',
           { class: 'note' },
-          'Items of the last three days that seem to be about the same event: headlines that share several rare words or names, and measurements of the same kind in the same place. This is worked out by a computer. It is a reason to look, not proof.',
+          'Items collected from the last three days that seem to be about the same event: headlines that share several rare words or names, and what other lists say about it. This is worked out by a computer. It is a reason to look, not proof.',
         ),
         G.length ? some(G, 'links', 20) : h('p', { class: 'note' }, 'No story in more than one source right now.'),
         h('h3', `By country, ${num(C.length)}`),
         h(
           'p',
           { class: 'note' },
-          'Everything of the last three days that names a country. These items need not have anything to do with each other.',
+          'Everything collected from the last three days that names a country. These items need not have anything to do with each other.',
         ),
         some(C, 'lands', 12),
       ];
@@ -1158,6 +1192,31 @@ export async function fusion() {
       }).text;
     return { items, ids: new Set(items.map(x => x.id0)), data, cost: price(data.length, { written: 1500 }) };
   }
+  /**
+   * Keeps the start of an answer in sight while it is being written: as far up as it goes, with the Stop button in view, and at the
+   * top once it is long enough. Whoever scrolls in the meantime is left alone. Gives a function that ends it.
+   */
+  let letGo = () => {};
+  function follow(el) {
+    letGo();
+    const box = small.matches ? first.parentElement : cp.body, // on a phone the whole screen moves, not the panel
+      place = () => {
+        const over = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+        box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - over;
+      },
+      size = new ResizeObserver(place),
+      hands = ['wheel', 'touchmove', 'pointerdown', 'keydown'],
+      stop = () => {
+        size.disconnect();
+        for (const t of hands) box.removeEventListener(t, stop);
+      };
+    for (const t of hands) box.addEventListener(t, stop, { passive: true });
+    size.observe(el);
+    size.observe(box);
+    place();
+    letGo = stop;
+    return stop;
+  }
   const askC = btn('', () => say(ci.value, true), 'sm'),
     askRow = h('div', { class: 'row askc' }, askC);
   /** The price on the button is that of the question in the box. */
@@ -1167,14 +1226,19 @@ export async function fusion() {
     if (on) askC.textContent = `Ask Claude instead, ${material(ci.value || 'What matters most today?').cost}`;
   }
   ci.addEventListener('input', debounce(offer, 300));
-  async function claude(q, m) {
+  /** m: where the answer goes. turn: what should stand at the top of the box with it. */
+  async function claude(q, m, turn = m) {
     if (claudeBusy()) return toast('Claude is still writing another answer. Wait for it, or stop it first.', 'bad');
-    const d = material(q);
-    const r = await run(m, {
-      task: `${q}\n\n(Asked at ${new Date().toISOString().slice(0, 16)}Z. Answer in at most 170 words and name the sources.)`,
-      data: d.data,
-      history: talk.hist.slice(-6),
-    });
+    const d = material(q),
+      asked = run(m, {
+        task: `${q}\n\n(Asked at ${new Date().toISOString().slice(0, 16)}Z. Answer in at most 170 words and name the sources.)`,
+        data: d.data,
+        history: talk.hist.slice(-6),
+      }),
+      end = follow(turn),
+      r = await asked;
+    // once more when the finished answer has its full size
+    requestAnimationFrame(() => requestAnimationFrame(end));
     if (r?.done) {
       talk.hist.push({ role: 'user', content: q }, { role: 'assistant', content: r.text });
       Object.assign(talk, { items: d.items, ids: d.ids, data: d.data, at: Date.now() });
@@ -1191,10 +1255,8 @@ export async function fusion() {
     const m = h('div', { class: 'msg' }),
       turn = h('div', { class: 'turn' }, h('div', { class: 'msg me' }, q), m);
     chat.append(turn);
-    if (paid) {
-      turn.scrollIntoView({ block: small.matches ? 'start' : 'nearest' });
-      return claude(q, m);
-    }
+    if (paid) return claude(q, m, turn);
+    letGo(); // the newest answer is the one to read
     const a = analyst(q, view()),
       ai = h('div', { class: 'viaclaude' });
     set(

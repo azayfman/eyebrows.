@@ -268,6 +268,11 @@ const computer = async () => {
      return out;`,
   );
   const first = w => towns[w][0]?.join(' ') || '';
+  const byNumber = await uni(
+    p,
+    `const out = []; for (const w of ['90377', 'Asteroid 136199', '136,108', '1 Ceres', '50000 Quaoar']) out.push((await U.items.search(w, 3))[0]?.name); return out.join();`,
+  );
+  check('a dwarf planet is found by its number', byNumber === 'Sedna,Eris,Haumea,Ceres,Quaoar', byNumber);
   check('Kourou is found', /^town:5.16.* Kourou town$/.test(first('Kourou')) && towns.guiana[1] === 'French Guiana', [
     towns.Kourou,
     towns.guiana,

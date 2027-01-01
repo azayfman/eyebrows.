@@ -130,7 +130,7 @@ const FAMOUS = {
 // prettier-ignore
 const OWNER = {
   US: 'the United States', PRC: 'China', CIS: 'Russia or the Soviet Union', UK: 'the United Kingdom', FR: 'France', JPN: 'Japan', IND: 'India', ESA: 'the European Space Agency',
-  GER: 'Germany', CA: 'Canada', IT: 'Italy', SKOR: 'South Korea', SPN: 'Spain', AUS: 'Australia', BRAZ: 'Brazil', ARGN: 'Argentina', ISRA: 'Israel', TURK: 'Türkiye', UAE: 'the United Arab Emirates',
+  GER: 'Germany', CA: 'Canada', IT: 'Italy', SKOR: 'South Korea', SPN: 'Spain', AUS: 'Australia', BRAZ: 'Brazil', ARGN: 'Argentina', ISRA: 'Israel', TURK: 'Turkey', UAE: 'the United Arab Emirates',
   SES: 'SES', ITSO: 'Intelsat', EUTE: 'Eutelsat', IM: 'Inmarsat', GLOB: 'Globalstar', ORB: 'Orbcomm', IRID: 'Iridium', O3B: 'O3b Networks', ISS: 'the partners of the space station', EUME: 'EUMETSAT', NATO: 'NATO',
   LUXE: 'Luxembourg', NETH: 'the Netherlands', NOR: 'Norway', SWED: 'Sweden', FIN: 'Finland', DEN: 'Denmark', POL: 'Poland', SING: 'Singapore', INDO: 'Indonesia', THAI: 'Thailand', MALA: 'Malaysia', EGYP: 'Egypt', SAUD: 'Saudi Arabia', MEX: 'Mexico', FRIT: 'France and Italy', CHBZ: 'China and Brazil', IRAN: 'Iran', UKR: 'Ukraine', SWTZ: 'Switzerland', BEL: 'Belgium', AB: 'Arabsat', ROC: 'Taiwan', NZ: 'New Zealand', TBD: '',
 };

@@ -1,4 +1,5 @@
 // Small DOM and formatting helpers. Remote text always goes in as text nodes, never as HTML.
+import { landName } from './lands.js';
 export function h(tag, attrs, ...kids) {
   const el = tag.startsWith('svg:')
     ? document.createElementNS('http://www.w3.org/2000/svg', tag.slice(4))
@@ -745,10 +746,5 @@ export const debounce = (f, ms) => {
   };
 };
 export const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
-export const regionName = c => {
-  try {
-    return c ? new Intl.DisplayNames(['en'], { type: 'region' }).of(c) : '';
-  } catch {
-    return c;
-  }
-};
+/** The name of a country by its two letters, as on the cards of the map. What is no such code comes back as it is. */
+export const regionName = c => (c ? landName(c) || c : '');

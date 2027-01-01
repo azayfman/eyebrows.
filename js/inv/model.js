@@ -2,7 +2,7 @@ import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError, casesOpen, caseLock, leaving } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { changes } from './diary.js';
-import { KINDS, clean, keyOf, dateIn, detailKey, numbersOf, agree, differ, given, pairKey } from './kinds.js';
+import { KINDS, clean, keyOf, landLabel, dateIn, detailKey, numbersOf, agree, differ, given, pairKey } from './kinds.js';
 import { spotOf } from './spots.js';
 export { KINDS, kindName, guess, clean } from './kinds.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
@@ -651,13 +651,16 @@ export const byHand = n => n.by === 'You' || !!n.more?.includes('You');
 function match(kind, label, o = {}, from) {
   const m = index(),
     x = { kind, facts: { ...o.like, ...o.facts }, lat: o.lat, lon: o.lon };
-  for (const [t, v] of numbersOf(x.facts, kind)) {
+  const numbers = numbersOf(x.facts, kind);
+  for (const [t, v] of numbers) {
     const n = m.numbers.get(`${kind}|${t}|${v}`)?.find(n => !o.not?.has(n.id));
     if (n) return { n, twins: [] };
   }
-  const like = (m.names.get(nameKey(kind, label)) || []).filter(
-    n => !o.not?.has(n.id) && !differ(n, x, { far: o.far, where: o.where && spotOf }),
-  );
+  // without a number, two in different spots are two whatever else they say: that is quickly told for thousands of one name
+  const elsewhere = n => o.where && !numbers.length && (n.lat == null || x.lat == null) && Array.isArray(spotOf(n, x)),
+    like = (m.names.get(nameKey(kind, label)) || []).filter(
+      n => !o.not?.has(n.id) && !elsewhere(n) && !differ(n, x, { far: o.far, where: o.where && spotOf }),
+    );
   if (kind === 'person' && from?.node && o.by !== 'You') {
     // a register names a person: that is only the one we know when something besides the name says so
     const here = like.find(
@@ -808,6 +811,7 @@ export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon,
   if (!KINDS[kind]) kind = 'topic';
   label = clean(kind, label).slice(0, kind === 'url' ? 2000 : 300);
   if (!label) return null;
+  if (kind === 'country' && by !== 'You') label = landLabel(label);
   if (lat == null && kind === 'place' && /\d/.test(label)) [lat, lon] = parseCoords(label) || [];
   if (lat == null || lat === '' || lon == null || lon === '' || !Number.isFinite(+lat) || !Number.isFinite(+lon))
     lat = lon = null;

@@ -1,28 +1,7 @@
 import { fold } from '../core/dom.js';
-import { STATES } from '../core/geo.js';
+import { STATES, commonName } from '../core/geo.js';
 // Finds countries and proper names in headlines, for Fusion Center.
 
-/* Names people know, where the map file has a long or old one. */
-const SHOW = {
-  RU: 'Russia',
-  KR: 'South Korea',
-  KP: 'North Korea',
-  CD: 'DR Congo',
-  CG: 'Republic of the Congo',
-  LA: 'Laos',
-  SZ: 'Eswatini',
-  CV: 'Cape Verde',
-  FM: 'Micronesia',
-  BN: 'Brunei',
-  FO: 'Faroe Islands',
-  GM: 'Gambia',
-  FK: 'Falkland Islands',
-  MO: 'Macau',
-  VI: 'US Virgin Islands',
-  CZ: 'Czechia',
-  AU: 'Australia',
-  ST: 'Sao Tome and Principe',
-};
 /* Capitals and seats of power stand for their country in headlines. Longer names win over shorter ones inside them:
    "South Sudan" is not Sudan and "New Jersey" is not Jersey. A name after "-" is no country at all. */
 const ALIAS = `
@@ -148,6 +127,7 @@ MK|macedonia
 PR|puerto rican
 GS|south georgia
 ST|sao tome
+VI|us virgin islands
 -|new england|indian ocean|west indian|south american|south americans|north american|latin american|central american|south america|north america|latin america|gulf of mexico|guinea pig|guinea pigs|michael jordan|jordan peterson|jim jordan|jordan spieth|jordan pickford|jordan henderson|chad kelly|london, ontario|korean war|vietnam war|french open|spanish flu|german shepherd|cuba gooding|paris hilton|turkey trot|israel adesanya`;
 /* Those of the names above that are a place inside the country and not another name for all of it: asked about Kashmir, nobody
    wants to read about all of India. The states of the USA belong here too. */
@@ -205,7 +185,7 @@ export function countryFinder(list) {
     map = new Map(); // phrase -> display name, or null for a phrase that is no country
   for (const c of list) {
     const code = /^[A-Z]{2}$/.test(c.a2) ? c.a2 : c.n;
-    if (!show.has(code)) show.set(code, SHOW[code] || c.n);
+    if (!show.has(code)) show.set(code, commonName(c));
     const n = show.get(code);
     for (const k of [c.c, ALSO[code]]) if (k) part.set(k, (part.get(k) || new Set()).add(n));
     map.set(strip(c.n).toLowerCase(), n);

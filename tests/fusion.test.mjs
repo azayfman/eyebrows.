@@ -26,7 +26,7 @@ for (const [t, want] of [
   ['Fighting in South Sudan', 'South Sudan'],
   ['Papua New Guinea landslide', 'Papua New Guinea'],
   ['Cholera in Guinea-Bissau', 'Guinea-Bissau'],
-  ['Democratic Republic of the Congo: mpox', 'DR Congo'],
+  ['Democratic Republic of the Congo: mpox', 'Democratic Republic of the Congo'],
   ['Cold turkey for many', ''],
   ['Let us go, say workers', ''],
   ['US strikes on Cuba', 'United States,Cuba'],
@@ -473,8 +473,8 @@ for (const [w, yes, no] of [
 }
 /* a state by its full name is that state and nothing more */
 for (const [q, want] of [
-  ['Democratic Republic of Congo', 'DR Congo'],
-  ['Dem. Rep. Congo', 'DR Congo'],
+  ['Democratic Republic of Congo', 'Democratic Republic of the Congo'],
+  ['Dem. Rep. Congo', 'Democratic Republic of the Congo'],
   ['Republic of Congo', 'Republic of the Congo'],
   ['Congo-Brazzaville', 'Republic of the Congo'],
   ['DPRK', 'North Korea'],

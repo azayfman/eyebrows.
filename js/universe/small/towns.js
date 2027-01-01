@@ -1,7 +1,7 @@
 // Cities and countries of the Earth, and one's own place, for the search and the lists of the universe. They come from the files of the
 // rest of the app (data/cities.json, data/countries.json), which are only fetched when somebody opens the search or one of the lists.
 import { fold, num } from '../../core/dom.js';
-import { STATES, cities, countries, otherNames } from '../../core/geo.js';
+import { STATES, cities, commonName, countries, otherNames } from '../../core/geo.js';
 import { here } from '../../core/here.js';
 import { get as pref } from '../../core/store.js';
 import * as E from '../../astro/ephem.js';
@@ -12,15 +12,15 @@ const ALSO = {
     Washington: ['Washington DC'],
     'United States': ['USA', 'US', 'America'],
     'United Kingdom': ['UK', 'Great Britain', 'Britain', 'England', 'Scotland', 'Wales'],
-    'Republic of Korea': ['South Korea', 'Korea'],
-    'Dem. Rep. Korea': ['North Korea'],
+    'South Korea': ['Korea'],
     Turkey: ['Türkiye'],
+    Myanmar: ['Burma'],
+    Eswatini: ['Swaziland'],
+    Macao: ['Macau'],
+    "Côte d'Ivoire": ['Ivory Coast'],
     Netherlands: ['Holland'],
   },
   COLOUR = '#cfe0b8',
-  // for places that are no country of their own in the list, such as French Guiana
-  NAMES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' }),
-  country = code => (/^[A-Z]{2}$/.test(code) && NAMES.of(code)) || '',
   clean = s => s.slice(0, 80);
 // Names in everyday use that small asteroids or villages bear as well: who types one of these means the large town
 const USUAL = new Set(
@@ -139,15 +139,17 @@ export function towns(U, onGround) {
 
   U.items.later(async () => {
     const l = await nations(),
-      also = i => ALSO[l[i].n] || [];
+      name = i => commonName(l[i]),
+      // the list has a few by a long name or an older one
+      also = i => [...(ALSO[name(i)] || []), ...(l[i].n === name(i) ? [] : [l[i].n])];
     return source(
       'land',
       l,
       () => 34,
-      i => [l[i].n, ...also(i)],
+      i => [name(i), ...also(i)],
       i => {
         const c = l[i];
-        return item(`land:${c.y},${c.x},${Math.round(wide(c))},${c.n}`, {
+        return item(`land:${c.y},${c.x},${Math.round(wide(c))},${name(i)}`, {
           full: true,
           rank: 34,
           also: also(i),
@@ -164,8 +166,7 @@ export function towns(U, onGround) {
         nations().catch(() => []),
         otherNames().catch(() => new Map()), // without them every town still has its own name
       ]),
-      called = new Map(lands.map(c => [c.a2, c.n])),
-      region = c => [c[1] === 'US' && STATES[c[2]], called.get(c[1]) || country(c[1])].filter(Boolean).join(', '),
+      region = c => [c[1] === 'US' && STATES[c[2]], commonName(c[1])].filter(Boolean).join(', '),
       first = new Set(),
       /** "London" is the largest one, the others are "London, Canada" and "London, Ohio". */
       names = l.map(c => {
@@ -211,12 +212,12 @@ export function towns(U, onGround) {
       seen.add(key);
     });
     // any name of a country -> [its code, the name]
-    const land = new Map([
-      ...BRITISH.map(n => [plain(n), ['GB', n]]),
-      ...lands.flatMap(c =>
-        [c.n, country(c.a2), ...(ALSO[c.n] || [])].filter(n => n && !BRITISH.includes(n)).map(n => [plain(n), [c.a2, n]]),
-      ),
-    ]);
+    const land = new Map();
+    for (const c of [...new Set(l.map(c => c[1]))].map(a2 => ({ a2 })).concat(lands)) {
+      const name = commonName(c);
+      for (const n of [name, c.n, ...(ALSO[name] || [])]) if (n) land.set(plain(n), [c.a2, n]);
+    }
+    for (const n of BRITISH) land.set(plain(n), ['GB', n]);
     /** "London, England", "New York USA", "Cologne, Germany": a town by any of its names, with any name of its country behind it. */
     function abroad(words) {
       const parts = words.split(' ');

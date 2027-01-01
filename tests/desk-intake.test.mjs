@@ -1,5 +1,6 @@
 // Tables and graph files brought into a case: lists from a spreadsheet, GraphML and GEXF of other programs, and what this site has
 // saved itself, which comes back as it was.
+import fs from 'node:fs';
 import { serve, browser, context, open, checks, together, phone } from './lib.mjs';
 const { check, done } = checks('desk-intake'),
   { base, close } = await serve(),
@@ -191,6 +192,30 @@ const whole = async () => {
               beside: 'Place,Address,City,Owner\nTown hall,1 Main Street,York,Acme Ltd\nTown hall,1 Main Street,Leeds,Kite Ltd',
               meetings:
                 'Event,Address,Organisation\nBoard meeting,"Town Hall, York",Acme Ltd\nBoard meeting,"Town Hall, Leeds",Kite Ltd',
+              third:
+                'Building,Address,Owner\nWarehouse,"1 Main Street",Acme Ltd\nWarehouse,"1 Main Street, York",Kite Ltd\nWarehouse,"1 Main Street, Leeds",Beta Ltd',
+              ...Object.fromEntries(
+                [
+                  'City|Valence|Valencia',
+                  'City|Miami|Miami Beach',
+                  'Postcode|N1|N16 5AA',
+                  'Region|North|North East',
+                  'Ville|Lyon|Paris',
+                  'Location|York|Leeds',
+                  'Street address|1 Main Street, York|1 Main Street, Leeds',
+                  'Bundesland|Bayern|Hessen',
+                  'Floor|5|6',
+                ].map(x => {
+                  const [k, a, b] = x.split('|');
+                  return [x, `Building,${k},Owner\nWarehouse,"${a}",Acme Ltd\nWarehouse,"${b}",Kite Ltd`];
+                }),
+              ),
+              houseNo:
+                'Building,Street,House number,City,Owner\nWarehouse,Main Street,5,York,Acme Ltd\nWarehouse,Main Street,7,York,Kite Ltd',
+              nr: 'Building,Straße,Nr.,Ort,Owner\nLager,Hauptstraße,5,Köln,Acme Ltd\nLager,Hauptstraße,7,Köln,Kite Ltd',
+              zips: 'Building,Postcode,City,Owner\nWarehouse,1000,Brussels,Acme Ltd\nWarehouse,1000,Sofia,Kite Ltd',
+              siren: 'Company,SIREN,Owner\nKite SAS,123456789,Acme Ltd\nKite SAS,987654321,Beta Ltd',
+              nacido: 'Name,Fecha de nacimiento,Employer\nJuan Perez,1975-01-02,Acme Ltd\nJuan Perez,1961-02-03,Beta Ltd',
             },
             one: {
               rows: 'Serial number,Company,Owner\n1,Kite Ltd,Acme Ltd\n2,Kite Ltd,Beta Ltd\n3,Other Ltd,Beta Ltd',
@@ -327,6 +352,16 @@ const whole = async () => {
     is(r.twice.fairs, ['Oslo: Acme Ltd', 'Rome: Kite Ltd']),
     r.twice.fairs,
   );
+  /* Two places of one name in a list: “2|…|…” are two addresses, and “1|…|…” is one that is written in two ways. */
+  const pairs = fs.readFileSync(new URL('addresses.txt', import.meta.url), 'utf8').trim().split('\n').map(l => l.split('|')); // prettier-ignore
+  const wrong = await p.evaluate(async pairs => {
+    const { spotOf } = await import('./js/inv/spots.js'),
+      at = v => ({ kind: 'place', facts: { Address: v } }),
+      one = (a, b) => !Array.isArray(spotOf(at(a), at(b)));
+    return pairs.filter(([n, a, b]) => one(a, b) !== (n === '1') || one(b, a) !== (n === '1')).map(x => x.join(' | '));
+  }, pairs);
+  check('two addresses are two places, also when they look alike', !wrong.some(x => x[0] === '2'), wrong);
+  check('and one address in two spellings is one', !wrong.length, wrong);
   check('and one with only the second house finds that one', is(r.twice.houses, ['1 Main Street: Acme Ltd', '5 High Street: Kite Ltd']), r.twice.houses); // prettier-ignore
   check('two places of one name stay two, each with its state', r.towns2.items === 4 && r.towns2.nodes[0][2].State === 'Illinois' && r.towns2.nodes[2][2].State === 'Massachusetts', r.towns2); // prettier-ignore
   check('every position of a ship is kept with its date', r.ship.items === 1 && r.ship.nodes[0][0] === 'vessel' && /^2021-03-23 \(Position 30, 32\.5\); 2021-03-29 \(Position 31, 32\.6\); 2021-04-01$/.test(r.ship.nodes[0][2].Date) && r.ship.nodes[0][2].Lat === 'n/a', r.ship.nodes); // prettier-ignore

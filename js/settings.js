@@ -277,7 +277,8 @@ export function show(at) {
   const whichKeys = names =>
       askKeys(
         'Which one do you want to use?',
-        w => `This tab has another ${w} than the lock.`,
+        w =>
+          `This tab has another ${w} than the lock. If you go on with the one of this tab, it takes the place of the one in the lock the next time you press Save.`,
         names,
         'The one in the lock',
         'The one of this tab',
@@ -291,6 +292,7 @@ export function show(at) {
         'Remove it too',
         'Keep it',
       );
+  let opening = false;
   const unlock = h(
     'form',
     {
@@ -298,8 +300,11 @@ export function show(at) {
       style: { margin: '10px 0' },
       onsubmit: async e => {
         e.preventDefault();
+        if (opening) return; // Enter pressed twice: working out the key takes a moment
+        opening = true;
         const words = e.target.elements[0].value,
           open = await vault.open(words, whichKeys).catch(e => e);
+        opening = false;
         if (open instanceof Error) return toast(open.message, 'bad');
         if (open) {
           // many people use the same words for both

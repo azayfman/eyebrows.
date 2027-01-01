@@ -225,7 +225,7 @@ const SHORT = {
   CAR: 'Central African Republic',
   KPK: 'Khyber Pakhtunkhwa',
   RF: 'Russia',
-  USVI: 'US Virgin Islands',
+  USVI: 'United States Virgin Islands',
 };
 /** The same name the way the lists have it: "Santiago (Chile)" and "Santiago Chile" are "Santiago, Chile", "Mt. Fuji" is Mount Fuji. */
 async function rewritten(q) {

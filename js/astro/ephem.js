@@ -474,6 +474,14 @@ export const angle = (a, b) => {
   const x = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   return Math.atan2(Math.hypot(...x), a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / RAD;
 };
+/** The next day after d on which the Moon is this many degrees ahead of the Sun: 0 is New Moon, 180 is Full Moon. */
+export function nextPhase(d, a) {
+  const day = 360 / 29.530589,
+    off = t => ((((a - moonPhase(t).a) % 360) + 540) % 360) - 180;
+  let t = d + ((((a - moonPhase(d).a) % 360) + 360) % 360) / day;
+  for (let k = 0; k < 6; k++) t += off(t) / day;
+  return t > d ? t : nextPhase(d + 2, a);
+}
 export function moonPhase(d) {
   const s = fromEarth('sun', d),
     m = moonVec(d),

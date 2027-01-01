@@ -31,7 +31,6 @@ export function makePace() {
     wait = 5000,
     next = 0, // no step up before this time
     poor = 0; // signs that only a lower level will do. Three are enough, and one smooth stretch wipes them out
-  const middle = l => [...l].sort((a, b) => a - b)[l.length >> 1];
 
   function judge(t) {
     const l = gaps.sort((a, b) => a - b),
@@ -98,6 +97,8 @@ export function makePace() {
       return poor > 2;
     },
     beat: () => beat,
+    /** What was slow up to now had another reason and says nothing about the device. */
+    excuse: () => (poor = 0),
     /** Nobody looks for a while. The time until the next picture says nothing. */
     rest() {
       drew = false;
@@ -113,8 +114,9 @@ export function makePace() {
       if (counting) {
         counting.push(gap);
         if (counting.length < 8) return;
-        // the first ones may still wait for the last picture, and no screen is slower than 20 a second
-        beat = Math.min(50, middle(counting.slice(3)));
+        // The first ones may still wait for the last picture, and a busy device lets some beats pass: the quick ones show the rhythm. No
+        // screen is slower than 20 a second
+        beat = Math.min(50, counting.slice(3).sort((a, b) => a - b)[1]);
         known = t;
         counting = null;
         this.rest();

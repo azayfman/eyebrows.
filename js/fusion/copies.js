@@ -42,6 +42,7 @@ export const NAMES = {
   news: 'Headlines',
   chokepoints: 'Ships in straits and canals',
   radio: 'Radio stations',
+  launches: 'Rocket launches to come',
   sats: 'Satellites on the map',
   orbiting: 'Everything in orbit',
   craft: 'Paths of spacecraft',

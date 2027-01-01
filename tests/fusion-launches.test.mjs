@@ -404,6 +404,16 @@ for (const [q, want] of [
   ["china's next launch", 'china next launch'],
 ])
   check(`"${q}" in full`, inFull(q).replace(/ +/g, ' ') === want, inFull(q));
+{
+  const a = ask('Launches after January 10 until the end of the month');
+  check(
+    'two limits, the second of them there only once: the year is the right one, and nothing that has flown is listed',
+    /after 10 Jan 2027 until 31 Jan 2027/.test(a.t) &&
+      !/2026|Flown/.test(a.t) &&
+      a.items.every(i => i.at > d(1, 11, 0) && i.at < d(2, 1, 0)),
+    [a.t, a.items.map(i => i.title)],
+  );
+}
 /* ---- times that were not known before ---- */
 const say = t => (t === Infinity ? 'open' : new Date(t).toLocaleDateString('sv'));
 for (const [q, want] of [
@@ -424,6 +434,41 @@ for (const [q, want] of [
   ['next week after tuesday', '2027-01-06 2027-01-11'],
   ['from the 10th to the 20th of next month', '2027-02-10 2027-02-21'],
   ['in march from the 10th on', '2027-03-10 2027-04-01'],
+  // an end that is there only once goes with the beginning right before it, and not with the one a year earlier
+  ['after january 10 until the end of the month', '2027-01-11 2027-02-01'],
+  ['after january 10 and before february 2027', '2027-01-11 2027-02-01'],
+  ['after jan 15 but before the end of january', '2027-01-16 2027-02-01'],
+  ['after january 5 until next friday', '2027-01-06 2027-01-09'],
+  ['after january 10 and before january 20, 2027', '2027-01-11 2027-01-20'],
+  // any two times with a word between them
+  ['between christmas and new year', '2026-12-25 2027-01-02'],
+  ['between boxing day and new years eve', '2027-12-26 2028-01-01'],
+  ['from monday to friday', '2027-01-04 2027-01-09'],
+  ['from tomorrow to the 10th', '2027-01-02 2027-01-11'],
+  // dates in figures
+  ['launches on 7.1.', '2027-01-07 2027-01-08'],
+  ['launches on 8.1', '2027-01-08 2027-01-09'],
+  ['after 31/12/2026', '2027-01-01 open'],
+  ['after 10.01', '2027-01-11 open'],
+  ['on 07/01/2027', '2027-01-07 2027-01-08'],
+  ['on 1/15', '2027-01-15 2027-01-16'],
+  ['before 15.01.27', '2027-01-01 2027-01-15'],
+  ['between 10/01 and 20/01', '2027-01-10 2027-01-21'],
+  ['from 10.1. to 20.1.', '2027-01-10 2027-01-21'],
+  ['above 6.5'],
+  ['earthquakes from 4.5 to 5.5'],
+  ['since 9/11'],
+  ['open 24/7'],
+  ['after 31/13'],
+  // parts of a month, and weeks
+  ['in the first week of january', '2027-01-01 2027-01-08'],
+  ['in the last week of january', '2027-01-25 2027-02-01'],
+  ['in the first two weeks of january', '2027-01-01 2027-01-15'],
+  ['in the week of january 10', '2027-01-04 2027-01-11'],
+  ['the week after next', '2027-01-11 2027-01-18'],
+  ['after this week', '2027-01-04 open'],
+  ['before friday', '2027-01-01 2027-01-08'],
+  ['after the 20th of next month', '2027-02-21 open'],
   ['up to 2000 people killed'],
   ['on the 7th fleet'],
   ['launches jan', '2027-01-01 2027-02-01'],

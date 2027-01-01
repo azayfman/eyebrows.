@@ -1052,6 +1052,10 @@ kbd {
   border-radius: 18px;
   box-shadow: 0 16px 48px #000000b3;
 }
+/* the Universe has a welcome of its own, and its controls stand where this card does */
+body:has(.astro.whole) .hello {
+  display: none;
+}
 .hello p {
   margin: 6px 0 12px;
   color: var(--dim);

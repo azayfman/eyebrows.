@@ -586,14 +586,15 @@ let north; // the cities from south to north
 /**
  * The closest city in the bundled list (places of 15,000 people or more), however far away it is: d is in km, to its middle. In a part
  * of a large city that has a line of its own there, it is that city. Beside a border it is the closest one of the same country, unless
- * that is much further away; then over is the two letters of the country that the place itself is in.
+ * that is much further away; then over is the two letters of the country that the place itself is in. most: nothing when all are further
+ * away than so many km.
  */
-export async function nearestCity(lat, lon) {
+export async function nearestCity(lat, lon, most = Infinity) {
   const [all, part] = await Promise.all([cities(), partOf().catch(() => () => '')]);
   if (north?.length !== all.length) north = [...all].sort((a, b) => a[3] - b[3]);
-  const closest = (fits, most = 1e9) => {
+  const closest = (fits, within = 1e9) => {
       let b,
-        bd = most,
+        bd = within,
         n = 0;
       for (let top = north.length; n < top;) {
         const m = (n + top) >> 1;
@@ -624,6 +625,7 @@ export async function nearestCity(lat, lon) {
       return (next && !(city?.d < 1.5 * next.d) ? next : city) || near;
     },
     near = closest();
+  if (near?.d > most) return;
   let city = cityOf(near);
   // the borders are 2.7 MB, so they are only fetched where they can matter
   let sure = towns && fine && more;

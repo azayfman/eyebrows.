@@ -978,14 +978,20 @@ const stands = await p.evaluate(async l => {
   const spot = async (...at) => {
       const said = await q.evaluate(async at => {
         const c = await (await import(new URL('js/core/geo.js', document.baseURI).href)).nearestCity(...at);
-        return [c.name, c.over || ''].join(' ').trim();
+        return c ? [c.name, c.over || ''].join(' ').trim() : 'none';
       }, at);
       return [said, asked.includes('borderlines.js')].join();
     },
-    inland = [await spot(48.8566, 2.3522), await spot(39.7392, -104.9903), await spot(-33.8688, 151.2093)];
+    // the last one is in the middle of Australia, as cameras ask for it: no town within 100 km
+    inland = [
+      await spot(48.8566, 2.3522),
+      await spot(39.7392, -104.9903),
+      await spot(-33.8688, 151.2093),
+      await spot(-25, 130, 100),
+    ];
   check(
     'a city far from any border is told without the borders, which are large',
-    inland.join('; ') === 'Paris,false; Denver,false; Sydney,false',
+    inland.join('; ') === 'Paris,false; Denver,false; Sydney,false; none,false',
     inland,
   );
   const beside = [await spot(47.553, 7.793), await spot(47.5596, 7.7915), await spot(31.739, -106.487)];

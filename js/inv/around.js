@@ -168,13 +168,17 @@ async function crimes(which, at, r, signal) {
     errs = [],
     got = (
       await Promise.all(
-        use.map(s => {
-          const days = live ? (s.hours ? 2 : 1) : s.coarse === 'month' ? DAYS : DAYS + s.lag;
-          return reports(s, signal, days, { at, km: Math.max(r, s.wide || 0) }).catch(e => {
+        use.map(async s => {
+          const days = live ? (s.hours ? 2 : 1) : s.coarse === 'month' ? DAYS : DAYS + s.lag,
+            km = Math.max(r, s.wide || 0); // where little happens, a small circle would seldom hold anything
+          try {
+            const g = await reports(s, signal, days, { at, km });
+            return { ...g, km, rows: g.rows.map(x => ({ ...x, km })) };
+          } catch (e) {
             if (signal?.aborted) throw e;
             errs.push(`${s.name}: ${inWords(e, s)}`);
             return null;
-          });
+          }
         }),
       )
     ).filter(Boolean);
@@ -186,6 +190,7 @@ async function crimes(which, at, r, signal) {
   rows.sort((a, b) => b.when - a.when);
   return {
     n: rows.length,
+    circles: [...new Set((rows.length ? rows : got).map(x => x.km))].sort((a, b) => a - b),
     newest,
     nearK: Math.min(...rows.map(x => x.k)),
     near: rows.slice(0, 8).map(x => ({ k: x.k, d: details(x, at.name), pos: [x.lon, x.lat] })),
@@ -229,8 +234,13 @@ async function read(r, at, signal) {
     r.err = inWords(e, { id: r.id });
   }
 }
+/** How far around the place a row was counted. Some publishers of crimes and calls are asked about a wider circle than others. */
+export const circleWords = (r, f = dist) => {
+  const [a, b] = r.circles?.length ? [r.circles[0], r.circles.at(-1)] : [r.km, r.km];
+  return !b ? 'at this place' : a === b ? `within ${f(b)}` : `within ${f(a)}, or ${f(b)} where little happens`;
+};
 /* The name a number gets in a case. Kilometres, whatever is shown on screen: a case must not change with a setting. */
-const factName = r => `${r.name}${r.km ? ` within ${r.km} km` : ' here'}${r.id === 'crime' ? `, ${DAYS} days` : ''}`;
+const factName = r => `${r.name} ${r.km ? circleWords(r, k => `${k} km`) : 'here'}${r.id === 'crime' ? `, ${DAYS} days` : ''}`;
 /** What goes to a case from some rows, in the form lookups give: the numbers, and the nearest ones of what is worth an item. */
 export async function found(rows, each = r => r.pick) {
   const items = [],
@@ -364,8 +374,7 @@ export function aroundTab() {
       return k == null ? '' : k < 0.02 ? 'Right here' : dist(k);
     },
     newest = r =>
-      r.next && !r.newest ? `Next: ${day(r.next)}` : r.newest ? ago(r.newest) : r.asOf ? h('span', { class: 'fine' }, `List of ${day(r.asOf)}`) : '', // prettier-ignore
-    where = r => (r.km ? `within ${dist(r.km)}` : 'at this place');
+      r.next && !r.newest ? `Next: ${day(r.next)}` : r.newest ? ago(r.newest) : r.asOf ? h('span', { class: 'fine' }, `List of ${day(r.asOf)}`) : ''; // prettier-ignore
   const one = (r, x) =>
     h(
       'div',
@@ -407,7 +416,7 @@ export function aroundTab() {
             r.name,
           ),
         ),
-        h('td', h('b', num(r.n) + (r.cut ? ' or more' : '')), ' ', h('span', { class: 'fine' }, where(r))),
+        h('td', h('b', num(r.n) + (r.cut ? ' or more' : '')), ' ', h('span', { class: 'fine' }, circleWords(r))),
         h('td', { 'data-t': 'Nearest' }, nearest(r), !r.byDate && h('p', { class: 'fine' }, r.near[0].d.title)),
         h('td', { 'data-t': 'Newest' }, newest(r)),
         h(
@@ -487,7 +496,7 @@ export function aroundTab() {
           [
             none.some(r => r.none) && 'No police or fire service here is known to publish its reports as open data.',
             none.length > none.filter(r => r.none).length &&
-              `Nothing near by in: ${none.filter(r => !r.none).map(r => `${r.name} (${[r.km ? dist(r.km) : 'here', r.only && `only ${r.only} are published`].filter(Boolean).join(', ')})`).join(', ')}.`, // prettier-ignore
+              `Nothing near by in: ${none.filter(r => !r.none).map(r => `${r.name} (${[r.circles ? dist(r.circles.at(-1)) : r.km ? dist(r.km) : 'here', r.only && `only ${r.only} are published`].filter(Boolean).join(', ')})`).join(', ')}.`, // prettier-ignore
             'Many of these lists are kept by volunteers or cover only some countries, so none found does not mean there are none. What is only known for a whole country, such as outbreaks, is on the map.',
           ]
             .filter(Boolean)

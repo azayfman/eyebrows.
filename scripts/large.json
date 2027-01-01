@@ -310,6 +310,7 @@
     "data/lastyear.json 5952890892d7": 246924,
     "data/orbiting.json 2aa1dcc5ca93": 1341003,
     "data/plants.json cbeb648cb607": 290441,
+    "data/sanctions.json 03888650629c": 1494273,
     "data/sanctions.json 11fc362535e6": 1493390,
     "data/sanctions.json 8a63539a2fe3": 1494294,
     "data/sanctions.json ecd4c642946c": 1494475,
@@ -320,10 +321,13 @@
     "data/universe/core/galaxies.json.gz ac81089e3f6d": 402741,
     "data/universe/core/galaxies.json.gz cb8fe4cae1ee": 402988,
     "data/universe/core/stars-hip.bin.gz d74d335e8c64": 1229090,
+    "data/universe/core/stars-hip.bin.gz e38fac82e5b1": 1229107,
+    "data/universe/core/stars-names.json.gz 24cac50f8d19": 438460,
     "data/universe/core/stars-names.json.gz 375fd20d70ac": 435543,
     "data/universe/core/stars-names.json.gz c9113e232265": 435423,
     "data/universe/core/stars-names.json.gz efe6fcb130ee": 435138,
     "data/universe/core/worlds-planets.json.gz 853ddfda6294": 495601,
+    "data/universe/core/worlds-planets.json.gz 9d1a7d28aed5": 495603,
     "data/universe/core/worlds-planets.json.gz f6dc88d70bfe": 495491
   },
   "outside": {}

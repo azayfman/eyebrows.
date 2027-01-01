@@ -3,8 +3,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { jobs } from '../scripts/build-data.mjs';
 import { birthdays, joinedLists, nameKey } from '../scripts/parties.mjs';
+import { saysTheSame } from '../scripts/tongues.mjs';
 import { euSanctions, separated, ukSanctions, unSanctions, usSanctions } from '../scripts/sanctions.mjs';
-import { readings } from '../js/inv/readings.js';
+import { namedBy, readings } from '../js/inv/readings.js';
 import { tooFew } from '../scripts/runner.mjs';
 import { serve, browser, context, open, checks, root } from './lib.mjs';
 const { check, done } = checks('sanctions');
@@ -128,7 +129,8 @@ check(
     body = row('entity'),
     /** How many parties the rows are, and which lists each of them is on. */
     parties = (...l) => joinedLists(l).map(r => [r[0], ...(r[8] || []).map(x => x[0])].join('+')).join(', '); // prettier-ignore
-  const one = [
+  const two = ['7831000122', '1027800000140'], // a tax number and a registration
+    one = [
       ['a birthday written 07 Oct and 7 Oct', who('US', 'PUTIN, Vladimir Vladimirovich', { dob: '07 Oct 1952' }), who('UK', 'Vladimir Vladimirovich PUTIN', { dob: '7 Oct 1952' }), who('EU', 'Vladimir Putin', { dob: '7 Oct 1952' })],
       ['the same birthday and another spelling', who('US', 'MOSKVICHEV, Evgeny Sergeyevich', { dob: '28 Sep 1957' }), who('UK', 'Yevgeny Sergeevich Moskvichyov', { dob: '28 Sep 1957' }), who('EU', 'Evgenij Sergeevich MOSKVICHEV', { dob: '28 Sep 1957' })],
       ['a second birthday that only one list has', who('US', 'EXAMPLE, Ann', { dob: '3 May 1960, 4 Jun 1961, 5 Jul 1962, 6 Aug 1963' }), who('UK', 'Ann Example', { dob: '6 Aug 1963' }), who('EU', 'Ann EXAMPLE', { dob: '3 May 1960' })],
@@ -142,6 +144,14 @@ check(
       ['a name that goes on with a part of it', body('US', 'PRIMAS', { why: 'SDGT', also: ['PRIMAS RESISTANCE MOVEMENT'] }), body('UK', 'Primas including the Al-Sample Brigades', { why: 'Counter-Terrorism' }), body('EU', 'Primas, including Primas-Al-Sample', { why: 'Terrorism' })],
       ['the spelling of the US and of the others', body('US', 'PRIMER DEFENSE RESEARCH ORGANIZATION', { why: 'NPWMD' }), body('UK', 'Primer Defence Research Organisation (PDRO)', { why: 'Iran (Nuclear)' }), body('EU', 'Primer Defence Research Organisation', { why: 'Iran' })],
       ['the legal form in brackets', body('US', 'PRIMER SHIPPING LINES'), body('UK', 'Primer Shipping Lines (Limited Liability Company)'), body('EU', 'Primer Shipping Lines (offshore)')],
+      ['the legal form with dots', body('US', 'PRIMER SHIPPING LINES COMPANY'), body('UK', 'Primer Shipping Lines S.R.L.'), body('EU', 'Primer Shipping Lines, L.L.C')],
+      ['a land and its people', body('US', "IRAN'S PRIMER GUARD CORPS", { why: 'IRGC' }), body('UK', 'Iranian Primer Guard Corps (IPGC)', { why: 'Iran' }), body('EU', 'Iranian Primer Guard Corps', { why: 'Iran' })],
+      ['both numbers, and the name in two languages', body('US', 'JOINT STOCK COMPANY VERKHNY INSTRUMENT MAKING PLANT', { papers: two }), body('UK', 'Aktsionernoe obschestvo Verhnij priborostroitelnyj zavod', { papers: two }), body('EU', 'Акционерное общество верхний приборостроительный завод', { papers: two })],
+      ['both numbers, and a name from before', body('US', 'CLOSED JOINT STOCK COMPANY SPECIAL CONSTRUCTION BUREAU', { papers: two }), body('UK', 'Primerskie zavody', { papers: two }), body('EU', 'Aktsionernoe obschestvo Primerskie zavody', { papers: two })],
+      ['one number, and a translated name', body('US', 'JSC NOVIY REGISTRATOR', { papers: two }), body('UK', "Joint-stock company 'New registrar'", { papers: two.slice(0, 1) }), body('EU', 'Aktsionernoe obschestvo Novyj registrator', { papers: two.slice(1) })],
+      ['one number, and a slip in the other', body('US', 'NOVOPRIMERSK INSTRUMENT MAKING PLANT', { papers: two }), body('UK', 'Novoprimerskij priborostroitelnyj zavod', { papers: two.slice(1) }), body('EU', 'JSC “Refinery”', { papers: ['7831000132', two[1]], also: ['Novoprimersk Instrument-Making Plant'] })],
+      ['one number, and a name of one letter and a number', body('US', 'P7 LIMITED LIABILITY COMPANY', { papers: two, why: 'CYBER4' }), body('UK', 'P7 Limited Liability Company', { papers: two.slice(0, 1) }), body('EU', 'Limited Liability Company P7', { papers: two.slice(1) })],
+      ['one website, and a translated name', body('US', 'PRIMERSKY ELECTRIC EQUIPMENT PLANT', { ids: ['Site pez.example'] }), body('UK', 'Primersky Electrical Equipment Plant', { ids: ['Site pez.example'] }), body('EU', 'Aktsionernoe obschestvo Primerskij elektroapparatnyj zavod', { ids: ['Site pez.example'], also: ['Primersky Electrical Equipment Works'] })],
     ], // prettier-ignore
     apart = [
       ['another tax number', body('US', 'AVTOMATIKA', { papers: ['7831000122'] }), body('EU', 'AVTOMATIKA', { papers: ['7705000011'] })],
@@ -157,6 +167,12 @@ check(
       ['a party and its military wing', body('US', 'PRIMAS', { why: 'SDGT', also: ['PRIMAS SECURITY ORGANIZATION'] }), body('EU', 'Primas Security Organisation', { why: 'Terrorism', also: ['Primas Military Wing'] })],
       ['two ministries that are called alike', body('EU', 'Ministry of Defence (MOD)', { why: 'Syria', also: ['Ministerio de Defensa', 'Ministero della Difesa', 'Verteidigungsministerium des Landes'] }), body('EU', 'Ministry of the Armed Forces', { why: 'North Korea', also: ['Ministry of Defence', 'Ministerio de Defensa', 'Ministero della Difesa', 'Verteidigungsministerium des Landes'] })],
       ['one short form of two names', body('US', 'PRIMER NETWORK (PRN)'), body('EU', 'Plant of River Navigation (PRN)')],
+      ['one number that a list gave to the wrong company', body('US', 'AO NPP PRIMER', { papers: two }), body('EU', 'JSC Rembaza', { papers: two.slice(0, 1) })],
+      ['one number, and a name of which only the sort is the same', body('US', 'PRIMER INSTRUMENT MAKING PLANT', { papers: two }), body('EU', 'Obraztsovyj priborostroitelnyj zavod', { papers: two.slice(0, 1) })],
+      ['one list gives both numbers to two companies', body('US', 'AO NIIPT PRIMER', { papers: two }), body('US', 'AO NII OBRAZETS', { papers: two })],
+      ['one website that many have, such as a messenger', body('US', 'FIRST PRIMER SERVICE', { ids: ['Site t.me'] }), body('EU', 'Obraztsovyj bank', { ids: ['Site t.me'] })],
+      ['one website and two tax numbers', body('US', 'PRIMER TECHNOLOGY CENTER', { ids: ['Site ptc.example'], papers: ['7802170553'] }), body('EU', 'Primerskij tehnologicheskij tsentr', { ids: ['Site ptc.example'], papers: ['7840392660'] })],
+      ['two people with one number', who('US', 'EXAMPLE, Ann', { papers: two }), who('EU', 'Bob SAMPLE', { papers: two })],
     ]; // prettier-ignore
   apart.find(x => /wrong number/.test(x[0]))[1][5] = 'UN99';
   for (const [what, ...l] of one) check(`one party: ${what}`, parties(...l) === 'US+UK+EU', parties(...l));
@@ -178,6 +194,23 @@ check(
     parties(...rivals) === 'US+EU, EU',
     parties(...rivals),
   );
+  // the US has one pair of numbers in two records: the name says which of them the other list means
+  const slip = [body('US', 'AO NIIPT PRIMER', { papers: two }), body('US', 'AO NII OBRAZETS', { papers: two }), body('EU', 'Aktsionernoe obschestvo Nauchno-issledovatelskij institut Obrazets', { papers: two })]; // prettier-ignore
+  check('numbers that one list has twice join by the name', joinedLists(slip).map(r => r[1] + (r[8] ? '+EU' : '')).join() === 'AO NIIPT PRIMER,AO NII OBRAZETS+EU', parties(...slip)); // prettier-ignore
+  for (const [a, b, how] of [
+    ['JOINT STOCK COMPANY CORDIANT', 'Aktsionernoe obschestvo Kordiant', 2],
+    ['LIMITED TRADE DEVELOPMENT CHIMTECH-R', 'Obschestvo s ogranichennoj otvetstvennostju Himteh-r', 1],
+    ['AO NPP RADIY', 'Aktsionernoe obschestvo Nauchno-proizvodstvennoe predprijatie Radij', 2],
+    ['MOSKOVSKII FONDOVYI TSENTR', 'Moscow Stock Center', 2],
+    ['IVK JSC', 'Aktsionernoe obschestvo Informatsionnaja vnedrencheskaja kompanija', 1],
+    ['BANK SAINT PETERSBURG', 'Bank St Petersburg PJSC', 2],
+    ['Scientific Research Institute', 'Nauchno-issledovatelskij institut', 2],
+    ['AO NPP ZVEZDA', 'JSC REMBAZA', 0],
+    ['Constructor LLC', 'toString LLC', 0],
+    ['Novosibirsk Instrument Making Plant', 'Moscow Instrument Making Plant', 0],
+    ['AO', 'OOO', 0],
+  ])
+    check(`“${a}” and “${b}” say ${['something else', 'nearly the same', 'the same'][how]}`, saysTheSame(a, b) === how, saysTheSame(a, b)); // prettier-ignore
   check('no row carries the parts that are only for joining', joinedLists(one[0].slice(1)).every(r => r.length < 10)); // prettier-ignore
   check(
     'birthdays: all of them, and a span of years is no day',
@@ -237,6 +270,8 @@ const file = JSON.parse(await fs.readFile(path.join(root, 'data/sanctions.json')
     ['the Scientific Studies and Research Centre', /^scientific studies and research cent/i, 'entity'],
     ['the Atomic Energy Organisation of Iran', /^atomic energy organi[sz]ation of iran/i, 'entity'],
     ['the Liberation Tigers of Tamil Eelam', /^liberation tigers of tamil/i, 'entity'],
+    ['the Revolutionary Guard Corps of Iran', /^(islamic|iranian) revolutionary guard corps( \(irgc\))?$/i, 'entity'],
+    ['the payment company A7', /^(A7 limited liability company|limited liability company A7)$/i, 'entity'],
   ])
     check(
       `${what} is there once, with all its lists`,
@@ -314,6 +349,46 @@ for (const [q, name, match] of [
     `“${q}” is found as one entry with the lists of the US, the UK and the EU`,
     hit.length === 1 && /OFAC.*UK sanctions list/.test(hit[0].facts.Lists) && /EU/.test(hit[0].facts.Lists),
     items.slice(0, 4).map(i => [i.label, i.facts.Match, i.facts.Lists]),
+  );
+}
+/* a company is asked for by its name, and listed with the sort of company it is */
+for (const q of ['Tupolev', 'PJSC Tupolev', 'Туполев', 'Kalashnikov', 'Transneft', 'MegaFon', 'Cordiant', 'A7']) {
+  const { items } = await ask(q, { kind: 'org' });
+  check(
+    `“${q}” is found, whatever sort of company the list says it is`,
+    items.some(i => /^Full name/.test(i.facts.Match)),
+    items,
+  );
+}
+{
+  const one = file.data.filter(r => r[2] === 'entity' && namedBy(r[1]).length === 1),
+    some = one.filter((_, i) => i % Math.ceil(one.length / 80) === 0),
+    lost = [];
+  for (const r of some) {
+    const { items, note } = await ask(namedBy(r[1])[0], { kind: 'org' });
+    // of more than twelve only the first are shown
+    if (!items.some(i => i.label.endsWith(r[1])) && !/the closest 12/.test(note)) lost.push(r[1]);
+  }
+  check(
+    `companies named by one word are found by it (${some.length} of ${one.length} tried)`,
+    one.length > 1000 && !lost.length,
+    lost,
+  );
+  for (const [name, own] of [
+    ['OBSHCHESTVO S OGRANICHENNOI OTVETSTVENNOSTIU TITUL', 'titul'],
+    ['Aktsionernoe obschestvo Kordiant', 'kordiant'],
+    ['ПУБЛИЧНОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО «ТУПОЛЕВ»', 'туполев'],
+    ['Joint Stock Company “Concern Primer”', 'primer'],
+    ['VOICE OF EUROPE S.R.O.', 'voice europe'],
+    ['Group Ltd', 'group'],
+  ])
+    check(`the name in “${name}” is “${own}”`, namedBy(name).join(' ') === own, namedBy(name));
+  const part = await ask('Radiy', { kind: 'org' }),
+    surname = await ask('Lukashenko', { kind: 'person' });
+  check(
+    'a word that is only a part of longer names is not called “not found”',
+    [part, surname].every(r => r.items.length || (/longer names? on the lists: “/.test(r.note) && !/Not found/.test(r.note))),
+    [part.note, surname.note],
   );
 }
 {

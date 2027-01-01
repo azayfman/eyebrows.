@@ -196,7 +196,12 @@ check(
       'Officer, medic or firefighter in trouble|Ems unit needs assistance',
     left({}, 'dpd dems dfd n tro', 'EMS UNIT NEEDS ASSISTANCE'),
   );
-  const registers = ['SEX OFFENDER REGISTRATION', 'Fail to register - sex offender', 'VIOLATION AFTER INCARCERATION'];
+  const registers = [
+    'SEX OFFENDER REGISTRATION',
+    'Fail to register - sex offender',
+    'VIOLATION AFTER INCARCERATION',
+    'Fail Reg Gain/Lv Resid',
+  ];
   check(
     'registers of offenders are left out for a reason of their own',
     registers.every(t => why(t) === 'register'),
@@ -546,6 +551,31 @@ for (const [from, to] of [
   ['OBSTRUCT CRIMINAL INVEST', 'Obstruct criminal investigation'],
   ['GREAT WESTERN HWY', 'Great western highway'],
   ['RCVD STLN VEH FOR OTHER AGENCY', 'Recovered stolen vehicle for other agency'],
+  // amounts in the signs of the law: they go without the space to the next word, and sums of money are written out
+  ['POSS CONT SUB PEN GRP 1-A AU <20 DFZ IAT', 'Possession controlled substance in a drug-free zone'],
+  ['POSS CONT SUB PEN GRP 2 1G < DFZ', 'Possession controlled substance in a drug-free zone'],
+  ['POSS CONT SUB PEN GRP 1/1-B > OR EQUALS 1G<4G', 'Possession controlled substance'],
+  ['Man Del CS PG 2 or 2A>=4G<400G', 'Making or selling controlled substance'],
+  ['POSS MARIJUANA >2OZ< OR EQUAL 4OZ', 'Possession marijuana'],
+  ['POS CON SUBST OR>1/2 OZ CANBIS', 'Pos con subst or canbis'],
+  ['ILLEGAL DUMPING COMM >5LBS< 200LBS OR >5GAL<200 CFT HSC 365.012(f)(2)', 'Illegal dumping commercial'],
+  ['THEFT FROM BUILDING> OR EQUAL $100<$750 (NOT SHOPLIFT)', 'Theft from building, $100 to $750 (not shoplift)'],
+  ['COLLISION INV DAMAGE TO VEHICLE > OR EQUAL $200', 'Collision inv damage to vehicle, $200 or more'],
+  ['Cybercrime $300 or more but < $1K', 'Cybercrime $300 or more but less than $1K'],
+  ['TBUT OR DISP AUTO $1,000 < $10,000', 'Theft: auto, $1,000 to $10,000'],
+  ['THEFT OF PROP MISLAID $1,000 < $10,000514.050(1)(B) 23476 23H', 'Theft of property mislaid, $1,000 to $10,000'],
+  ['IL SALE MANUF.CONTR DRUGS', 'Il sale make contr drugs'],
+  // a publisher that cuts its titles cuts the sums too
+  ['Auto Theft-Theft prop>=$750<$2', 'Auto Theft-Theft property, $750 or more'],
+  ['FINANCIAL ABUSE ELDERLY >=$30K<$150', 'Financial abuse elderly, $30k or more'],
+  ['Theft cattle/horse/exotic LS<$30', 'Theft cattle / horse / exotic LS'],
+  // one letter with two meanings: a class of crimes in Texas
+  ['ASSAULT C', 'Assault, class C'],
+  ['LOCATION RESTRICT KNIFE CLS C', 'Location restrict knife class C'],
+  ['Invade Privacy, Elec Track Device', 'Invade Privacy, electronic Track Device'],
+  ['THEFT OF PROP (E-BIKE/ELEC SCOOTER)', 'Theft of property (e-bike / electric scooter)'],
+  ['Smoke/Elec Smell Inside', 'Smoke / electrical Smell Inside'],
+  ['Petty Theft (Prior Special Conviction Sex Reg Required), Shoplifting', 'Petty Theft, Shoplifting'],
   // titles that are only known once their short forms are words
   ['theft unauth use of ftd', 'Theft with a bank card'],
   ['MMDP - MISD MARIJUANA DIVERISON PROGRAM', 'Marijuana, a small amount'],
@@ -740,6 +770,22 @@ for (const [from, to] of [
     features = (...rows) => ({ features: rows.map(attributes => ({ attributes, geometry: { x: -83.1, y: 42.36 } })) }),
     where = u => new URL(u).searchParams.get('where');
   let asked = [];
+  const [cold] = await ask('boulder', {
+    get: async () => ({
+      features: [
+        {
+          attributes: {
+            master_incident_number: 'B1',
+            problem: 'Theft C',
+            address: '45XX BROADWAY',
+            response_date: Date.now() - DAY,
+          },
+          geometry: { x: -87.63, y: 41.88 },
+        },
+      ],
+    }),
+  });
+  check('and in Boulder it is a call about something that is over', said(cold.what) === 'Theft, a while ago', cold);
   const crimes = await ask('detroit', {
     get: async u => (
       asked.push(u),
@@ -755,6 +801,60 @@ for (const [from, to] of [
     crimes,
   );
   check('Detroit: what turned out to be nothing is not asked for', /case_status<>'UNFOUNDED'/.test(where(asked[0])), asked);
+  {
+    // its server gives up on an area and a time together, so the newest reports of the whole city are turned over page by page
+    const old = Date.now() - 4000 * DAY,
+      page = (n, oldest, more = true) => ({
+        exceededTransferLimit: more,
+        features: Array.from({ length: 400 }, (_, i) => ({
+          attributes: {
+            incident_entry_id: `${n}-${i}`,
+            report_number: `${n}-${i}`,
+            offense_description: 'ROBBERY',
+            incident_occurred_at: i === 5 ? old : i === 6 ? Date.now() - DAY : Date.now() - oldest * DAY,
+            rms_row_id: 9000 - n * 400 - i,
+          },
+          geometry: i % 2 ? { x: -83.1, y: 42.36 } : { x: -83.1, y: 42.45 }, // every second one 10 km to the north
+        })),
+      }),
+      turned = async (pages, more) => {
+        const asked = [];
+        let q;
+        const s = SOURCES.find(s => s.id === 'detroit'),
+          get = async u => {
+            const p = pages[asked.push(u) - 1];
+            if (p instanceof Error) throw p;
+            return p;
+          },
+          rows = await s
+            .ask((q = question(s, { lat: s.lat, lon: s.lon, km: 5, days: 10, limit: 5000, get, ...more })))
+            .catch(e => e.message);
+        return { rows, asked, q };
+      },
+      full = await turned([page(0, 3), page(1, 8), page(2, 30), page(3, 40)]),
+      half = await turned([page(0, 3), new Error('No answer in time')]),
+      none = await turned([new Error('No answer in time')]),
+      year = await turned([page(0, 300, false)], { days: 400 });
+    check(
+      'Detroit: no area is asked for, each page goes on where the last one ended, and it stops where the time is over',
+      full.asked.length === 3 &&
+        full.asked.every(u => !/geometry=/.test(u) && !/timestamp/.test(where(u))) &&
+        /rms_row_id<8601$/.test(where(full.asked[1])) &&
+        /rms_row_id<8201$/.test(where(full.asked[2])),
+      full.asked,
+    );
+    check(
+      'and only what is in the circle and in the time is left of them, whenever it came in',
+      full.rows.length === 2 * 199 && full.rows.every(r => r.lat === 42.36 && r.when > Date.now() - 11 * DAY) && !full.q.partly,
+      full.rows.length,
+    );
+    check(
+      'a page that does not come is told, and what came before it is shown',
+      half.rows.length === 199 && half.q.partly && none.rows === 'No answer in time',
+      [half.rows.length, none.rows],
+    );
+    check('over a year its area is asked for, which has few rows then', /geometry=/.test(year.asked[0]), year.asked);
+  }
   const la = (nibr_code, nibr_description) => ({
       uniquenibrno: nibr_description,
       nibr_code,
@@ -848,11 +948,16 @@ for (const [from, to] of [
   const squares = Array.from({ length: 209 }, (_, i) => 'BG' + (10 + i)),
     ring = [[[-112.08, 33.44], [-112.07, 33.44], [-112.07, 33.45], [-112.08, 33.44]]], // prettier-ignore
     called = await ask('phoenix', {
-      look: async () => ({ features: squares.map(g => ({ attributes: { GRID_NUMBER: g }, geometry: { rings: ring } })) }),
+      // the table of a new year is looked up in the city's catalogue
+      look: async u =>
+        u.includes('package_show')
+          ? { success: true, result: { resources: [{ name: new Date().getUTCFullYear() + ' Calls for Service', id: 'new' }] } }
+          : { features: squares.map(g => ({ attributes: { GRID_NUMBER: g }, geometry: { rings: ring } })) },
       get: async u => {
         asked.push(u);
-        const names = new URL(u).searchParams.get('sql').match(/BG\d+ */g);
-        return { success: true, result: { records: names.slice(0, 1).map(GRID => ({ INCIDENT_NUM: GRID, GRID, CALL_RECEIVED: '12/22/2026 01:05:00 PM' })) } }; // prettier-ignore
+        const sql = new URL(u).searchParams.get('sql'),
+          names = sql.match(/BG\d+ */g);
+        return { success: true, result: { records: names.slice(0, 1).map(GRID => ({ INCIDENT_NUM: GRID + /FROM "(.*?)"/.exec(sql)[1], GRID, CALL_RECEIVED: '12/22/2026 01:05:00 PM' })) } }; // prettier-ignore
       },
     });
   check(
@@ -2384,6 +2489,12 @@ const jobs = [
     );
     const named = await p.evaluate(async () => (await import('./js/core/here.js')).here().name);
     check('and has a name that other parts and a case can use', named === '45.00000, -100.00000', named);
+    const bar = await p.evaluate(() => location.hash);
+    check('the address, which somebody else may open, names no middle of a map', bar === '#/map/crime/45.0000,-100.0000', bar);
+    await p.evaluate(() => (location.hash = '#/map/crime/40.0000,-100.0000'));
+    check('a place without a name in the address can be looked at', await t.says(/within 1 km of the place in the address/));
+    const other = await p.evaluate(async () => (await import('./js/core/here.js')).here().name);
+    check('and is called by its position elsewhere', other === '40.00000, -100.00000', other);
     await t.ctx.close();
     const no = await start('#/map/crime', {}, { permissions: [] });
     await no.board.getByRole('button', { name: 'Near me' }).click();

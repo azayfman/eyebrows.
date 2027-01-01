@@ -44,7 +44,7 @@ export function groupWords(id, d, props) {
     .filter(x => x[0] && x[1] > 0)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3)
-    .map(([[, one, some = lower(one)], n]) => `${n === total ? 'all' : num(n)} ${some}`);
+    .map(([[, one, some], n]) => `${n === total ? 'all' : num(n)} ${some || lower(typeof one === 'function' ? one() : one)}`);
   return words + (l.length ? (l[0].startsWith('all ') ? ', ' : ': ') + l.join('; ') : '');
 }
 /* A ring divided by share. Its name says what is on it, "ring|#4caf50=20|#ffd54f=4", so each is drawn once, when the map first asks. */
@@ -117,6 +117,7 @@ export function drawer(map) {
     for (const l of layersOf(sid)) map.removeLayer(l.id);
     if (map.getSource(sid)) map.removeSource(sid);
     delete made[sid];
+    edges.delete(sid);
     if (map.getSource(sid + GLOW)) drop(sid + GLOW);
   }
   /** Gives a source new data, or makes it together with its layers. */
@@ -296,7 +297,7 @@ export function drawer(map) {
     if (map.getSource(sid) && made[sid] !== how) drop(sid);
     made[sid] = how;
     if (d.glow) light(sid + GLOW, d.glow);
-    if (d.paths) paths(sid + GLOW, d.paths);
+    if (d.paths) paths(sid + GLOW, d.paths, d.own);
     put(
       sid,
       asPoints(d),
@@ -328,26 +329,36 @@ export function drawer(map) {
           paint: {
             'circle-color': d.colors ? ['get', 'c'] : color,
             // small from far away, where many of them share a little room
-            'circle-radius': d.glow
-              ? ['interpolate', ['exponential', 2], ['zoom'], 0, 2, 8, 512]
-              : d.heat
-                ? ['interpolate', ['linear'], ['zoom'], 0, 1.6, 3, 2.4, NEAR, warm(2, 5), 12, warm(4, 10)]
-                : d.size
-                  ? ['interpolate', ['linear'], ['zoom'], 0, big(2, 11), 3, big(2.5, 17), 6, big(3, 26)]
-                  : ['interpolate', ['linear'], ['zoom'], ...(d.grow || [0, 2.6, 3, 3.8, 10, 5.5, 16, 8])],
+            'circle-radius': d.own
+              ? ['interpolate', ['linear'], ['zoom'], 0, 4.5, 3, 5.5, 10, 7, 16, 9]
+              : d.glow
+                ? ['interpolate', ['exponential', 2], ['zoom'], 0, 2, 8, 512]
+                : d.heat
+                  ? ['interpolate', ['linear'], ['zoom'], 0, 1.6, 3, 2.4, NEAR, warm(2, 5), 12, warm(4, 10)]
+                  : d.size
+                    ? ['interpolate', ['linear'], ['zoom'], 0, big(2, 11), 3, big(2.5, 17), 6, big(3, 26)]
+                    : ['interpolate', ['linear'], ['zoom'], ...(d.grow || [0, 2.6, 3, 3.8, 10, 5.5, 16, 8])],
             // under a glow they are only there to be pointed at
             'circle-opacity': d.glow ? 0 : d.size ? 0.5 : d.ring ? 0.25 : 0.95,
             'circle-stroke-opacity': d.glow ? 0 : 1,
-            'circle-stroke-color': (d.ring || d.size) && d.colors ? ['get', 'c'] : d.size || d.ring ? color : '#0b0910',
-            'circle-stroke-width': d.heat
-              ? ['interpolate', ['linear'], ['zoom'], 2, 0.3, NEAR, 1.2]
-              : d.ring
-                ? 2.6
-                : d.size
-                  ? 1.5
-                  : d.grow
-                    ? 0.8
-                    : 1.3,
+            'circle-stroke-color': d.own
+              ? '#fff'
+              : (d.ring || d.size) && d.colors
+                ? ['get', 'c']
+                : d.size || d.ring
+                  ? color
+                  : '#0b0910',
+            'circle-stroke-width': d.own
+              ? 1.8
+              : d.heat
+                ? ['interpolate', ['linear'], ['zoom'], 2, 0.3, NEAR, 1.2]
+                : d.ring
+                  ? 2.6
+                  : d.size
+                    ? 1.5
+                    : d.grow
+                      ? 0.8
+                      : 1.3,
           },
         });
       },
@@ -368,8 +379,53 @@ export function drawer(map) {
       },
     );
   }
-  /* The way of a storm: where it was, where it is expected, and how sure that is. */
-  function paths(sid, features) {
+  /* The words on the edge of what a feed knows. Written along the line they lost their room to the names of towns or lay under a panel,
+     so after each move a place is looked for where they can be read: outside the circle first, else inside. */
+  const edges = new Map(), // source -> the points of its circle
+    WORDS = 'Aircraft are only known inside this circle',
+    [HALF, UP] = [120, 9], // half of their width and height
+    SIDES = [-90, 90, 0, 180, -45, -135, 45, 135, -67, -113, 67, 113, -22, 22, 158, -158].map(a => [Math.cos(a / 57.2958), Math.sin(a / 57.2958)]); // prettier-ignore
+  function nameEdge(sid) {
+    const canvas = map.getCanvas(),
+      { left, top } = canvas.getBoundingClientRect(),
+      l = (edges.get(sid) || []).map(p => map.project(p)),
+      inside = ([x, y]) => l.reduce((is, p, i) => is !== (p.y > y !== (l.at(i - 1).y > y) && x < ((l.at(i - 1).x - p.x) * (y - p.y)) / (l.at(i - 1).y - p.y) + p.x), false), // prettier-ignore
+      // points all over the words, when their middle is here
+      spots = (x, y) => [-1, -0.5, 0, 0.5, 1].flatMap(i => [-1, 1].map(j => [x + i * HALF, y + j * UP])),
+      free = l => l.every(([x, y]) => document.elementFromPoint(left + x, top + y) === canvas),
+      tries = function* () {
+        for (const out of [1, -1])
+          for (const [u, v] of SIDES) {
+            const p = l.reduce((a, b) => (b.x * u + b.y * v > a.x * u + a.y * v ? b : a)),
+              first = Math.abs(u) * HALF + Math.abs(v) * UP + 7;
+            // inside, the line comes back on both sides of the words
+            for (let d = first; d < first + (out > 0 ? 1 : 120); d += 6) {
+              const at = [p.x + out * d * u, p.y + out * d * v],
+                all = spots(...at);
+              if (!all.every(s => inside(s) === out < 0)) continue;
+              if (free(all)) yield at;
+              break;
+            }
+          }
+      },
+      at = l.length ? tries().next().value : null;
+    put(sid + GLOW, collect(at ? [point(map.unproject(at).toArray(), {})] : []), () =>
+      map.addLayer({
+        id: sid + GLOW + '-w',
+        type: 'symbol',
+        source: sid + GLOW,
+        layout: { 'text-field': WORDS, 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-max-width': 40, 'text-allow-overlap': true }, // prettier-ignore
+        paint: { 'text-color': '#e8e4ff', 'text-halo-color': '#0b0910', 'text-halo-width': 1.4 },
+      }),
+    );
+  }
+  map.on('moveend', () => edges.forEach((_, sid) => nameEdge(sid)));
+  /* The way of a storm: where it was, where it is expected, and how sure that is. own: the places of the reader's case and the lines
+     between them, which have their names from any height. */
+  function paths(sid, features, own) {
+    const rim = features.find(f => f.properties.part === 'rim'),
+      had = edges.delete(sid);
+    if (rim) edges.set(sid, rim.geometry.coordinates);
     const add = (name, part, type, rest) =>
       map.addLayer({ id: sid + name, type, source: sid, filter: ['==', ['get', 'part'], part], ...rest }, 'slot-top');
     put(sid, collect(features), () => {
@@ -380,16 +436,20 @@ export function drawer(map) {
       add('-a', 'ahead', 'line', { paint: { 'line-color': c, 'line-width': width, 'line-dasharray': [2, 1.6] } });
       // as far as the source tells
       add('-r', 'rim', 'line', { paint: { 'line-color': c, 'line-width': 1.4, 'line-opacity': 0.7, 'line-dasharray': [4, 3] } });
-      add('-rn', 'rim', 'symbol', {
-        layout: { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-field': 'Aircraft are only known inside this circle', 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-offset': [0, -0.9] }, // prettier-ignore
-        paint: { 'text-color': c, 'text-halo-color': '#0b0910', 'text-halo-width': 1.4 },
-      });
-      add('-n', 'time', 'symbol', {
-        minzoom: 3,
-        layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'left', 'text-offset': [0.6, 0] }, // prettier-ignore
-        paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 1.4 },
-      });
+      /* The names. Those of a case go to another side of the dot where there is no room, first of all towards the middle of the case: a
+         view that shows all of it has its panels and buttons at the edges. */
+      const name = (id, part, layout, rest) =>
+          add(id, part, 'symbol', {
+            layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': own ? 13 : 12, ...layout },
+            paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 1.4 },
+            ...rest,
+          }),
+        sides = l => ({ 'text-variable-anchor': l, 'text-radial-offset': 0.8, 'text-justify': 'auto' });
+      if (!own) return name('-n', 'time', { 'text-anchor': 'left', 'text-offset': [0.6, 0] }, { minzoom: 3 });
+      name('-n', 'time', sides(['left', 'top', 'bottom', 'right']));
+      name('-e', 'east', sides(['right', 'top', 'bottom', 'left']));
     });
+    if (rim || had) nameEdge(sid);
   }
   /* From far away many points are a warmth, each as strong as its share of 1. From closer by they are dots. */
   function warmth(sid) {
@@ -481,13 +541,16 @@ export function drawer(map) {
       else points(id, sid, d, color);
     },
     show(sid, v) {
-      for (const l of [...layersOf(sid), ...layersOf(sid + GLOW)])
+      for (const l of [sid, sid + GLOW, sid + GLOW + GLOW].flatMap(layersOf))
         map.setLayoutProperty(l.id, 'visibility', v ? 'visible' : 'none');
     },
-    /** Cameras stay on top of everything else, and no dot covers a number. */
+    /** Cameras stay on top of everything else, no dot covers a number, and nothing covers what the reader has in the case. */
     order() {
       const all = map.getStyle().layers.filter(l => /^[LV]-/.test(l.id)),
-        rank = l => (LAYERS[l.source.slice(2)]?.group === 'cams' && /-(p|c|n)$/.test(l.id)) + 2 * l.id.endsWith('-n'),
+        rank = l =>
+          (LAYERS[l.source.slice(2)]?.group === 'cams' && /-(p|c|n)$/.test(l.id)) +
+          2 * l.id.endsWith('-n') +
+          4 * /^L-mycase(-p|~-[ne])$/.test(l.id),
         want = [...all].sort((a, b) => rank(a) - rank(b));
       if (want.every((l, i) => l === all[i])) return;
       const above = map.getLayer('pin') ? 'pin' : undefined; // the ring around what is selected

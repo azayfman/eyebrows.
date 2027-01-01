@@ -293,23 +293,90 @@ export function table(cols, rows, { onpick, max = 400, label, cards, now } = {})
   );
 }
 export const spinner = (t = 'Loading…') => h('p', { class: 'note' }, h('span', { class: 'spin' }), ' ', t);
-/* Messages stand at the foot of the page, and so do fields and answers: those marked with data-clear stay free, now and when they open
-   or grow while a message is there. */
+/* Messages stand at the foot of the page, and so do fields, bars of buttons and answers. A message goes to the lowest place where nothing
+   lies under it that can be pressed, or that is marked with data-clear. Where everything can be pressed, as in a long list, only what
+   cannot be scrolled out from under it counts. When the page under it changes or has been scrolled, it looks for a place again. */
+const PRESS =
+    'button, a[href], input, select, textarea, summary, label, [role=button], [role=slider], [role=tab], [role=option], [data-clear]',
+  APART = 8; // pixels between a message and what stands there
+/** What could lie under a message that is b wide: { top, bottom, stays: it is there however one scrolls }. */
+function inTheWay(box, b) {
+  const styles = new Map(),
+    look = el => {
+      let x = styles.get(el);
+      if (!x) {
+        const s = getComputedStyle(el),
+          roll = /auto|scroll/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1;
+        styles.set(el, (x = {
+          fixed: /fixed|sticky/.test(s.position),
+          cut: s.overflow !== 'visible' && el.getBoundingClientRect(),
+          rolls: roll && el.scrollTop + el.clientHeight < el.scrollHeight - 4,
+          dead: s.visibility !== 'visible' || s.pointerEvents === 'none' || s.opacity === '0',
+        })); // prettier-ignore
+      }
+      return x;
+    },
+    page = document.scrollingElement,
+    pageRolls = page.scrollTop + innerHeight < page.scrollHeight - 4,
+    out = [];
+  // behind an open window nothing can be pressed
+  for (const el of ([...document.querySelectorAll('dialog[open]')].at(-1) || document).querySelectorAll(PRESS)) {
+    const r = el.getBoundingClientRect();
+    if (!r.height || r.left >= b.right || r.right <= b.left || r.bottom <= 0 || r.top >= innerHeight || box.contains(el))
+      continue;
+    if (look(el).dead) continue;
+    let { top, bottom, left, right } = r,
+      stays = true,
+      held = false; // nothing that scrolls further out moves it
+    for (let x = el; x && x !== document.body; x = x.parentElement) {
+      const { fixed, cut, rolls } = look(x);
+      if (x !== el && cut) {
+        [top, bottom] = [Math.max(top, cut.top), Math.min(bottom, cut.bottom)];
+        [left, right] = [Math.max(left, cut.left), Math.min(right, cut.right)];
+        if (rolls) stays &&= held;
+      }
+      if (fixed) held = true;
+    }
+    if (!held && pageRolls) stays = false;
+    [top, bottom, left, right] = [
+      Math.max(top, 0),
+      Math.min(bottom, innerHeight),
+      Math.max(left, 0),
+      Math.min(right, innerWidth),
+    ];
+    if (bottom - top < 4 || right - left < 4 || left >= b.right || right <= b.left) continue;
+    const clear = el.hasAttribute('data-clear');
+    // what lies under something else cannot be pressed anyway
+    if (!clear) {
+      const on = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2).find(x => !box.contains(x));
+      if (!on || !(el.contains(on) || on.contains(el))) continue;
+    }
+    out.push({ top, bottom, stays: stays || clear });
+  }
+  return out;
+}
 const keepClear = () => {
   const box = $('#toasts'),
-    at = () => box.getBoundingClientRect();
-  if (!at().height) return;
+    at = () => box.getBoundingClientRect(),
+    now = at();
+  if (!now.height || document.hidden || box.matches(':hover')) return; // it does not move away from under a finger
+  const was = box.style.bottom;
   box.style.bottom = '100px'; // what a pixel is here: the box can be zoomed
   const up = at().bottom;
   box.style.bottom = '';
   const b = at(),
-    px = (innerHeight - up) / 100 || 1;
-  let y = b.bottom;
-  for (const r of [...document.querySelectorAll('[data-clear]')]
-    .map(x => x.getBoundingClientRect())
-    .sort((p, q) => q.top - p.top))
-    if (r.height && r.left < b.right && r.right > b.left && r.top < y + 8 && r.bottom > y - b.height && r.top - 8 - b.height > 0)
-      y = r.top - 8;
+    px = (innerHeight - up) / 100 || 1,
+    ways = inTheWay(box, b),
+    stay = ways.filter(w => w.stays),
+    lies = (y, l) => l.filter(w => w.top < y + APART - 1 && w.bottom > y - b.height).length;
+  // as long as its place is good it stays there
+  if (was && !lies(now.bottom, ways)) return void (box.style.bottom = was);
+  const places = [b.bottom, ...ways.map(w => w.top - APART)].filter(y => y <= b.bottom && y - b.height > 0).sort((p, q) => q - p),
+    y =
+      places.find(y => y - b.height > innerHeight * 0.4 && !lies(y, ways)) ??
+      places.find(y => !lies(y, stay)) ??
+      [...places].sort((p, q) => lies(p, stay) - lies(q, stay))[0] ??
+      b.bottom;
   if (y < b.bottom) box.style.bottom = `${(innerHeight - y) / px}px`;
 };
 /* Messages stand above an open window, but never above a menu, where they would lie on what is to be pressed. */
@@ -320,7 +387,8 @@ const rise = () => {
   if (box.childElementCount && !document.querySelector('.menu')) box.showPopover();
 };
 let sizes = null,
-  moved = 0;
+  moved = 0,
+  looks = 0;
 const onMove = () => {
   clearTimeout(moved);
   moved = setTimeout(keepClear, 120);
@@ -348,14 +416,18 @@ export function toast(t, kind, act) {
   if (left.length > 1) left[0].remove();
   box.append(d);
   rise(); // through the top layer again, which puts it above a dialog that opened later
-  sizes ||= new ResizeObserver(keepClear);
+  sizes ||= new ResizeObserver(() => keepClear());
   for (const x of [box, ...document.querySelectorAll('[data-clear]')]) sizes.observe(x);
   addEventListener('scroll', onMove, { capture: true, passive: true });
+  box.style.bottom = ''; // a place of its own
   keepClear();
+  looks ||= setInterval(keepClear, 600); // what opens, loads or slides in meanwhile
   const drop = () => {
     d.remove();
     if (box.childElementCount) return;
     sizes.disconnect();
+    looks = clearInterval(looks);
+    box.style.bottom = '';
     removeEventListener('scroll', onMove, { capture: true });
     if (box.matches?.(':popover-open')) box.hidePopover();
   };

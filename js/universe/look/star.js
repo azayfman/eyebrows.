@@ -3,7 +3,7 @@
 //   const b = starBody(U, { id, r, teff, seed, kind, abs })   b.group belongs in the near picture
 //   b.update(f, place)                                        before every picture; b.dispose() when it is not needed any more
 // r: radius in km. teff: temperature of the surface in kelvin. abs: absolute brightness, worked out from both when it is not given.
-// kind: 'dwarf' (an ordinary star, as the Sun), 'giant', 'super', 'white', 'brown' or 'wind' (Wolf-Rayet); see starkind.js.
+// kind: 'dwarf' (an ordinary star, as the Sun), 'giant', 'super', 'white', 'core' (of a dying star), 'brown' or 'wind' (Wolf-Rayet); see starkind.js.
 // spin: { days, axis } how it turns, flat: how much wider it is at the equator than from pole to pole (1 is a ball).
 import { COMMON, NOISE, dice, heat } from '../glsl.js';
 import { PC } from '../space.js';
@@ -23,6 +23,7 @@ const LOOK = {
   super: { from: 1.15, deep: 0.2, less: 0.56, grain: 0, edge: 7, corona: 0.4, lumps: 0.022 },
   hot: { from: 2.2, deep: 0.022, less: 0.75, grain: 0, edge: 0.6, corona: 0.8, lumps: 0 },
   white: { from: 2, deep: 0.012, less: 0.6, grain: 0, edge: 0.35, corona: 0.25, lumps: 0 },
+  core: { from: 2, deep: 0.02, less: 0.65, grain: 0, edge: 2, corona: 1, lumps: 0 },
   brown: { from: 3, deep: 0.04, less: 0.7, grain: 0, edge: 0.8, corona: 0, lumps: 0 },
   wind: { from: 1.8, deep: 0.09, less: 0.7, grain: 0, edge: 7, corona: 1.4, lumps: 0.01 },
 };
@@ -231,7 +232,8 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
     rnd = dice('look ' + seed);
   abs ??= absOfSize(r / RSUN, teff);
   if (!LOOK[kind]) kind = kindOf(abs, teff);
-  if (teff > 7300 && !['white', 'wind', 'brown'].includes(kind)) kind = 'hot';
+  if (kind === 'faint') kind = 'dwarf';
+  if (teff > 7300 && !['white', 'core', 'wind', 'brown'].includes(kind)) kind = 'hot';
   const look = LOOK[kind],
     like = kind === 'dwarf',
     top = heat(teff),
@@ -252,7 +254,7 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
       ...top.map((v, i) => Math.max(0.012, v / most) ** (1.2 + gold * [0, 2, 4.6][i]) * (1 - pale) + pale),
     ),
     // the thin layer glows in the red light of hydrogen
-    rim = kind === 'hot' || kind === 'white' ? tint : new THREE.Vector3(1, 0.32, 0.22).lerp(tint, like ? 0.3 : 0.6),
+    rim = ['hot', 'white', 'core'].includes(kind) ? tint : new THREE.Vector3(1, 0.32, 0.22).lerp(tint, like ? 0.3 : 0.6),
     { spots, arcs } = like && teff < 6900 ? activity(rnd, teff) : { spots: [], arcs: [] },
     share = { value: 1 },
     light = { value: 3 },
@@ -351,7 +353,7 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
         mag = abs + 5 * Math.log10(d / PC) - 5;
       group.quaternion.copy(lean).multiply(turn.setFromAxisAngle(Z, ((f.d / days) % 1) * 2 * Math.PI));
       // from afar it dazzles; close by the eye has adapted, and the surface can be seen
-      light.value = (6 * (1 - near) ** 2 + 1 + gold * 0.35 + (kind === 'white' || kind === 'wind' ? 0.8 : 0)) * dark;
+      light.value = (6 * (1 - near) ** 2 + 1 + gold * 0.35 + (['white', 'core', 'wind'].includes(kind) ? 0.8 : 0)) * dark;
       share.value = by;
       body.visible = rho > 0.5 * dpr;
       if (rho > 30 * dpr) U.stir(12); // its surface boils

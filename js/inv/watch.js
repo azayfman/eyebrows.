@@ -148,7 +148,7 @@ export async function show(id) {
   for (let i = 0, el; i < 60 && !el; i++) {
     await new Promise(r => setTimeout(r, 50));
     el = document.querySelector('.watchbox');
-    el?.scrollIntoView({ block: 'center' });
+    (el?.querySelector('li.new') || el)?.scrollIntoView({ block: 'center' });
   }
 }
 let round = null;

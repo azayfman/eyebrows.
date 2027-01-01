@@ -129,15 +129,15 @@ export function makeFly(U) {
     rotate(axis(0), pitch, about);
     if (!rolled) straighten((Math.abs(yaw) + Math.abs(pitch)) * 1.5);
   }
-  /** Rolls the picture a little towards upright. k: how much, 1 is most of it. */
-  function straighten(k) {
+  /** Rolls the picture a little towards upright. k: how much, 1 is most of it, most: radians at most. Gives back the angle that was missing. */
+  function straighten(k, most = 9) {
     const z = axis(2),
       y = axis(1),
       want = plus(up, z, -dot(up, z)),
       s = length(want);
     if (s < 0.05) return 0;
     const angle = Math.atan2(dot(cross(y, want), z), dot(y, want));
-    rotate(z, angle * (1 - Math.exp(-k * s * s)));
+    rotate(z, limit(angle * (1 - Math.exp(-k * s * s)), -most, most));
     return angle;
   }
   /** Turns the view towards a direction. k: share of the way, most: radians at most. Gives back the angle that was missing. */
@@ -501,13 +501,19 @@ export function makeFly(U) {
     if (x?.id !== chose[0]?.id) chose[1] = chose[0];
     chose[0] = x;
   });
+  /** What is chosen belongs to where one is from now on, and not to a flight that is about to begin: one has come here with it. */
+  const settle = () => (chose[1] = chose[0]);
   const distance = (x, d) => {
       const pl = x?.at(d);
       return pl ? length(rel(pl)) : Infinity;
     },
     /** So close that one is at it, and not only sees it. */
     close = (x, d) => !!x && distance(x, d) < 6 * Math.max(U.viewing(x), x.r || 0),
-    stand = (item, d) => (spot = item ? { item, D: distance(item, d) } : null),
+    /** One has come to a thing, or to where nothing is. */
+    stand = (item, d) => {
+      settle();
+      spot = item ? { item, D: distance(item, d) } : null;
+    },
     stands = d => !!spot && Math.abs(distance(spot.item, d) / spot.D - 1) < 0.25;
   /** What moves the camera along, or will do so with the next picture. */
   function carrier(d) {
@@ -547,6 +553,7 @@ export function makeFly(U) {
     trip = null;
     U.target = null;
     if (!t) return;
+    settle();
     if (!ok && t.back) been.push(t.back); // he did not get there, so that is still where he was before
     if (!ok && fast > 0) {
       // go on in the same direction and slow down softly
@@ -730,8 +737,14 @@ export function makeFly(U) {
       cam.q.slerp(t.q, u > 0.97 ? 1 : ease(f.dt, 0.9 - 0.8 * k));
     } else {
       // never a whip: the head turns no faster than one would like to look
-      aim(dir, ease(f.dt, 1 / (0.2 + 5.5 * smooth(0, 0.16, u) + 10 * smooth(0.6, 0.95, u))), 2.3 * f.dt * smooth(-0.2, 0.7, t.t));
-      straighten(f.dt * 2.4 * smooth(0.05, 0.3, u));
+      const most = 2.3 * f.dt,
+        k = ease(f.dt, 1 / (0.2 + 5.5 * smooth(0, 0.16, u) + 10 * smooth(0.6, 0.95, u))),
+        by = Math.min(aim(dir, k, most * smooth(-0.2, 0.7, t.t)) * k, most);
+      // both together neither: it rolls with what the turn has left, but in time to stand upright at the end
+      t.tilt = straighten(
+        f.dt * 2.4 * smooth(0.05, 0.3, u),
+        Math.max(Math.sqrt(most * most - by * by), (1.5 * Math.abs(t.tilt || 0) * f.dt) / Math.max(T - t.t - 0.5, 0.2)),
+      );
     }
     t.rush = smooth(0.2, 0.9, fast / here) * smooth(0.5, 0.95, dot(way, ahead()));
     if (t.t >= T) {
@@ -776,6 +789,7 @@ export function makeFly(U) {
     // flying
     for (let i = 0; i < 3; i++) push[i] += (w.go[i] - push[i]) * ease(dt, w.n > 0.02 ? 0.16 : w.brake ? 0.1 : 0.26);
     held = w.n > 0.02 && !w.brake ? held + dt : Math.max(0, held - dt * 5);
+    if (w.n > 0.02) settle(); // by hand one takes along what is chosen
     if (length(push) > 1e-4) {
       const dir = unit(world(push)),
         to = wanted(f, w, dir);
@@ -1106,8 +1120,8 @@ export function makeFly(U) {
     rolled = false;
     last = cam.at;
     board(goal.item || goal.beside, { d }, true);
+    stand(goal.item, d);
     if (goal.back) spot = goal.back.spot;
-    else stand(goal.item, d);
     U.post.settle?.();
     U.wake();
     if (goal.item) U.emit('arrive', goal.item);

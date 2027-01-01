@@ -12,7 +12,7 @@ import { kelvin } from '../../js/universe/glsl.js';
 import { CON, names } from './stars-names.mjs';
 import { FIGURES } from './stars-figures.mjs';
 import { BALLS, INSIDE, OPEN, TURNED } from './stars-clusters.mjs';
-import { EXTRA, LATE, NOTES, PAIRS, PLACED } from './stars-text.mjs';
+import { EXTRA, LATE, NOTES, PAIRS, PLACED, TYPES } from './stars-text.mjs';
 
 export const OUT = new URL('../../data/universe/', import.meta.url).pathname;
 /** Splits numbers into their bytes, all first bytes together, then all second ones: that packs far better. */
@@ -89,7 +89,7 @@ export function bright(dir) {
     d: +r.dist >= 99999 ? LOST[r.hip] || 0 : +r.dist,
     v: +r.mag,
     bv: r.ci === '' ? null : +r.ci,
-    sp: r.spect,
+    sp: TYPES[r.hip] || r.spect,
     pm: [r.pmra / 3.6e6, r.pmdec / 3.6e6],
     proper: r.proper,
     bayer: r.bayer,

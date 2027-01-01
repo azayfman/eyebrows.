@@ -123,7 +123,7 @@ export default {
   async make(U) {
     const { THREE } = U,
       near = new THREE.Group(),
-      data = await U.load('core/worlds-planets.json.gz?v=3', 'json'),
+      data = await U.load('core/worlds-planets.json.gz?v=4', 'json'),
       systems = data.systems.map((r, k) => read(r, k, data.notes || {})),
       byStar = new Map(systems.map(s => [s.id, s])),
       byId = new Map(), // item id -> [system, number of the planet]
@@ -453,7 +453,7 @@ export default {
           'Temperature',
           x.heat
             ? `${n3(Math.round(x.heat - 273))} °C, ${x.heat > 600 ? 'still hot from its birth' : 'most of it left from its birth'}`
-            : 'not measured. It can be seen because it still glows from its birth',
+            : 'not in the catalogue. Planets that can be photographed mostly still glow from their birth',
         );
       else if (!s.star_.dead) add('Temperature without air', `${n3(Math.round(g.teq - 273))} °C`);
       if (g.locked) add('Day and night', 'one side probably always faces the star');

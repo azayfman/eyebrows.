@@ -59,6 +59,14 @@ const is = words => {
   ),
   MORE = is('desc(?:ription)?|beschreibung|notes?|notiz|comments?|kommentar|remarks?|details?|what|описание'),
   TIME = is('(?:date ?)?times?(?: ?stamp)?|date|when|datum|zeit|fecha|data|created|taken|время|дата');
+/* Maps write x for the longitude and y for the latitude: "X,Y,name", "POINT_X". Only where no column says lat or lon. */
+const axis = c => s =>
+    new RegExp(
+      `^(?:(?:point|coord|pos|gps|geo|map|long?|lat)[ _-]?)?${c}(?:[ _-]?(?:coord(?:inate)?s?|pos|wgs ?84|4326))?$`,
+      'i',
+    ).test(s.trim()),
+  X = axis('x'),
+  Y = axis('y');
 /* "48,8583", and the apostrophe with which a cell was kept from being a formula */
 const tidy = s => s.replace(/^'(?=[-+=@])/, '').replace(/^([+-]?\d{1,3}),(\d+)$/, '$1.$2'),
   NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)\s*°?$/,
@@ -131,7 +139,9 @@ export function listShapes(text) {
     done = () => ({ type: 'FeatureCollection', features, lines: true, without });
   const rows = by ? cells(text, by) : [];
   // the names of the columns can stand below a title
-  const top = rows.slice(0, 10).findIndex(r => (r.some(LAT) && r.some(LON)) || (r.some(BOTH) && !r.some(c => one(c))));
+  const head10 = rows.slice(0, 10),
+    named = head10.findIndex(r => (r.some(LAT) && r.some(LON)) || (r.some(BOTH) && !r.some(c => one(c)))),
+    top = named >= 0 ? named : head10.findIndex(r => r.some(X) && r.some(Y));
   let lat = -1,
     lon = -1,
     both = -1,
@@ -141,8 +151,8 @@ export function listShapes(text) {
   if (top >= 0) {
     const head = rows[top],
       find = (fits, not = []) => head.findIndex((c, i) => fits(c) && !not.includes(i));
-    lat = find(c => LAT(c) && !LON(c));
-    lon = find(c => LON(c) && !LAT(c));
+    lat = find(named >= 0 ? c => LAT(c) && !LON(c) : Y);
+    lon = find(named >= 0 ? c => LON(c) && !LAT(c) : X);
     if (lat < 0 || lon < 0) {
       [lat, lon] = [-1, -1];
       // of several that could be it, the one that holds positions

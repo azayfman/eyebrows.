@@ -1,4 +1,5 @@
-import { plural } from '../core/dom.js';
+import { plural, toast } from '../core/dom.js';
+import { bestSide, boxOf } from '../map/side.js';
 import * as G from './model.js';
 import { M, KINDS, kindName } from './model.js';
 import { risky } from './risky.js';
@@ -42,16 +43,6 @@ export function placesOf(c = M.c) {
   }
   return { places, lines };
 }
-/** [west, south, east, north] around items with a position. A box that would go the long way round the Earth crosses the date line instead. */
-export function boxOf(l) {
-  const la = l.map(n => n.lat),
-    span = lo => [Math.min(...lo), Math.max(...lo)],
-    lo = l.map(n => n.lon),
-    plain = span(lo),
-    over = span(lo.map(x => (x < 0 ? x + 360 : x))),
-    [w, e] = over[1] - over[0] < plain[1] - plain[0] ? over : plain;
-  return [w, Math.min(...la), e, Math.max(...la)];
-}
 /** The ends of a line for the map, the short way round the Earth. */
 const way = ({ a, b }) => {
   const d = b.lon - a.lon;
@@ -66,7 +57,9 @@ export async function caseLayer() {
   const c = M.c,
     { places, lines } = placesOf(c),
     feature = (type, coordinates, properties) => ({ type: 'Feature', geometry: { type, coordinates }, properties }),
-    name = c.name || 'your open case';
+    name = c.name || 'your open case',
+    middle = places.length ? bestSide(places).at.lon : 0,
+    east = n => (n.lon - middle + 540) % 360 > 180;
   return {
     type: 'points',
     mode: 'yours',
@@ -78,6 +71,7 @@ export async function caseLayer() {
     rows: places,
     colors: places.map(n => n.color || KINDS[n.kind][1]),
     nocluster: true,
+    own: true, // stands above all else, with its names from any height
     id: i => places[i].id,
     // drawn again only when something in it has changed
     frame: JSON.stringify([
@@ -92,7 +86,9 @@ export async function caseLayer() {
     text: places.length ? '' : 'nothing yet',
     paths: [
       ...lines.map(l => feature('LineString', way(l), { part: l.sure === 3 ? 'past' : 'ahead', i: places.indexOf(l.a) })),
-      ...places.map((n, i) => feature('Point', [n.lon, n.lat], { part: 'time', label: n.label.slice(0, 40), i })),
+      ...places.map((n, i) =>
+        feature('Point', [n.lon, n.lat], { part: east(n) ? 'east' : 'time', label: n.label.slice(0, 40), i }),
+      ),
     ],
     get(i) {
       const n = places[i],
@@ -115,6 +111,23 @@ export async function caseLayer() {
     },
   };
 }
+/* Shows places, and says which ones are behind the globe then. */
+function look(S, l) {
+  const rest = S.fitAll(l),
+    names = rest.map(n => `“${G.nameOf(n)}”`);
+  if (!rest.length) return;
+  toast(
+    `${rest.length > 3 ? `${rest.length} of the ${l.length} places are` : `${names.join(' and ')} ${rest.length > 1 ? 'are' : 'is'}`} on the other side of the Earth.`,
+    null,
+    { t: 'Turn it there', run: () => show(S, rest) },
+  );
+}
+const show = (S, l) => {
+  const [w, s, e, n] = boxOf(l);
+  // one place, or several in one street, from a height that shows the town
+  if (e - w < 0.02 && n - s < 0.02) S.fly([(w + e) / 2, (s + n) / 2], 12);
+  else look(S, l);
+};
 /** Shows the case on the world map. ids: only as far as these items reach. Gives how many places there are. */
 export async function showCase(ids) {
   const { places } = placesOf(),
@@ -126,12 +139,7 @@ export async function showCase(ids) {
   S.setModule('world'); // its other layers may take their time
   S.select(null);
   await S.redraw('mycase');
-  const [w, s, e, n] = boxOf(l);
-  // one place, or several in one street, from a height that shows the town
-  if (e - w < 0.02 && n - s < 0.02) S.fly([(w + e) / 2, (s + n) / 2], 12);
-  // places all over the world do not fit on one side of the globe
-  else if (e - w > 170) S.fly([(w + e) / 2, (s + n) / 2], 1.8);
-  else S.fit([w, s, e, n]);
+  show(S, l);
   return l.length;
 }
 

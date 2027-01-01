@@ -183,7 +183,7 @@ export const NOTES = [
     26727,
     'Alnitak',
     { r: 20, m: 33, t: 29500, age: 0.0064, d: 387, rank: 74, n: 3 },
-    'The eastern star of Orion’s belt. The Flame Nebula glows right beside it.',
+    'The eastern star of Orion’s belt. In our sky the Flame Nebula glows right beside it; in truth the cloud is some forty light years farther away.',
   ],
   [
     25930,
@@ -580,7 +580,7 @@ export const NOTES = [
     39429,
     'Naos',
     { also: ['Zeta Puppis'], r: 13.7, m: 25, t: 40000, age: 0.003, rank: 72 }, // Howarth and van Leeuwen 2019
-    'One of the hottest stars that the eye can see: about 40,000 degrees and several 100,000 times the light of the Sun.',
+    'One of the hottest stars that the eye can see: about 40,000 °C and several 100,000 times the light of the Sun.',
   ],
   [
     94289,
@@ -597,19 +597,20 @@ export const NOTES = [
   [
     36369,
     'HD 59088',
-    { kind: 'white', rank: 12 },
+    // sizes of the three: from papers, which took other distances, so they are made to go with ours. Here Herald and Bianchi 2011
+    { kind: 'core', r: 1.5, t: 40000, rank: 12 },
     'The hot core of a dying star. It has thrown off its outer layers and makes them glow: they are the Eskimo Nebula around it.',
   ],
   [
     1041,
     'V400 Cephei',
-    { kind: 'white', rank: 12 },
+    { kind: 'core', r: 0.52, t: 71000, rank: 12 }, // Toalá and others 2019: 0.56 Suns at 1,900 parsecs
     'The hot core of a dying star. It has thrown off its outer layers and makes them glow: they are the Bow-Tie Nebula around it.',
   ],
   [
     96295,
     "Campbell's Hydrogen Star",
-    { kind: 'white', rank: 12 },
+    { kind: 'core', r: 1.4, t: 47000, rank: 12 }, // Marcolino and others 2007: 1 Sun at 1,200 parsecs
     'The hot core of a star that has thrown off its outer layers only about a thousand years ago. They are a small, bright nebula around it.',
   ],
   [
@@ -779,6 +780,20 @@ export const NOTES = [
   [73695, '44 Boötis', { rank: 40, n: 3 }, 'Three stars, two of which touch each other and circle in less than seven hours.'],
 ];
 
+/**
+ * Hot stars whose type is an old slip in the HYG catalogue: number of Hipparcos -> type in the Galactic O-Star Spectroscopic Survey
+ * (Sota and others 2011 and 2014, Maíz Apellániz and others 2016). HD 64315, which makes NGC 2467 glow, was an A star there.
+ */
+export const TYPES = {
+  139: 'O5.5V',
+  34297: 'O7.5V',
+  38430: 'O5.5V',
+  56890: 'O8V',
+  83281: 'O8.5III',
+  88943: 'O7V',
+  89750: 'O8V',
+  99177: 'O9III',
+};
 /**
  * Stars whose measured distance would put them outside of what they belong to: Hipparcos number, parsecs of the thing they are in. A star that
  * far away cannot be measured to within the width of its nebula, so it stands where the nebula stands. Many more stars of nebulae and of
@@ -1193,7 +1208,7 @@ export const EXTRA = [
     m: 16.1,
     sp: 'WO2',
     rank: 78,
-    text: 'The hottest star known: about 200,000 degrees. It has burnt everything but its core and has only some thousand years left.',
+    text: 'The hottest star known: about 200,000 °C. It has burnt everything but its core and has only some thousand years left.',
   },
   {
     name: 'Pistol Star',

@@ -1,12 +1,18 @@
 // The open case on the world map, the file of its places for Google Earth, and the list of what was saved from the map.
 import { readFile } from 'node:fs/promises';
 import { serve, browser, context, open, checks, together, phone, SLOW } from './lib.mjs';
+import { bestSide, zoomOn } from '../js/map/side.js';
 const { check, done } = checks('desk-places'),
   { base, close } = await serve(),
   br = await browser({ maps: true });
 const start = async (opts, hash = '#/investigate/graph') => {
-    const ctx = await context(br, opts),
-      { p, errs } = await open(ctx, base, hash);
+    const ctx = await context(br, opts);
+    // a message with a button stays for twelve seconds, which is too short for a machine that draws the globe without a graphics chip
+    await ctx.addInitScript(slow => {
+      const later = window.setTimeout;
+      window.setTimeout = (f, ms, ...a) => later(f, ms === 12000 ? ms * slow : ms, ...a);
+    }, SLOW);
+    const { p, errs } = await open(ctx, base, hash);
     await p.waitForFunction(() => document.querySelector('.caseid, .maplibregl-canvas'), null, { timeout: 60000 });
     return { ctx, p, errs };
   },
@@ -37,6 +43,42 @@ const small = p =>
     G.pick([]);
     return { a: a.id, b: b.id, ship: ship.id };
   });
+/* ---- which side of the globe ---- */
+const TOWNS = {
+  Denver: [39.74, -104.99],
+  Chicago: [41.88, -87.63],
+  Lisbon: [38.72, -9.14],
+  'Quake near Tonga': [-20, -175],
+  London: [51.5, -0.13],
+  Tokyo: [35.69, 139.69],
+  Dubai: [25.2, 55.3],
+  Sydney: [-33.87, 151.2],
+  Oslo: [59.91, 10.75],
+  Lagos: [6.45, 3.4],
+  'Cape Town': [-33.92, 18.42],
+};
+const spots = (...l) => l.map(name => ({ name, lat: TOWNS[name][0], lon: TOWNS[name][1] }));
+{
+  const names = l => l.map(x => x.name).join();
+  let r = bestSide(spots('London', 'Tokyo'));
+  check('two towns far apart are seen from the north', r.at.lat > 60 && r.reach < 45 && !r.behind.length, r);
+  r = bestSide(spots('Denver', 'Chicago', 'Lisbon', 'Quake near Tonga'));
+  check('what does not fit on one side is named', names(r.behind) === 'Quake near Tonga' && r.seen.length === 3, r);
+  r = bestSide([
+    { lat: -17, lon: 179 },
+    { lat: -14, lon: -171 },
+  ]);
+  check('places on both sides of the date line are near each other', Math.abs(r.at.lon) > 170 && r.reach < 6, r);
+  r = bestSide([
+    { lat: 89, lon: 0 },
+    { lat: -89, lon: 0 },
+  ]);
+  check('of two places opposite each other one is shown', r.seen.length === 1 && r.behind.length === 1, r);
+  const room = { left: 200, right: 200, top: 200, bottom: 200 },
+    near = zoomOn(spots('Oslo', 'London'), { lat: 56, lon: 5 }, room, 900),
+    far = zoomOn(spots('Denver', 'Lisbon'), { lat: 50.6, lon: -56.6 }, room, 900);
+  check('the closer the places, the closer the map comes', near > far + 1.5 && far > 0, [near, far]);
+}
 const card = p => p.locator('.sidepanel, .panel', { has: p.locator('button:text-is("Show on the graph")') }).last();
 const jobs = [
   /* the whole case on the map, and some of it */
@@ -54,7 +96,7 @@ const jobs = [
       parts.filter(x => x === 'past').length === 0 && parts.filter(x => x === 'ahead').length === 2,
       d.paths,
     );
-    check('every place has its name', d.paths.filter(x => x.part === 'time').length === 4, d.paths);
+    check('every place has its name', d.paths.filter(x => x.label).length === 4, d.paths);
     check(
       'the address holds this view, for a bookmark, though nobody has touched the map yet',
       await until(p, () => p.evaluate(() => /^#\/map\/world\/@\d[\d.]*,-?[\d.]+,[\d.]+z\?.*mycase/.test(location.hash))),
@@ -103,6 +145,85 @@ const jobs = [
     check('on the map without errors', !errs.length, errs.join(' | '));
     await ctx.close();
   },
+  /* a case that reaches over more than one continent: everything in sight with its name, and what cannot be is told */
+  ...[
+    [{}, ['Denver', 'Lisbon'], []],
+    [{}, ['Denver', 'Chicago', 'Lisbon'], ['Quake near Tonga']],
+    [phone, ['London', 'Tokyo'], []],
+    [phone, ['Oslo', 'Lagos', 'Cape Town'], []],
+    [phone, ['London', 'Dubai'], ['Sydney']],
+  ].map(([opts, seen, behind]) => async () => {
+    const { ctx, p, errs } = await start(opts),
+      what = `${[...seen, ...behind].join(', ')}${opts === phone ? ' on a phone' : ''}`,
+      inSight = l =>
+        until(p, () =>
+          S(
+            p,
+            (S, l) => {
+              const c = S.covered?.() || { left: 0, top: 0, right: 0, bottom: 0 },
+                { clientWidth: w, clientHeight: t } = S.map.getCanvas(),
+                shown = S.map.queryRenderedFeatures().filter(f => /^L-mycase~-[ne]$/.test(f.layer.id));
+              return (
+                !S.map.isMoving() &&
+                l.every(({ name, lat, lon }) => {
+                  const q = S.map.project([lon, lat]),
+                    back = S.map.unproject(q);
+                  return (
+                    // a place behind the globe is given another spot of the ground
+                    Math.hypot(back.lng - lon, back.lat - lat) < 1 &&
+                    q.x > c.left &&
+                    q.x < w - c.right &&
+                    q.y > c.top &&
+                    q.y < t - c.bottom &&
+                    shown.some(f => f.properties.label === name)
+                  );
+                })
+              );
+            },
+            l,
+          ),
+        );
+    await G(
+      p,
+      (G, l) => {
+        const all = l.map(({ name, lat, lon }) => G.add('place', name, { lat, lon }));
+        all.slice(1).forEach((n, i) => G.connect(all[i], n, 'linked with', { c: 2 }));
+        G.changed();
+        G.pick([]);
+      },
+      spots(...seen, ...behind),
+    );
+    await p.evaluate(async () => (await import('./js/inv/onmap.js')).showCase());
+    check(
+      `${what}: in sight with their names`,
+      await inSight(spots(...seen)),
+      await S(p, S => [S.map.getCenter(), S.map.getZoom()]),
+    );
+    const words = await p.evaluate(() => window.TOLD.join('\n'));
+    check(
+      `${what}: ${behind.length ? 'it is said what lies on the other side' : 'nothing is said to be missing'}`,
+      behind.length
+        ? behind.every(n => words.includes(`“${n}”`)) && /other side of the Earth/.test(words)
+        : !/other side/.test(words),
+      words,
+    );
+    if (behind.length) {
+      await p.click('#toasts button:text-is("Turn it there")');
+      check(
+        `${what}: and one press turns the globe there`,
+        await until(p, () =>
+          S(
+            p,
+            (S, { lat, lon }) => !S.map.isMoving() && Math.hypot(S.map.getCenter().lng - lon, S.map.getCenter().lat - lat) < 1,
+            spots(...behind)[0],
+          ),
+        ),
+        await S(p, S => [S.map.getCenter(), S.map.getZoom()]),
+      );
+    }
+    check(`${what}: without errors`, !errs.length, errs.join(' | '));
+    await ctx.close();
+  }),
   /* sent somewhere in the very moment the map is shown again, before it knows its size */
   async () => {
     const { ctx, p, errs } = await start({}, '#/map/world');

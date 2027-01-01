@@ -92,6 +92,39 @@ const jobs = [
     check('no errors while they fly', !errs.length, errs);
     await ctx.close();
   },
+  /* far out the answer never reaches the edges of the screen */
+  async () => {
+    let free = null,
+      n = 0;
+    const { ctx, p, errs, asked } = await start(() => (n++ < 2 ? there(412) : new Promise(r => (free = () => r(there(411))))));
+    await until(p, () => S.viewData.planes?.n === 2);
+    await p.evaluate(() => S.map.jumpTo({ center: [-73.9, 40.7], zoom: 5 }));
+    for (let i = 0; i < 300 && asked.length < 2; i++) await p.waitForTimeout(100); // it asks a moment after the move
+    await until(p, () => S.state.planes.got && !S.state.planes.asking);
+    await p.waitForFunction(() => !S.map.isMoving() && S.map.loaded());
+    // the area is drawn a moment after the answer
+    await p.waitForFunction(() => {
+      const area = [...document.querySelectorAll('.side.r .panel')].find(x => /In this area/.test(x.textContent));
+      return area && !/Still loading/.test(area.textContent);
+    });
+    n = 2; // from now on the source takes its time
+    const before = asked.length;
+    await p.evaluate(() => {
+      window.SAID = new Set();
+      const area = [...document.querySelectorAll('.side.r .panel')].find(x => /In this area/.test(x.textContent));
+      setInterval(() => window.SAID.add(/Still loading/.test(area.textContent)), 20);
+      S.state.planes.viewAt = 1;
+    });
+    await until(p, () => S.state.planes.asking);
+    const lacks = await p.evaluate(() => S.lacks('planes'));
+    await p.waitForTimeout(400);
+    free?.();
+    await until(p, () => !S.state.planes.asking);
+    const said = await p.evaluate(() => [...window.SAID]);
+    check('far out, aircraft that are there are not called loading when they are asked for again', asked.length === before + 1 && !lacks && !said.includes(true), [asked.length - before, lacks, said]); // prettier-ignore
+    check('no errors far out', !errs.length, errs);
+    await ctx.close();
+  },
   /* height in colours, the way so far, the usual route, and the edge of what is known */
   async () => {
     let n = 0;
@@ -139,6 +172,14 @@ const jobs = [
       d.colors.join() === [d.key[0], d.key[2], d.key[3], d.key[4]].join() && d.colors.every(c => d.images.includes('plane' + c)),
       d,
     );
+    const key = () => p.locator('.key[aria-label="Colours of Aircraft, live"] li').allTextContents(),
+      metric = await key();
+    check('each step of the key has its feet', metric[0] === 'Above 9 km (above 30,000 ft)' && metric[3] === 'Below 3 km (below 10,000 ft)', metric); // prettier-ignore
+    const units = us => p.evaluate(async us => (await import(new URL('js/core/units.js', document.baseURI))).setUnits(us), us);
+    await units(true);
+    const feet = await key();
+    check('with miles chosen the key counts in feet', feet[3] === 'Below 10,000 ft' && !feet.some(t => /km/.test(t)), feet);
+    await units(false);
     check('a screen inside the circle of the feed needs no edge', d.paths === 0, d);
     await p.evaluate(() => S.choose('planes', S.viewData.planes.rows[0]));
     const text = () => p.locator('.panel:has(.seltitle)').innerText();
@@ -180,6 +221,25 @@ const jobs = [
       return [d.paths.length, d.note(), !!S.map.getLayer('V-planes~-r'), d.paths[0]?.geometry.coordinates[0]];
     });
     check('from further out the edge of what the feed tells is drawn', wide[0] === 1 && wide[2] && /dashed circle/.test(wide[1]), wide); // prettier-ignore
+    // the words on the edge: in one place, on free map and not under a panel, also after the map was moved
+    const words = (past = '') =>
+      p
+        .waitForFunction(past => {
+          const f = S.map.getStyle().sources['V-planes~~']?.data.features,
+            at = f?.[0]?.geometry.coordinates.join();
+          if (f?.length !== 1 || at === past || S.map.isMoving()) return;
+          const q = S.map.project(f[0].geometry.coordinates),
+            r = S.map.getCanvas().getBoundingClientRect();
+          return [-118, 0, 118].every(x => document.elementFromPoint(r.left + q.x + x, r.top + q.y) === S.map.getCanvas()) && at;
+        }, past)
+        .then(h => h.jsonValue())
+        .catch(() => '');
+    const at = await words();
+    check('what the edge means stands on the map, where nothing covers it', at);
+    await p.evaluate(() => S.map.jumpTo({ center: [-75, 41.5], zoom: 5.3 }));
+    check('and finds another place when the map was moved', await words(at));
+    await p.evaluate(() => S.map.jumpTo({ center: [-75, 41.5], zoom: 9 }));
+    check('from closer by there is no edge and there are no words', await until(p, () => !S.map.getStyle().sources['V-planes~~'].data.features.length)); // prettier-ignore
     check('no errors with colours and routes', !errs.length, errs);
     await ctx.close();
   },

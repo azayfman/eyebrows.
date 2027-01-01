@@ -180,7 +180,7 @@ export const BOARDTABS = [
   ['environment', 'fires', 'Fires', 'wildfires'],
   ['environment', 'air', 'Air', 'air quality', 'pollution', 'smog'],
   ['environment', 'drought', 'Drought'],
-  ['government', 'spending', 'US contracts', 'government contracts', 'federal spending'],
+  ['government', 'spending', 'Contracts', 'government contracts', 'US contracts', 'federal spending', 'EU contracts', 'tenders'],
   ['government', 'notices', 'US notices', 'federal register'],
   ['humanitarian', 'outbreaks', 'Outbreaks', 'diseases', 'epidemics'],
   ['humanitarian', 'appeals', 'Red Cross appeals'],

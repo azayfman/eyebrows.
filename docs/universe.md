@@ -73,7 +73,7 @@ export default {
 
 **Points at extreme speed.** The field of lights right around the camera would be a different one in every picture and flicker. After `vec2 l = lamp(m);` write `l.y *= steady(d);` with `d`, the distance in parsecs. `LAMP` holds `steady` and declares `uStep` (the parsecs flown in one picture, set by the flight part): do not declare it again. The streaks take over from what fades.
 
-**What `room` counts.** Only what one must slow down for: a surface that is close or chosen. Loose satellites and small rocks count only when they are chosen or closer than about 200 times their size. The item needs `at` and `r`: the camera is kept out of that ball and carried along when it moves. An item may also have `from` (direction from the thing to the camera for the best view, `[x, y, z]` or a function of `d`) and `up`.
+**What `room` counts.** Only what one must slow down for: a surface that is close or chosen. Loose satellites and small rocks count only when they are chosen or closer than about 200 times their size. The item needs `at` and `r`: the camera is kept out of that ball and carried along when it moves. An item may also have `from` (direction from the thing to the camera for the best view, `[x, y, z]` or a function of `d`) and `up`. When `at` gives `null` while one is beside it (a satellite some weeks away from today, a probe after its end), one goes on with its `parent` and is told why; `lost` is a better sentence for that than the general one.
 
 `U.sun` (`{ id, place, colour, lum, r }`) is the star that lights the surroundings. The `stars` part sets it to the closest one.
 

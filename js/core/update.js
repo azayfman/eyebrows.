@@ -1,6 +1,7 @@
 // Keeps the app itself up to date: works without a connection, says when a newer version is there, and lets one ask for it.
 import { btn, toast } from './dom.js';
 import { get as pref } from './store.js';
+import { saving } from './saver.js';
 
 /** The version that is running: { id, at }, or null in a copy that was not published. Written by scripts/stamp.mjs. */
 export const version = () => {
@@ -104,7 +105,7 @@ export function start() {
                 .map(x => x.name)
                 .filter(u => u.includes('/data/') || u.endsWith('/js/universe/engine.js')),
             });
-            r.active?.postMessage('later');
+            if (!saving()) r.active?.postMessage('later');
           },
           pref('sw-test') ? 1500 : 12000,
         ),

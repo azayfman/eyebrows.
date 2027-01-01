@@ -105,6 +105,7 @@ const FILES = [
   'js/inv/desk.js',
   'js/inv/diary.js',
   'js/inv/drafts.js',
+  'js/inv/drawn.js',
   'js/inv/evidence.js',
   'js/inv/files.js',
   'js/inv/geofiles.js',

@@ -96,6 +96,119 @@
   min-height: 0;
   padding: 8px 12px;
 }
+/* the drawn timeline */
+.tl {
+  margin: 8px 0 12px;
+}
+.tl > .row .btn {
+  min-width: 34px;
+}
+@media (pointer: coarse) {
+  .tl > .row .btn {
+    min-width: 42px;
+    min-height: 42px;
+  }
+}
+.tlplot {
+  position: relative;
+  margin-top: 6px;
+  cursor: grab;
+  touch-action: pan-y; /* a finger that moves up or down moves the page */
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: 8px;
+}
+.tlplot.on {
+  cursor: pointer;
+}
+.tlplot:active {
+  cursor: grabbing;
+}
+.tlplot svg {
+  display: block;
+  max-width: 100%;
+}
+.tlplot text {
+  fill: var(--faint);
+  font: 12px var(--body);
+}
+.tlplot text.main {
+  fill: var(--text);
+}
+.tlplot .name {
+  fill: var(--dim);
+}
+.tlplot .grid,
+.tlplot .lane {
+  stroke: var(--line);
+}
+.tlplot .grid.main {
+  stroke: var(--line2);
+}
+.tlplot .now {
+  stroke: var(--hot);
+  stroke-dasharray: 3 4;
+}
+.tlplot .mark {
+  stroke: var(--panel);
+  stroke-width: 2;
+  paint-order: stroke;
+}
+.tlplot .mark.odd {
+  stroke-width: 1.6;
+}
+.tlplot .bar {
+  opacity: 0.6;
+}
+.tlplot .bar.vague {
+  opacity: 0.24;
+}
+.tlplot .count {
+  fill: #14091f;
+  font: 600 12px var(--head);
+}
+.tlplot .count.odd {
+  fill: var(--text);
+}
+.tlplot :is(.over, .on) .mark {
+  stroke: var(--bright);
+}
+.light .tlplot .mark:not(.odd) {
+  stroke: #1b162373;
+  stroke-width: 1.4;
+}
+.light .tlplot .bar {
+  stroke: #1b162373;
+}
+.tltip {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  max-width: min(300px, 90%);
+  padding: 7px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 9px;
+  background: var(--float);
+  font-size: 13px;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.tltip p {
+  margin: 0 0 3px;
+}
+.tlcard:not(:empty) {
+  margin-top: 8px;
+  padding: 2px 12px 8px;
+  border-radius: 9px;
+  background: var(--lit);
+}
+@media (min-width: 900px) {
+  .tlcard .list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    column-gap: 18px;
+  }
+}
 /* what the columns of a table are */
 .colrow {
   display: grid;

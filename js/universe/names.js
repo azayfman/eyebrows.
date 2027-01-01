@@ -56,6 +56,22 @@ export const apart = names =>
     return m ? [n, m[1], m[2]] : [n];
   });
 
+// the words in front of the number of an asteroid, and what people write for "number"
+const ROCK = '(?:asteroids?|(?:minor|small) (?:planet|body)|planetoid)',
+  NO = '(?:numbers?|no|nr|num|n[º°o]|№|#)\\.?:?',
+  NUMBER = new RegExp(`^(${ROCK}:?\\s+|)(${NO}\\s*|)(\\()?(\\d{1,3}(?:([ .'’\\u00a0\\u2009\\u202f])\\d{3}(?:\\5\\d{3})*)|\\d+)(\\)|)(?=\\s+\\p{L}|[\\s.?!]*$)[.?!]*`, 'iu'); // prettier-ignore
+/**
+ * Typed words with their numbers as the catalogues have them: "Asteroid 50,001" stands on the card of 50001, and people also write
+ * "50 001", "asteroid no. 433", "#433" and "(99,942) Apophis". A year keeps what belongs to it: "2024 YR4".
+ */
+export const asNumber = words =>
+  String(words)
+    .trim()
+    .replace(/(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,]*\d)/g, n => n.replaceAll(',', ''))
+    .replace(NUMBER, (all, rock, no, open, n, _, close) =>
+      !!open === !!close ? (rock && 'asteroid ') + n.replace(/\D/g, '') : all,
+    );
+
 /** What has been typed, ready for comparing. */
 export function query(words) {
   const p = plain(words),

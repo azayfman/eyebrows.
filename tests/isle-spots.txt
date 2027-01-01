@@ -195,3 +195,33 @@ BZ 17.745 -88.025 Caye Caulker
 SH -37.0676 -12.3116 Edinburgh of the Seven Seas
 TW 24.43 118.235 Lieyu
 SA 27.95 34.56 Tiran
+# islands close to the coast of another country, which were given to it
+AE 25.232 54.222 Sir Bu Nair
+AX 59.80306 21.26806 an islet off Åland
+BN 4.88496 115.04343 Lilipan
+BZ 16.1088 -88.269 Hunting Cay
+CA 46.87862 -56.08894 Green Island
+CL -54.92425 -67.32993 Delia
+CN 26.25185 119.82583 Tai Yu
+EC -3.41056 -80.26827 Vacas
+EH 23.872 -15.785 Herne
+ES 35.2134 -3.8893 Alhucemas
+FI 60.50568 27.77098 an islet off Virolahti
+GD 12.5235 -61.385 Petite Martinique
+GR 37.0616 27.088 Kalolimnos
+KH 10.3965 104.3283 Koh Pou
+KH 10.3592 104.32 Koh Ach Seh
+KH 10.3627 104.3087 Koh Angkrong
+KH 10.42488 104.34448 Koh Tbal
+KP 37.69724 125.99943 Unjom
+KP 37.67788 126.02839 Hambak
+KP 39.835 124.205 north-west of Sindo
+MY 4.11471 118.62871 Sipadan
+NO 58.9975 11.083 south of Søndre Sandøy
+QA 25.6755 52.411 Halul
+RU 60.41985 27.71125 Dolgiy Rif
+SA 26.25525 50.31811 the larger Lubaynah
+SG 1.33027 104.40588 Pedra Branca
+TW 20.7038 116.7292 Dongsha
+TW 24.16183 118.2339 Dongding
+VC 12.5305 -61.37648 beside Petit Saint Vincent

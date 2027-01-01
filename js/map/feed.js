@@ -3,6 +3,7 @@ import { ago, toDate } from '../core/dom.js';
 import { STATES } from '../core/geo.js';
 import { LAYERS, outageDrops, outbreakNotices } from './layers.js';
 import { cuts } from './outages.js';
+import { origin } from '../fusion/origin.js';
 // The "Happening now" lists: one common shape { id, title, at, source, lat, lon, links, kind }, and where it is known cc: countries, tags: more words.
 // Each of these throws when its source does not answer, so that a gap is never shown as "nothing happened". When the last answer is
 // still on this device, that one is given, and its time stands on the list as "old".
@@ -16,7 +17,7 @@ const fromLayer = async (id, source, keep = () => true) => {
 const news = async (kinds, keep = () => true) =>
   (await snap('news')).data
     .filter(x => kinds.includes(x.k) && keep(x))
-    .map(x => ({ id: x.u, title: x.t, at: x.at, source: x.s, kind: 'News', text: x.d, links: [['Read', x.u]] }));
+    .map(x => ({ id: x.u, title: x.t, at: x.at, kind: 'News', links: [['Read', x.u]], ...origin(x) }));
 /**
  * The newest 25 launches that have flown, about three weeks of them. The list of the map holds only those to come. An anonymous reader
  * may ask Launch Library 15 times an hour, so this is asked once in three hours.
@@ -56,6 +57,7 @@ const site = x =>
 /* Central banks publish little, so world news is searched for these words as well. */
 const MONEY =
   /\b(econom\w*|inflation|tariffs?|trade|markets?|stocks?|shares|banks?|banking|oil|gas|fuel|prices?|currenc\w+|dollar|euro|yuan|debt|budgets?|jobs|unemployment|interest rates?|gdp|exports?|imports?|sanctions?|shipping|ports?|tax\w*|invest\w*|imf|world bank|wages|recession|bankrupt\w*|factor(y|ies)|energy|mining|supply)\b/i;
+const MOST = 80; // conflict reports of the press that are looked at
 export const FEEDS = {
   gdacs: () => fromLayer('gdacs', 'GDACS', x => /Red|Orange/.test(x.level)),
   quakes: (min = 5) => fromLayer('quakes', 'USGS', x => x.mag >= min),
@@ -80,7 +82,11 @@ export const FEEDS = {
   money: async () => [...(await news(['money'])), ...(await news(['world'], x => MONEY.test(x.t)))],
   aid: () => news(['aid']),
   cyber: () => news(['cyber']),
-  gdelt: () => fromLayer('gdelt', 'GDELT').then(l => l.slice(0, 80)),
+  // the ones in most articles. rest: the others, so that nobody takes these for all
+  gdelt: async () => {
+    const l = await fromLayer('gdelt', 'GDELT');
+    return Object.assign(l.slice(0, MOST), { old: l.old, rest: l.slice(MOST) });
+  },
   ransom: async () =>
     (await snap('ransomware')).data.map(([who, gang, cc, trade, at, site, guess]) => ({
       id: gang + who,
@@ -89,6 +95,8 @@ export const FEEDS = {
       source: 'ransomware.live',
       kind: 'Ransomware',
       cc: cc ? [cc] : [],
+      // what it names, for going on to look it up
+      names: [['org', who], site && /^[^\s/]+\.[^\s/]+$/.test(site) && ['domain', site]].filter(Boolean),
       text: [
         trade && `${trade}.`,
         site && site !== who.toLowerCase() && `Website ${site}.`,

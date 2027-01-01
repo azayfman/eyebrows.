@@ -10,9 +10,9 @@ import { AU, MPC, PC, SOL, anchor, between, length, place, rebased } from './spa
 import { registry } from './items.js';
 import { loader } from './files.js';
 import { letGo } from './kept.js';
-import { LEVEL, beside, chipOf, guess, learn, room as enoughRoom, saving } from './level.js';
+import { LEVEL, beside, chipOf, guess, learn, mayRise, room as enoughRoom, saving } from './level.js';
 import { memory } from './memory.js';
-import { makePace } from './pace.js';
+import { hopeless, makePace } from './pace.js';
 import { makePost } from './post.js';
 import { makeFly } from './fly.js';
 
@@ -406,7 +406,7 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
       due = !pace.counting && (full || (few && now - last > 1000 / few - (few > 24 ? 6 : 18)));
     if (U.q.auto) {
       pace.tick(now, due, full, U.whole && !U.files.hurry);
-      if (pace.poor) settle(-1);
+      if (pace.poor) lighter();
       else if (!full && !tried && now > awake + 1500 && U.whole && !U.files.hurry) time();
     }
     if (due) U.draw(now);
@@ -418,21 +418,33 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
     }
   }
   const { signal } = U.life;
-  document.addEventListener('visibilitychange', () => U.wake(), { signal });
+  document.addEventListener('visibilitychange', () => (pace.rest(), U.wake()), { signal });
   addEventListener('resize', () => U.wake(), { signal });
-  let tried = name === 'high' || U.q.phone, // a phone stays at medium: more would cost its owner data and power
+  // a phone stays at medium: more would cost its owner data and power
+  const higher = name !== 'high' && !(U.q.phone && name === 'medium') && mayRise(chip);
+  let tried = !higher && name === 'low', // nothing to find out
     settled = false;
   /** Another level suits this device better. What can change at once does; the rest counts from the next opening. */
   function settle(by) {
     const to = beside(name, by);
-    if (settled || to === name) return;
+    if (settled || to === name) return false;
     settled = tried = true;
-    learn(chip, to);
+    learn(chip, to, by < 0);
+    U.q.next = to;
     U.q.msaa = LEVEL[to].msaa;
     if (by > 0) U.q.dpr = LEVEL[to].dpr;
+    return true;
   }
   /** This device cannot hold it: a lower level from the next opening on, if the choice is left to us. */
   U.easier = () => U.q.auto && settle(-1);
+  /** The same while somebody is looking, who need not go on with pictures that jerk. */
+  function lighter() {
+    if (settle(-1) && U.again)
+      say('The Universe moves slowly on this device. From the next time on it is drawn with less detail.', null, {
+        t: 'Do it now',
+        run: () => U.life.signal.aborted || U.again(),
+      });
+  }
   /** Once, while nobody touches anything: how long the chip takes for a picture. Reading a dot back makes it finish. */
   function time() {
     tried = true;
@@ -442,14 +454,21 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
         renderer.setRenderTarget(null);
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
         return performance.now();
-      },
-      from = one();
-    one();
-    if (enoughRoom((one() - from) / 2, name, beside(name, 1))) settle(1);
+      };
+    // the quickest of three, as anything else that the device does makes one of them slow
+    let ms = Infinity;
+    for (let i = 0, from = one(); i < 3; i++) {
+      const to = one();
+      ms = Math.min(ms, to - from);
+      from = to;
+    }
+    if (hopeless(ms, pace.sharp)) lighter();
+    else if (higher && pace.sharp === 1 && enoughRoom(ms, name, beside(name, 1))) settle(1);
   }
   /** Whether the picture is on screen. */
   U.play = yes => {
     playing = yes;
+    pace.rest();
     last = performance.now();
     fly.active?.(yes);
     if (yes) U.wake();

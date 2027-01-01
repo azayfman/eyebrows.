@@ -43,14 +43,17 @@ export function layers(U, H, body) {
   const wants = () => level.value + saving(),
     began = wants(),
     offer = () => {
-      const [first, all] = SIZE[saving() ? 'save' : level.value === 'auto' ? U.q.name : level.value];
+      const [first, all] = SIZE[saving() ? 'save' : level.value === 'auto' ? U.q.name : level.value],
+        // what was found out about this device meanwhile
+        found = U.q.next && level.value === 'auto' && wants() === began;
       much.textContent = `About ${first} MB when it opens, and ${all} MB more when you fly out to the galaxies.`;
       set(
         again,
-        wants() !== began &&
+        (wants() !== began || found) &&
           h(
             'p',
             { class: 'note' },
+            found && `The level “${U.q.next}” suits this device better. `,
             'This counts from the next time you open the universe. ',
             btn('Open it again now', () => U.again(), 'sm'),
           ),
@@ -105,5 +108,5 @@ export function layers(U, H, body) {
   offer();
   U.on('layer', () => body.isConnected && !body.closest('[hidden]') && draw());
   U.on('complete', () => !body.closest('[hidden]') && draw());
-  return { opened: draw, sound };
+  return { opened: () => (draw(), offer()), sound };
 }

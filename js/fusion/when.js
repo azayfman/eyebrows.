@@ -471,7 +471,7 @@ function inThat(s, now) {
   return null;
 }
 /** Each beginning with the next end after it, as [beginning, end]. An end that is there only once, as "the end of the month", goes with
-    the last beginning before it: after 10 January 2027, and not after the one a year earlier. Both are lists of [time, text]. */
+    the last beginning before it: after the 10 January that comes next, and not after the one a year earlier. Both are lists of [time, text]. */
 function paired(begins, ends) {
   const l = begins
     .sort((a, b) => a[0] - b[0])
@@ -494,6 +494,7 @@ function inWords(s) {
       // 12/31 can only be the month first
       const [d, m] = +b > 12 && +a <= 12 && sign === '/' ? [b, a] : [a, b],
         flies = /\blaunch|\brocket/.test(s);
+      if (/^\W*24\/7\W*$/.test(said.slice(front.length)) && !/\bon (the )?$/.test(front)) return said;
       if (!+d || !+m || +m > 12 || +d > new Date(+y || 2024, +m, 0).getDate()) return said;
       if (!y) {
         if (sign === '-' || !front.trim() || said.trim().endsWith('9/11')) return said;
@@ -592,7 +593,8 @@ function findTime(s, now) {
  * The time in a question in small letters: { back, ahead, words, year }, or null. back is the time meant when the question is about the
  * past, ahead when it is about what comes: { from, to, text }. They only differ where the question leaves it open ("in March",
  * "this week"). words: the words it was written with, left: the question without them. year: it is only a year, which can as well be a name ("the 2026 World Cup").
- * read: dates in figures that could also be read the other way round, as [typed, in words].
+ * read: dates in figures that could also be read the other way round, as [typed, in words]. also: another time in the question, which is
+ * not in back and ahead.
  */
 export function timeIn(s, now = Date.now()) {
   // "by the end of January" is until January is over
@@ -603,10 +605,49 @@ export function timeIn(s, now = Date.now()) {
     .replace(/\b(by|until|till|before|through|to) (?:the )?(?:very )?end of (?:the )?(?=(month|year|week)\b)/g, '$1 end of this ')
     .replace(/\b(?:by|until|till|before|through|to) (?:the )?(?:very )?end of (?:the )?/g, 'until ');
   for (const [re, edge] of OTHERWISE) s = s.replace(re, edge);
+  /* Another time in what is left of the question, which nothing here looks at: "in January on a Friday". */
+  const also = (left, p) => {
+    const o = findTime(left.replace(/\s+/g, ' '), now),
+      same =
+        o &&
+        [o.t.back, o.t.ahead].some(
+          t => t[0] === p.back.from || t[0] === p.ahead.from || t[1] === p.ahead.to || t[1] === p.back.to,
+        );
+    return o && !same ? o : null;
+  };
+  /* "this week and next week": two times that follow each other are one. */
+  const joined = (one, two) => {
+    const at = one.front.length,
+      end = at + one.m[0].length,
+      word = two.m[0].trim(),
+      link = /^ ?,? ?(?:and|or|&|as well as) (?:(?:in|on|the|this) )*$/,
+      before = s.slice(0, at).lastIndexOf(word),
+      behind = s.indexOf(word, end);
+    if (
+      one.edge ||
+      two.edge ||
+      !((before >= 0 && link.test(s.slice(before + word.length, at))) || (behind >= 0 && link.test(s.slice(end, behind))))
+    )
+      return null;
+    const l = ['back', 'ahead'].map(way => {
+      const [a, b] = [one.t[way], two.t[way]].sort((a, b) => a[0] - b[0]);
+      return b[0] - a[1] < DAY && { from: a[0], to: Math.max(a[1], b[1]), text: `${a[2]} and ${b[2]}` };
+    });
+    return l[0] || l[1] ? [l[0] || l[1], l[1] || l[0]] : null;
+  };
   const wordsOf = l => new Set([...l, ...figures.words].flatMap(w => w.split(/[^\p{L}\p{N}]+/u)).filter(Boolean)),
     read = figures.read,
     both_ = fromTo(s, now);
-  if (both_) return { back: both_.back, ahead: both_.ahead, year: false, left: both_.left, read, words: wordsOf([both_.said]) };
+  if (both_)
+    return {
+      back: both_.back,
+      ahead: both_.ahead,
+      year: false,
+      left: both_.left,
+      read,
+      also: also(both_.left, both_)?.m[0].trim() || '',
+      words: wordsOf([both_.said]),
+    };
   const exact = inThat(s, now);
   if (exact) s = exact.text;
   const one = findTime(s, now);
@@ -657,5 +698,13 @@ export function timeIn(s, now = Date.now()) {
   }
   // the words of a limit as they were typed
   if (edge) words.push(...(typed.match(/\b(onwards?|forward|starting|beginning|earlier|later|prior|through|including|until|till|before|after|past)\b/g) || [])); // prettier-ignore
-  return { back, ahead, ...out, read, words: wordsOf(words) };
+  const more = also(out.left, { back, ahead }),
+    both = more && joined(one, more);
+  if (both) {
+    [back, ahead] = both;
+    words.push(more.m[0]);
+    out.year = false;
+    out.left = out.left.replace(/\s+/g, ' ').replace(more.m[0], ' ');
+  }
+  return { back, ahead, ...out, read, also: more && !both ? more.m[0].trim() : '', words: wordsOf(words) };
 }

@@ -975,8 +975,12 @@ const MONTH = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi,
   // words that are written around a date or an amount, and answers such as “yes”
   FILL =
     /\b(?:about|circa|ca|before|after|since|until|from|to|in|on|at|and|or|the|early|late|mid|spring|summer|autumn|fall|winter|century|ago|years?|months?|days?|hours?|million|billion|thousand|yes|no|not|known|unknown|active|inactive)\b|(?<=\d)(?:s|st|nd|rd|th)\b/gi;
+/* “at least 47”, “25 or more”, “47+”: still only a number. Without one beside them such words can belong to a name. */
+const ABOUT =
+  /\b(?:at (?:least|most)|(?:more|less|fewer) than|up to|nearly|almost|around|approximately|roughly|over|under|only)(?= ?\d)|(?<=\d ?)(?:or|and) (?:more|less|fewer|so)\b/gi;
 /** Whether a detail is only a date, a number, an address on the web or a yes. */
-const mute = v => isWeb(v) || !!firstDay(v) || !/\p{L}{2}/u.test(String(v).replace(MONTH, ' ').replace(FILL, ' '));
+const mute = v =>
+  isWeb(v) || !!firstDay(v) || !/\p{L}{2}/u.test(String(v).replace(ABOUT, ' ').replace(MONTH, ' ').replace(FILL, ' '));
 /** Whether a detail names somebody: neither that, nor only a place or a plain word such as “private”. */
 const namesOne = (k, v) =>
   !mute(v) &&

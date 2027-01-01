@@ -3686,7 +3686,6 @@ Saghalian Island|Region|RU|49.9|143.7|141.6|43.4|156.5|54.4
 Sahel region|Region||15|5|-17.5|12|39|18
 Saimaa|Lake||62|29|26.9|61.1|30|63.6
 Saint Kitts/St. Kitts|Island|KN|17.34|-62.76
-Saint Lawrence River|Strait||48.98|-67.41|-74.7|45|-64.5|50.3
 Saint Lucia/St. Lucia/Saint Lucia Island|Island|LC|13.92|-60.98
 Saint Mary Peak|Mountain|AU|-31.5|138.55
 Saint Vincent/St. Vincent|Island|VC|13.27|-61.21

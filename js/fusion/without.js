@@ -280,7 +280,7 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
       // "Indonesian waters": the second word goes with it and says nothing more
       if (got?.kind === 'land' && size < l.length && !l[size - 1].end && GENERAL.test(l[size].word)) size++;
       const to = l[size - 1].to;
-      out.push({ said: s.slice(start, to), text, kind: known ? got.kind : '', prep });
+      out.push({ said: s.slice(start, to), text, kind: known ? got.kind : '', prep: prep || lead || '' });
       if (!turn) lead = prep;
       pos = last = to;
       if (kind === 'non') break;

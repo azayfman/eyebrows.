@@ -110,12 +110,78 @@ const ASKED = [
   ['Which people were born in Sweden?', '', false],
   ['Which people from Norway live in Sweden?', 'Ann', true],
 ];
+/* The same on a second graph: towns that are called like a country, a state or a province. */
+const TWINS = [
+  ['Hudson', '545 Washington Boulevard, Jersey City, NJ 07310'],
+  ['Channel', 'Queens Road, St Helier, Jersey'],
+  ['Iselin', '170 Wood Avenue South, Iselin, New Jersey'],
+  ['Broadway', 'Broadway, New York City, New York 10004'],
+  ['Empire', '350 Fifth Avenue, New York, NY 10118'],
+  ['Flatbush', '12 Flatbush Avenue, Brooklyn, New York'],
+  ['Genesee', '1500 Brooks Avenue, Rochester, New York 14603'],
+  ['Zocalo', 'Lago Zurich 245, Mexico City, Mexico'],
+  ['Reforma', 'Paseo de la Reforma 1, Ciudad de México, Mexico'],
+  ['Nuevo', 'San Pedro Garza Garcia, Nuevo Leon, Mexico'],
+  ['Audrain', 'W Jackson Street, Mexico, Missouri 65265'],
+  ['Chateau', 'Grande Allee, Quebec City, Quebec, Canada'],
+  ['Plaines', 'Grande Allée 1, Québec, QC'],
+  ['Dorval', 'Dorval, Quebec, Canada'],
+  ['Wyandotte', 'Minnesota Avenue, Kansas City, Kansas 66101'],
+  ['Crown', '2501 McGee, Kansas City, Missouri 64108'],
+  ['Plaza', 'Kansas City, MO'],
+  ['Topeka', 'Topeka, Kansas'],
+  ['Balboa', 'Calle 50, Panama City, Panama'],
+  ['Costa', 'Avenida Principal, Costa del Este, Panama'],
+  ['Bay', 'Harrison Avenue, Panama City, Florida 32401'],
+  ['Cedar', 'Main Street, Lebanon, Ohio 45036'],
+  ['Beirut', 'Bab Idriss, Beirut, Lebanon'],
+  ['Erie', 'Cleveland, Ohio'],
+  ['Miami', 'Court Street, Peru, Indiana 46970'],
+  ['Lima', 'Lima, Peru'],
+  ['Tulip', 'One Haworth Center, Holland, Michigan 49423'],
+  ['Canal', 'Amsterdam, Holland'],
+  ['Wiltz', 'Esch-sur-Alzette, Luxembourg'],
+  ['Petrusse', '2 Avenue de la Gare, Luxembourg, Luxembourg'],
+];
+const ASKED_TWINS = [
+  [IN + 'Jersey City, New Jersey?', 'Hudson', true],
+  [IN + 'Jersey City?', 'Hudson', true],
+  [IN + 'Jersey?', 'Channel', true],
+  [IN + 'New Jersey?', 'Hudson,Iselin', true],
+  [IN + 'New York City, New York?', 'Broadway,Empire,Flatbush', true],
+  [IN + 'New York, NY?', 'Broadway,Empire,Flatbush', true],
+  [IN + 'New York City?', 'Broadway,Empire,Flatbush', true],
+  [IN + 'the state of New York?', 'Broadway,Empire,Flatbush,Genesee', true],
+  [IN + 'Mexico City, Mexico?', 'Zocalo,Reforma', true],
+  [IN + 'Mexico City?', 'Zocalo,Reforma', true],
+  [IN + 'Mexico, Missouri?', 'Audrain', true],
+  [IN + 'Mexico?', 'Zocalo,Reforma,Nuevo', true],
+  [IN + 'Quebec City, Quebec?', 'Chateau,Plaines', true],
+  [IN + 'Quebec?', 'Chateau,Plaines,Dorval', true],
+  [IN + 'Kansas City, Kansas?', 'Wyandotte', true],
+  [IN + 'Kansas City, Missouri?', 'Crown,Plaza', true],
+  [IN + 'Kansas?', 'Wyandotte,Topeka', true],
+  [IN + 'Panama City, Florida?', 'Bay', true],
+  [IN + 'Panama City, Panama?', 'Balboa', false, 'Costa'],
+  [IN + 'Panama?', 'Balboa,Costa', true],
+  [IN + 'Lebanon, Ohio?', 'Cedar', true],
+  [IN + 'Lebanon?', 'Beirut', true],
+  [IN + 'the city of Lebanon?', 'Cedar', true],
+  [IN + 'Lebanon and Ohio?', 'Cedar,Beirut,Erie', true],
+  [IN + 'Lebanon, Ohio or Cleveland, Ohio?', 'Cedar,Erie', true],
+  [IN + 'Peru, Indiana?', 'Miami', true],
+  [IN + 'Holland, Michigan?', 'Tulip', true],
+  [IN + 'Norway, Maine?', '', false],
+  [IN + 'Luxembourg City?', 'Petrusse', true],
+  [IN + 'the city of Luxembourg?', 'Petrusse', true],
+  [IN + 'Luxembourg?', 'Petrusse,Wiltz', true],
+];
 try {
   const ctx = await context(br),
     { p, errs } = await open(ctx, base, '#/investigate/graph');
   await p.waitForSelector('.ask input', { timeout: 20000 });
   const got = await p.evaluate(
-    async ([companies, asked]) => {
+    async ([companies, asked, twins, askedTwins]) => {
       const G = await import('./js/inv/model.js'),
         { plain } = await import('./js/inv/questions.js');
       await (await import('./js/inv/kinds.js')).learnPlaces(60000);
@@ -127,13 +193,17 @@ try {
       who('Cleo', 'LittleSis', { Described: 'Founder of a company' });
       who('Dan', 'Wikidata', { Described: 'Founder of another company' });
       G.changed();
-      return asked.map(q => plain(q));
+      const first = asked.map(q => plain(q));
+      G.M.c = { ...G.blank() };
+      for (const [name, Address] of twins) G.add('org', name, { by: 'Register', facts: { Address } });
+      G.changed();
+      return [...first, ...askedTwins.map(q => plain(q))];
     },
-    [COMPANIES, ASKED.map(x => x[0])],
+    [COMPANIES, ASKED.map(x => x[0]), TWINS, ASKED_TWINS.map(x => x[0])],
   );
   const names = s => [...s].filter(Boolean).sort().join(),
-    known = new Set([...COMPANIES.map(x => x[0]), 'Ann', 'Bob', 'Cleo', 'Dan']);
-  for (const [i, [q, want, sure, may = '']] of ASKED.entries()) {
+    known = new Set([...[...COMPANIES, ...TWINS].map(x => x[0]), 'Ann', 'Bob', 'Cleo', 'Dan']);
+  for (const [i, [q, want, sure, may = '']] of [...ASKED, ...ASKED_TWINS].entries()) {
     const a = got[i] || { t: '' },
       found = a.t.split('\n').filter(x => known.has(x)),
       doubt = [...a.t.matchAll(/may belong here\.[^\n]*: ([^:\n]*)\.(?:\n|$)/g)].flatMap(x => x[1].split('; '));

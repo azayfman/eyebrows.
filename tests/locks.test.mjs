@@ -171,6 +171,124 @@ await together(
       check('a browser that refuses the keys does not get an empty lock', !(await b.p.evaluate(() => localStorage['hb.vault'])) && (await b.p.locator('dialog').isVisible())); // prettier-ignore
       await c.close();
     },
+    /* a key that one tab has for itself is not lost with the lock of another one */
+    async () => {
+      const c = await context(br, { kept: true }),
+        a = await open(c, base, '#/fusion'),
+        b = await open(c, base, '#/fusion'),
+        S = (p, f, x) => p.evaluate(`import('./js/core/store.js').then(S => (${f})(S, ${JSON.stringify(x)}))`),
+        all = p => S(p, 'S => S.secret.all()'),
+        set = (p, k, v, keep = false) => S(p, '(S, x) => S.secret.set(...x)', [k, v, keep]),
+        lacks = p => S(p, 'S => S.vault.lacks()'),
+        is = async (p, want) =>
+          JSON.stringify(Object.entries(await all(p)).sort()) === JSON.stringify(Object.entries(want).sort()),
+        soon = async (p, want) => {
+          for (let i = 0; i < 60 && !(await is(p, want)); i++) await p.waitForTimeout(100);
+          return is(p, want);
+        },
+        said = p => p.innerText('#toasts'),
+        words = 'correct horse',
+        start = async (own = {}, first = { claude: 'sk-ant-lock' }) => {
+          await S(a.p, 'S => S.vault.clear()');
+          await soon(b.p, {});
+          for (const [k, v] of Object.entries(own)) await set(b.p, k, v);
+          for (const [k, v] of Object.entries(first)) await set(a.p, k, v);
+          return S(a.p, `S => S.vault.close('${words}')`);
+        };
+      for (const { p } of [a, b]) await p.waitForSelector('#view .panel');
+      await start({ shodan: 'own' });
+      check('the lock opens beside a key of this tab', (await S(b.p, `S => S.vault.open('${words}')`)) && (await is(b.p, { claude: 'sk-ant-lock', shodan: 'own' })) && (await lacks(b.p)), await all(b.p)); // prettier-ignore
+      await S(a.p, 'S => (S.secret.put(S.secret.all(), true), S.vault.drop())');
+      await b.p.waitForFunction(() => !sessionStorage['hb.key.claude']);
+      check('when the lock goes, a key of this tab stays', (await b.p.evaluate(() => sessionStorage['hb.key.shodan'])) === 'own' && (await is(b.p, { claude: 'sk-ant-lock', shodan: 'own' })), await all(b.p)); // prettier-ignore
+      await start({ shodan: 'own' });
+      await S(a.p, 'S => S.vault.shut()');
+      await b.p.waitForTimeout(700);
+      check('locking in another tab leaves a key that has nothing to do with it, and says nothing', (await is(b.p, { shodan: 'own' })) && !/locked/.test(await said(b.p)), [await all(b.p), await said(b.p)]); // prettier-ignore
+      await S(a.p, `S => S.vault.open('${words}')`);
+      await S(b.p, `S => S.vault.open('${words}')`);
+      await S(a.p, 'S => S.vault.shut()');
+      check('of a tab that has both, only the one of the lock goes', (await soon(b.p, { shodan: 'own' })) && (await yes(b.p.waitForSelector('#toasts :text("locked in another tab")'))), await all(b.p)); // prettier-ignore
+      // the lock is changed in the first tab, and opened anew in the second one
+      await S(a.p, `S => S.vault.open('${words}')`);
+      await S(b.p, `S => S.vault.open('${words}')`);
+      await S(a.p, `S => S.vault.close('${words}', { ...S.secret.all(), relay: 'word' })`);
+      await S(b.p, `S => S.vault.open('${words}')`);
+      check('a lock that was changed meanwhile opens beside it too', await is(b.p, { claude: 'sk-ant-lock', relay: 'word', shodan: 'own' }), await all(b.p)); // prettier-ignore
+      // two keys of one name
+      await start({ claude: 'sk-ant-own' });
+      await S(b.p, `S => S.vault.open('${words}')`);
+      check('of two keys of one name, the one of this tab stays', (await is(b.p, { claude: 'sk-ant-own' })) && (await lacks(b.p)), await all(b.p)); // prettier-ignore
+      await S(b.p, `S => S.vault.shut()`);
+      check('and is still there when the lock shuts', await is(b.p, { claude: 'sk-ant-own' }), await all(b.p));
+      for (const [which, want] of [
+        ['The one of this tab', 'sk-ant-own'],
+        ['The one in the lock', 'sk-ant-lock'],
+      ]) {
+        // prettier-ignore
+        await b.p.click('#top button:text-is("Settings")');
+        await b.p.locator('dialog form input[type=password]').first().fill(words);
+        await b.p.click('dialog button:text-is("Unlock")');
+        await b.p.click(`dialog button:text-is("${which}")`);
+        await b.p.waitForSelector('#toasts :text("Keys unlocked")');
+        check(`the reader says which one to use: ${which}`, await is(b.p, { claude: want }), await all(b.p));
+        await b.p.keyboard.press('Escape');
+        await b.p.waitForFunction(() => !document.querySelector('dialog'));
+        await S(b.p, 'S => S.vault.shut()');
+      }
+      // a browser that is full
+      const full = (p, where) =>
+          p.evaluate(where => {
+            const real = (Storage.prototype.real ||= Storage.prototype.setItem);
+            Storage.prototype.setItem = function (k, v) {
+              if (where && this === window[where] && /key\.|vault/.test(k)) throw new DOMException('full', 'QuotaExceededError');
+              return real.call(this, k, v);
+            };
+          }, where),
+        lies = p => p.evaluate(() => Object.fromEntries([localStorage, sessionStorage].flatMap((s, i) => Object.keys(s).filter(k => /key\.|vault/.test(k)).map(k => [`${i} ${k}`, s[k]])))); // prettier-ignore
+      for (const [name, where, prepare, what] of [
+        ['a lock becomes openly kept', 'localStorage', () => start({}, { claude: 'sk-ant-lock', shodan: 'two' }), 'open'],
+        [
+          'a lock becomes this tab only, in a tab that takes nothing',
+          'sessionStorage',
+          () => start({}, { claude: 'sk-ant-lock' }),
+          'tab',
+        ],
+        [
+          'openly kept becomes locked',
+          'sessionStorage',
+          async () => (await start({}, {}), await set(a.p, 'claude', 'sk-ant-open', true)),
+          'pass',
+        ],
+        [
+          'openly kept becomes locked, without room for the lock',
+          'localStorage',
+          async () => (await start({}, {}), await set(a.p, 'claude', 'sk-ant-open', true)),
+          'pass',
+        ],
+      ]) {
+        // prettier-ignore
+        await full(a.p);
+        await prepare();
+        const was = await lies(a.p),
+          has = await all(a.p);
+        await a.p.click('#top button:text-is("Settings")');
+        await a.p.selectOption('dialog select[aria-label^=Where]', what);
+        // a browser that takes nothing does not take the same thing again either
+        if (what === 'tab') await a.p.locator('dialog input[placeholder^="sk-ant"]').fill('sk-ant-newer');
+        if (what === 'pass') await a.p.locator('dialog input[autocomplete=new-password]').first().fill(words);
+        await full(a.p, where);
+        await a.p.click('dialog button:text-is("Save")');
+        const told = await yes(a.p.waitForSelector('#toasts :text("refused to store")'));
+        check(`when the browser refuses, nothing is lost: ${name}`, told && JSON.stringify(await lies(a.p)) === JSON.stringify(was) && (await is(a.p, has)), [told, await said(a.p), was, await lies(a.p), has, await all(a.p)]); // prettier-ignore
+        await full(a.p);
+        await a.p.keyboard.press('Escape');
+        await a.p.waitForFunction(() => !document.querySelector('dialog'));
+        await a.p.locator('#toasts .bad').click({ timeout: 3000 }); // gone, so that the next one is a new one
+      }
+      check('no errors with keys of two tabs', !a.errs.length && !b.errs.length, [a.errs, b.errs]);
+      await c.close();
+    },
     /* the keys */
     async () => {
       const c = await context(br, { kept: true }),
@@ -212,7 +330,7 @@ await together(
       check('after four hours without a touch it is locked', !(await key(p)));
       check('and says so', await yes(p.waitForSelector('#toasts :text("after 4 hours")')));
       // a tab that was asleep, and opens again
-      await lockUp(p);
+      check('the passphrase opens them again', await p.evaluate(async () => (await import('./js/core/store.js')).vault.open('correct horse'))); // prettier-ignore
       await p.evaluate(() => sessionStorage.setItem('hb.used', Date.now() - 5 * 36e5));
       await p.reload();
       await p.waitForSelector('#view .panel');

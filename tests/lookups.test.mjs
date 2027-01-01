@@ -78,7 +78,10 @@ await file('sanctions', [
   ['US', 'EVIL EXCHANGE', 'entity', 'CYBER2', [], '77', ['XBT ' + oldBTC, 'ETH 0x' + 'E'.repeat(40)], ''],
   ['US', 'ZENITH TRADING', 'entity', 'X', [], '78', [], ''],
 ]);
-await file('c2', [['1.2.3.4', 443, 'offline', 'X', 'US', 'Emotet', '2026-01-01 00:00:00', '2026-03-07']]);
+await file('c2', [
+  ['1.2.3.4', 443, 'offline', 'X', 'US', 'Emotet', '2026-01-01 00:00:00', '2026-03-07'],
+  ['192.0.2.1', 443, 'online', 'X', 'US', 'QakBot', '2025-12-30 13:56:31', '2026-03-12'],
+]);
 const { p, errs } = await open(ctx, base, '#/investigate/graph');
 await p.waitForSelector('textarea', { timeout: 20000 });
 /** Runs one lookup. Gives { facts, items, note, failed } or { error }. */
@@ -455,6 +458,12 @@ check(
 /* ---- not asked at all ---- */
 r = await run('ipwho', 'ip', 'not an ip', {});
 check('a wrong address is refused before asking', /Nothing was asked/.test(r.note) && !asked.length && r.skipped, r);
+r = [await run('c2', 'ip', '1.2.3.4'), await run('c2', 'ip', '192.0.2.1')].map(x => x.items[0]?.about);
+check(
+  'a botnet server that was online on the last day it was seen is not called online now',
+  r[0]?.Status === 'Offline' && r[1]?.Status === 'Not known now' && r[1]['Last online'] === '12 Mar 2026',
+  r,
+);
 r = await run('tor', 'ip', '192.168.1.5', {});
 check('a private address is not sent out', !asked.length && /private/.test(r.note), r);
 

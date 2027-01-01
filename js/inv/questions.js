@@ -497,7 +497,8 @@ function told(s, n, word) {
   if (root.length < 3) return null;
   for (const e of M.c.edges) {
     if (e.c < 2 || e.gone || (e.a !== n.id && e.b !== n.id)) continue;
-    const done = own ? OWN.owned.test(e.label) : / by$/.test(e.label), // the item it starts from has it done to it
+    // the item it starts from has it done to it. Whoever a website is “registered to” has registered it
+    const done = own ? OWN.owned.test(e.label) : / by$/.test(e.label) || (/^regist/.test(word) && / to$/.test(e.label)),
       says = own
         ? done || OWN.owner.test(e.label)
         : words(e.label)
@@ -615,6 +616,66 @@ const headOf = t =>
     .split(' ')
     .at(-1);
 const isHead = (t, w) => stem(headOf(t)) === stem(w);
+/* ---- who, where and how: “Founded: 1990” has the word of “who founded it”, and names nobody ---- */
+/* Who did something is called in many ways: [the word in the question, how the one is called who did it, who only had a part in it] */
+const DOERS = [
+  // the registrar sold the name to somebody, and a register writes down what it is told
+  [/^regist/, /\bregistrants?$|^registered to$/, /\bregistrar$|^registered (?:through|with)$/],
+  [/^buil[dt]/, /\b(?:ship)?builders?$|\byard$|\bshipyard$/],
+  [/^ma[dk]e/, /\bmakers?$|\bmanufacturers?$/],
+  [/^(?:wrote|writ)/, /\bauthors?$|\bwriters?$/],
+  [/^publish/, /\bpublishers?$/, /\bauthors?$/],
+  [/^s(?:old|ells?)$/, /\bsellers?$|\bvendors?$/],
+  [/^(?:buys?|bought)$/, /\bbuyers?$/],
+  [/^(?:runs?|ran)$/, /\boperators?$/],
+  [/^(?:leads?|led)$/, /\bleaders?$/],
+];
+/** The names of details and links that say who does what this word says: “founder” for “founded”, “director” for “directs”. */
+function doerOf(x) {
+  const [, does, part] = DOERS.find(([re]) => re.test(x)) || [],
+    root = x.replace(/(?:ed|ing|es|e|s)$/, '');
+  return { does: does || (root.length > 2 ? new RegExp(`\\b${root}(?:er|or)s?$`) : null), part };
+}
+const MONTH = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi,
+  // words that are written around a date or an amount, and answers such as “yes”
+  FILL =
+    /\b(?:about|circa|ca|before|after|since|until|from|to|in|on|at|and|or|the|early|late|mid|spring|summer|autumn|fall|winter|century|ago|years?|months?|days?|hours?|million|billion|thousand|yes|no|not|known|unknown|active|inactive)\b|(?<=\d)(?:s|st|nd|rd|th)\b/gi;
+/** Whether a detail is only a date, a number, an address on the web or a yes. */
+const mute = v => isWeb(v) || !!readDate(v) || !/\p{L}{2}/u.test(String(v).replace(MONTH, ' ').replace(FILL, ' '));
+/** Whether a detail names somebody: neither that, nor only a place or a plain word such as “private”. */
+const namesOne = (k, v) =>
+  !mute(v) &&
+  !/ (?:in|on|since|until)$/.test(bareKey(k)) &&
+  // “Registered: privately” names nobody, and “Owner: ann example” does
+  (/[\p{Lu}\p{Lo}]/u.test(String(v)) || !/(?:ed|ilt|ade|old)$/.test(headOf(bareKey(k)))) &&
+  !String(v)
+    .split(/[,;/()]/)
+    .map(words)
+    .filter(Boolean)
+    .every(x => /^\d+$/.test(x) || isPlace(x) || /^[a-z]{2}(?: [a-z\d]{1,3})?$/.test(x));
+/* A country does something only where the link says so: “sanctioned by” it, and not “registered in” it. */
+const SOMEBODY = /^(?:person|org|account|username|asn|list)$/,
+  isOne = (e, n) => {
+    const o = node(e.a === n.id ? e.b : e.a);
+    return !!o && (SOMEBODY.test(o.kind) || / by$/.test(e.label));
+  };
+/** Details and links that say who does what a word of the question says, as [text, whether it is that, the word, whether it answers]. */
+function doers(n, x) {
+  const { does, part } = doerOf(x),
+    fits = t => (does?.test(t) ? 1 : part?.test(t) ? 0 : -1);
+  return [
+    ...Object.entries(n.facts).flatMap(([k, v]) =>
+      fits(bareKey(k)) < 0 ? [] : [[`${k}: ${v}`, !!fits(bareKey(k)), x, namesOne(k, v)]],
+    ),
+    ...M.c.edges.flatMap(e => {
+      if (e.c < 2 || e.gone || (e.a !== n.id && e.b !== n.id)) return [];
+      const is = fits(words(e.label)),
+        // “has director” leads to the one, “director of” comes from him
+        one = / of$/.test(e.label) ? e.a : e.b;
+      return is < 0 || one === n.id ? [] : [[line(e) + doubt(e), !!is, x, isOne(e, n)]];
+    }),
+  ];
+}
 /** Whether a detail of this name holds what was asked for. word: how the question calls it, kind: the kind of item that this word means. */
 const detailIs = (word, kind) => k =>
   /^address(?:es)?$/.test(word)
@@ -1053,6 +1114,77 @@ const whereIs = (n, born) => {
       .map(([o, k, v, rel]) => (o === x ? `${k}: ${v}` : k ? `${G.nameOf(o)}, ${k}: ${v}` : `${G.nameOf(x)} ${rel} ${v}`)),
   );
 };
+/**
+ * What the graph says about one item: what was asked for, or everything. cond: as conditions() gives it, asked: somebody is asked for,
+ * also without the word “who”, as in “which company built it”.
+ */
+function oneThing(s, one, cond, asked = false) {
+  const has = re => re.test(s),
+    l = ofName(one).slice(0, 4),
+    tell = n => {
+      const e = M.c.edges.filter(x => x.a === n.id || x.b === n.id);
+      return [
+        // not “from”: a person whom a register in Norway names need not be from Norway
+        `${G.nameOf(n)} (${kindWord(n.kind)}). Source: ${G.sources(n)
+          .map(x => (x === 'You' ? 'you' : x))
+          .join(', ')}.`,
+        ...Object.entries(n.facts).map(([k, v]) => `${k}: ${v}`),
+        ...e.slice(0, 30).map(x => line(x) + doubt(x)),
+        e.length > 30 && `and ${e.length - 30} more links`,
+        n.note && 'Your note: ' + n.note,
+      ]
+        .filter(Boolean)
+        .join('\n');
+    };
+  // “who owns it”: a question about one thing is not answered with everything that is known
+  const who = asked || has(/ (?:who|whom|whose) /),
+    where = has(/ where /),
+    how = has(/ how /),
+    said = [...cond.w, ...cond.off].filter(
+      x =>
+        !/^(?:knows?|known|details?|info|information|facts?|everything|happened)$/.test(x) ||
+        // “who knows her” asks for a link, “what do you know about her” for everything
+        (who && /^knows?$/.test(x) && !has(/ about /)),
+    ),
+    // “whose ship is it” asks for the owner
+    want = said.length || !has(/ whose /) ? said : ['owner'],
+    // a detail or link that is called that, and apart from it those that only have the word in them: “old” in “old copy”
+    hits = l.flatMap(n =>
+      want.flatMap(x => [
+        ...(who ? doers(n, x) : []),
+        ...Object.entries(n.facts)
+          .filter(([k]) => holds(textOf([bareKey(k)]), x))
+          .map(([k, v]) => [`${k}: ${v}`, isHead(bareKey(k), x), x, who ? namesOne(k, v) : !(where || how) || !mute(v)]),
+        ...[...(told(s, n, x)?.values() || [])].map(e => [
+          line(e) + doubt(e),
+          isHead(e.label, x) || OWN_WORD.test(x),
+          x,
+          !who || isOne(e, n),
+        ]),
+      ]),
+    ),
+    called = hits.filter(x => x[1]),
+    exact = called.filter(x => x[3]),
+    text = h => [...new Set(h.map(x => x[0]))].slice(0, 30).join('\n'),
+    unsaid = want.filter(x => !OWN_WORD.test(x) && !exact.every(h => h[2] === x || holds(textOf([h[0]]), x)));
+  if (want.length && hits.length)
+    return {
+      t:
+        (exact.length
+          ? text(exact)
+          : called.length
+            ? `${who ? 'Nobody is named for that on the graph' : `The graph does not say ${where ? 'where' : 'how'}`}. It only says:\n${text(hits)}`
+            : `Nothing on the graph says just that about ${G.nameOf(one)}. These come nearest:\n${text(hits)}`) +
+        (exact.length ? leftOver(unsaid) : ''),
+      sure: exact.length > 0 && !unsaid.length,
+      show: l.map(n => n.id),
+    };
+  return {
+    t: `${want.length ? `Nothing on the graph says ${quote(want)} about ${G.nameOf(one)}. What is known:\n\n` : ''}${l.map(tell).join('\n\n')}`,
+    sure: !want.length,
+    show: l.map(n => n.id),
+  };
+}
 /** Answers a simple question: { t: text, sure, show: ids to select }, or null when it needs written analysis. */
 export function plain(question) {
   const q = inFull(question),
@@ -1277,6 +1409,22 @@ function worked(q) {
         sure: false,
         show: [inQ[0].id],
       };
+    // “which company built Ocean Star?” asks who built it. That no company is linked to it is no answer
+    if (
+      inQ.length === 1 &&
+      !count &&
+      cond.w.length &&
+      !cond.here.size &&
+      !off.length &&
+      !fit.length &&
+      !may.length &&
+      ks.length &&
+      ks.every(x => x === 'person' || x === 'org') &&
+      !has(/ (?:linked|connected|related|ties|tied) /)
+    ) {
+      const a = oneThing(s, inQ[0], cond, true);
+      if (!base || a.sure) return a;
+    }
     if (!base || (!cond.w.length && !off.length))
       return {
         t: `${plural(base, 'item')}${ofKind}${where}.${near.length ? '' : also}${names(l)}${leftOver(nots)}`,
@@ -1365,56 +1513,7 @@ function worked(q) {
       show: [inQ[0].id],
     };
   }
-  if (inQ.length === 1 && has(/ (what|who|tell|know|known|about|is|details) /)) {
-    const l = ofName(inQ[0]).slice(0, 4),
-      tell = n => {
-        const e = M.c.edges.filter(x => x.a === n.id || x.b === n.id);
-        return [
-          // not “from”: a person whom a register in Norway names need not be from Norway
-          `${G.nameOf(n)} (${kindWord(n.kind)}). Source: ${G.sources(n)
-            .map(x => (x === 'You' ? 'you' : x))
-            .join(', ')}.`,
-          ...Object.entries(n.facts).map(([k, v]) => `${k}: ${v}`),
-          ...e.slice(0, 30).map(x => line(x) + doubt(x)),
-          e.length > 30 && `and ${e.length - 30} more links`,
-          n.note && 'Your note: ' + n.note,
-        ]
-          .filter(Boolean)
-          .join('\n');
-      };
-    // “who owns it”: a question about one thing is not answered with everything that is known
-    const want = [...cond.w, ...cond.off].filter(
-        x => !/^(?:knows?|known|details?|info|information|facts?|everything|happened)$/.test(x),
-      ),
-      // a detail or link that is called that, and apart from it those that only have the word in them: “old” in “old copy”
-      hits = l.flatMap(n =>
-        want.flatMap(x => [
-          ...Object.entries(n.facts)
-            .filter(([k]) => holds(textOf([bareKey(k)]), x))
-            .map(([k, v]) => [`${k}: ${v}`, isHead(bareKey(k), x)]),
-          ...[...(told(s, n, x)?.values() || [])].map(e => [line(e) + doubt(e), isHead(e.label, x) || OWN_WORD.test(x)]),
-        ]),
-      ),
-      exact = hits.filter(x => x[1]),
-      text = h => [...new Set(h.map(x => x[0]))].slice(0, 30).join('\n'),
-      unsaid = want.filter(x => !OWN_WORD.test(x) && !exact.every(h => holds(textOf([h[0]]), x)));
-    if (want.length && hits.length)
-      return {
-        t:
-          (exact.length
-            ? text(exact)
-            : `Nothing on the graph says just that about ${G.nameOf(inQ[0])}. These come nearest:\n${text(hits)}`) +
-          (exact.length ? leftOver(unsaid) : ''),
-        sure: exact.length > 0 && !unsaid.length,
-        show: l.map(n => n.id),
-      };
-    return {
-      t: `${want.length ? `Nothing on the graph says ${quote(want)} about ${G.nameOf(inQ[0])}. What is known:\n\n` : ''}${l.map(tell).join('\n\n')}`,
-      sure: !want.length,
-      show: l.map(n => n.id),
-    };
-  }
-  return null;
+  return inQ.length === 1 && has(/ (what|who|whom|whose|tell|know|known|about|is|details) /) ? oneThing(s, inQ[0], cond) : null;
 }
 const ITEMS = 700,
   LINKS = 1500;

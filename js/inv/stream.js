@@ -30,12 +30,19 @@ const linkOf = u => {
   }
 };
 /* The same thing has one number on several sites: an earthquake is /eventpage/us7000u9qg on one and ?eq=us7000u9qg on another. At
-   the end of an address it is the number of a page; in the middle it can be the name of an account with many pages. */
+   the end of an address it is the number of a page; in the middle it can be the name of an account with many pages. A flaw has one
+   number everywhere too, CVE-2026-1234. What stands for a channel or an app is where many things are, and no single one. */
 const MIXED = '(?=[a-z]*\\d)(?=\\d*[a-z])([a-z\\d]{10,})',
-  atEnd = new RegExp(`/${MIXED}(?:\\?|$)|/eventpage/${MIXED}`, 'i'),
-  asked = new RegExp(`[=:]${MIXED}(?=&|$)`, 'gi');
-const numberOf = l => atEnd.exec(l)?.slice(1).find(Boolean)?.toLowerCase();
-const asksFor = l => [...l.split('?').slice(1).join('?').replace(/%3A/gi, ':').matchAll(asked)].map(x => x[1].toLowerCase());
+  FLAW = '(CVE-\\d{4}-\\d{4,})',
+  atEnd = new RegExp(`/(?:${MIXED}|${FLAW})(?:\\?|$)|/eventpage/${MIXED}`, 'i'),
+  asked = new RegExp(`[=:](?:${MIXED}|${FLAW})(?=&|$)`, 'gi'),
+  MANY =
+    /^(?:apps|itunes|testflight)\.apple\.com|^play\.google\.com|\/(?:channel|user|app|playlist|profile|groups?|invite|join)\/[^/]*$/;
+const numberOf = l => (MANY.test(l) ? undefined : atEnd.exec(l)?.slice(1).find(Boolean)?.toLowerCase());
+/** Whether an address is surely the page of one thing: it ends with its number, as /status/2138675713834365309 does. */
+const isOne = l => !!numberOf(l) || (!MANY.test(l) && /[/=]\d{9,}$/.test(l));
+const asksFor = l =>
+  [...l.split('?').slice(1).join('?').replace(/%3A/gi, ':').matchAll(asked)].map(x => (x[1] || x[2]).toLowerCase());
 /** The addresses a post names in its text, as linkOf() writes them. */
 const inText = r => [
   ...new Set([...(r.links || []), ...(String(r.text || r.t || '').match(/https?:\/\/[^\s<>"“”]+/g) || [])].map(u => linkOf(u.replace(/[.,;:!?)\]…]+$/, '')))),
@@ -56,12 +63,22 @@ export function folded(rows) {
       }),
     ),
     own = (r, a) => under.get(`${r.site || ''} ${r.who || r.s || ''} ${a}`)?.size > 1,
+    // and what many accounts write under posts about different pages, such as the form of a service, says nothing about any of them
+    beside = new Map(), // address in a text -> what else each post that names it points to, in all ways to write it
+    everybodys = a => beside.get(a)?.some((x, _, [first]) => !x.some(w => first.includes(w))),
     by = new Map(), // text, address or number -> row
     out = new Set();
+  for (const [r, [main, ...rest]] of named)
+    // the number of a page is about one thing, whoever writes what beside it
+    for (const a of rest.filter(a => !isOne(a))) {
+      const l = main ? [main] : rest.filter(b => b !== a && !own(r, b));
+      if (l.length)
+        (beside.get(a) || beside.set(a, []).get(a)).push(l.flatMap(b => [b, numberOf(b), ...asksFor(b)]).filter(Boolean));
+    }
   const mine = r => {
       const [main, ...rest] = named.get(r);
       // a list of many things is none of them
-      return [main, ...(rest.length < 3 ? rest.filter(a => !own(r, a)) : [])].filter(Boolean);
+      return [main, ...(rest.length < 3 ? rest.filter(a => !own(r, a) && !everybodys(a)) : [])].filter(Boolean);
     },
     // what an address asks for can be anything, so it only counts when it is the number of a page that another post names
     numbers = new Set(rows.flatMap(mine).map(numberOf).filter(Boolean));
@@ -395,7 +412,15 @@ export function socmint() {
                 h(
                   'ul',
                   { class: 'list' },
-                  r.same.slice(0, 40).map(x => h('li', `${ago(x.at)}, ${x.who} on `, link(x.site, x.url))),
+                  r.same.slice(0, 40).map(x =>
+                    h(
+                      'li',
+                      `${ago(x.at)}, ${x.who} on `,
+                      link(x.site, x.url),
+                      // in other words, or about something else after all: either way it is there to be seen
+                      bare(x.text) !== bare(r.text) && `: ${short(x.text, 160)}`,
+                    ),
+                  ),
                 ),
               ),
           ),

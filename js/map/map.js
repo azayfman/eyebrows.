@@ -2168,10 +2168,16 @@ function build() {
       });
     });
   }
-  /** For other screens that show a place on the map: [longitude, latitude], zoom. */
-  S.fly = fly;
+  /** For other screens that show a place on the map: [longitude, latitude], zoom. Somebody pressed a button there, so the address follows. */
+  S.fly = (...a) => {
+    bar.used();
+    return fly(...a);
+  };
   /** The same for [west, south, east, north]. */
-  S.fit = fit;
+  S.fit = b => {
+    bar.used();
+    return fit(b);
+  };
   /** Settles once things can be drawn on the map. */
   S.ready = ready;
   S.toggleSides = () => {
@@ -2314,6 +2320,7 @@ function build() {
   };
   /** Switches on a layer, or a colour for the countries, that was chosen outside the map, and shows its line among the layers. */
   S.show = async id => {
+    bar.used();
     const L = LAYERS[id],
       name = L?.name || MEASURES.find(m => m.id === id)?.name;
     if (!name) return;

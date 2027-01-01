@@ -180,6 +180,20 @@ check(
   await sees(side, /Satellite picture\s*Taken 12 Apr 2025 by GeoEye-1/),
   await text(side),
 );
+// a link with two numbers that can both be the latitude: the one near a city is shown, the other is one press away
+await go('https://example.com/map?pos=2.2945,48.8584');
+check(
+  'a link that does not say which number is the latitude is shown with a word about it',
+  (await sees(p.locator('.gsaid'), /Shown: 48\.85840, 2\.29450, .*France\. This link does not say which/)) &&
+    (await sees(side, /48\.858\d+, 2\.294\d+/)),
+  await text(p.locator('.gsaid')),
+);
+await p
+  .locator('.gsaid')
+  .getByRole('button', { name: /^2\.29450, 48\.85840.*Somalia/ })
+  .click({ timeout: 4000 })
+  .catch(() => {});
+check('and the other way round is one press away', await sees(side, /2\.294\d+, 48\.858\d+/), await text(side));
 photon = { features: [] };
 await go('Qzxqzx Vfwvfw II');
 check('nothing found is said', await sees(p.locator('.gsaid'), /No place called/), await text(p.locator('.gsaid')));
@@ -537,10 +551,15 @@ check('three points have parts and an area', await sees(m, /Total .* last part .
 await p.getByRole('button', { name: 'Undo' }).click();
 check('the last point can be taken back', !/Total/.test(await text(m)), await text(m));
 {
-  const before = await text(m);
-  await p.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
+  const before = await text(m),
+    at = [box.x + box.width * 0.6, box.y + box.height * 0.5];
+  // a message that came up meanwhile can lie over the point for a few seconds
+  const on = () => p.evaluate(a => document.elementFromPoint(...a)?.tagName, at);
+  for (let i = 0; i < 80 * SLOW && (await on()) !== 'CANVAS'; i++) await p.waitForTimeout(100);
+  const under = await on();
+  await p.mouse.move(...at);
   await p.mouse.down();
-  await p.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.5, { steps: 5 });
+  await p.mouse.move(box.x + box.width * 0.7, at[1], { steps: 5 });
   await p.mouse.up();
   check(
     'a point can be dragged to another place',
@@ -550,7 +569,7 @@ check('the last point can be taken back', !/Total/.test(await text(m)), await te
         () => true,
         () => false,
       )) && !/Total/.test(await text(m)),
-    [before, await text(m)],
+    [before, await text(m), under, await text(p.locator('#toasts')), box, await p.locator('.gwrap canvas').boundingBox()],
   );
 }
 await p.keyboard.press('Escape');

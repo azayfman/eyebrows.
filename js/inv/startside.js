@@ -3,7 +3,8 @@ import * as G from './model.js';
 import { M, bus, KINDS, kindName, guess } from './model.js';
 import { RECIPES, pagesLeft } from './lookups.js';
 import { recipe, jobs } from './jobs.js';
-import { aKind, kindWord, learnPlaces, pieces, read, valid, ways, SAMPLE } from './kinds.js';
+import { aKind, kindWord, learnPlaces, read, valid, ways, SAMPLE } from './kinds.js';
+import * as lists from './lists.js';
 import { saveMenu } from './files.js';
 import { anew, askDelete, openPicked, sorted, stateTag } from './caselist.js';
 import { copyBox } from './copies.js';
@@ -37,56 +38,53 @@ function addPanel() {
     ask = h('div', { class: 'tries' }), // "What is this?", for a text that could be anything
     said = new Map(), // text -> kind: the answers
     parted = new Map(), // line -> whether it is a list, where the person said so
-    kindOf = x => said.get(x) || guess(x),
-    split = x =>
-      x
-        .split(/[,;\t]/)
-        .map(y => y.trim())
-        .filter(Boolean),
-    /** The things in the box: [{ x: text, line }]. A line with a list in it gives several. */
+    kindOf = t => said.get(t.x) || t.kind,
+    /** The things in the box: [{ x: text, kind, line, of }]. of: how many its line gives. */
     things = () => {
       const had = new Set(),
-        out = [];
-      for (const line of ta.value.split('\n').map(x => x.trim()))
-        for (const x of parted.get(line) === false ? [line] : parted.get(line) ? split(line) : pieces(line))
+        out = [],
+        as = kd.value;
+      for (const line of ta.value.split('\n').map(x => x.trim())) {
+        const own = parted.get(line),
+          l = own === false ? [{ x: line, kind: as || guess(line) }] : own ? lists.split(line, as) : lists.things(line, as);
+        for (const { x, kind } of l)
           if (x && !had.has(x)) {
             had.add(x);
-            out.push({ x, line });
+            out.push({ x, kind, line, of: l.length });
           }
+      }
       return out;
     };
   let told = null, // the text the last message was about
     every = false; // all are listed, not only the first ones
   /** Asks about the first line that says nothing by its form. Who does not answer gets a topic, which can be changed later. */
   function askKind(l) {
-    const x = !kd.value && l.slice(0, 50).find(({ x }) => !said.has(x) && guess(x) === 'topic')?.x;
+    const t = !kd.value && l.slice(0, 50).find(t => !said.has(t.x) && t.kind === 'topic'),
+      x = t?.x,
+      list = t && t.of < 2 && parted.get(t.line) !== false && lists.mayBeList(x) ? lists.split(x).length : 0,
+      then = () => {
+        look();
+        ask.querySelector('button')?.focus() ?? add.focus();
+      };
     set(
       ask,
       x && [
         h('span', { class: 'fine' }, `What is “${x.slice(0, 60)}${x.length > 60 ? '…' : ''}”?`),
+        list > 1 && btn(`A list of ${list}`, () => (parted.set(t.line, true), then()), 'sm'),
         ...[...ways(x).kinds, 'vessel', 'event', 'topic']
           .filter((k, i, l) => l.indexOf(k) === i)
-          .map(k =>
-            btn(
-              kindName(k),
-              () => {
-                said.set(x, k);
-                look();
-                ask.querySelector('button')?.focus() ?? add.focus();
-              },
-              'sm',
-            ),
-          ),
+          .map(k => btn(kindName(k), () => (said.set(x, k), then()), 'sm')),
       ],
     );
   }
   /** What each line is taken for, with a press to change it, before anything is added. */
   function drawSeen(l) {
-    const shown = kd.value ? [] : l.slice(0, every ? 200 : ROWS),
-      lists = kd.value ? [] : [...new Set(l.filter(t => t.x !== t.line).map(t => t.line))].slice(0, 5);
+    // with a kind chosen for all, there is only to say what is one thing and what several
+    const shown = kd.value ? l.filter(t => t.of < 2 && lists.mayBeList(t.x)).slice(0, 5) : l.slice(0, every ? 200 : ROWS),
+      many = [...new Set(l.filter(t => t.of > 1).map(t => t.line))].slice(0, every ? 200 : 5);
     set(
       seenB,
-      lists.map(line =>
+      many.map(line =>
         h(
           'div',
           { class: 'row nowrap' },
@@ -94,35 +92,36 @@ function addPanel() {
           btn('Keep as one', () => (parted.set(line, false), draw()), 'sm ghost'),
         ),
       ),
-      shown.map(({ x, line }) => {
-        const k = kindOf(x),
-          s = h(
-            'select',
-            {
-              'aria-label': `What “${x}” is`,
-              onchange: () => {
-                said.set(x, s.value);
-                askKind(things());
+      shown.map(t => {
+        const { x, line } = t,
+          k = kindOf(t),
+          s =
+            !kd.value &&
+            h(
+              'select',
+              {
+                'aria-label': `What “${x}” is`,
+                onchange: () => {
+                  said.set(x, s.value);
+                  askKind(things());
+                },
               },
-            },
-            Object.entries(KINDS).map(([v, t]) => h('option', { value: v, selected: v === k }, t[0])),
-          );
+              Object.entries(KINDS).map(([v, t]) => h('option', { value: v, selected: v === k }, t[0])),
+            );
         return h(
           'div',
           { class: 'row nowrap' },
           h('span', { class: 'grow', title: x }, x),
           // a name with a comma in it, or two names: only the person knows
-          x === line &&
-            split(x).length > 1 &&
-            k !== 'place' &&
-            k !== 'url' &&
+          t.of < 2 &&
+            lists.mayBeList(x) &&
             btn('Split', () => (parted.set(line, true), draw()), 'sm ghost', { 'aria-label': `Take “${x}” as a list` }),
           s,
         );
       }),
       l.length > shown.length &&
         !kd.value && [
-          h('p', { class: 'fine' }, `All ${num(l.length)}: ${tally(l.slice(0, MOST).map(t => kindOf(t.x)))}.`),
+          h('p', { class: 'fine' }, `All ${num(l.length)}: ${tally(l.slice(0, MOST).map(kindOf))}.`),
           !every &&
             btn(`List ${l.length > 200 ? 'the first 200' : `all ${l.length}`}`, () => ((every = true), draw()), 'sm ghost'),
         ],
@@ -155,9 +154,9 @@ function addPanel() {
       const n = [
         ...new Set(
           now
-            .map(({ x }) => {
-              const k = kd.value || kindOf(x),
-                { label, facts } = read(x, k),
+            .map(t => {
+              const k = kd.value || kindOf(t),
+                { label, facts } = read(t.x, k),
                 o = G.add(k, label, { facts });
               if (o && kd.value && !valid(k, o.label)) odd.push(o.label);
               return o;

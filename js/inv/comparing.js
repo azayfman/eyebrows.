@@ -90,7 +90,7 @@ function sideBySide(a, b, x) {
         'figure',
         h(
           'button',
-          { type: 'button', class: 'look', 'aria-label': `See ${pic.f.name} large`, onclick: () => closer(a, b, x, second) },
+          { type: 'button', class: 'larger', 'aria-label': `See ${pic.f.name} large`, onclick: () => closer(a, b, x, second) },
           c,
         ),
         h('figcaption', pic.f.name),
@@ -258,7 +258,7 @@ export function comparePanel(dropZone, stage) {
                     'button',
                     {
                       type: 'button',
-                      class: 'look',
+                      class: 'larger',
                       'aria-label': `See ${b.f.name} large`,
                       onclick: () => closer(a, b, x, true),
                     },

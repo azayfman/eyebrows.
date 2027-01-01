@@ -225,7 +225,10 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     if (names) COUNTRIES.set(n, names.of(c));
 }
 /** The usual English name of a country, or '' when the text is not one. */
-export const countryOf = s => COUNTRIES.get(fold(s).replace(/^the /, '')) || '';
+export const countryOf = s => {
+  const f = fold(s).replace(/^the /, '');
+  return COUNTRIES.get(f) || COUNTRIES.get(f.replace(/^saint /, 'st. ').replace(' and ', ' & ')) || '';
+};
 /** Its two letters, such as NO. */
 export const codeOf = s => CODES.get(countryOf(s)) || '';
 const BY_CODE = new Map([...CODES].map(([n, c]) => [c, n]));
@@ -241,22 +244,48 @@ export const longerNames = land => {
     .filter(x => own.some(o => x !== o && ` ${x} `.includes(` ${o} `)))
     .sort((a, b) => b.length - a.length);
 };
-const TOWNS = new Set(Object.values(STATES).map(fold)); // US states now, larger cities once their list is here
+// name -> how many live there: the US states now, larger cities once their list is here
+const TOWNS = new Map(Object.values(STATES).map(x => [fold(x), Infinity]));
 TOWNS.delete('georgia'); // the country
-let towns;
-/** Fetches the names of larger cities, so that "New York" is not taken for a person. Never fails, never waits long. */
+/* Other names of cities (Köln, Wien), and the names of states, provinces and islands (Bavaria), also once their lists are here. */
+const ABROAD = new Map(), // name -> “Vienna|AT”
+  LANDS = new Map(); // name -> [{ cc, box: [west, south, east, north] }]
+let towns,
+  rows = [], // [name, country, US state, latitude, longitude, people] of the places with 15,000 people or more
+  named = null; // name -> rows
+const never = () => {};
+/** Fetches the names of larger cities and of provinces, so that "New York" is not taken for a person. Never fails, never waits long. */
 export const learnPlaces = (wait = 2500) =>
   Promise.race([
-    (towns ||= snap('cities')
-      .then(({ data }) =>
-        data.forEach(c => {
-          // as it is written, and as words() gives it: “st. louis” and “st louis”
-          if (c[5] > 1e5) TOWNS.add(fold(c[0])).add(words(c[0]));
-        }),
-      )
-      .catch(() => {
-        towns = null;
-      })),
+    (towns ||= Promise.all([
+      snap('cities').then(({ data }) => {
+        rows = data;
+        named = null;
+        // as it is written, and as words() gives it: “st. louis” and “st louis”
+        for (const c of data)
+          if (c[5] > 1e5) for (const k of [fold(c[0]), words(c[0])]) TOWNS.set(k, Math.max(TOWNS.get(k) || 0, c[5]));
+      }),
+      import('../core/othernames.js').then(({ OTHERNAMES }) => {
+        for (const l of OTHERNAMES.trim().split('\n')) {
+          const [name, cc, all] = l.split('|');
+          for (const x of all.split('/')) if (!ABROAD.has(fold(x))) ABROAD.set(fold(x), `${name}|${cc}`);
+        }
+      }, never),
+      import('../core/regions.js').then(({ REGIONS }) => {
+        for (const l of REGIONS.trim().split('\n')) {
+          const [names, kind, cc, , , ...box] = l.split('|');
+          if (
+            !cc ||
+            !/^(?:State|Province|Region|Canton|Country of|County|Republic|Emirate|Islands?|Prefecture|Auto|Union T)/.test(kind)
+          )
+            continue;
+          for (const x of names.split('/'))
+            (LANDS.get(fold(x)) || LANDS.set(fold(x), []).get(fold(x))).push({ cc, box: box.map(Number) });
+        }
+      }, never),
+    ]).catch(() => {
+      towns = null;
+    })),
     new Promise(ok => setTimeout(ok, wait)),
   ]);
 /** Whether these words, as words() gives them, are the name of a larger city, as far as their list is here already. */
@@ -272,6 +301,153 @@ const SMALL = 'van|von|der|den|de|la|le|bin|ibn|al|el|da|di|do|dos|du|del|della|
       ' ',
     ),
   );
+/* Those of them that people are also called. */
+const ALSO_NAMES = new Set(
+  'white black green west north day long short gold silver law lake field house castle winter spring'.split(' '),
+);
+/* Provinces whose names are more often something else. */
+const NO_LAND = new Set(
+  'amazon meta delta unity central centre eastern western northern southern capital coast lakes rivers highland'.split(' '),
+);
+/** Whether a text is the name of a place by itself. “Mary” is a town too, but who types that means a person. */
+function isPlace(s) {
+  const f = fold(s),
+    first = GIVEN.has(f.split(/[\s-]/)[0]);
+  return (
+    (TOWNS.get(f) || 0) > (GIVEN.has(f) ? 1e6 : 0) ||
+    (!first && /^\p{Lu}/u.test(s) && f.length > 3 && (ABROAD.has(f) || (LANDS.has(f) && !NO_LAND.has(f) && !WORDS.has(f))))
+  );
+}
+/* What stands behind the name of a person: “Jane Roe, PhD”, “John Smith, Jr.”, “Jane Roe, director of Example Ltd”. */
+const TITLE =
+  /^(?:(?:jr|sr|ii|iii|iv|ph\.?\s?d|m\.?d|mba|msc|bsc|esq|dds|rn|qc|kc|obe|mbe|cbe|mp|ceo|cfo|cto|coo|ciso)\.?|(?:(?:\p{L}+\s)?(?:director|chair|chairman|chairwoman|president|founder|owner|manager|professor|minister|secretary|attorney|lawyer|journalist|analyst|officer)|ceo|cfo|cto|coo|mp)(?:\s(?:of|at|for|and)\s.+)?)$/iu;
+export const isTitle = s => TITLE.test(s);
+/** Whether a text is the given name or names of a person: “Jane”, “John A.”, “Anna Maria”. */
+export const isGiven = s => {
+  const [a, ...l] = s.split(/[\s-]+/);
+  if (/^\p{Lu}\.(?:\s?\p{Lu}\.)?$/u.test(s)) return true;
+  return GIVEN.has(fold(a)) && l.length < 3 && l.every(x => GIVEN.has(fold(x)) || /^\p{Lu}\.?$/u.test(x));
+};
+/** Whether one of the words is a name that people have. */
+export const isNamed = s => s.split(/[\s-]+/).some(w => GIVEN.has(fold(w)) || FAMILY.has(fold(w)));
+const SURNAME = new RegExp(
+  `^(?:(?:${SMALL}|Van|Von|De|Di|Da|La|Le|El|Al)\\s)*\\p{Lu}[\\p{L}'’-]+(?:\\s\\p{Lu}[\\p{L}'’-]+)?$`,
+  'u',
+);
+/** “Roe, Jane”: a family name, then the given one. Two given names are two people, and two towns are two towns. */
+export const surnameFirst = (a, b) =>
+  SURNAME.test(a) &&
+  /^\p{Lu}/u.test(b) &&
+  isGiven(b) &&
+  (!isGiven(a) || FAMILY.has(fold(a))) &&
+  !FORM.test(a) &&
+  !FORM_CASED.test(a) &&
+  !(TOWNS.get(fold(b)) && TOWNS.has(fold(a))) &&
+  !isPlace(b);
+/* “Procter & Gamble”, “Tiffany & Co.”, and a company whose form is written small, as on a phone: “siemens ag”. */
+const PAIR =
+    /^\p{Lu}[\p{L}\d.'’-]*(?:,?\s\p{Lu}[\p{L}\d.'’-]*)*\s(?:&|\+)\s(?:\p{Lu}[\p{L}\d.'’-]*|co\.?|sons)(?:\s\p{Lu}[\p{L}.'’-]*)*$/u,
+  FORM_LOW = /^(?!per se$)(?:\S+\s){0,3}\p{L}{2,}\s(?:ag|asa|nv|bv|kg|se)$/u,
+  // “British Airways”, “Deutsche Telekom”, “Air France”: two words like the name of a person
+  FIRM_NAME = /\s(?:airways|motors|telekom|telecom|petroleum|pharmaceuticals?)$|^deutsche\s\p{L}{4,}$/iu,
+  // after one of these a name is complete: what follows is something else
+  FORM_END =
+    /(?:^|\s)(?:inc|incorporated|llc|llp|ltd|limited|corp|corporation|gmbh|plc|pty|sarl|srl|spa|kft|oyj|aktiengesellschaft|aktiebolag|aktieselskab|aksjeselskap)\.?$/i;
+/** Whether a text shows that it is an organisation. end: by its legal form, so that the name ends there. */
+export const isFirm = (s, end) =>
+  FORM_END.test(s) ||
+  FORM_CASED.test(s) ||
+  FORM_LOW.test(s) ||
+  (!end &&
+    (FORM.test(s) ||
+      PAIR.test(s) ||
+      FIRM_NAME.test(s) ||
+      (/^Air /.test(s) && !!countryOf(s.slice(4))) ||
+      numberOf(s)?.kind === 'org'));
+/** Whether a text is nothing but a legal form: “Inc.”, “S.A.”, “National Association”. */
+export const isForm = s =>
+  !/^the$/i.test(s) &&
+  !` ${joined(s)}`
+    .replace(LEGAL, '')
+    .replace(/\bde\b/g, '')
+    .replace(LAST, '')
+    .trim();
+/** A US state or a part of Canada or Australia by its letters, also with a postcode: “IL”, “DC 20500”. Gives { st, cc } or null. */
+export const stateCode = s => {
+  const [, c, no] =
+    /^([A-Z]{2,3})(\s\d{4,5}(?:-\d{4})?|\s[A-Z]\d[A-Z]\s?\d[A-Z]\d)?$/.exec(s.replace(/^([A-Z])\.\s?([A-Z])\./, '$1$2')) || [];
+  if (!c) return null;
+  if (STATES[c]) return { st: c, cc: 'US' };
+  if (/^(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)$/.test(c)) return { cc: 'CA' };
+  return /^(?:NSW|VIC|QLD|TAS|ACT)$/.test(c) || (no && /^(?:SA|WA|NT)$/.test(c)) ? { cc: 'AU' } : null;
+};
+const placesOf = name => {
+  if (!named) {
+    named = new Map();
+    for (const c of rows) {
+      const k = fold(c[0]);
+      (named.get(k) || named.set(k, []).get(k)).push(c);
+    }
+  }
+  const f = fold(name),
+    [other, cc] = (ABROAD.get(f) || '').split('|');
+  return [
+    ...(named.get(f) || []),
+    ...(named.get(f + ' city') || []),
+    ...(other ? (named.get(fold(other)) || []).filter(c => c[1] === cc) : []),
+  ];
+};
+/** Whether a name is in the list of places with 15,000 people or more. */
+export const isSomewhere = name => placesOf(name).length > 0;
+/**
+ * Whether a place lies in another one, which makes the two words one place: true for “Paris” and “Texas”, false for “Paris” and “Berlin”,
+ * null where one of them is not known here. 'perhaps': the second is a country or a state, in which there may be a small town of that name.
+ */
+export function inside(a, b) {
+  // without postcodes: “80333 München”, “London SW1A 2AA”
+  const at = b.replace(/^(?:[A-Z]{1,2}-)?\d{4,6}\s+/, '').replace(/\s+[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}$/, '');
+  if (!/\p{L}{2}/u.test(at)) return /\d/.test(at); // nothing but a postcode
+  if (fold(a) === fold(at)) return true;
+  const f = fold(at),
+    code = stateCode(at),
+    st = code?.st || Object.keys(STATES).find(k => fold(STATES[k]) === f),
+    cc = [codeOf(at), code?.cc, /^[A-Z]{2}$/.test(at) && codeName(at) ? at : ''].filter(Boolean),
+    lands = LANDS.get(f) || [],
+    round = placesOf(at);
+  if (!st && !cc.length && !lands.length && !round.length) return null;
+  const l = placesOf(a),
+    own = LANDS.get(fold(a)) || [];
+  if (!l.length && !own.length) return null;
+  // next to a large town of its name a small one is not meant: “San Diego, San Jose” is not a suburb in Costa Rica
+  const top = Math.max(...l.map(c => c[5])),
+    meant = n => n === top || top < 1e5;
+  if (
+    own.some(x => cc.some(c => x.cc.includes(c))) ||
+    l.some(
+      ([, land, state, lat, lon, n]) =>
+        (st && land === 'US' && state === st) ||
+        cc.some(c => c === land && code?.st !== c) ||
+        // a province, but not where a smaller town is known by the same name: “Dubai, Abu Dhabi”
+        (lands.some(({ cc, box: [w, s, e, n] }) => cc.includes(land) && lon >= w && lon <= e && lat >= s && lat <= n) &&
+          !round.some(c => c[5] > 1e5 && (meant(n) ? c[1] === land && c[5] < n : c[5] > n))) ||
+        // a part of a city: “Kreuzberg, Berlin”
+        round.some(c => meant(n) && c[1] === land && c[5] > n && km(lat, lon, c[3], c[4]) < 16),
+    )
+  )
+    return true;
+  // not for two provinces of one country, and not for two large towns
+  return (st || cc.length || lands.length) &&
+    l.length &&
+    !round.some(c => c[5] > 1e5) &&
+    !own.some(x => lands.some(y => x.cc === y.cc))
+    ? 'perhaps'
+    : false;
+}
+/* “Wall Street, New York”, “Heathrow Airport, London”: with a town behind it, something one can find on a map. */
+const LANDMARK =
+  /^\p{Lu}.*\s(?:street|road|avenue|lane|square|place|airport|station|bridge|tower|castle|palace|cathedral|park|harbou?r|port|valley|beach|island|stadium|market|garden|gardens|museum|hotel|hospital)$/iu;
+/** Whether a text begins with a house number and a street, or the other way round. */
+export const isStreet = s => STREET.test(s);
 const HEX = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{96}|[0-9a-f]{128})$/i;
 /** The kind of thing a text most likely is. */
 export function guess(text) {
@@ -293,8 +469,9 @@ export function guess(text) {
   if (/^(?:bc1[a-z0-9]{25,62}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33}|ltc1[a-z0-9]{25,62})$/.test(s))
     return 'crypto';
   if (/^(?:IMO[\s:]*\d{7}|MMSI[\s:]*\d{9})$/i.test(s)) return 'vessel';
-  if (/\d[.,]\d|[°º]|\d\s*[NSEW]\b|^geo:|\+/i.test(s) && !/^\+[\d\s().-]+$/.test(s) && parseCoords(s)) return 'place';
-  if (/^\d{1,2}[C-X]\s?[A-Z]{2}(?:\s?\d{2,5}){2}$/.test(s) && parseCoords(s)) return 'place';
+  if (/\d[.,]\d|[°º]|\d\s*[NSEW]\b|^geo:|\+/i.test(s) && !/^\+[\d\s().-]+$/.test(s) && parseCoords(s, { alone: true }))
+    return 'place';
+  if (/^\d{1,2}[C-X]\s?[A-Z]{2}(?:\s?\d{2,5}){2}$/.test(s) && parseCoords(s, { alone: true })) return 'place';
   if (isPhone(s)) return 'phone';
   if (/^(?:N[1-9]\d{0,4}[A-HJ-NP-Z]{0,2}|[A-Z]{1,2}-[A-Z0-9]{3,5})$/.test(s) && !/^N\d{1,2}$/.test(s)) return 'aircraft';
   if (TAIL.test(s)) return 'aircraft';
@@ -305,19 +482,30 @@ export function guess(text) {
     return s.length - slash > 1 ? 'url' : 'domain';
   if (isHost(s.replace(/:\d{1,5}$/, ''))) return 'domain';
   if (countryOf(s)) return 'country';
-  if (TOWNS.has(fold(s))) return 'place';
+  if (isPlace(s)) return 'place';
   if (STREET.test(s)) return 'place';
   if (SHIP.test(s)) return 'vessel';
-  const parts = s.split(',');
+  const parts = s.split(',').map(x => x.trim());
+  if (parts.length > 1) {
+    const name = parts.slice();
+    while (name.length > 1 && TITLE.test(name.at(-1))) name.pop();
+    if (name.length < parts.length && guess(name.join(', ')) === 'person') return 'person';
+    if (parts.length === 2 && surnameFirst(...parts)) return 'person';
+    if (isForm(parts.at(-1)) && !(stateCode(parts.at(-1)) && isSomewhere(parts[0]))) return 'org';
+    if (stateCode(parts.at(-1)) && !isFirm(parts[0])) return 'place';
+    if (parts.length < 4 && LANDMARK.test(parts[0]) && isPlace(parts[1])) return 'place';
+  } else if (/^(?:[A-Z]{1,2}-)?\d{4,6}\s+\D/.test(s) && isPlace(s.replace(/^\S+\s+/, ''))) return 'place'; // “10115 Berlin”
   if (parts.length === 2 && /\S\s+\d{1,4}\s?[a-z]?$/i.test(parts[0]) && TOWNS.has(fold(parts[1]))) return 'place';
   if (parts.length > 1 && parts.length < 4 && (TOWNS.has(fold(parts[0])) || countryOf(parts.at(-1)))) return 'place';
-  if (FORM.test(s) || FORM_CASED.test(s)) return 'org';
+  if (isFirm(s)) return 'org';
   if (/^[A-Za-z0-9_.-]{3,30}$/.test(s) && /[\d_]|[a-z]\.[a-z]/.test(s) && /[a-z]/i.test(s)) return 'username';
-  const known = s.split(/[\s-]+/).some(w => GIVEN.has(fold(w)) || FAMILY.has(fold(w)));
   if (NAME.test(s)) {
-    if (s.split(/\s+/).some(w => WORDS.has(w.toLowerCase()))) return 'topic';
+    const w = s.split(/\s+/);
+    // not for Bill Gates and Jack Black
+    if (!(w.length === 2 && GIVEN.has(fold(w[0])) && ALSO_NAMES.has(fold(w[1]))))
+      if (w.some(x => WORDS.has(x.toLowerCase()) && !GIVEN.has(fold(x)))) return 'topic';
     // in capitals only, as lists of ships have them: a person when one of the words is a name that people have
-    return known || s !== s.toUpperCase() || !/[A-Z]/.test(s) ? 'person' : 'vessel';
+    return isNamed(s) || s !== s.toUpperCase() || !/[A-Z]/.test(s) ? 'person' : 'vessel';
   }
   if (/^\p{Lu}\p{L}+$/u.test(s) && GIVEN.has(fold(s))) return 'person';
   return /^\p{Lu}[\p{L}\p{N}&'’-]+$/u.test(s) && !WORDS.has(s.toLowerCase()) ? 'org' : 'topic';
@@ -353,6 +541,7 @@ const ibanOf = s => {
 const BANK = { AE: [4, 7], AT: [4, 9], BE: [4, 7], CH: [4, 9], DE: [4, 12], DK: [4, 8], ES: [4, 8], FI: [4, 7], FR: [4, 9], GB: [4, 8], IE: [4, 8], IT: [5, 10], LI: [4, 9], LU: [4, 7], NL: [4, 8], NO: [4, 8], PL: [4, 12], PT: [4, 8], SA: [4, 6], SE: [4, 7], TR: [4, 9] }; // prettier-ignore
 const ownDigits = s => [...s.slice(0, 6)].reduce((a, d, i) => a + d * (7 - i), 0) % 10 === +s[6], // of a ship's number
   ownCheck = s => [...s].reduce((a, c) => (a * (c > '9' ? 100 : 10) + parseInt(c, 36)) % 97, 0) === 1; // of a legal entity number
+const readAs = ({ vin, as }) => `Read as ${vin}: ${as}, because a vehicle number never has the letters I, O and Q.`;
 /**
  * What a number belongs to when its form or its check digits leave no doubt: { kind, label, facts, what }. Else null.
  * facts: the number under the name that the lookups know it by.
@@ -409,7 +598,7 @@ export function numberOf(text) {
       label: x.vin,
       facts: x.as ? { 'Typed as': s } : {},
       what: 'a vehicle number',
-      note: x.as && `Read as ${x.vin}: ${x.as}, because a vehicle number never has the letters I, O and Q.`,
+      note: x.as && readAs(x),
     };
   return null;
 }
@@ -429,37 +618,12 @@ function dated(text) {
     d = x ? readDate(x[1]) : /^(?:[a-z]{3,9}\.?,?\s+\d{4}|\d{4}-\d\d)$/i.test(s) && readDate(s);
   return d ? { iso: d.iso, what: x?.[2] || '' } : null;
 }
-/* Kinds of which a list may be written in one line. A town or a firm with a comma in its name is no list. */
-const LISTED = new Set(
-  'domain url ip asn email phone vehicle crypto bank cve hash vessel flight account aircraft country'.split(' '),
-);
-/**
- * The things in one line: “example.org, example.com; 8.8.8.8” are three. A line stays whole unless every part of it is a clear thing
- * of its own, or the parts are names with semicolons between them.
- */
-export function pieces(line) {
-  const s = String(line).trim(),
-    cut = by =>
-      s
-        .split(by)
-        .map(x => x.trim())
-        .filter(Boolean);
-  if (!/[,;\t]/.test(s) || (/^\S+$/.test(s) && /^https?:/i.test(s) && !/[,;]https?:/i.test(s))) return s ? [s] : [];
-  const all = cut(/[,;\t]+/);
-  if (all.length < 2) return [s];
-  const clear = x => {
-    const k = guess(x);
-    return LISTED.has(k) && !(k === 'vessel' && !numberOf(x) && !/^(?:IMO|MMSI)/i.test(x));
-  };
-  if (all.every(clear)) return all;
-  const names = cut(/[;\t]+/);
-  return names.length > 1 && names.every(x => guess(x) !== 'topic') ? names : [s];
-}
 /* Kinds that a text shows by its form alone. */
 const CERTAIN = new Set('domain url ip asn email phone vehicle crypto bank cve hash flight account'.split(' '));
 /**
- * What a text can be looked up as, the likeliest first: { sure, kinds, label, note }. Every search box of the app that takes more than
- * one kind of thing asks here. sure: its form leaves no doubt. note: a sentence about what was read into it.
+ * What a text can be looked up as, the likeliest first: { sure, kinds, label, note, maybe }. Every search box of the app that takes more
+ * than one kind of thing asks here. sure: its form leaves no doubt. note: a sentence about what was read into it. maybe: it can be
+ * a vehicle number with a letter O, I or Q in it where a 0 or 1 belongs, and then { kind, label, note } for that.
  */
 export function ways(text) {
   const s = refang(String(text).trim()),
@@ -468,10 +632,12 @@ export function ways(text) {
   if (CERTAIN.has(kind) || numberOf(s) || /^MMSI[\s:]*\d{9}$/i.test(s))
     return { sure: true, kinds: [kind], label, note: numberOf(s)?.note };
   const one = !/\s/.test(s),
+    v = kind !== 'vehicle' && vinOf(s, true),
+    maybe = v?.as && vinLike(s, v.vin) ? { kind: 'vehicle', label: v.vin, note: readAs(v) } : undefined,
     able = [...(kind === 'topic' || kind === 'event' ? [] : [kind]), 'org', one ? 'username' : 'person', 'place'].filter(k =>
       valid(k, clean(k, s)),
     );
-  return { sure: false, kinds: [...new Set(able)], label };
+  return { sure: false, kinds: [...new Set(maybe ? ['vehicle', ...able] : able)], label, maybe };
 }
 function isPhone(s) {
   if (!/^\+?[\d\s().\-/]+$/.test(s)) return false;
@@ -500,7 +666,12 @@ export const vinChecks = s => {
  */
 function vinOf(text, sure = false) {
   const s = String(text).trim(),
-    bare = s.replace(/^(?:VIN|FIN|chassis)(?:[\s-]*(?:no|nr|number|code))?[\s.:#-]+/i, ''),
+    bare = s
+      .replace(/^\*+|\*+$/g, '') // as it is stamped into the frame
+      .replace(
+        /^(?:(?:V\.?I\.?N|F\.?I\.?N|chassis|vehicle(?: identification)?)(?:[\s.-]*(?:no|nr|number|code))?[\s.:#=-]+|VIN(?=\w{17}$))/i,
+        '',
+      ),
     whole = bare.replace(/[\s.-]/g, ''),
     vin = whole.toUpperCase().replace(/I/g, '1').replace(/[OQ]/g, '0');
   if (!/^[A-Z\d]{17}$/.test(vin) || !/[A-Z]/.test(vin) || !/\d/.test(whole)) return null;
@@ -514,6 +685,21 @@ function vinOf(text, sure = false) {
   // what had to be changed could be something else by chance: “JOHN SMITH OF 12345”
   const known = !!byCode(vin).land && (whole.match(/\d/g) || []).length > 4;
   return known && (vinChecks(vin) || (big && !as && /\d{5}$/.test(vin))) ? found : null;
+}
+/**
+ * Whether seventeen signs with an I, O or Q among them can be a vehicle number with a slip. European numbers have no check character
+ * that could tell, so this is only good enough for an offer: “WVWZZZ1JZXW00O001”, but not “UNITED NATIONS 2024”.
+ */
+function vinLike(text, vin) {
+  const parts = text.split(/[\s.-]+/),
+    { land, maker } = byCode(vin);
+  return (
+    !!land &&
+    /\d{4}$/.test(vin) &&
+    // a username often ends in a year; a vehicle number has digits further in front too, or begins like those of a known maker
+    (!!maker || /\d/.test(parts.join('').slice(0, 12))) &&
+    (parts.length === 1 || !parts.some(x => /^\p{L}{4,}$/u.test(x)))
+  );
 }
 /** Whether a text can be a thing of this kind, for lookups that need an exact form. */
 export const valid = (kind, label) =>
@@ -732,7 +918,7 @@ export function keyOf(kind, label) {
     case 'country':
     case 'topic':
       // positions differ by their minus signs and decimals, which words() would drop
-      return /\d/.test(s) && parseCoords(s) ? parseCoords(s).join() : words(s) || s;
+      return (/\d/.test(s) && parseCoords(s, { alone: true })?.join()) || words(s) || s;
     default:
       return s.toLowerCase();
   }

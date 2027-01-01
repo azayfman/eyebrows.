@@ -1,6 +1,6 @@
-import { h, set, panel, btn, tabs, facts, link, num, copy, toast, spinner, compact, regionName } from '../core/dom.js';
+import { h, set, panel, btn, tabs, facts, link, copy, toast, spinner, compact, regionName } from '../core/dom.js';
 import { get, health } from '../core/net.js';
-import { parseCoords, notAName, onePlace, km, dest, nearestCity } from '../core/geo.js';
+import { parseCoords, eitherWay, notAName, onePlace, km, dest, nearestCity } from '../core/geo.js';
 import { geoLink, readGeoLink } from '../core/coords.js';
 import { goHere, here } from '../core/here.js';
 import * as U from '../core/units.js';
@@ -252,7 +252,7 @@ export function geoTab() {
       return reveal();
     }
     const why = notAName(text);
-    if (why) return set(said, h('p', { class: 'err' }, why));
+    if (why && !eitherWay(text)) return set(said, h('p', { class: 'err' }, why));
     set(said, spinner('Looking for the place…'));
     const r = await onePlace(text).catch(() => null);
     if (me !== asked) return;
@@ -280,6 +280,7 @@ export function geoTab() {
             'Shown: ',
             h('b', full(x)),
             '.',
+            r.why && ' ' + r.why,
             failed && ' The place search gave no answer, so only the built-in list of cities was used.',
           ),
           others.length > 0 &&
@@ -391,7 +392,7 @@ export function geoTab() {
   /** The address that shows the same again. Where the reader is stands in no address; it comes back from the memory of the app. */
   const addressOf = p => {
     const { name: from, ...sun } = sunny.state(),
-      name = parseCoords(p.name || '') ? '' : p.name; // a position says nothing that is not there already
+      name = parseCoords(p.name || '', { alone: true }) ? '' : p.name; // a position says nothing that is not there already
     return geoLink({ ...p, ...sun, name, from, tab });
   };
   /** Keeps the pin, the tab and the time in the address, so that a reload shows them again and the address can be passed on. */
@@ -609,7 +610,7 @@ export function geoTab() {
     ask(city, async () => {
       const c = await nearestCity(lat, lon);
       return c
-        ? `${c.name}, ${regionName(c.cc) || c.cc}, ${c.d < 1 ? 'less than 1' : num(Math.round(c.d))} km away`
+        ? `${c.name}, ${regionName(c.cc) || c.cc}, ${c.d < 1 ? `less than ${U.dist(1)}` : U.dist(c.d)} away`
         : 'None in the built-in list';
     });
     older.taken(t => !signal.aborted && (shot.textContent = t));

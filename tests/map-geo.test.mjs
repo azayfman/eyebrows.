@@ -424,6 +424,12 @@ const parts = await p.evaluate(async () => {
     kreuzberg: await near(52.4987, 13.403),
     square: await near(40.758, -73.9855),
     issy: await near(48.8245, 2.2743),
+    bigBen: await near(51.5007, -0.1246), // in Westminster, which GeoNames lists as a town of its own
+    tokyoTower: await near(35.6586, 139.7454),
+    brooklyn: await near(40.6782, -73.9442),
+    poltava: await near(49.604, 34.594), // it has a Podil as Kyiv has
+    strood: await near(51.393, 0.477), // across the river from Rochester
+    others: [await near(28.6129, 77.2295), await near(51.655, -0.396)].join(),
   };
 });
 check(
@@ -431,6 +437,20 @@ check(
   parts.parks.filter(x => /Example/.test(x)).join('; ') ===
     'Example Tower Park, Paris, Tennessee, United States; Example Tower Park, Nextville, Tennessee, United States',
   parts.parks,
+);
+check(
+  'the boroughs, wards and districts that GeoNames lists as towns are the city too',
+  /^London \d\.\d$/.test(parts.bigBen) &&
+    /^Tokyo \d\.\d$/.test(parts.tokyoTower) &&
+    /^New York City \d\.\d$/.test(parts.brooklyn),
+  parts,
+);
+check(
+  'a part with the name of a part of another city belongs to its own, and real towns stay',
+  /^Poltava \d\.\d$/.test(parts.poltava) &&
+    /^(Rochester|Chatham|Gillingham) \d\.\d$/.test(parts.strood) &&
+    /^New Delhi [\d.]+,Watford [\d.]+$/.test(parts.others),
+  parts,
 );
 // kilometres to the middle of each city as GeoNames has it
 check(

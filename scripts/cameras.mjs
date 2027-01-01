@@ -868,10 +868,18 @@ async function videoState(id) {
 const EXPLORE = { parks: /^(Katmai|Channel Islands) /, page: 'https://explore.org/livecams' };
 /* The Yosemite Conservancy asks for an agreement before its pictures are shown elsewhere: https://www.nps.gov/yose/learn/photosmultimedia/webcams.htm */
 const ASKS_FIRST = /^https:\/\/pixelcaster\.com\/yosemite\//;
-/* Cameras whose page in the list is empty, while the park has them on another one */
+/*
+ * Cameras whose page in the list is empty, while they are shown on another one: by the park, or by EarthCam, which runs the one at
+ * Pearl Harbor "in partnership with the National Park Service"
+ */
 const MOVED = {
-  'https://www.nps.gov/media/webcam/view.htm?id=3E1AF082-BA97-587E-D15A79CF33A7F938':
-    'https://www.nps.gov/stea/learn/photosmultimedia/webcams.htm',
+  'https://www.nps.gov/media/webcam/view.htm?id=3E1AF082-BA97-587E-D15A79CF33A7F938': {
+    page: 'https://www.nps.gov/stea/learn/photosmultimedia/webcams.htm',
+  },
+  'https://www.nps.gov/media/webcam/view.htm?id=4B50339E-FB5C-4549-8130-94C84466395A': {
+    page: 'https://www.earthcam.com/usa/hawaii/oahu/pearlharbor/',
+    name: 'USS Arizona Memorial',
+  },
 };
 async function parks() {
   const [cams, list] = await Promise.all([get(`${NPS}webcams?limit=600&${KEY}`), get(`${NPS}parks?limit=600&${KEY}`)]),
@@ -911,11 +919,19 @@ async function parks() {
           else shows.bare = !shows.img; // on its own page there is only that video
         }
       }
-      if (shows.bare && !MOVED[page]) return null; // nothing to see here or there
-      if (shows.bare) page = MOVED[page];
+      const there = shows.bare && MOVED[page];
+      if (there) {
+        page = there.page;
+        // that page may be taken away one day as well
+        shows.bare = await get(page, { as: 'text', tries: 2 }).then(
+          () => false,
+          e => /error 4(04|10)$/.test(e.message),
+        );
+      }
+      if (shows.bare) return null; // nothing to see here or there
       if (!shows.img && !shows.video && page !== EXPLORE.page && shows.player) players.set(page, shows.player);
       return [
-        title(c.title),
+        there?.name || title(c.title),
         ...place(...at),
         shows.img || '',
         0,

@@ -1833,6 +1833,9 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
           // the same one again, without its place
           cam('player2', { title: 'Cam player', latitude: '', longitude: '' }),
           cam('asks'),
+          // their pages are empty, but the cameras are shown on another one, which for the first of them is gone by now
+          cam('3E1AF082-BA97-587E-D15A79CF33A7F938', { title: 'Turntable' }),
+          cam('4B50339E-FB5C-4549-8130-94C84466395A', { title: '24/7 Live Stream of the U.S.S. Arizona Memorial' }),
           // three of different names at one spot
           ...['Lake', 'Peak', 'Gate'].map(n => cam('spot' + n, { title: n, latitude: '44.1', longitude: '-110.1' })),
         ],
@@ -1844,7 +1847,12 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['id=closed', '<iframe src="https://www.youtube.com/embed/notallowed1"></iframe>'],
     ['watch?v=notallowed1', new Response('', { status: 401 })],
     ['id=over', '<iframe src="https://www.youtube.com/embed/nolonger901"></iframe>'],
-    ['id=empty', '<title>Webcam (U.S. National Park Service)</title><div class="Multimedia__Webcam"></div>'],
+    ...['empty', '3E1AF082', '4B50339E'].map(id => [
+      'id=' + id,
+      '<title>Webcam (U.S. National Park Service)</title><div class="Multimedia__Webcam"></div>',
+    ]),
+    ['nps.gov/stea/', new Response('', { status: 404 })],
+    ['earthcam.com/usa/hawaii', '<title>Pearl Harbor Cam</title>'],
     [
       'id=player',
       '<div class="Multimedia__WebcamContainer"><script src=\'https://share.earthcam.net/embed/Yell/\'></script></div><div class="Multimedia__Content">',
@@ -1909,6 +1917,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     // one that can only be watched on its page, once, and one whose owner wants to be asked first
     ['Cam player', 44.6, -110.8, '', 0, '', page + 'player', yell, 0],
     ['Cam asks', 44.62, -110.8, '', 0, '', page + 'asks', yell, 0],
+    ['USS Arizona Memorial', 44.64, -110.8, '', 0, '', 'https://www.earthcam.com/usa/hawaii/oahu/pearlharbor/', yell, 0],
     // without a place of its own: somewhere in this park
     ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0, '', 1],
     // the park gives one spot to cameras that stand apart
@@ -1951,7 +1960,9 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   ]);
   check(
     'parks: pages that show nothing are left out, and a pace is there for every owner of pictures',
-    !rows.some(x => /empty|over/.test(x[6])) && data.pace.length === data.by.length && data.pace.slice(0, 4).every(n => n >= 60),
+    !rows.some(x => /empty|over/.test(x[6]) || x[0] === 'Turntable') &&
+      data.pace.length === data.by.length &&
+      data.pace.slice(0, 4).every(n => n >= 60),
     data.pace,
   );
   same(

@@ -1907,7 +1907,8 @@ function build() {
         map.easeTo({ padding: p, duration: compact() ? 250 : 400, ...(zoom !== false && { zoom }) });
       }
     };
-  let round = null; // the circle that a board shows, { at, km }, as long as nothing else has moved the map
+  // the circle that a board shows, { at, km }, as long as nothing else has moved the map: also while the board is hidden for a while
+  let round = null;
   /* Shows that circle as large as fits. On a phone the board covers most of the map, so it goes into the strip that stays in sight. */
   function circled(c = round) {
     round = c;
@@ -1927,6 +1928,7 @@ function build() {
   /** Shows a box, [west, south, east, north], as large as fits between the panels. */
   function fit(b) {
     if (tilt === 'hand') tilt = 'auto';
+    round = null;
     travel(() => {
       const p = padding(),
         c = covered(),
@@ -1957,7 +1959,6 @@ function build() {
   S.openBoard = (tab, arg) => {
     const list = BOARDS[S.module],
       { signal } = visit;
-    round = null;
     boardEl.hidden = !list;
     setTimeout(pad);
     el.classList.toggle('boardopen', !!list);
@@ -1983,9 +1984,10 @@ function build() {
           bar.leap();
           fly(at, Math.max(map.getZoom(), zoom || 0));
         },
-        /** Shows a circle around a place, as large as fits. */
-        circle: (at, km) => {
-          full(false);
+        /** Shows a circle around a place, as large as fits. still: a board that fills the screen stays as it is. Nothing: lets go of it. */
+        circle: (at, km, still) => {
+          if (!at) return void (round = null);
+          if (!still) full(false);
           circled({ at, km });
         },
         /** Puts something beside the map, under a title of its own. Nothing: takes it away. */
@@ -2068,6 +2070,7 @@ function build() {
     lastMeasure = away?.measure || '';
     S.measure = pref('measure.' + id, M.measure || '') || null;
     boardEl.classList.remove('full');
+    round = null;
     if (tool.on) tool.toggle(false);
     layerPanel();
     S.openBoard();
@@ -2144,6 +2147,7 @@ function build() {
   S.reset = () => {
     bar.leap();
     least = 0;
+    round = null;
     if (tilt === 'hand') tilt = 'auto';
     travel(() => {
       const p = padding(),

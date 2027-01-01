@@ -141,6 +141,14 @@ const minmax = l => l.reduce(([a, b], x) => [Math.min(a, x), Math.max(b, x)], [I
 
 /* ---- more or less than before ---- */
 const LITTLE = 20; // from fewer reports than this nobody should work out a percentage
+/*
+ * Whether a list goes back to a time. Most publishers do not say how far theirs goes, but when it is silent for ten times as long as it
+ * usually is between two reports, and only then begins, it did not go back that far.
+ */
+function reaches(rows, from, to) {
+  const silent = rows.reduce((t, r) => Math.min(t, r.when), to) - from;
+  return silent <= 2 * DAY + (10 * (to - from - silent)) / rows.length;
+}
 /**
  * Counts the same number of days before the time on screen. Each publisher is late by some days, so its time ends with its newest report.
  * Gives { days, here, before, left }, where left names those that could not be compared.
@@ -155,10 +163,12 @@ export async function compare(signal) {
     done = await Promise.allSettled(
       ready.map(async p => {
         const span = newestOf(p) - start,
+          from = start - span,
           got = await ask(p.s, signal, now.days + span / DAY + 1, { at: now.at, km: reachOf(p.s) }),
-          before = got.rows.filter(r => r.when >= start - span && r.when < start);
-        // a busy place with nothing at all before: then its list does not go back that far
-        if (got.cut || got.partly || (!before.length && p.rows.length > 10)) throw new Error('not complete');
+          before = got.rows.filter(r => r.when >= from && r.when < start),
+          // a busy place with nothing at all before has a list that does not go back that far either
+          whole = before.length ? reaches(before, from, start) : p.rows.length <= 10;
+        if (got.cut || got.partly || got.begins > from || !whole) throw new Error('not complete');
         return { days: span / DAY, here: count(p.rows), before: count(before) };
       }),
     );

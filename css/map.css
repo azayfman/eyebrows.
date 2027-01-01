@@ -464,13 +464,19 @@
   white-space: normal;
   vertical-align: bottom;
 }
-/* under the search box: other places of the same name */
-.sugg.also {
-  padding: 4px;
+/* under the search box and the buttons beside it: other places of the same name */
+.row > .twins {
+  order: 1;
+  flex: 1 0 100%;
 }
-.sugg.also button {
-  color: var(--dim);
-  font-size: 13px;
+.twins .btn {
+  white-space: normal;
+  text-align: left;
+}
+@media (pointer: coarse) {
+  .twins .btn {
+    min-height: 40px;
+  }
 }
 /* a date in a column */
 .oneline {

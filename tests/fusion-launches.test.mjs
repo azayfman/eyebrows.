@@ -850,6 +850,7 @@ for (const [q, gone] of [
   ['launches in January except January 7 and 15', /Amazon Leo 5|SatNet 10/],
   ['launches in January except January 7, 9 and 15', /Amazon Leo 5|Weather 2|SatNet 10/],
   ['launches in January except on 7 and 15 January', /Amazon Leo 5|SatNet 10/],
+  ['launches in January except 7 January 2027 and 15 January 2027', /Amazon Leo 5|SatNet 10/],
   ['launches in January except 7, 9 and 15 January 2027', /Amazon Leo 5|Weather 2|SatNet 10/],
   ['launches in January except on January 7 and on January 15', /Amazon Leo 5|SatNet 10/],
   ['launches in January not on the 7th or the 15th', /Amazon Leo 5|SatNet 10/],
@@ -967,6 +968,7 @@ for (const [q, same] of [
   ['No Trump news', 'news except Trump'],
   ['No Ukraine or Russia news', 'news except Ukraine or Russia'],
   ['no Starlink or Galileo launches', 'launches except Starlink or Galileo'],
+  ['no cholera, ebola outbreaks', 'outbreaks except cholera, ebola'],
   ['outbreaks and not cholera', 'outbreaks except cholera'],
   ['outbreaks, not cholera', 'outbreaks except cholera'],
   ['outbreaks but not cholera', 'outbreaks except cholera'],
@@ -981,6 +983,23 @@ for (const [q, same] of [
   const a = askMany(q),
     b = askMany(same);
   check(`"${q}" is answered like "${same}"`, /^Left out, as you asked: /.test(a.t) && a.t === b.t && names(a).join() === names(b).join(), [a.t, b.t]); // prettier-ignore
+}
+/* what begins anew behind a comma is what is wanted, and a continent or a line of business is no house to stand in front of */
+for (const [q, left, want] of [
+  ['ransomware except Qilin, hospitals only', 'Qilin', /Clinic/],
+  ['launches except SpaceX, only from Florida', 'SpaceX', /Blue Moon/],
+  ['launches, except on weekends, from Florida', 'on weekends', /Amazon Leo 5|Crew-14|Blue Moon/],
+  ['launches except on weekends, in February', 'on weekends', /Radar 4|Galileo/],
+  ['outbreaks outside the African continent', 'the African continent', /Bangladesh|United States|India|Brazil/],
+  ['ransomware outside US hospitals', 'US hospitals', /Acme|Berger|Toys/],
+]) {
+  const a = askMany(q),
+    first = a.t.split('\n')[0];
+  check(
+    `"${q}" leaves out ${left} and answers the rest`,
+    first.includes(`“${left}”`) && first.split('“').length === 2 && a.items.length > 0 && names(a).every(t => want.test(t)),
+    [a.t, names(a)],
+  );
 }
 for (const q of [
   'No SpaceX launches this week?',

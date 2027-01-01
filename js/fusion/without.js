@@ -56,19 +56,21 @@ const WHERE = /^(?:for|in|on|from|by|of|about|at|with|during|near)$/i,
   PART = /^(?:the )?(first|last|final|second|third) (?:(\d+|two|three) )?(day|week|weekend|half)s?$/i,
   FIXED = /^(?:(?:fixed|firm|exact|confirmed|set|known) )?(?:launch )?(?:date|day)s?$/i,
   DAYS = 'sunday monday tuesday wednesday thursday friday saturday'.split(' '),
+  ONLY = /^(?:only|just|mainly|mostly|especially|particularly)$/i,
   /* What only ties two things together, and never ends one of them. */
   LINK = /^(?:and|or|nor|&|the|an?|on|in|at|by|of|from)$/i,
   // "politics" and "the economy" are always subjects, the others only where a list is meant
   ALWAYS = ['politics', 'economy'],
   ROCKETS = /^rockets?$/i,
   GENERAL =
-    /^(?:companies|company|firms?|victims?|targets?|cities|towns?|waters|territory|soil|people|places?|organi[sz]ations?|sites?|media|sources?)$/i,
+    /^(?:companies|company|firms?|victims?|targets?|cities|towns?|waters|territory|soil|people|places?|organi[sz]ations?|sites?|media|sources?|continent|mainland|bloc)$/i,
+  REGION = /^(?:regions?|areas?|zones?|borders?|union|states?|provinces?|peninsula|islands?|coasts?|strip)$/i,
   // places that are a part of a country and no town: outside of a town is near it
   WIDE =
     /^(crimea|donbas|gaza|west bank|england|scotland|wales|northern ireland|kashmir|catalonia|darfur|tigray|new south wales|transnistria|nagorno karabakh|cabo delgado|falklands)$/;
 /* "No SpaceX launches", "no Trump news this week". */
 const NONE =
-  /^no ((?:[\p{L}\d.&'-]+ ){0,2}[\p{L}\d.&'-]+) ((?:rocket |space )?launches|news|headlines|stories|(?:disease )?outbreaks|(?:earth)?quakes|volcanoes|ransomware)(?=$|[.!]| (?:in|on|from|this|next|last|today|tomorrow|yesterday)(?!\p{L}))(.*)$/iu;
+  /^no ((?:[\p{L}\d.&'-]+,? ){0,2}[\p{L}\d.&'-]+) ((?:rocket |space )?launches|news|headlines|stories|(?:disease )?outbreaks|(?:earth)?quakes|volcanoes|ransomware)(?=$|[.!]| (?:in|on|from|this|next|last|today|tomorrow|yesterday)(?!\p{L}))(.*)$/iu;
 /* A question about everything: "what matters most today". */
 const BROAD =
   /^(?!(?:(?:what|whats|what's|is|are|there|the|so|on|far)(?: |$))+$)(?:(?:(?:show|give|tell)(?: me| us)?|all|any|every|other|the|today'?s?|latest|world|what|whats|what's|is|are|matters?|most|happened|happens|happening|new|news|headlines|stories|items|articles|reports|everything|anything|something|now|this|week|month|yesterday|so|far|going|on|else|there|important)(?: |$))+$/i;
@@ -272,16 +274,21 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
       // "except SpaceX, which launches are in January"
       if (turn && /^(?:which|who|what|when|where|how|why|show|tell|give|list|are|is|do|does|did|will|any)$/i.test(wordsFrom(s, pos)[0].word)) break; // prettier-ignore
       if (!turn && /^(not|no|but)$/.test(kind) && NEVER.test(l[0].word) && !(got && /\d/.test(l[0].word))) return null;
-      // "not in January and from Florida": what begins anew is no part of the list, but "the 12th and on the 19th" is one
+      // "not in January and from Florida", "except on weekends, from Florida": what begins anew is no part of the list, but "on the 12th and in May" is one
+      const by = s.slice(from, pos);
       if (
         turn &&
         prep &&
         prep !== lead &&
-        !/(?:^|[ ,])n?or $/i.test(s.slice(from, pos)) &&
-        !(got?.kind === 'time' && out[0].kind === 'time') &&
-        !(kind === 'sure' && lead)
+        !/(?:^|[ ,])n?or $/i.test(by) &&
+        !(
+          / (?:and|&) (?:\p{L}+ )?$/iu.test(by) &&
+          ((got?.kind === 'time' && out[0].kind === 'time') || (kind === 'sure' && lead))
+        )
       )
         break;
+      // "except qilin, hospitals only", "except mpox, especially in Africa" wants that
+      if (turn && (ONLY.test(l[0].word) || (!l[(got?.size || 1) - 1].end && ONLY.test(l[got?.size || 1]?.word)))) break;
       let size = got?.size || 0,
         known = !!got;
       const strict = /^(not|outside|bar)$/.test(kind);
@@ -290,9 +297,16 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
           const t = s.slice(l[0].from, l[size - 1].to),
             p = got.kind === 'place' && countries.places(t)[0];
           if (!/^(land|area)$/.test(got.kind) && !(p && (p.code || WIDE.test(p.key)))) return null;
-          // "protest outside the US embassy" is in front of a house
+          // "protest outside the US embassy" is in front of a house, and "ransomware outside US hospitals" is not
           const next = l[size - 1].end ? '' : l[size]?.word || '';
-          if (next && ![STOP, GENERAL].some(re => re.test(next)) && !plain(next) && !topicOf(next)) return null;
+          if (
+            next &&
+            !broad(about) &&
+            !about.split(' ').some(topicOf) &&
+            ![STOP, GENERAL, REGION].some(re => re.test(next)) &&
+            !plain(next)
+          )
+            return null;
         }
         // "Ukraine is not in NATO"
         if (!turn && kind === 'not' && /^(?:since|before|after|until|till) /i.test(s.slice(l[0].from))) return null; // "planes not flown since Christmas"
@@ -381,7 +395,7 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
       // "Indonesian waters", "Russian rockets": the second word goes with it and says nothing more
       if (got && size < l.length && !l[size - 1].end) {
         const next = l[size].word;
-        if ((flights && kind !== 'non' && ROCKETS.test(next)) || (got.kind === 'land' && GENERAL.test(next))) size++;
+        if ((flights && kind !== 'non' && ROCKETS.test(next)) || (/^(land|area)$/.test(got.kind) && GENERAL.test(next))) size++;
       }
       const to = l[size - 1].to;
       out.push({ said: s.slice(start, to), text, kind: known ? got.kind : '', prep: prep || lead || '', parts: got?.parts });
@@ -493,7 +507,7 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
     const on = topicOf(what)?.[1] || [],
       has = (i, w) =>
         on.includes(i.feed) && (i.feed === 'launches' ? testOf({ text: w })?.(i) : plainText(i.title).includes(plainText(w)));
-    return name.split(/ (?:or|and|&) /i).every(w => !!kindOf(w) || (!plain(w) && all.some(i => has(i, w))));
+    return name.split(/,? (?:or|and|&) |, /i).every(w => !!kindOf(w) || (!plain(w) && all.some(i => has(i, w))));
   };
 
   /* ---- the question itself ---- */

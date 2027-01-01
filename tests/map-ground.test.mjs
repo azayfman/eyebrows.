@@ -230,6 +230,12 @@ const jobs = [
     );
     const card = await page.evaluate(() => S.sel.facts.find(f => f[0] === 'Nearest city')?.[1]);
     check('a card has one name for a country', /\(South Korea\)/.test(card), card);
+    const country = await page.evaluate(async () => {
+      const { localPlaces } = await import(new URL('js/core/geo.js', document.baseURI).href);
+      S.go((await localPlaces('North Korea', 3)).find(x => x.country));
+      return [S.sel.title, S.sel.send.join()];
+    });
+    check('a country that was searched for has that name too', country.join() === 'North Korea,country,Dem. Rep. Korea', country);
     check('no errors when spots are pressed', !errs.length, errs);
     await ctx.close();
   },

@@ -179,11 +179,11 @@ const form = (go, ...k) =>
     k,
   );
 async function countrySelect(val, on) {
-  const l = (await countries()).filter(c => /^[A-Z]{2}$/.test(c.a2)).sort((a, b) => a.n.localeCompare(b.n));
+  const l = (await countries()).filter(c => /^[A-Z]{2}$/.test(c.a2)).sort((a, b) => commonName(a).localeCompare(commonName(b)));
   return h(
     'select',
     { style: { width: 'auto', maxWidth: '220px' }, 'aria-label': 'Country', onchange: e => on(e.target.value) },
-    l.map(c => h('option', { value: c.a2, selected: c.a2 === val }, c.n)),
+    l.map(c => h('option', { value: c.a2, selected: c.a2 === val }, commonName(c))),
   );
 }
 const layerRows = async id => {
@@ -1881,7 +1881,7 @@ async function outbreaks() {
       { t: 'Date', f: x => date(x.at), sort: x => x.at },
       { t: 'Notice', head: true, f: x => h('div', link(x.title, x.url), h('div', { class: 'fine' }, cut(x.text, 260))) },
       // a title such as "WHO African Region" names none, its summary may name ten
-      { t: 'Countries', f: x => h('div', x.places.map(c => c.n).join(', ') || 'None named', !x.told && x.places.length > 0 && h('div', { class: 'fine' }, 'From the summary')) }, // prettier-ignore
+      { t: 'Countries', f: x => h('div', x.places.map(c => commonName(c)).join(', ') || 'None named', !x.told && x.places.length > 0 && h('div', { class: 'fine' }, 'From the summary')) }, // prettier-ignore
     ],
     await outbreakNotices(),
     {
@@ -1889,7 +1889,7 @@ async function outbreaks() {
         kind: 'event',
         label: x.title,
         at: x.at,
-        facts: known({ Countries: x.places.map(c => c.n).join(', '), Published: stamp(x.at) }),
+        facts: known({ Countries: x.places.map(c => commonName(c)).join(', '), Published: stamp(x.at) }),
         url: x.url,
         from: 'World Health Organization',
         note: cut(x.text, 600),
@@ -1916,7 +1916,7 @@ async function appeals() {
         {
           t: 'Country',
           f: x => {
-            const l = x.at.map(c => c.n);
+            const l = x.at.map(c => commonName(c));
             return h(
               'div',
               l.length > 4 ? `${l.length} countries` : l.join(', ') || 'Not given',
@@ -1924,7 +1924,7 @@ async function appeals() {
               x.unsure && h('div', { class: 'fine' }, 'Filed here. Which countries it is for did not load'),
             );
           },
-          sort: x => x.at[0]?.n || '',
+          sort: x => (x.at[0] ? commonName(x.at[0]) : ''),
         },
         {
           t: 'Asked for (CHF)',
@@ -1947,7 +1947,7 @@ async function appeals() {
           label: `Red Cross appeal: ${x.name}`,
           at: x.start_date,
           facts: known({
-            Countries: x.at.map(c => c.n).join(', '),
+            Countries: x.at.map(c => commonName(c)).join(', '),
             'Asked for': +x.amount_requested && `${num(+x.amount_requested)} CHF`,
             Received: +x.amount_requested && `${num(+x.amount_funded)} CHF`,
             'People to reach': +x.num_beneficiaries && num(+x.num_beneficiaries),

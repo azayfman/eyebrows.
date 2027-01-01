@@ -43,7 +43,7 @@ import { launchState, launchTime } from './launch.js';
 import { harbours, portName } from './harbours.js';
 import { before } from './play.js';
 import { get, snap, manifest, hasRelay, oldAt } from '../core/net.js';
-import { byCode, km, compass } from '../core/geo.js';
+import { byCode, commonName, km, compass } from '../core/geo.js';
 import { num, big, usd, ago, when, day, regionName, serverState, utc, plural, toDate } from '../core/dom.js';
 import { area, dense, dist, height, imperial, rain, speed, spot, temp } from '../core/units.js';
 import { get as pref } from '../core/store.js';
@@ -1633,7 +1633,7 @@ export const GROUPS = [
           newestFirst(s.data),
           r => r.cc,
           (c, r) => ({
-            title: c.n,
+            title: commonName(c),
             sub: plural(r.length, 'blocking report'),
             kind: 'Censorship',
             text: lines(r, x => `• ${x.t} (from ${day(x.s) || 'an unknown day'}${x.e ? ` to ${day(x.e)}` : ', no end given'})`),
@@ -1786,7 +1786,7 @@ export const GROUPS = [
           s.data,
           r => r[2],
           (c, r) => ({
-            title: c.n,
+            title: commonName(c),
             sub: plural(r.length, 'recent claim'),
             kind: 'Ransomware',
             text: lines(
@@ -1812,7 +1812,7 @@ export const GROUPS = [
           s.data,
           r => r[4],
           (c, r) => ({
-            title: c.n,
+            title: commonName(c),
             sub: [
               plural(r.length, 'control server'),
               r.some(up) ? `${r.filter(up).length} online` : last(r) && `last seen online ${day(last(r))}`,
@@ -2937,7 +2937,7 @@ export const GROUPS = [
             notices,
             r => r.places.map(c => c.a2),
             (c, r) => ({
-              title: c.n,
+              title: commonName(c),
               sub: plural(r.length, 'WHO notice'),
               kind: 'Outbreak',
               at: r[0].at,
@@ -2960,7 +2960,7 @@ export const GROUPS = [
           await openAppeals(),
           r => r.at.map(c => c.a2),
           (c, r) => ({
-            title: c.n,
+            title: commonName(c),
             sub: plural(r.length, 'open appeal'),
             kind: 'Appeal',
             text: lines(
@@ -2994,7 +2994,7 @@ export const GROUPS = [
             plans,
             places,
             (c, r) => ({
-              title: c.n,
+              title: commonName(c),
               sub: r.length > 1 ? plural(r.length, 'aid plan') : name(r[0]),
               kind: 'Aid plan',
               facts: r

@@ -274,6 +274,14 @@ async function addresses() {
   await sees(side, /Sun height/);
   await side.getByLabel('Which clock').selectOption('utc');
   await set('2026-06-21T13:30');
+  const angle = side.getByLabel('Direction the shadow points in degrees'),
+    length = side.getByLabel('Shadow length divided by the height of the object'),
+    first = side.getByLabel('First thing', { exact: true });
+  await angle.fill('45.8');
+  await length.fill('0.62');
+  await tab('Find a spot');
+  await first.selectOption({ label: 'Churches' });
+  await tab('Sun and shadow');
   check(
     'the address holds the pin, the tab and the time',
     await at(/^#\/investigate\/geoint\/48\.858300,2\.294500\/.*t=2026-06-21T13:30.*tab=sun/),
@@ -286,6 +294,9 @@ async function addresses() {
       (await side.getByRole('tab', { name: 'Sun and shadow' }).getAttribute('aria-selected')) === 'true',
     await words(side),
   );
+  check('with what was typed about the shadow', (await angle.inputValue()) === '45.8' && (await length.inputValue()) === '0.62');
+  await tab('Find a spot');
+  check('and what was chosen', (await first.evaluate(s => s.selectedOptions[0].textContent)) === 'Churches');
   // on to the other parts of the app, and back
   await tab('Spot');
   for (const [name, to, screen] of [

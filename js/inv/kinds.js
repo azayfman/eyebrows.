@@ -250,7 +250,8 @@ Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerqu
 Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen/Saint Gall/San Gallo\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
 Ho Chi Minh City|VN|TP Ho Chi Minh/TPHCM/TP HCM\nBuenos Aires|AR|CABA/Ciudad Autonoma de Buenos Aires\nMexico City|MX|Ciudad de Mexico/Mexiko Stadt/Mexico by/Mexico D F/Mexico DF\nAthens|GR|Athen/Αθήνα
 Moscow|RU|Москва\nSaint Petersburg|RU|Санкт-Петербург\nKyiv|UA|Київ/Киев\nSofia|BG|София\nBelgrade|RS|Београд\nMinsk|BY|Минск`,
-  LANDS = new Map(); // name -> [{ cc, box: [west, south, east, north] }]
+  LANDS = new Map(), // name -> [{ cc, box: [west, south, east, north] }]
+  ALL = []; // everything of that list that lies in one country: { names, kind, cc, box }
 let towns,
   rows = [], // [name, country, US state, latitude, longitude, people] of the places with 15,000 people or more
   named = null; // name -> rows
@@ -280,6 +281,7 @@ export const learnPlaces = (wait = 2500) =>
       import('../core/regions.js').then(({ REGIONS }) => {
         for (const l of REGIONS.trim().split('\n')) {
           const [names, kind, cc, , , ...box] = l.split('|');
+          if (cc) ALL.push({ names, kind, cc, box: box.map(Number) });
           if (
             !cc ||
             !/^(?:State|Province|Region|Canton|Country of|County|Republic|Emirate|Islands?|Prefecture|Auto|Union T)/.test(kind)
@@ -480,6 +482,10 @@ export const townsNamed = name => {
 export const isProvince = name => LANDS.has(fold(name));
 /** The states, provinces and regions of a name in any of their spellings: [{ cc, box: [west, south, east, north] }]. */
 export const regionsOf = name => LANDS.get(fold(name)) || [];
+/** How much of the lists of places is here already, as a text that changes when more of them comes. */
+export const learned = () => `${rows.length} ${ALL.length} ${CALLED.length}`;
+/** All that has a name inside one country in the list of regions, rivers and mountains too: [{ names, kind, cc, box }]. */
+export const allRegions = () => ALL;
 /** Whether a name is in the list of places with 15,000 people or more. */
 export const isSomewhere = name => placesOf(name).length > 0;
 /**

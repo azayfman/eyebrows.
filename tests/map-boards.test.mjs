@@ -268,7 +268,11 @@ const jobs = [
             }),
       'ioda.inetintel': url => {
         if (/entityCode=/.test(url)) return outage.down ? { status: 500, body: '' } : J({ data: outage.rows(url) });
-        return J({ data: url.includes('/events') ? outage.rows(url) : [] });
+        if (url.includes('/events')) return J({ data: outage.rows(url) });
+        const q = new URL(url).searchParams,
+          secs = q.get('until') - q.get('from'),
+          bgp = { datasource: 'bgp', from: +q.get('from'), step: 86400, values: Array(Math.ceil(secs / 86400)).fill(500) };
+        return secs < 100 * 86400 ? J({ data: [[bgp]] }) : { status: 400, body: '{"error":"less than 100 days"}' };
       },
     });
     check(
@@ -293,6 +297,14 @@ const jobs = [
     check(
       'nor among the drops of one country',
       await says(p, /Started[\s\S]*20 h[\s\S]*40%[\s\S]*Large[\s\S]*Left out: 1 drop that many countries had/),
+      await board.innerText(),
+    );
+    await board.getByRole('button', { name: '1 year' }).click();
+    check(
+      'the signals of a year are asked for in parts',
+      (await says(p, /Past drops here, last year/)) &&
+        /Routes announced/.test(await board.innerText()) &&
+        !/signals did not load/.test(await board.innerText()),
       await board.innerText(),
     );
     check(

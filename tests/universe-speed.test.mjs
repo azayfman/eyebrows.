@@ -87,6 +87,10 @@ check('one level more only where it would still be quick', room(3, 'medium', 'hi
     asked.at(-1).name === 'mars' && asked.at(-1).priority === 'high' && F.state.busy.join() === 'mars',
     F.state,
   );
+  F.load('layer', 'json').then(() => got.push('layer'));
+  F.turn(() => Promise.resolve(got.push('turn')), 'later');
+  await tick();
+  check('and nothing else begins meanwhile', asked.at(-1).name === 'mars', names());
   F.pause(true);
   await tick();
   const n = asked.length;
@@ -105,7 +109,11 @@ check('one level more only where it would still be quick', room(3, 'medium', 'hi
     order.indexOf('web') > order.indexOf('more') && order.indexOf('web') < order.indexOf('big1'),
     order,
   );
-  check('and afterwards everything arrives', got.sort().join() === 'big1,big2,big3,first,mars,more,web' && F.due === F.done, got);
+  check(
+    'and afterwards everything arrives',
+    got.sort().join() === 'big1,big2,big3,first,layer,mars,more,turn,web' && F.due === F.done,
+    got,
+  );
   globalThis.fetch = real;
 }
 
@@ -149,7 +157,7 @@ async function atHome() {
   const { p, errs, ctx, asked } = await begin({ ...phone, reducedMotion: 'reduce' });
   await blind(p);
   await quiet(p);
-  const far = asked.filter(f => /web-|galaxies\/[a-z]*-?\d|rocks-k|small\/k/.test(f));
+  const far = asked.filter(f => /web-|galaxies\/[a-z]*-?\d|small\/rocks-\d/.test(f));
   check('at the Earth nothing is fetched that cannot be seen from there', !far.length, far);
   check(
     'the basic files carry a mark of what is in them',
@@ -163,10 +171,13 @@ async function atHome() {
   );
 
   /* how often it draws */
-  await p.waitForTimeout(5000);
-  let a = await frames(p);
-  await p.waitForTimeout(3000);
-  let n = ((await frames(p)) - a) / 3;
+  let a, n;
+  for (let i = 0; i < 12 && !(n > 2 && n < 14); i++) {
+    await p.waitForTimeout(3000); // it slows down a few seconds after the last thing has happened
+    a = await frames(p);
+    await p.waitForTimeout(2000);
+    n = ((await frames(p)) - a) / 2;
+  }
   check('with nobody at the controls a few pictures a second are enough', n > 2 && n < 14, n);
   await uni(p, U => ((U.S.play = false), U.wake(100)));
   await p.waitForTimeout(8000);

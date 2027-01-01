@@ -3,6 +3,7 @@ import * as G from './model.js';
 import { M, KINDS, kindName, node } from './model.js';
 import { STATES } from '../core/geo.js';
 import { words, countryOf, codeOf, codeName, landNames, longerNames, regBase, ascii } from './kinds.js';
+import { short } from './ask.js';
 // Questions about the graph that can be answered by counting, without Claude, and the case as text for the others.
 
 /** Words people use for each kind of item, one and many. */
@@ -582,7 +583,7 @@ export function brief() {
       kind: n.kind,
       name: G.nameOf(n),
       ...(unsure.has(n.id) && { unconfirmed: true }),
-      details: Object.fromEntries(Object.entries(n.facts).map(([k, v]) => [k, String(v).slice(0, 260)])),
+      details: Object.fromEntries(Object.entries(n.facts).map(([k, v]) => [k, short(String(v), 260)])),
       note: n.note,
       from: G.sources(n).join(', '),
       ...(n.miss && Object.keys(n.miss).length && { 'could not be checked': Object.keys(n.miss) }),

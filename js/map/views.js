@@ -58,6 +58,7 @@ export const sameMap = (a, b) => {
 export function addressBar(now) {
   let busy = false,
     timer = 0,
+    due = false,
     came = 0; // when a new entry of the history was made last, here or by somebody who came from elsewhere
   const write = () => {
     clearTimeout(timer);
@@ -80,8 +81,9 @@ export function addressBar(now) {
     /** The same at once, for the layers: a page that is loaded again right after a press must not bring back what was switched off. */
     now() {
       if (!busy) return;
-      clearTimeout(timer);
-      timer = setTimeout(write);
+      // as soon as the press is dealt with; several layers in one press are written once
+      if (!due) queueMicrotask(() => ((due = false), write()));
+      due = true;
     },
     /** An address was opened, so Back leads to where the reader was before. */
     opened: () => {

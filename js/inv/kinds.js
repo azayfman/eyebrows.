@@ -233,6 +233,9 @@ const TOWNS = new Map(Object.values(STATES).map(x => [fold(x), Infinity]));
 TOWNS.delete('georgia'); // the country
 /* Other names of cities (Köln, Wien), and the names of states, provinces and islands (Bavaria), also once their lists are here. */
 const ABROAD = new Map(), // name -> “Vienna|AT”
+  /* Towns with a name of their own in other languages that are too small for that list. */
+  SMALLER =
+    'Venice|IT|Venezia/Venedig/Venise/Venecia/Veneza/Venetie/Wenecja/Benatky\nLucerne|CH|Luzern/Lucerna/Luzerna\nBruges|BE|Brugge/Brujas/Brugia\nTrento|IT|Trient/Trent\nLeuven|BE|Louvain/Lowen/Loewen\nMechelen|BE|Malines/Mecheln\nBolzano|IT|Bozen\nMantua|IT|Mantova/Mantoue\nSyracuse|IT|Siracusa/Syrakus\nCoimbra|PT|Coimbre\nFribourg|CH|Freiburg im Uchtland\nTrier|DE|Treves/Treveris\nRegensburg|DE|Ratisbon/Ratisbonne/Ratisbona\nPilsen|CZ|Plzen\nDelft|NL|Delfia',
   LANDS = new Map(); // name -> [{ cc, box: [west, south, east, north] }]
 let towns,
   rows = [], // [name, country, US state, latitude, longitude, people] of the places with 15,000 people or more
@@ -250,10 +253,13 @@ export const learnPlaces = (wait = 2500) =>
           if (c[5] > 1e5) for (const k of [fold(c[0]), words(c[0])]) TOWNS.set(k, Math.max(TOWNS.get(k) || 0, c[5]));
       }),
       import('../core/othernames.js').then(({ OTHERNAMES }) => {
-        for (const l of OTHERNAMES.trim().split('\n')) {
-          const [name, cc, all] = l.split('|');
-          for (const x of all.split('/')) if (!ABROAD.has(fold(x))) ABROAD.set(fold(x), `${name}|${cc}`);
+        for (const l of `${OTHERNAMES.trim()}\n${SMALLER}`.split('\n')) {
+          const [name, cc, all] = l.split('|'),
+            names = all.split('/');
+          for (const x of names) if (!ABROAD.has(fold(x))) ABROAD.set(fold(x), `${name}|${cc}`);
+          CALLED.push({ name, cc, names });
         }
+        called = null;
       }, never),
       import('../core/regions.js').then(({ REGIONS }) => {
         for (const l of REGIONS.trim().split('\n')) {
@@ -272,6 +278,25 @@ export const learnPlaces = (wait = 2500) =>
     })),
     new Promise(ok => setTimeout(ok, wait)),
   ]);
+const CALLED = [];
+let called = null; // words of a name -> what alsoCalled() gives for it
+/**
+ * The towns that go by this name, and what they are called in other languages: [{ cc, names: as words() gives them }]. “Naples” and “Napoli”
+ * give the same. What is the usual name of one town is not taken for the name that another one has somewhere.
+ */
+export function alsoCalled(name) {
+  if (!called) {
+    called = new Map();
+    const usual = new Set(CALLED.map(x => words(x.name).replace(/^the /, '')));
+    for (const { name, cc, names } of CALLED) {
+      const own = words(name).replace(/^the /, ''),
+        // “Brussel” is left out of the list, because it is the beginning of the usual name
+        it = { cc, names: new Set([own, ...(own.length > 6 ? [own.slice(0, -1)] : []), ...names.map(words)]) };
+      for (const x of it.names) if (x === own || !usual.has(x)) called.has(x) ? called.get(x).push(it) : called.set(x, [it]);
+    }
+  }
+  return called.get(name.replace(/^the /, '')) || [];
+}
 /** Whether these words, as words() gives them, are the name of a larger city, as far as their list is here already. */
 export const isTown = w => TOWNS.has(w);
 const SMALL = 'van|von|der|den|de|la|le|bin|ibn|al|el|da|di|do|dos|du|del|della|ter|ten|zu|af|av|y|e|bint|abu|ben',
@@ -328,6 +353,22 @@ export const surnameFirst = (a, b) =>
   !FORM_CASED.test(a) &&
   !(TOWNS.get(fold(b)) && TOWNS.has(fold(a))) &&
   !isPlace(b);
+/* Names of families that are common and that names.js does not have. */
+const FAMILIES = new Set(
+    'adams allen baker bell bennett brown carter clark clarke collins cook cooper cox davies davis edwards evans foster fraser graham gray green hall harris harrison henderson hill hughes jackson jenkins kelly king lewis marshall mason miller mills mitchell moore morgan morris murphy murray palmer parker phillips powell price reynolds richards roberts robinson rogers russell simpson stewart sullivan thompson turner walker ward watson white wood wright young bakker bauer becker bernard dahl dupont fischer hansen hoffmann jansen johansen johansson koch kowalski larsen lefebvre leroy lindberg marino moreau neumann nielsen nilsson novak nowak olsen petersen popescu ricci richter romano ruiz schneider schröder schulz schwarz svensson torres visser wagner weber werner zimmermann'.split(
+      ' ',
+    ),
+  ),
+  /* Forms that are written with a comma and dots. “Lindqvist, A.B.” is somebody, and hardly ever a firm. */
+  COMMA = /^(?:S\.\s?[ALCEP]\.?|[NB]\.\s?V\.?|L\.\s?P\.?|P\.\s?C\.?|N\.\s?A\.?)$/i;
+/** Whether “S.A.” behind a name and a comma is rather the first letters of somebody's names: “Smith, S.A.”, and not “Repsol, S.A.”. */
+export const areInitials = (name, x) =>
+  isGiven(x) &&
+  (!COMMA.test(x) ||
+    /^(?:van|von|de[rn]?|di|da|del|dos)\s/.test(name) ||
+    name
+      .split(/\s+/)
+      .every(w => isNamed(w) || FAMILIES.has(w.toLowerCase()) || /^(?:van|von|der|den|de|la|le|di|da|del|dos)$/i.test(w)));
 /* “Procter & Gamble”, “Tiffany & Co.”, and a company whose form is written small, as on a phone: “siemens ag”. */
 const PAIR =
     /^\p{Lu}[\p{L}\d.'’-]*(?:,?\s\p{Lu}[\p{L}\d.'’-]*)*\s(?:&|\+)\s(?:\p{Lu}[\p{L}\d.'’-]*|co\.?|sons)(?:\s\p{Lu}[\p{L}.'’-]*)*$/u,
@@ -481,7 +522,8 @@ export function guess(text) {
     const name = parts.slice();
     while (name.length > 1 && TITLE.test(name.at(-1))) name.pop();
     if (name.length < parts.length && guess(name.join(', ')) === 'person') return 'person';
-    if (parts.length === 2 && surnameFirst(...parts)) return 'person';
+    // “Smith, S.A.” is a person, and “Repsol, S.A.” a firm
+    if (parts.length === 2 && surnameFirst(...parts) && (!isForm(parts[1]) || areInitials(...parts))) return 'person';
     if (isForm(parts.at(-1)) && !(stateCode(parts.at(-1)) && isSomewhere(parts[0]))) return 'org';
     if (stateCode(parts.at(-1)) && !isFirm(parts[0])) return 'place';
     if (parts.length < 4 && LANDMARK.test(parts[0]) && isPlace(parts[1])) return 'place';
@@ -964,6 +1006,12 @@ export function oneOff(a, b) {
   while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
   return Math.max(a.length, b.length) - i - j <= 1;
 }
+/** The name that a detail is kept under. “constructor” and a few others mean something to JavaScript, and get another spelling. */
+export const detailKey = k => {
+  if (!(k in {})) return k;
+  const x = k.replace(/_/g, '');
+  return x[0].toUpperCase() + x.slice(1);
+};
 /** Whether a detail says anything. false is left over from a “this && that” for things that the detail is not meant for. */
 export const given = v => v != null && v !== '' && v !== false;
 export const pairKey = (a, b) => [a, b].sort().join('|');

@@ -1,6 +1,6 @@
 import * as G from './model.js';
 import { M, KINDS, kindName, guess } from './model.js';
-import { countryOf, isFirm, isNamed, numbersOf } from './kinds.js';
+import { countryOf, detailKey, isFirm, isNamed, numbersOf } from './kinds.js';
 import { parseCoords } from '../core/coords.js';
 // Any table as items and links: the rows of a file, what stands above its columns, what each column is, and the case that comes of it.
 // Nothing is left out without a word: what has no place of its own becomes a detail, and rows of one name are put together.
@@ -376,7 +376,7 @@ export function detailNames(heads, roles) {
       bare = whose === 'relfact' ? '' : bareOf(x, heads[roles.indexOf(whose === 'fact' ? 'name' : 'to')]),
       own =
         sameAs(inWords(x)) || sameAs(bare) || (bare || x).replace(/^\p{Ll}/u, c => (bare ? c.toUpperCase() : c)).slice(0, 80) || `Column ${i + 1}`; // prettier-ignore
-    let k = own;
+    let k = detailKey(own);
     for (let n = 2; had.has(`${whose} ${k.toLowerCase()}`); n++) k = `${own} ${n}`;
     had.add(`${whose} ${k.toLowerCase()}`);
     return k;

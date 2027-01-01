@@ -1,5 +1,6 @@
 import { parseCoords } from '../core/coords.js';
 import {
+  areInitials,
   clean,
   countryOf,
   guess,
@@ -73,22 +74,6 @@ const isWhole = x =>
   FRONT.test(x) ||
   // “Acme Ltd. (UK)”
   (/\S\s+\([^()]+\)$/.test(x) && isWhole(x.replace(/\s+\([^()]+\)$/, '')));
-/* Names of families that are common and that names.js does not have. */
-const FAMILIES = new Set(
-    'adams allen baker bell bennett brown carter clark clarke collins cook cooper cox davies davis edwards evans foster fraser graham gray green hall harris harrison henderson hill hughes jackson jenkins kelly king lewis marshall mason miller mills mitchell moore morgan morris murphy murray palmer parker phillips powell price reynolds richards roberts robinson rogers russell simpson stewart sullivan thompson turner walker ward watson white wood wright young bakker bauer becker bernard dahl dupont fischer hansen hoffmann jansen johansen johansson koch kowalski larsen lefebvre leroy lindberg marino moreau neumann nielsen nilsson novak nowak olsen petersen popescu ricci richter romano ruiz schneider schröder schulz schwarz svensson torres visser wagner weber werner zimmermann'.split(
-      ' ',
-    ),
-  ),
-  /* Forms that are written with a comma and dots. “Lindqvist, A.B.” is somebody, and hardly ever a firm. */
-  COMMA = /^(?:S\.\s?[ALCEP]\.?|[NB]\.\s?V\.?|L\.\s?P\.?|P\.\s?C\.?|N\.\s?A\.?)$/i;
-/** Whether “S.A.” behind a name and a comma is rather the first letters of somebody's names: “Smith, S.A.”, and not “Repsol, S.A.”. */
-const areInitials = (name, x) =>
-  isGiven(x) &&
-  (!COMMA.test(x) ||
-    /^(?:van|von|de[rn]?|di|da|del|dos)\s/.test(name) ||
-    name
-      .split(/\s+/)
-      .every(w => isNamed(w) || FAMILIES.has(w.toLowerCase()) || /^(?:van|von|der|den|de|la|le|di|da|del|dos)$/i.test(w)));
 /** What a text most likely is, with the legal forms that guess() does not know or takes for the first letters of names. */
 function kindOf(x) {
   const kind = guess(x);

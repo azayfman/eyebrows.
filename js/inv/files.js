@@ -3,7 +3,7 @@ import { idb, casesOpen } from '../core/store.js';
 import { proofText } from './proof.js';
 import * as G from './model.js';
 import { KINDS, kindName } from './model.js';
-import { given } from './kinds.js';
+import { detailKey, given } from './kinds.js';
 import { evidenceOf, pack, unpack } from './evidence.js';
 import { addEvidence, askOne, copied, isAll, openAll } from './copies.js';
 import { kml } from './onmap.js';
@@ -35,7 +35,7 @@ export function detailsIn(t, cut) {
   let k;
   for (const p of String(t || '').split(cut)) {
     const m = /^((?:[^:\n]|:\u2060){1,200}): ?([^]*)$/.exec(p);
-    if (m && m[1].trim()) out[(k = m[1].trim().replaceAll(':\u2060', ':'))] = plain(m[2]);
+    if (m && m[1].trim()) out[(k = detailKey(m[1].trim().replaceAll(':\u2060', ':')))] = plain(m[2]);
     else if (k) out[k] += cut + plain(p);
   }
   return out;

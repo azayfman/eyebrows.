@@ -24,6 +24,8 @@
 //   name, key  in place of those of the layer, when they depend on what there is
 //   same(i)  the numbers of all points that belong at the same spot      total  shown in place of n
 //   nocluster  true: every point is drawn, however many      ring  true: rings instead of dots      grow  [zoom, radius, ...] of the dots
+//   group  up to this zoom near points are one group with a number, however few there are (without it: from 120 on, and up to 13)
+//   kinds  what the colours mean, in the form of the layer's key, where that key does not hold for these points
 //   parts  [{ color, of }]: how many things of each colour a point with a weight stands for      mean  { of, steps, words }: groups show an average
 //   heat   from 0 to 1 for each point: from far away a warmth, and only what has 1 is a dot      glow  a picture of the world to lay under the points
 //   paths  shapes under the points, each with the number i of the point it belongs to and its part: cone, past, ahead or time
@@ -1245,6 +1247,7 @@ const inTurn = r => / in turn$/.test(r[0]); // one film of several cameras, so i
 export const roadCam = (by, r, pace = []) => ({
   id: r[3] || r[5],
   title: r[0],
+  named: true, // a name of its own, also where it begins like those of many things: "5th Ave & Union St", "Aurora Ave N"
   sub: by[r[4]],
   run: by[r[4]],
   by: by[r[4]], // the source of it in a case
@@ -1268,6 +1271,7 @@ const ownPage = r =>
 export const viewCam = (by, r, pace = []) => ({
   id: r[3] || r[5] || r[6],
   title: r[0],
+  named: true,
   sub: r[7] || by[r[4]],
   run: by[r[4]],
   by: by[r[4]],
@@ -2867,6 +2871,17 @@ export const GROUPS = [
           part,
         };
       },
+    },
+  ]),
+  G('mine', 'My investigation', [
+    {
+      id: 'mycase',
+      name: 'My case',
+      color: '#b78ef6',
+      what: 'items of your case',
+      note: 'What has a position in the open investigation, and the links between the places: full lines are certain, dashed ones are not',
+      every: 4000, // it is on this device, and changes while one works on it
+      load: async () => (await import('../inv/onmap.js')).caseLayer(),
     },
   ]),
   G('crime', 'Crimes and incidents', [

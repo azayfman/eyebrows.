@@ -23,6 +23,8 @@ Files: `js/universe/layers/planets.js` (places, light, labels, picking), `js/uni
 - Rings: brightness from the angle of the Sun and of the eye (single scattering), the shadow of the planet on them and theirs on the planet; ringlets and single pieces of ice close up are generated.
 - Eclipses: up to four bodies of the same family that stand between a body and the Sun. The clouds of the Earth use the same numbers, so that the shadow of the Moon is seen on them too.
 - A place on the ground that one has chosen while it lies in the night gets a soft light from the east (`nightLight`), and the lamps of the cities are turned down there (`uLamps`), or one would look at nothing. The clouds of the Earth open over a chosen place (`BARE` in `surface.js`: `uClear`, `uClearR`).
+- Mars: the map is made of Viking's stretched colours, with violet plains and bluish slopes. `RUST` in `surface.js` takes only the brightness from it and gives each brightness its colour: dark brown, rust, light tan. The ice at the poles stays white.
+- The clouds of the Earth count as some km nearer than they are when one is far away (`uNearer` in `clouds.js`), or mountains would cut small dark holes into their coarse ball.
 - Snow and ice: the map of the Earth is made greener and lighter for the eye above the air. `SNOW` in `surface.js` leaves out the green for what is bright and grey in the map already, or the ice sheets would look like mint.
 - Orbits: planets as the ellipse that fits where they are now, moons by following their own path. Moon orbits show only near their planet.
 

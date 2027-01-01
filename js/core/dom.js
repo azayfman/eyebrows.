@@ -139,6 +139,11 @@ export function tabs(list, cur, pick, { of, ...a } = {}) {
       const on = list[i][0] === id;
       b.setAttribute('aria-selected', on);
       b.tabIndex = on ? 0 : -1;
+      // in a strip that is wider than the screen the open one comes into view. Only the strip may move, never the page
+      const see = () => {
+        if (el.scrollWidth > el.clientWidth) el.scrollLeft = b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2;
+      };
+      if (on) el.isConnected ? see() : requestAnimationFrame(see);
     });
   el.addEventListener('keydown', e => {
     const i = bs.indexOf(e.target),
@@ -191,8 +196,8 @@ export function table(cols, rows, { onpick, max = 400, label, cards } = {}) {
         ? {
             tabindex: 0,
             class: 'pick',
-            // a link or a button inside the row does its own work
-            onclick: e => e.target.closest('a, button') || onpick(r, i),
+            // a button or a link in the row does its own thing
+            onclick: e => e.target.closest('a, button, summary') || onpick(r, i),
             onkeydown: e => {
               if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                 e.preventDefault();

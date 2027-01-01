@@ -288,6 +288,16 @@ main:focus-visible {
   background: var(--gem);
   box-shadow: 0 1px 10px #8c52d480;
 }
+/* new matches of the reader's watch words */
+.nav .count {
+  margin-left: 6px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--hot);
+  color: #fff;
+  font: 700 12px/1 var(--head);
+  letter-spacing: 0;
+}
 .topright {
   margin-left: auto;
   display: flex;
@@ -1566,10 +1576,13 @@ select.found {
   align-items: stretch;
 }
 /* stays in sight, wherever the reader has scrolled to */
-.camscreen .rest {
+.camscreen .rest,
+.camscreen .floats {
   position: sticky;
   top: 4px;
   z-index: 3;
+}
+.camscreen .rest {
   padding: 10px 13px;
   background: var(--float);
   border: 1px solid var(--line2);
@@ -1577,6 +1590,16 @@ select.found {
 }
 .camscreen .rest .note {
   margin: 0;
+}
+.camoffer .btn {
+  min-height: 40px;
+}
+.camoffer.floats {
+  pointer-events: none; /* beside the button one still reaches the camera below */
+}
+.camoffer.floats .btn {
+  pointer-events: auto;
+  box-shadow: 0 4px 18px #000a;
 }
 @media (max-width: 860px) {
   .picks {

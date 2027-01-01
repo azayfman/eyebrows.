@@ -6,7 +6,9 @@ import { copyOf } from '../copies.mjs';
 import { KINDS, eventRows } from '../events.mjs';
 import { delays, noFly } from '../faa.mjs';
 import { FEEDS, NEWS_DAYS, newsItems, newsList, since, stored } from '../news.mjs';
+import { KEPT, kept, packed, quarter, yearRows } from '../lastyear.mjs';
 import { radio } from '../radio.mjs';
+import { SOURCES } from '../../js/crime/sources.js';
 import { isMilitary } from '../../js/map/planes.js';
 
 /** Files of `step` milliseconds each, named by their ends, as text: "31 December 04:00 to 06:00 UTC". Neighbours are one. */
@@ -73,6 +75,23 @@ export const events = {
       extra.note =
         'Calls of the 24 hours before the copy was made, of Minneapolis 48. House numbers are cut to the block, medical calls are left out.';
       return parts.flat().sort((a, b) => (a[2] < b[2] ? 1 : -1));
+    },
+  },
+  lastyear: {
+    group: 'fast',
+    every: 12 * HOUR,
+    source: 'Toronto Police Service and Ottawa Police Service',
+    url: 'https://data.torontopolice.on.ca/',
+    min: 0, // on 1 October it starts anew
+    async run({ prev, extra }) {
+      const parts = await inParts(
+        KEPT.map(name => [name, () => yearRows(name, kept(name, prev))]),
+        { prev, extra, older: name => kept(name, prev), days: 300, empty: true },
+      );
+      extra.note = 'The last three months of a year of two lists that start anew every January.';
+      const data = { total: parts.reduce((n, l) => n + l.length, 0) };
+      KEPT.forEach((name, i) => (data[name] = packed(parts[i], quarter(SOURCES.find(s => s.id === name).tz).from)));
+      return data;
     },
   },
   reports: {

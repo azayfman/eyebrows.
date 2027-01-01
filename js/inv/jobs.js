@@ -124,12 +124,13 @@ function sameCompany(n, r) {
       );
     });
 }
-/** Puts what a lookup found on the graph of the case that is being written to. L: { id, src }. Gives the items it touched. */
+/** Puts what a lookup found on the graph of the case that is being written to. L: { id, src }. Gives the items it touched.
+    A lookup with several sources says whose a detail is (r.from), whose an item is (i.by), or whose all of it is (r.by). */
 /* asked: the person chose these results one by one, so nothing is left out. Else what was deleted or refused before stays away,
    and the number of such results is in out.no. */
 export function put2graph(n, r, L, { asked = false } = {}) {
   r = fitting(n, r, L);
-  for (const [k, v] of Object.entries(r.facts || {})) G.putFact(n, k, v, r.from?.[k] || L.src);
+  for (const [k, v] of Object.entries(r.facts || {})) G.putFact(n, k, v, r.from?.[k] || r.by || L.src);
   // something that was typed as a number gets its name once a register gives it
   const called = ['Name in English', 'Legal name', 'Name at the SEC', 'Name in the register']
     .map(k => r.facts?.[k])
@@ -148,7 +149,7 @@ export function put2graph(n, r, L, { asked = false } = {}) {
       return true;
     };
   for (const i of r.items || []) {
-    const by = i.by || L.src;
+    const by = i.by || r.by || L.src;
     if (i.on && away({ ...i.on, rel: i.on.rel || 'may be' }, by, n)) continue; // what belongs to a refused company stays away with it
     const from = i.on
       ? G.add(i.on.kind, i.on.label, { by }, i.on.rel && { node: n, rel: i.on.rel, c: i.on.c ?? 3, via: L.id })
@@ -468,7 +469,8 @@ async function follow(c, R, nid, st, rest) {
     seen = new Set(st.seen),
     level = new Map(st.level);
   // until the person moves something or picks another arrangement
-  const tidy = () => st.alone && c === G.M.c && c.layout === R.layout && !c.hand && bus.dispatchEvent(new Event('arrange'));
+  const tidy = () => st.alone && c === G.M.c && c.layout === R.layout && !c.hand && bus.dispatchEvent(new Event('arrange')),
+    had = c.nodes.length;
   tidy();
   let done = st.done || 0;
   try {
@@ -527,6 +529,11 @@ async function follow(c, R, nid, st, rest) {
         j,
         `${stop ? 'Stopped' : 'Finished'} “${name}”: ${plural(j.done, 'lookup')}, ${plural(c.nodes.length, 'item')} on the graph.${quiet(j)}`,
       );
+    }
+    // now that everything is there, all of it gets its place, unless the person has put items where they want them
+    if (!G.isGone(c) && !c.hand && c.nodes.length > had) {
+      if (c === G.M.c) bus.dispatchEvent(new Event('arrange'));
+      else G.M.loose.add(c.id);
     }
     return { done, left: st.left };
   } finally {

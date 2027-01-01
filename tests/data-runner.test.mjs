@@ -302,6 +302,22 @@ const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'data-test-')),
       [again, other],
     );
   }
+  {
+    // a copy that was made before the list said how often its job runs, and that is not due for a year
+    const file = path.join(tmp, 'manifest.json'),
+      old = {
+        ...(await read('manifest.json')),
+        yearly: { updated: new Date().toISOString(), source: 'S', group: 'static', ok: true },
+      };
+    await fs.writeFile(file, JSON.stringify(old));
+    await runJobs({ yearly: { ...base, every: 365 * DAY, group: 'static' } }, { out: tmp, group: 'static' });
+    const m = (await read('manifest.json')).yearly;
+    check(
+      'how often a job runs is said at once, and not only when it runs again',
+      m.every === 8760 && m.updated === old.yearly.updated,
+      m,
+    );
+  }
   const slow = Object.fromEntries(['a', 'b', 'c'].map(k => [k, { ...base, run: () => sleep(60e3) }])),
     t2 = Date.now(),
     cutoff = await runJobs(slow, { out: tmp, limit: 80 });

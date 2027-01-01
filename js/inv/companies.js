@@ -36,6 +36,7 @@ const LISTS = {
 };
 /** Every list a row is on: [[list, record number, programme]], the main one first. */
 export const listsOf = r => [[r[0], r[5], r[3]], ...(r[8] || [])];
+const OFFICE = { US: 'OFAC', 'US other': 'OFAC', UN: 'UN', UK: 'UK Foreign Office', EU: 'European Commission' };
 const listName = l => LISTS[l]?.[0] || l,
   numberOf = id => String(id || '').replace(/ \(\d+\)$/, '');
 const listIndex = new WeakMap(); // names worked out once for each copy of the file
@@ -134,6 +135,7 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
       label: `${r[0]}: ${r[1]}`,
       rel: c === 5 ? 'is on' : 'same name on',
       c: c === 5 ? 3 : 1,
+      by: OFFICE[r[0]],
       facts: {
         [r[8] ? 'Lists' : 'List']: listsOf(r)
           .map(x => listName(x[0]))

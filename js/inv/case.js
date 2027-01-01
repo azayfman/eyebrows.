@@ -21,17 +21,20 @@ import { tiles, bars, countBy } from '../core/charts.js';
 import * as G from './model.js';
 import { M, bus, kindName, node } from './model.js';
 import { RECIPES } from './lookups.js';
-import { keyOf, readDate } from './kinds.js';
+import { keyOf, onOwnClock, readDate } from './kinds.js';
 import { evidenceOf } from './evidence.js';
 import { brief, briefCut } from './questions.js';
 import { events } from './timeline.js';
-import { report, reportPage } from './report.js';
+import { caseList } from './caselist.js';
+import { showCase } from './onmap.js';
+import { PARTS, pictures, report, reportPage } from './report.js';
 import { check, checksFor, isChecking, EVERY } from './watch.js';
 import { hasClaude, into, needKey, price } from '../core/claude.js';
 import { linkForm } from './linkform.js';
 import { copyBox } from './copies.js';
 import { jobBar } from './jobbar.js';
 import { showBin } from './bin.js';
+import { draft, drafted } from './drafts.js';
 const go = n => {
   G.pick([n.id]);
   location.hash = '#/investigate/graph';
@@ -70,11 +73,12 @@ function field(k, label, tag = 'textarea', a = {}) {
   return i;
 }
 export function caseTab() {
-  let tab = 'over',
+  let tab = 'all',
     live = []; // functions that bring what is on screen up to date
   const out = h('div', { class: 'caseout' }),
     t = tabs(
       [
+        ['all', 'Cases'],
         ['over', 'Overview'],
         ['conn', 'Connections'],
         ['time', 'Timeline'],
@@ -90,7 +94,18 @@ export function caseTab() {
       },
       { of: out },
     );
-  const V = { over, conn, time, report: reportTab, groups, search, hist };
+  const turnTo = x => {
+      if (tab !== x) out.scrollTop = 0;
+      tab = x;
+      t.pick(x);
+      return draw();
+    },
+    every = caseList(async () => {
+      await turnTo('over');
+      if (!M.c.name) out.querySelector('input')?.focus();
+    }),
+    all = () => (every.draw(), every),
+    V = { all, over, conn, time, report: reportTab, groups, search, hist };
   let turn = 0;
   const draw = async () => {
     const mine = ++turn,
@@ -211,7 +226,19 @@ export function caseTab() {
       h(
         'div',
         { class: 'col' },
-        panel('In numbers', count, { hide: false }),
+        panel(
+          'In numbers',
+          [
+            count,
+            c.nodes.some(n => n.lat != null) &&
+              h(
+                'div',
+                { class: 'row', style: { marginTop: '8px' } },
+                btn('Show its places on the map', () => showCase(), 'sm'),
+              ),
+          ],
+          { hide: false },
+        ),
         panel(
           'Copies and bin',
           [copyBox(), h('div', { class: 'row', style: { marginTop: '8px' } }, btn('Open the bin', showBin, 'sm'))],
@@ -232,18 +259,9 @@ export function caseTab() {
       ),
     );
   }
-  function startRecipe(r) {
+  async function startRecipe(r) {
     location.hash = '#/investigate/graph';
-    // the graph tab may still have to be built
-    let k = 0;
-    const wait = setInterval(() => {
-      const d = document.querySelector(`details[data-recipe="${r.id}"]`);
-      if (d?.isConnected) {
-        d.open = true;
-        d.querySelector('input').focus();
-      }
-      if (d?.isConnected || ++k > 60) clearInterval(wait);
-    }, 100);
+    (await import('./desk.js')).ask('graph', r.id);
   }
   function watched() {
     const c = M.c,
@@ -253,7 +271,9 @@ export function caseTab() {
         type: 'checkbox',
         checked: c.auto,
         onchange: () => {
+          G.step('the automatic checks');
           c.auto = auto.checked;
+          c.asks = false;
           every.disabled = !c.auto;
           G.touch();
         },
@@ -265,6 +285,7 @@ export function caseTab() {
           disabled: !c.auto,
           style: { width: 'auto' },
           onchange: () => {
+            G.step('how often the items are checked');
             c.every = +every.value;
             G.touch();
           },
@@ -349,7 +370,7 @@ export function caseTab() {
           ['1', 'Name match only'],
           ['you', 'Your own links'],
           ['gone', 'No longer listed'],
-        ].map(([v, t]) => h('option', { value: v }, t)),
+        ].map(([v, t]) => h('option', { value: v, selected: v === which }, t)),
       ),
       list = () => {
         const l = M.c.edges.filter(e =>
@@ -402,7 +423,10 @@ export function caseTab() {
           ),
         );
       };
-    f.onchange = list;
+    f.onchange = () => {
+      which = f.value;
+      list();
+    };
     list();
     live = [() => tb.contains(document.activeElement) || list()];
     return h(
@@ -430,14 +454,15 @@ export function caseTab() {
     const d = h('input', { value: n?.facts.Date || '', placeholder: HINT, 'aria-label': 'Date' }),
       w = h('input', { value: n?.label || '', placeholder: 'What happened', 'aria-label': 'What happened' }),
       note = h('textarea', { value: n?.note || '', placeholder: 'Note (you can leave this empty)', 'aria-label': 'Note' }),
-      no = h('p', { class: 'fine bad', role: 'alert' });
+      no = h('p', { class: 'fine bad', role: 'alert' }),
+      kept = draft(eventKey(n), { d, w, note });
     return h(
       'form',
       {
         class: 'col',
         onsubmit: ev => {
           ev.preventDefault();
-          const at = readDate(d.value),
+          const at = onOwnClock(readDate(d.value)),
             what = w.value.trim();
           if (!what || !at) {
             no.textContent = !what
@@ -461,6 +486,7 @@ export function caseTab() {
             m.note = note.value.trim();
           } else G.add('event', what, { facts: { Date: date }, note: note.value.trim() });
           G.changed();
+          kept.drop();
           done();
         },
       },
@@ -468,23 +494,37 @@ export function caseTab() {
       h('label', { class: 'f' }, 'What happened', w),
       note,
       no,
-      h('div', { class: 'row' }, btn(n ? 'Save' : 'Add event', null, 'hot', { type: 'submit' }), n && btn('Cancel', done)),
+      h(
+        'div',
+        { class: 'row' },
+        btn(n ? 'Save' : 'Add event', null, 'hot', { type: 'submit' }),
+        n && btn('Cancel', () => (kept.drop(), done()), '', { type: 'button' }),
+      ),
     );
   }
-  let withNames = false; // dates of items that only share a name are listed too
+  const eventKey = n => `${M.c.id}|event|${n?.id || ''}`;
+  let withNames = false, // dates of items that only share a name are listed too
+    ownOnly = false,
+    sought = '', // what was typed under “Find in the timeline”
+    which = '', // the links that are listed under Connections
+    asked = ''; // what was typed under “Search all cases”
   function time() {
-    let e = events().reverse(), // newest first
-      own = false;
+    let e = events().reverse(); // newest first
     const box = h('div'),
       undo = h('div'),
-      find = h('input', { type: 'search', placeholder: 'Find in the timeline', 'aria-label': 'Find in the timeline' }),
-      mine = h('input', { type: 'checkbox' }),
+      find = h('input', {
+        type: 'search',
+        placeholder: 'Find in the timeline',
+        'aria-label': 'Find in the timeline',
+        value: sought,
+      }),
+      mine = h('input', { type: 'checkbox', checked: ownOnly }),
       odd = h('input', { type: 'checkbox', checked: withNames }),
       oddL = h('label', { class: 'ck' }, odd, h('span'));
     const list = () => {
       e = events().reverse();
       const q = fold(find.value),
-        fits = e.filter(x => (!own || x.own) && (!q || fold(x.what).includes(q))),
+        fits = e.filter(x => (!ownOnly || x.own) && (!q || fold(x.what).includes(q))),
         l = fits.filter(x => withNames || !x.unsure),
         k = fits.filter(x => x.unsure).length;
       oddL.hidden = !k;
@@ -501,6 +541,8 @@ export function caseTab() {
           ? longList(
               l,
               x => {
+                // one that was being changed is still open, with what was typed
+                if (x.own && drafted(eventKey(x.n))) return h('li', eventForm(x.n, list));
                 const li = h(
                   'li',
                   h(
@@ -524,17 +566,21 @@ export function caseTab() {
           : h(
               'p',
               { class: 'note' },
-              q || own || k ? 'No date fits.' : 'No dates yet. Registrations, filings, breaches and articles bring them.',
+              q || ownOnly || k ? 'No date fits.' : 'No dates yet. Registrations, filings, breaches and articles bring them.',
             ),
       );
     };
-    find.oninput = debounce(list, 200);
+    const soon = debounce(list, 200);
+    find.oninput = () => {
+      sought = find.value;
+      soon();
+    };
     odd.onchange = () => {
       withNames = odd.checked;
       list();
     };
     mine.onchange = () => {
-      own = mine.checked;
+      ownOnly = mine.checked;
       list();
     };
     const add = h('div'),
@@ -566,7 +612,10 @@ export function caseTab() {
 
   /* ---- report ---- */
   let full = null,
-    odd = false;
+    odd = false,
+    picked = false, // only the items that are chosen on the graph
+    partsOpen = false;
+  const without = new Set(); // parts that are left out
   async function reportTab() {
     const c = M.c;
     let files = [],
@@ -578,12 +627,23 @@ export function caseTab() {
     }
     const all = full ?? c.nodes.length <= 150,
       only = G.unsure(c).size,
-      doc = report(c, files, all, odd),
+      sel = [...M.sel].filter(i => node(i)),
+      some = picked && sel.length ? new Set(sel) : null,
+      doc = report(c, files, all, odd, { without, some }),
       names = h('input', {
         type: 'checkbox',
         checked: odd,
         onchange: () => {
           odd = names.checked;
+          draw();
+        },
+      }),
+      chosen = h('input', {
+        type: 'checkbox',
+        checked: !!some,
+        disabled: !sel.length,
+        onchange: () => {
+          picked = chosen.checked;
           draw();
         },
       }),
@@ -599,7 +659,13 @@ export function caseTab() {
         },
         h('option', { value: 'main', selected: !all }, 'Main points'),
         h('option', { value: 'all', selected: all }, 'Everything'),
-      );
+      ),
+      // the pictures come a moment later; what is saved or printed waits for them
+      ready = pictures(doc, c, files, some),
+      when_ = f => async () => {
+        await ready;
+        f();
+      };
     return h(
       'div',
       h(
@@ -613,9 +679,48 @@ export function caseTab() {
             names,
             `With name matches (${num(only)})`,
           ),
-        btn('Print or save as PDF', () => print(), 'hot'),
+        btn(
+          'Print or save as PDF',
+          when_(() => print()),
+          'hot',
+        ),
         btn('Copy text', () => copy(doc.innerText)),
-        btn('Download page', () => download(c.id + '-report.html', reportPage(c, doc), 'text/html')),
+        btn(
+          'Download page',
+          when_(() => download(c.id + '-report.html', reportPage(c, doc), 'text/html')),
+        ),
+      ),
+      h(
+        'details',
+        { class: 'grp noprint parts', open: partsOpen, ontoggle: e => (partsOpen = e.target.open) },
+        h('summary', `What goes into the report${without.size || some ? ' (not everything)' : ''}`),
+        h(
+          'div',
+          { class: 'ticks' },
+          Object.entries(PARTS).map(([k, t]) =>
+            h(
+              'label',
+              { class: 'ck' },
+              h('input', {
+                type: 'checkbox',
+                checked: !without.has(k),
+                onchange: e => {
+                  e.target.checked ? without.delete(k) : without.add(k);
+                  draw();
+                },
+              }),
+              t,
+            ),
+          ),
+        ),
+        h(
+          'label',
+          { class: 'ck' },
+          chosen,
+          sel.length
+            ? `Only the ${plural(sel.length, 'item')} chosen on the graph`
+            : 'Only the items chosen on the graph (none are chosen now)',
+        ),
       ),
       no && h('p', { class: 'note bad' }, no),
       doc,
@@ -656,6 +761,7 @@ export function caseTab() {
     const l = await G.cases(),
       by = new Map(),
       name = h('input', { placeholder: 'Name of the new collection', 'aria-label': 'Name of the new collection' }),
+      kept = draft('group', { name }),
       loose = l.filter(c => !c.group),
       pickB = loose.map(c => [c, h('input', { type: 'checkbox', checked: c.id === M.c.id })]);
     for (const c of l) if (c.group) (by.get(c.group) || by.set(c.group, []).get(c.group)).push(c);
@@ -772,6 +878,7 @@ export function caseTab() {
                     on = pickB.filter(x => x[1].checked);
                   if (!g || !on.length) return toast(g ? 'Choose at least one case.' : 'Give the collection a name.');
                   for (const [c] of on) await change(c.id, x => (x.group = g));
+                  kept.drop();
                   draw();
                 },
               },
@@ -798,6 +905,7 @@ export function caseTab() {
         type: 'search',
         placeholder: 'Names, notes, details, summaries and answers in every saved case',
         'aria-label': 'Search all cases',
+        value: asked,
       }),
       o = h('div'),
       all = [...new Set((await G.cases()).map(c => c.group).filter(Boolean))],
@@ -874,7 +982,11 @@ export function caseTab() {
         ),
       );
     }, 250);
-    q.oninput = g.onchange = run;
+    q.oninput = g.onchange = () => {
+      asked = q.value;
+      run();
+    };
+    if (asked) run();
     return panel(
       'Search all cases',
       [h('div', { class: 'row nowrap' }, h('div', { class: 'grow' }, q), all.length > 0 && g), o],
@@ -937,5 +1049,7 @@ export function caseTab() {
   for (const e of ['graph', 'case', 'watch', 'log']) bus.addEventListener(e, follow);
   bus.addEventListener('open', () => el.isConnected && draw());
   el.shown = draw;
+  /** Shows one of its pages. */
+  el.ask = x => V[x] && turnTo(x);
   return el;
 }

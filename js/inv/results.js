@@ -8,6 +8,7 @@ import { short } from './ask.js';
 import { PICK } from './companies.js';
 import { differ, given } from './kinds.js';
 import { put2graph } from './desk.js';
+import { pageLink, phished, risky } from './risky.js';
 // The Results panel of the searching screens: what each lookup found, in a fixed order, before any of it goes on the graph.
 const SURE = { 3: ['Certain', 'good'], 2: ['Likely', ''], 1: ['Name match only', 'warn'] };
 /** A file name from what was searched, in any script. */
@@ -98,6 +99,8 @@ export function results(title) {
   /** Who says a detail: the lookup's source, or the one of its offices that it comes from. */
   const saidBy = (id, k) => found.get(id)?.from[k] || byId(id).src;
   const known = () => Object.fromEntries([...all().flatMap(g => g.facts), ...filled(root.given)].reverse());
+  /** Which addresses must not be pressed: what the case calls phishing, and what was searched when a list names it. */
+  const bad = () => risky(G.M.c, phished(known()) ? [root.label] : []);
   const asked = () => ({ kind: root.kind, label: root.label, facts: known(), lat: root.lat, lon: root.lon });
 
   function add(l) {
@@ -158,7 +161,9 @@ export function results(title) {
       h(
         'div',
         { class: 'grow' },
-        to ? link(name, to, { class: 'name' }) : h('b', { class: 'name' }, name),
+        to && !bad()(to)
+          ? link(name, to, { class: 'name' })
+          : [h('b', { class: 'name' }, name), to && [' ', pageLink('', to, {}, () => true)]],
         h(
           'div',
           { class: 'fine' },
@@ -218,7 +223,11 @@ export function results(title) {
               'div',
               h('dt', k),
               ' ',
-              h('dd', web(v) ? link('Open', v, { 'aria-label': `Open: ${k}` }) : String(v)),
+              h(
+                'dd',
+                { class: phished({ [k]: v }) ? 'bad' : '' },
+                web(v) ? pageLink('Open', v, { 'aria-label': `Open: ${k}` }, bad()) : String(v),
+              ),
               g.from[k] && h('span', { class: 'fine' }, ` ${g.from[k]}`),
             ),
           ),
@@ -522,11 +531,11 @@ export function results(title) {
         // the officers of a company that may be this one are no surer than the company
         const over = i.on && g.rows.find(r => r.i.kind === i.on.kind && r.i.label === i.on.label),
           c = i.c in SURE ? i.c : 2;
-        g.rows.push({ i, id, g, key, src: i.by || L.src, over: over?.i.label, sure: Math.min(c, over?.sure ?? c) });
+        g.rows.push({ i, id, g, key, src: i.by || r.by || L.src, over: over?.i.label, sure: Math.min(c, over?.sure ?? c) });
       };
     g.rows = [];
     g.facts = filled(r.facts);
-    g.from = r.from || {};
+    g.from = r.from || (r.by && r.by !== L.src ? Object.fromEntries(g.facts.map(([k]) => [k, r.by])) : {});
     g.route = r.route;
     g.note = r.note || '';
     g.deeper = r.deeper;

@@ -17,6 +17,7 @@ import {
   apartBy,
   nameOf,
 } from './model.js';
+import { kindWord } from './kinds.js';
 import { branchOrder } from './branches.js';
 import { forceSimulation, forceManyBody, forceLink, forceCollide, forceX, forceY } from '../../vendor/d3-force.js';
 const PATHS = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, new Path2D(v[2])]));
@@ -43,7 +44,7 @@ const title = (n, most = 30) => {
 const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 /**
  * The link graph: one canvas. opts.menu(node, x, y) opens the menu, opts.open(node) is a double click, opts.line(link) is a
- * press on a line.
+ * press on a line. opts.begin() gives buttons for an empty graph. opts.still: only to make a picture of it, of the items in opts.only.
  */
 export function graphView(opts) {
   const say = h('p', { class: 'sr', 'aria-live': 'polite' }),
@@ -80,10 +81,14 @@ export function graphView(opts) {
     deg = new Map(),
     order = [],
     lines = [],
-    names = new Map(); // what stands under each item
-  const shown = n => !n.hide && !hidden.has(n.kind),
+    names = new Map(), // what stands under each item
+    settling = null; // ids of the new items that are still looking for their place
+  const live = !opts.still,
+    on = (type, f) => live && bus.addEventListener(type, f);
+  let apart = null; // for a picture: the items as they are drawn there
+  const shown = n => !n.hide && !hidden.has(n.kind) && (!opts.only || opts.only.has(n.id)),
     R = n => 17 + Math.min(13, Math.sqrt(deg.get(n.id) || 0) * 2.6),
-    visible = () => M.c.nodes.filter(shown);
+    visible = () => (live ? M.c.nodes.filter(shown) : (apart ||= M.c.nodes.filter(shown).map(n => ({ ...n }))));
 
   /* ---- what is drawn, worked out once after every change ---- */
   function prepare() {
@@ -108,11 +113,12 @@ export function graphView(opts) {
       lines.push({ e, a, b, bend: i ? (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 26 * (e.a < e.b ? 1 : -1) : 0 });
     }
   }
-  const nameUnder = n => {
+  const nameUnder = (n, plain) => {
     // a narrow screen has room for more names when they are shorter
-    const k = (W < 500 ? 's' : 'l') + n.id;
+    const most = plain ? 34 : W < 500 ? 22 : 30,
+      k = most + n.id;
     let t = names.get(k);
-    if (t == null) names.set(k, (t = title(n, W < 500 ? 22 : 30)));
+    if (t == null) names.set(k, (t = title(n, most)));
     return t;
   };
   const widths = new Map();
@@ -126,8 +132,9 @@ export function graphView(opts) {
     }
     return w;
   };
-  /** Draws the graph into any canvas. s: { W, H, D, v }. plain: no selection, for pictures. */
-  function draw(c, { W, H, D, v }, plain) {
+  /** Draws the graph into any canvas. s: { W, H, D, v }. plain: no selection, for pictures: an array that gets the items whose name
+      found no room. They have a number instead. */
+  function draw(c, { W, H, D, v, u = 1, names = Infinity }, plain) {
     const sel = plain ? new Set() : M.sel,
       near = sel.size && sel.size < order.length ? new Set([...sel].flatMap(i => [...linked(i), i])) : null,
       // the part of the graph that is on screen, with room for names and curves
@@ -150,7 +157,7 @@ export function graphView(opts) {
     /* links, those of the same look in one stroke */
     const looks = new Map(),
       named = [],
-      worded = Math.max(10.5, 11 / v.k), // the size of the words on links: at least 11 px on the screen
+      worded = plain ? 10.5 * u : Math.max(10.5, 11 / v.k), // the size of the words on links: at least 11 px on the screen
       busy = [...sel].reduce((s, i) => s + (deg.get(i) || 0), 0);
     for (const l of lines) {
       const { e, a, b } = l;
@@ -237,7 +244,8 @@ export function graphView(opts) {
         c.fill();
       }
     } else
-      for (const n of here) {
+      // the main items come last, so that no small one covers them
+      for (const n of [...here].reverse()) {
         const r = R(n),
           col = n.color || KINDS[n.kind][1],
           s = (r * 1.08) / 24;
@@ -277,7 +285,7 @@ export function graphView(opts) {
     if (at && shown(at)) ring(at, 10, HOTFILL, [5, 4]);
     /* Names, always large enough to read: 12 px on the screen, 11 on a phone. The most linked come first, and as many are
        written as fit. A grid of taken squares keeps this quick on large graphs. */
-    const size = Math.max(12, (W < 500 ? 11 : 12) / v.k),
+    const size = plain ? 12 * u : Math.max(12, (W < 500 ? 11 : 12) / v.k),
       z = size / 12,
       CELL = 48 * z,
       taken = new Map(),
@@ -305,7 +313,7 @@ export function graphView(opts) {
     for (const n of write) {
       const on = sel.has(n.id),
         weight = on ? 600 : 500,
-        t = nameUnder(n),
+        t = nameUnder(n, plain),
         w = widthOf(c, t, `${weight} 12px ${FONT}`) * z,
         r = dot(n),
         // under the item, or else over it or beside it. x and y: the middle of the name and its upper edge
@@ -318,13 +326,39 @@ export function graphView(opts) {
           [n.x - r - 4 * z - w / 2, n.y - 7.5 * z],
         ].filter(([x, y]) => x - w / 2 >= left - 1 && x + w / 2 <= right + 1 && y >= top && y + 15 * z <= low),
         box = ([x, y]) => [x - w / 2, y, x + w / 2, y + 15 * z],
+        /* Further away, where there is still room: a thin line leads there. */
+        away = () => {
+          for (let d = 20; d <= (hubs.has(n) ? 110 : 56); d += 18)
+            for (let i = 0; i < 8; i++) {
+              const a = Math.PI * (0.5 + i / 4),
+                x = n.x + Math.cos(a) * (r + d * z + (w / 2) * Math.abs(Math.cos(a))),
+                y = n.y + Math.sin(a) * (r + d * z) - 7.5 * z;
+              if (x - w / 2 < left || x + w / 2 > right || y < top || y + 15 * z > low || !free(box([x, y]))) continue;
+              return [x, y, true];
+            }
+        },
         at =
           places.find(p => free(box(p))) ||
+          ((plain || hubs.has(n)) && away()) ||
           // the main items are named even where that covers the dots of small ones
-          (hubs.has(n) && places.find(p => free(box(p), true))) ||
+          (hubs.has(n) && (places.find(p => free(box(p), true)) || places[0])) ||
           ((on || n === hover) && (places[0] || [n.x, n.y + r + 3]));
-      if (!at) continue;
+      if (!at) {
+        plain?.push(n);
+        continue;
+      }
       take(box(at));
+      if (at[2]) {
+        const [x, y] = [Math.max(at[0] - w / 2, Math.min(at[0] + w / 2, n.x)), at[1] + (at[1] > n.y ? 0 : 15 * z)],
+          q = r / (Math.hypot(x - n.x, y - n.y) || 1);
+        c.globalAlpha = faint(n) ? 0.15 : 0.5;
+        c.beginPath();
+        c.moveTo(n.x + (x - n.x) * q, n.y + (y - n.y) * q);
+        c.lineTo(x, y);
+        c.strokeStyle = INK;
+        c.lineWidth = z * 0.8;
+        c.stroke();
+      }
       c.globalAlpha = faint(n) ? 0.22 : 1;
       c.font = `${weight} ${size.toFixed(2)}px ${FONT}`;
       c.lineWidth = 3.5 * z;
@@ -334,6 +368,18 @@ export function graphView(opts) {
       c.fillText(t, at[0], at[1] + 11 * z);
     }
     c.globalAlpha = 1;
+    // a number on the item itself; what it stands for is written below the picture
+    plain?.slice(0, names).forEach((n, i) => {
+      const t = String(i + 1),
+        s = 9.5 * u,
+        r = dot(n),
+        w = widthOf(c, t, `600 9.5px ${FONT}`) * (s / 9.5) + s * 0.7;
+      c.fillStyle = INK;
+      c.fillRect(n.x - w / 2, n.y + r - s * 1.15, w, s * 1.25);
+      c.fillStyle = GROUND;
+      c.font = `600 ${s.toFixed(2)}px ${FONT}`;
+      c.fillText(t, n.x, n.y + r - s * 0.18);
+    });
     if (box && !plain) {
       c.setTransform(D, 0, 0, D, 0, 0);
       c.strokeStyle = HOTFILL;
@@ -360,9 +406,9 @@ export function graphView(opts) {
     }
     paint();
   };
-  document.addEventListener('visibilitychange', wake);
+  if (live) document.addEventListener('visibilitychange', wake);
   let fitting = true; // no size yet
-  new ResizeObserver(() => {
+  const sized = new ResizeObserver(() => {
     const r = el.getBoundingClientRect();
     W = r.width;
     H = r.height;
@@ -372,16 +418,22 @@ export function graphView(opts) {
     cv.height = H * D;
     if (fitting) fit();
     wake();
-  }).observe(el);
-  const edges = l => {
+  });
+  if (live) sized.observe(el);
+  /** The edges of the graph. u: with room for the whole name under each item, for pictures, and how large it is written. */
+  const edges = (l, u) => {
+    // names at the rim move inwards where they are long for the picture
+    const xs = u ? l.map(n => n.x) : [],
+      room = u ? Math.max(200, 0.12 * (Math.max(...xs) - Math.min(...xs))) : 0;
     let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const n of l) {
-      a = Math.min(a, n.x);
+      const w = u ? Math.max(0, Math.min(room, (widthOf(g, nameUnder(n, true), `500 12px ${FONT}`) / 2) * u) - 48) : 0;
+      a = Math.min(a, n.x - w);
       b = Math.min(b, n.y);
-      c = Math.max(c, n.x);
+      c = Math.max(c, n.x + w);
       d = Math.max(d, n.y);
     }
-    return [a - 60, b - 45, c + 60, d + 55];
+    return [a - 60, b - 45, c + 60, d + 40 + 15 * (u || 1)];
   };
   function fit() {
     own = false;
@@ -402,6 +454,8 @@ export function graphView(opts) {
     turn = 0;
   const halt = () => {
     sim?.stop();
+    if (!live) return;
+    settling = null;
     paused = rough = false;
     turn++;
     // what the simulation leaves behind on the items
@@ -409,6 +463,8 @@ export function graphView(opts) {
   };
   /** Lets items find their places. only: ids that may move; everything else stays where it is. */
   function organic(only) {
+    // results that come in quickly must not stop the ones before them halfway, on top of each other
+    if (only && settling && !M.c.hand) only = new Set([...settling, ...only]);
     halt();
     prepare();
     const l = visible(),
@@ -418,6 +474,7 @@ export function graphView(opts) {
       q = turn,
       refit = !only || !own;
     if (!l.length) return;
+    settling = only || null;
     rough = big;
     for (const n of l)
       if (n.pin || (only && !only.has(n.id))) {
@@ -450,11 +507,12 @@ export function graphView(opts) {
     const over = () => {
       if (q !== turn) return;
       halt();
+      if (!live) return;
       if (refit && !own) fit();
       moved();
       paint();
     };
-    if (still()) {
+    if (still() || !live) {
       sim.stop();
       sim.tick(huge ? 30 : big ? 60 : 160);
       return over();
@@ -479,6 +537,17 @@ export function graphView(opts) {
       })
       .on('end', over);
   }
+  /** Whether many items lie on top of each other. */
+  const crowded = l => {
+    const grid = new Map();
+    let k = 0;
+    for (const n of l) {
+      const q = Math.round(n.x / 30) + '|' + Math.round(n.y / 30);
+      if (grid.has(q)) k++;
+      grid.set(q, n);
+    }
+    return k > l.length / 20;
+  };
   function glide(pos) {
     halt();
     const s = M.c.nodes.filter(n => pos.has(n.id) && !n.pin).map(n => [n, n.x, n.y, ...pos.get(n.id)]),
@@ -736,7 +805,7 @@ export function graphView(opts) {
       if (n !== hover || e2 !== over) {
         cv.style.cursor = n || e2 ? 'pointer' : '';
         cv.title = n
-          ? `${nameOf(n)}, ${KINDS[n.kind][0].toLowerCase()}`
+          ? `${nameOf(n)}, ${kindWord(n.kind)}`
           : e2
             ? `${nameOf(node(e2.a))}: ${e2.label} ${nameOf(node(e2.b))}. Press to change this link.`
             : '';
@@ -953,13 +1022,13 @@ export function graphView(opts) {
       h(
         'div',
         h('p', { class: 'big' }, 'Nothing here yet'),
-        h('p', 'Add a name, a company, a website or an address,'),
-        h('p', 'or start one of the step-by-step lookups.'),
+        h('p', 'Add a name, a company, a website or a place, or begin with one of these:'),
+        opts.begin?.(),
       ),
     );
   };
   let placed = new Set(M.c.nodes.map(n => n.id));
-  bus.addEventListener('graph', ({ far }) => {
+  on('graph', ({ far }) => {
     prepare();
     hello();
     const fresh = M.c.nodes.filter(n => !placed.has(n.id)),
@@ -974,12 +1043,12 @@ export function graphView(opts) {
     }
     paint();
   });
-  bus.addEventListener('sel', () => {
+  on('sel', () => {
     if (M.sel.size === 1) cur = [...M.sel][0];
     paint();
   });
   // a step back also brings the name of the arrangement back
-  bus.addEventListener('arranged', () => {
+  on('arranged', () => {
     halt();
     if (mode === 'list') {
       if (M.c.layout !== 'list') under = M.c.layout;
@@ -999,15 +1068,16 @@ export function graphView(opts) {
     fitting = true;
     // a file from elsewhere may have no positions at all
     const [a, b, c, d] = edges(M.c.nodes);
-    if (M.c.nodes.length > 1 && c - a < 122 && d - b < 102) organic();
+    if ((M.loose.delete(M.c.id) && !M.c.hand) || (M.c.nodes.length > 1 && c - a < 122 && d - b < 102))
+      layout(M.c.layout, { quiet: true });
     requestAnimationFrame(fit);
   };
-  bus.addEventListener('open', opened);
+  on('open', opened);
   document.fonts?.ready.then(() => {
     widths.clear();
     paint();
   });
-  opened();
+  if (live) opened();
   return {
     el,
     fit,
@@ -1038,6 +1108,14 @@ export function graphView(opts) {
       paint();
       return l;
     },
+    /** Goes closer to one item: as near as it takes to read its neighbours, and nearer with each further call. */
+    near(id) {
+      const n = node(id);
+      if (!n) return;
+      v = { x: -n.x, y: -n.y, k: Math.min(4, Math.max(1.2, v.k * 1.6)) };
+      own = true;
+      paint();
+    },
     show(id) {
       const n = node(id);
       if (!n) return;
@@ -1046,57 +1124,102 @@ export function graphView(opts) {
       own = true;
       paint();
     },
-    /** The whole graph as a picture, with a ground and a legend, whatever part is on screen. */
-    async picture() {
-      prepare();
-      const l = visible();
-      if (!l.length) throw new Error('There is nothing on the graph to save.');
-      const [x0, y0, x1, y1] = edges(l),
-        w = Math.max(620, x1 - x0),
-        t = y1 - y0,
-        k = Math.min(2, 7000 / Math.max(w, t)), // browsers refuse much larger pictures
-        foot = 46,
-        c = h('canvas', { width: Math.ceil(w * k), height: Math.ceil((t + foot) * k) }),
-        q = c.getContext('2d');
-      draw(q, { W: w * k, H: t * k, D: 1, v: { x: -(x0 + x1) / 2, y: -(y0 + y1) / 2, k } }, true);
-      q.setTransform(k, 0, 0, k, 0, 0);
-      q.fillStyle = INK;
-      q.textAlign = 'left';
-      q.textBaseline = 'middle';
-      q.font = '600 13px ' + FONT;
-      const left = M.c.nodes.length - l.length;
-      q.fillText(
-        `${M.c.name || M.c.id}. ${plural(l.length, 'item')}, ${plural(lines.length, 'link')}${left ? `, ${left} hidden` : ''}`.slice(
-          0,
-          90,
-        ),
-        18,
-        t + 14,
-      );
-      q.font = '12px ' + FONT;
-      let x = 18;
-      for (const [s, name] of LEGEND) {
-        q.strokeStyle = LINE;
-        q.lineWidth = 1.8;
-        q.setLineDash(DASH[s]);
-        q.beginPath();
-        q.moveTo(x, t + 33);
-        q.lineTo(x + 34, t + 33);
-        q.stroke();
-        q.setLineDash([]);
-        q.fillText(name, x + 41, t + 33);
-        x += 60 + q.measureText(name).width;
-      }
-      // the ground goes in behind everything
-      q.setTransform(1, 0, 0, 1, 0, 0);
-      q.globalCompositeOperation = 'destination-over';
-      q.fillStyle = GROUND;
-      q.fillRect(0, 0, c.width, c.height);
-      const b = await new Promise(ok => c.toBlob(ok, 'image/png'));
-      if (!b) throw new Error('This graph is too large for one picture. Hide part of it and try again.');
-      return b;
-    },
+    picture,
     deg: id => deg.get(id) || 0,
     sure: sureOf,
   };
+  /** The whole graph as a picture, with a ground and a legend, whatever part is on screen. most: its longer side in pixels (browsers
+      refuse much larger ones than this), big: its words are this much larger, for a picture that is shown smaller than it is. */
+  async function picture(most = 7000, big = 1, names = Infinity) {
+    prepare();
+    const l = visible();
+    if (!l.length) throw new Error('There is nothing on the graph to save.');
+    // items that were never arranged lie on each other, and a few chosen ones may lie far from each other
+    if (!live && !M.c.hand && (opts.only || crowded(l))) organic();
+    let k = 1, // how many pixels one step of the graph gets
+      u = 1, // how much larger all writing is, so that it can be read in a picture that is made smaller
+      rest = [],
+      area;
+    const COL = 290,
+      FOOT = 46,
+      cols = () => Math.max(1, Math.floor((area.w / u - 36) / COL)),
+      listed = () => Math.min(rest.length, names),
+      // the room for the title, the legend and the list of numbers
+      below = () => (FOOT + (rest.length ? 30 + Math.ceil(listed() / cols() + (rest.length > names)) * 17 : 0)) * u,
+      paintOn = c => {
+        rest = [];
+        const { x0, y0, x1, y1, w, t } = area,
+          v = { x: -(x0 + x1) / 2, y: -(y0 + y1) / 2, k };
+        draw(c.getContext('2d'), { W: w * k, H: t * k, D: 1, v, u, names }, rest);
+      };
+    // a smaller picture has larger words for its size, which need more room, and a longer list
+    for (let i = 0, max = 2; i < 12; i++) {
+      const [x0, y0, x1, y1] = edges(l, u);
+      area = { x0, y0, x1, y1, w: Math.max(620, x1 - x0), t: y1 - y0 };
+      k = Math.min(max, most / Math.max(area.w, area.t));
+      u = Math.max(1, big / k);
+      paintOn(h('canvas', { width: 1, height: 1 }));
+      const [w, t] = [area.w * k, (area.t + below()) * k];
+      if (i > 2 && w * t < 16e6 && t < 8000) break;
+      if (i > 2) max = k * 0.85; // iPhones refuse a picture with more than 16 million points
+    }
+    const pen = h('canvas', { width: Math.ceil(area.w * k), height: Math.ceil(area.t * k) });
+    paintOn(pen);
+    const c = h('canvas', { width: pen.width, height: Math.ceil((area.t + below()) * k) }),
+      q = c.getContext('2d');
+    q.drawImage(pen, 0, 0);
+    q.setTransform(k * u, 0, 0, k * u, 0, area.t * k);
+    q.fillStyle = INK;
+    q.textAlign = 'left';
+    q.textBaseline = 'middle';
+    q.font = '600 13px ' + FONT;
+    const left = M.c.nodes.length - l.length,
+      wide = area.w / u;
+    q.fillText(
+      `${M.c.name || M.c.id}. ${plural(l.length, 'item')}, ${plural(lines.length, 'link')}${left ? (opts.only ? ` of ${M.c.nodes.length} items` : `, ${left} hidden`) : ''}`.slice(
+        0,
+        90,
+      ),
+      18,
+      14,
+      wide - 36,
+    );
+    q.font = '12px ' + FONT;
+    let x = 18;
+    for (const [s, name] of LEGEND) {
+      q.strokeStyle = LINE;
+      q.lineWidth = 1.8;
+      q.setLineDash(DASH[s]);
+      q.beginPath();
+      q.moveTo(x, 33);
+      q.lineTo(x + 34, 33);
+      q.stroke();
+      q.setLineDash([]);
+      q.fillText(name, x + 41, 33);
+      x += 60 + q.measureText(name).width;
+    }
+    const rows = Math.ceil(listed() / cols()),
+      y = i => FOOT + 16 + i * 17;
+    rest.slice(0, names).forEach((n, i) => {
+      const at = 18 + Math.floor(i / rows) * COL;
+      q.fillText(i + 1, at, y(i % rows));
+      q.fillText(title(n, 38), at + 30, y(i % rows));
+    });
+    if (rest.length > names)
+      q.fillText(`There was no room for the names of ${plural(rest.length - names, 'more item')}.`, 18, y(rows), wide - 36);
+    // the ground goes in behind everything
+    q.setTransform(1, 0, 0, 1, 0, 0);
+    q.globalCompositeOperation = 'destination-over';
+    q.fillStyle = GROUND;
+    q.fillRect(0, 0, c.width, c.height);
+    const b = await new Promise(ok => c.toBlob(ok, 'image/png'));
+    if (!b) throw new Error('This graph is too large for one picture. Hide part of it and try again.');
+    return b;
+  }
 }
+/**
+ * The graph as a picture for the report, also when the Graph has not been opened yet. only: a Set of the items to show. The items of the
+ * case stay where they are.
+ */
+export const graphPicture = ({ only, most = 1640, big = 2, names = 40 } = {}) =>
+  graphView({ still: true, only }).picture(most, big, names);

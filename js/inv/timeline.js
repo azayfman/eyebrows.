@@ -1,7 +1,7 @@
 import * as G from './model.js';
 import { kindName, node } from './model.js';
-import { readDate } from './kinds.js';
-// Every date in a case, in order.
+import { onOwnClock, readDate } from './kinds.js';
+// Every date in a case, in order. Times that a source gives in UTC are shown on the viewer's own clock, like those of own events.
 // a bare year is only a date when the name of the detail says so: “Stars: 2019” is not
 const DATED =
   /\b(date|dated|born|died|founded|closed|ended|started|registered|since|from|until|first|last|created|expires|changed|published|seen|archived|incorporated|year|used|updated)\b/i;
@@ -14,9 +14,11 @@ function dateIn(key, value) {
   const m = START.exec(s);
   return m && readDate(m[0].replace('Sept ', 'Sep '));
 }
+/* A time of day written the way computers do, without saying of which zone. */
+const noZone = (v, d) => d.iso.length > 10 && !d.zone && /^\d{4}-/.test(String(v).trim());
 /**
- * [{ at, iso, what, n: item, own: whether it is an event the person entered, unsure: whether it hangs on a shared name only }],
- * oldest first.
+ * [{ at, iso, what, n: item, own: whether it is an event the person entered, unsure: whether it hangs on a shared name only,
+ * loose: whether its source does not say of which zone the time is }], oldest first.
  */
 export function events(c = G.M.c) {
   const out = [],
@@ -31,7 +33,8 @@ export function events(c = G.M.c) {
       const main = n.kind === 'event' && k === 'Date',
         t = ['url', 'document'].includes(n.kind) ? n.facts.Title || n.label : n.kind === 'event' ? n.label : G.nameOf(n);
       out.push({
-        ...d,
+        ...onOwnClock(d),
+        loose: !(own && k === 'Date') && n.said?.[k]?.[0] !== 'You' && noZone(v, d),
         what: main || k === 'Date' ? t : `${t}: ${small(k)}`,
         n,
         own: own && k === 'Date',
@@ -48,7 +51,8 @@ export function events(c = G.M.c) {
         b = node(e.b);
       if (d && a && b)
         out.push({
-          ...d,
+          ...onOwnClock(d),
+          loose: !e.set?.includes(k) && noZone(v, d),
           what: `${G.nameOf(a)} ${e.label} ${G.nameOf(b)}: ${small(k)}`,
           n: a,
           kind: 'Link',

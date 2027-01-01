@@ -1,7 +1,9 @@
-import { h, btn, modal, when, ago, toast } from '../core/dom.js';
+import { h, btn, modal, when, ago, plural, toast } from '../core/dom.js';
 import * as G from './model.js';
 import { M, node } from './model.js';
 import { readDate } from './kinds.js';
+import { draft } from './drafts.js';
+import { fileTicks, putFiles } from './proof.js';
 // The form for one link: its words, how sure it is, its years, a note, its direction, and whether the person checked it.
 const SURE = [
   [3, 'Certain'],
@@ -25,7 +27,10 @@ export function linkForm(e) {
     round = h('input', { type: 'checkbox' }),
     checked = h('input', { type: 'checkbox', checked: !!e.checked }),
     odd = h('p', { class: 'fine warn', role: 'alert' }),
-    others = Object.entries(e.facts || {}).filter(([k]) => k !== 'From' && k !== 'Until');
+    proof = fileTicks(e.files),
+    others = Object.entries(e.facts || {}).filter(([k]) => k !== 'From' && k !== 'Until'),
+    // closed by mistake, with Esc or a press beside it, what was written is still there the next time
+    kept = draft(`${M.c.id}|link|${e.id}`, { words, sure, from, until, note, round, checked });
   const d = modal(
     'Change this link',
     h(
@@ -41,6 +46,7 @@ export function linkForm(e) {
             odd.textContent = `“${bad}” is not a date that can be read. Write it like 2019, 2019-03 or 2019-03-01.`;
             return (bad === dates[0] ? from : until).focus();
           }
+          kept.drop();
           d.close();
           if (!l) return toast('This link is not on the graph any more.');
           G.step(`changing the link “${l.label}”`);
@@ -55,10 +61,12 @@ export function linkForm(e) {
               ...((dates[1] || l.facts?.Until) && { Until: dates[1] }),
             },
           });
+          putFiles(l, proof.get());
           G.changed();
         },
       },
       h('p', { class: 'note' }, `From ${a} to ${b}`),
+      kept.back && h('p', { class: 'fine warn' }, 'What you wrote here before is not saved yet.'),
       h('label', { class: 'f' }, 'Words on the link', words),
       h('label', { class: 'ck' }, round, `The other way round: from ${short(b)} to ${short(a)}`),
       h('label', { class: 'f' }, 'How sure it is', sure),
@@ -66,6 +74,12 @@ export function linkForm(e) {
       h('div', { class: 'two' }, h('label', { class: 'f' }, 'From', from), h('label', { class: 'f' }, 'Until', until)),
       odd,
       h('label', { class: 'f' }, 'Note', note),
+      h(
+        'details',
+        { class: 'grp', open: !!e.files },
+        h('summary', e.files ? `Proved by ${plural(e.files.length, 'file')}` : 'Proved by a file'),
+        proof.el,
+      ),
       h(
         'p',
         { class: 'fine' },
@@ -84,12 +98,13 @@ export function linkForm(e) {
         'div',
         { class: 'row' },
         btn('Save', null, 'hot', { type: 'submit' }),
-        btn('Cancel', () => d.close(), '', { type: 'button' }),
+        btn('Cancel', () => (kept.drop(), d.close()), '', { type: 'button' }),
         h('span', { class: 'grow' }),
         btn(
           'Remove link',
           () => {
             const l = now();
+            kept.drop();
             d.close();
             if (l) dropLink(l);
           },

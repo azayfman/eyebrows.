@@ -10,11 +10,13 @@ import { lawless } from '../scripts/calls.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';
+import { kept, packed, quarter, yearRows } from '../scripts/lastyear.mjs';
 import { FEEDS, newsItems, newsList, since } from '../scripts/news.mjs';
 import { tagged } from '../scripts/osm.mjs';
 import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
+import { unpacked } from '../js/crime/more.js';
 import { findClaims } from '../js/inv/claims.js';
 import { unpack } from '../js/map/packed.js';
 import { areasOf, byLand, outline, simpler } from '../scripts/warnings.mjs';
@@ -1402,6 +1404,87 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     );
   }
 
+  {
+    /* two lists that the police empty on 1 January */
+    const tz = 'America/Toronto',
+      at = s => Date.parse(s),
+      is = (now, from, running) => {
+        const q = quarter(tz, at(now));
+        return new Date(q.from).toISOString() === from && q.running === running;
+      };
+    check(
+      'the last quarter: that of the running year from October on, and that of the year before until then',
+      is('2026-10-02T00:00Z', '2026-10-01T04:00:00.000Z', true) &&
+        is('2027-01-01T04:30Z', '2026-10-01T04:00:00.000Z', true) && // still New Year's Eve there
+        is('2027-01-01T05:30Z', '2026-10-01T04:00:00.000Z', false) &&
+        is('2027-08-01T00:00Z', '2026-10-01T04:00:00.000Z', false),
+    );
+    const day = s => Date.parse(s + 'T05:00Z'),
+      row = (GO_Number, Offence_Category, date, more) => ({
+        attributes: {
+          GO_Number,
+          Offence_Category,
+          Offence_Summary: 'Crime Against Property',
+          Reported_Date: day(date),
+          Reported_Hour: 1500,
+          Intersection: 'BANK ST, GLADSTONE AVE',
+        },
+        geometry: { x: -75.69312, y: 45.40912 },
+        ...more,
+      }),
+      answers = (...rows) => [['CrimeMap_YTD', { features: rows }]],
+      read = async (older, now, ...rows) => {
+        const real = globalThis.fetch;
+        globalThis.fetch = async () => new Response(JSON.stringify(answers(...rows)[0][1]));
+        try {
+          return await yearRows('ottawa', older, at(now));
+        } finally {
+          globalThis.fetch = real;
+        }
+      },
+      short = l => l.map(x => [x.case, x.what, new Date(x.when).toISOString().slice(0, 16)].join(' ')),
+      autumn = await read(
+        [],
+        '2026-12-20T12:00Z',
+        row('20261', 'Mischief', '2026-12-18'),
+        row('20261', 'Arson', '2026-12-18'),
+        row('20262', 'Robbery', '2026-09-30'),
+        row('20263', 'Robbery', '2026-12-18', { geometry: undefined }),
+        row('20264', 'Mental health crisis', '2026-12-18'),
+      );
+    same('the last quarter: what is older, has no place or may not be shown is not kept', short(autumn), [
+      '20261 Mischief 2026-12-18T20:00',
+      '20261 Arson 2026-12-18T20:00',
+    ]);
+    const file = packed(autumn, quarter(tz, at('2026-12-20T12:00Z')).from);
+    same(
+      'the last quarter: the small file gives back what went in',
+      short(unpacked(JSON.parse(JSON.stringify(file)))),
+      short(autumn),
+    );
+    check(
+      'the last quarter: with the place, in words and as a point',
+      unpacked(file)[0].where === 'BANK ST / GLADSTONE AVE' && unpacked(file)[0].lat === 45.4091,
+      unpacked(file)[0],
+    );
+    const prev = { data: { ottawa: file } };
+    same(
+      'the last quarter: it stays when the publisher has emptied its list',
+      short(
+        await read(kept('ottawa', prev, at('2027-01-03T12:00Z')), '2027-01-03T12:00Z', row('20271', 'Mischief', '2027-01-02')),
+      ),
+      short(autumn),
+    );
+    check('the last quarter: a year later it starts anew', !kept('ottawa', prev, at('2027-10-03T12:00Z')).length);
+    same(
+      'the last quarter: as long as the year runs, what the publisher takes back is gone here as well',
+      short(await read(unpacked(file), '2026-12-21T12:00Z', row('20261', 'Arson', '2026-12-18'))),
+      ['20261 Arson 2026-12-18T20:00'],
+    );
+    const down = await run('lastyear', [], { prev: { updated: hoursAgo(12), data: prev.data } });
+    check('the last quarter: a job without any answer fails, and the older file stays', !!down.error, down);
+  }
+
   const airport = (type, name, la, lo) => `${type},"${name}",${la},${lo},yes,AAA,AAAA,US,Town\n`,
     air = await run('airports', [
       [
@@ -1794,9 +1877,18 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ],
       [
         'trafficcams.vancouver.ca/c12.htm',
-        ['north', 'east']
-          .map(s => `<img src="cameraimages/c12${s}.jpg" alt="Cambie and 12th - ${s[0].toUpperCase() + s.slice(1)}">`)
-          .join('<br>'),
+        // the words for the blind in the second picture are those of the first, as at Main St and Terminal Av
+        [
+          ['North', 'c12north'],
+          ['East', 'c12east'],
+          ['West Exit', 'c12WestExit'],
+          ['', 'c12south'],
+        ]
+          .map(
+            ([over, file]) =>
+              `${over && `<p><strong>${over}</strong></p>`}<img src="cameraimages/${file}.jpg" alt="Cambie and 12th - North" />`,
+          )
+          .join('\n<br>'),
       ],
     ]),
     by = name => data?.rows.filter(x => data.by[x[4]] === name).map(x => [x[0], x[3], x[5]]);
@@ -1825,6 +1917,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   same('cameras: Vancouver, one for each direction', by('City of Vancouver'), [
     ['Cambie and 12th, looking north', 'https://trafficcams.vancouver.ca/cameraimages/c12north.jpg', null],
     ['Cambie and 12th, looking east', 'https://trafficcams.vancouver.ca/cameraimages/c12east.jpg', null],
+    ['Cambie and 12th, west exit', 'https://trafficcams.vancouver.ca/cameraimages/c12WestExit.jpg', null],
+    ['Cambie and 12th, looking south', 'https://trafficcams.vancouver.ca/cameraimages/c12south.jpg', null],
   ]);
 }
 {
@@ -1859,6 +1953,9 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
           // the same one again, without its place
           cam('player2', { title: 'Cam player', latitude: '', longitude: '' }),
           cam('asks'),
+          // their pages are empty, but the cameras are shown on another one, which for the first of them is gone by now
+          cam('3E1AF082-BA97-587E-D15A79CF33A7F938', { title: 'Turntable' }),
+          cam('4B50339E-FB5C-4549-8130-94C84466395A', { title: '24/7 Live Stream of the U.S.S. Arizona Memorial' }),
           // three of different names at one spot
           ...['Lake', 'Peak', 'Gate'].map(n => cam('spot' + n, { title: n, latitude: '44.1', longitude: '-110.1' })),
         ],
@@ -1870,7 +1967,12 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['id=closed', '<iframe src="https://www.youtube.com/embed/notallowed1"></iframe>'],
     ['watch?v=notallowed1', new Response('', { status: 401 })],
     ['id=over', '<iframe src="https://www.youtube.com/embed/nolonger901"></iframe>'],
-    ['id=empty', '<title>Webcam (U.S. National Park Service)</title><div class="Multimedia__Webcam"></div>'],
+    ...['empty', '3E1AF082', '4B50339E'].map(id => [
+      'id=' + id,
+      '<title>Webcam (U.S. National Park Service)</title><div class="Multimedia__Webcam"></div>',
+    ]),
+    ['nps.gov/stea/', new Response('', { status: 404 })],
+    ['earthcam.com/usa/hawaii', '<title>Pearl Harbor Cam</title>'],
     [
       'id=player',
       '<div class="Multimedia__WebcamContainer"><script src=\'https://share.earthcam.net/embed/Yell/\'></script></div><div class="Multimedia__Content">',
@@ -1935,6 +2037,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     // one that can only be watched on its page, once, and one whose owner wants to be asked first
     ['Cam player', 44.6, -110.8, '', 0, '', page + 'player', yell, 0],
     ['Cam asks', 44.62, -110.8, '', 0, '', page + 'asks', yell, 0],
+    ['USS Arizona Memorial', 44.64, -110.8, '', 0, '', 'https://www.earthcam.com/usa/hawaii/oahu/pearlharbor/', yell, 0],
     // without a place of its own: somewhere in this park
     ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0, '', 1],
     // the park gives one spot to cameras that stand apart
@@ -1977,7 +2080,9 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   ]);
   check(
     'parks: pages that show nothing are left out, and a pace is there for every owner of pictures',
-    !rows.some(x => /empty|over/.test(x[6])) && data.pace.length === data.by.length && data.pace.slice(0, 4).every(n => n >= 60),
+    !rows.some(x => /empty|over/.test(x[6]) || x[0] === 'Turntable') &&
+      data.pace.length === data.by.length &&
+      data.pace.slice(0, 4).every(n => n >= 60),
     data.pace,
   );
   same(
@@ -2207,7 +2312,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       [f?.updated, manifest[id]?.updated, manifest[id]?.v],
     );
   }
-  const bad = [];
+  const bad = [],
+    last = (await read('lastyear.json')).data;
   for (const [id, i, rows] of [
     ['fires', 0],
     ['cityair', 2, 'rows'],
@@ -2232,6 +2338,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     for (const x of rows ? d[rows] : d)
       if (!(Math.abs(x[i]) <= 90 && Math.abs(x[i + 1]) <= 180) || (!x[i] && !x[i + 1])) bad.push([id, x]);
   }
+  for (const x of ['toronto', 'ottawa'].flatMap(k => unpacked(last[k])))
+    if (!(Math.abs(x.lat - 44.5) < 2 && Math.abs(x.lon + 77.5) < 3 && x.what && x.when > 0)) bad.push(['lastyear', x]);
   const sky = (await read('orbiting.json')).data.rows,
     silent = sky.filter(q => !q[11] && !/DEB|R\/B/.test(q[1])),
     missing =

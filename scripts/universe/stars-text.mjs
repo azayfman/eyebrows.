@@ -576,7 +576,37 @@ export const NOTES = [
     94289,
     'WR 124',
     { also: ["Merrill's Star"], r: 11.9, m: 20, t: 44700, d: 5900, rank: 74 },
-    'A Wolf-Rayet star that has thrown off a glowing nebula of hot clumps. The Webb telescope photographed it.',
+    'A Wolf-Rayet star that has thrown off a glowing nebula of hot clumps, M1-67. The Webb telescope photographed it.',
+  ],
+  [
+    93449,
+    'R Coronae Australis',
+    { r: 4, m: 3.02, age: 0.0015, rank: 40, n: 3 }, // Sissa and others 2019
+    'A star one or two million years old inside of the cloud of dust from which it was born. The dust lets only one part in 150 of its light through, and ever less. Two lighter stars circle it.',
+  ],
+  [
+    36369,
+    'HD 59088',
+    { kind: 'white', rank: 12 },
+    'The hot core of a dying star. It has thrown off its outer layers and makes them glow: they are the Eskimo Nebula around it.',
+  ],
+  [
+    1041,
+    'V400 Cephei',
+    { kind: 'white', rank: 12 },
+    'The hot core of a dying star. It has thrown off its outer layers and makes them glow: they are the Bow-Tie Nebula around it.',
+  ],
+  [
+    96295,
+    "Campbell's Hydrogen Star",
+    { kind: 'white', rank: 12 },
+    'The hot core of a star that has thrown off its outer layers only about a thousand years ago. They are a small, bright nebula around it.',
+  ],
+  [
+    99527,
+    'FG Sagittae',
+    { t: 5500, rank: 20 }, // Jeffery and Schönberner 2006
+    'The core of a dying star that has flared up once more. Within a hundred years it has swollen and cooled from a hot blue star to a yellow giant. The nebula around it is the skin that it shed long before.',
   ],
   [
     95498,
@@ -741,7 +771,8 @@ export const NOTES = [
 
 /**
  * Stars whose measured distance would put them outside of what they belong to: Hipparcos number, parsecs of the thing they are in. A star that
- * far away cannot be measured to within the width of its nebula, so it stands where the nebula stands.
+ * far away cannot be measured to within the width of its nebula, so it stands where the nebula stands. Many more stars of nebulae and of
+ * clusters are in MOVED in milkyway-known.mjs: milkyway.mjs puts them where the things stand that it has worked out.
  */
 export const PLACED = {
   // the Pleiades, 135.9 parsecs in stars-clusters.mjs: Alcyone, Atlas, Electra, Maia, Merope, Taygeta, Pleione, Celaeno, Sterope
@@ -755,6 +786,12 @@ export const PLACED = {
   24575: 400, // AE Aurigae in the Flaming Star Nebula
   26207: 400, // Meissa in the middle of the Lambda Orionis Ring
   26549: 400, // Sigma Orionis, whose light draws the Horsehead
+  80112: 174, // Sigma Scorpii, from the orbit of its two stars: North and others 2007
+  // Wolf-Rayet stars that are much too far away for Hipparcos and that Gaia did not get right: van der Hucht 2001, and Rate and Crowther 2020
+  5100: 2510, // WR 2
+  69445: 5490, // WR 61
+  74634: 3270, // WR 66
+  84655: 2860, // WR 86
 };
 
 /**

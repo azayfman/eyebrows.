@@ -175,7 +175,7 @@ export function wordsIn(x) {
   let o = read.get(x);
   if (!o || o.cc !== x.cc) {
     const said = `${x.title} ${x.text || ''} ${(x.tags || []).join(' ')}`,
-      text = plainText([said, x.kind === 'News' ? '' : x.kind, x.src, (x.cc || []).join(' ')].join(' '));
+      text = plainText([said, x.kind === 'News' ? '' : x.kind, x.src, x.via, (x.cc || []).join(' ')].join(' '));
     o = {
       cc: x.cc,
       text,

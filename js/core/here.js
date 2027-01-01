@@ -23,6 +23,8 @@ export function goHere({ lat, lon, name, own }, by) {
   put('here', now);
   for (const f of heard) f(now);
 }
+/** "your location" and "your pin 12 km from Oslo" are right today, but a case that is read next year needs the position instead. */
+export const fleeting = name => /^your (location|pin)\b/.test(name);
 /**
  * f(place) runs on every change. Gives a function that stops it. Screens are built once and kept, so do not stop listening because
  * yours is out of the page: when it comes back, it has to offer what was chosen meanwhile. Only load or move things while it is

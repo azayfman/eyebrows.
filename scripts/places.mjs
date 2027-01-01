@@ -255,7 +255,7 @@ const box = ([w, s, e, n]) => [[w, s], [e, s], [e, n], [w, n], [w, s]], // prett
   ['Banc du Geyser', 'the Comoros, France and Madagascar', 'A reef that is mostly under water.', [[46.42, -12.37, 46.5, -12.28]]],
   ['Hans Island', undefined, 'Canada and Denmark have shared this island since 2022. The border runs across it.', [[-66.5, 80.818, -66.41, 80.836]], 'GL'],
 ]; // prettier-ignore
-for (const [n, by, say, g, held] of ISLETS) out.push({ n, by, in: held, say, tight: true, g: g.map(box) });
+for (const [n, by, say, g, held] of ISLETS) out.push({ n, by, in: held, say, tight: true, shared: held && true, g: g.map(box) });
 /* ---- where countries meet ---- */
 /* The outlines in data/countries.json are made for drawing: a border can lie some kilometres off, and small islands are missing.
    The borders for telling which country a spot is in come from the Large Scale International Boundaries of the US Department of
@@ -640,7 +640,7 @@ await fs.writeFile(
   OUT + 'disputed.js',
   `${MADE}// n: name, by: who claims it, say: what a reader should know, side: whose side of the exact
 // border it is on, where one runs along it, g: outlines, in: the country it is told under all the same,
-// tight: nothing around it belongs to it
+// tight: nothing around it belongs to it, shared: the two have agreed on it
 export const DISPUTED = [
 ${out.map(a => `  // prettier-ignore\n  ${JSON.stringify(a)},`).join('\n')}
 ];

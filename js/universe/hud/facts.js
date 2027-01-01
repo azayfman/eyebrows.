@@ -235,6 +235,8 @@ export function makeFacts(U, H) {
       set(text, local(item.text));
       set(made, local(item.made));
       fill();
+      follow();
+      U.wake();
     },
     { signal: U.life.signal },
   );

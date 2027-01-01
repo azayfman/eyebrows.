@@ -123,7 +123,7 @@ const ARMS = {
 /* prettier-ignore */
 export const PARTS = [
   ['centre', 'Centre of the Milky Way', ['Galactic Centre', 'Galactic Center'], [0, 0, 0], 150, 74, 'The crowded middle of the galaxy, 26,700 light years from us. In the same space there are a million times more stars than around the Sun, and all circle a black hole of four million suns.'],
-  ['bar', 'Central Bar', ['Galactic Bar', 'Bulge'], on(27, 2300), 4000, 60, 'A long bar of old stars through the middle of the galaxy. Its near end points almost at us, so from the Earth it looks like a round bulge.', () => Array.from({ length: 73 }, (_, i) => {
+  ['bar', 'Central Bar', ['Galactic Bar', 'Bulge', 'Milky Way bar', 'Bar of the Milky Way'], on(27, 2300), 4000, 60, 'A long bar of old stars through the middle of the galaxy. Its near end points almost at us, so from the Earth it looks like a round bulge.', () => Array.from({ length: 73 }, (_, i) => {
     const t = (i / 72) * 2 * Math.PI, u = 4300 * Math.cos(t), v = 900 * Math.sin(t);
     return [-0.891 * u + 0.454 * v, 0.454 * u + 0.891 * v, 0];
   }), 17000],

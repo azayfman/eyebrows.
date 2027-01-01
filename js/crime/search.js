@@ -5,12 +5,13 @@ import { get as fetched } from '../core/net.js';
 import { km, borders, countryAt } from '../core/geo.js';
 import { question } from './ask.js';
 import { SOURCES } from './sources.js';
-import { tally, tidy } from './tidy.js';
+import { gather, tally, tidy } from './tidy.js';
 import { dated, there } from './time.js';
 
 const DAY = 864e5,
   MOST = 5000, // reports from one publisher, so that a phone can still draw them
   WAIT = 40e3, // ms a request may take; some city servers think for half a minute
+  EDGE = 0.1, // km asked for around the circle: rounding moves a dot by up to 70 m, and some publishers measure a little differently
   FRESH = 6e5; // ms after which reports are asked for again, also where those on screen hold all of the question
 export const RADII = [0.5, 1, 2, 5],
   SPANS = [
@@ -55,7 +56,8 @@ export const nearest = (at, n = 3) =>
  * word, day and hour: shown are only reports with that word in them, of that day ("2026-12-21") or those days
  * ("2026-12-15/2026-12-21") and of that hour ("23"), on the clock there.
  * older: true once the reader has asked for older ones, because nothing was out yet of the time chosen.
- * A part: { s, all, rows, asked, at, busy, err, … }: all is what came, for the circle and the days in asked; rows is what of it is shown.
+ * A part: { s, came, all, rows, out, at, busy, err, … }. came is its last answer, just as it came, with the circle and the days it was
+ * asked for; all is what of it lies in the circle of now, rows what is shown of that, and at when it came. Without at it is still waited for.
  */
 export const now = { at: null, km: 1, days: 30, only: '', word: '', day: '', hour: '', parts: [] };
 /** Who chooses the last 24 hours or 7 days wants recent reports, so older ones do not stand in for them unprompted. */
@@ -90,31 +92,38 @@ export async function search(next) {
 }
 /* The days a source is asked for: as much longer as it is late. */
 const daysOf = s => (s.kind === 'live' ? hoursOf(s) / 24 : s.coarse === 'month' ? now.days : now.days + s.lag);
-/* What of an answer fits the question of now. When it holds all of that, its publisher is not asked again. */
+/* The circle a source is asked for, in km: an area whose middle lies outside may still reach into the one on screen. */
+const circleOf = s => reachOf(s) + (s.slack || 0);
+/*
+ * What of an answer fits the question of now. When it holds all of that, its publisher is not asked again. The answer itself is kept whole,
+ * or a larger circle chosen after a smaller one would show only the few reports of the small one.
+ */
 function carry(p, s) {
-  const empty = { s, rows: [], busy: true };
-  if (!p?.all || p.err) return empty;
+  const empty = { s, rows: [], busy: true },
+    came = p?.came;
+  if (!came) return empty;
   const { at } = now,
-    far = reachOf(s) + (s.slack || 0),
+    far = circleOf(s),
     days = daysOf(s),
-    moved = km(at.lat, at.lon, p.asked.at.lat, p.asked.at.lon),
-    all = (moved ? p.all.map(r => ({ ...r, k: km(at.lat, at.lon, r.lat, r.lon) })) : p.all).filter(r => r.k <= far + 0.04),
+    moved = km(at.lat, at.lon, came.at.lat, came.at.lon),
+    { found, lost } = came.raw,
+    // put together anew, because an incident can have a part inside the circle and another outside
+    { rows: all, out } = gather(
+      s,
+      { found: moved ? found.map(r => ({ ...r, k: km(at.lat, at.lon, r.lat, r.lon) })) : found, lost },
+      far,
+    ),
     whole =
-      !p.cut &&
-      !p.partly &&
-      !p.busy &&
-      Date.now() - p.at < (s.kind === 'live' ? pause(s) : FRESH) &&
-      moved + far <= p.asked.far + 1e-6 &&
+      !came.cut &&
+      !came.partly &&
+      Date.now() - came.when < (s.kind === 'live' ? pause(s) : FRESH) &&
+      moved + far <= came.far + 1e-6 &&
       // a list of months gives the newest months there are, and not those of a time
-      (s.coarse === 'month' ? days === p.asked.days : days <= p.asked.days);
-  if (!whole) return sift({ ...empty, all });
-  return sift({
-    ...p,
-    all,
-    out: p.out.filter(r => r.lat == null || km(at.lat, at.lon, r.lat, r.lon) <= far + 0.04),
-    busy: false,
-  });
+      (s.coarse === 'month' ? days === came.days : days <= came.days);
+  return sift({ ...empty, came, all, ...(whole && { ...about(came), out, tried: came.when, busy: false }) });
 }
+/* What an answer says about itself. */
+const about = ({ cut, partly, made, when }) => ({ cut, partly, made, at: when, err: null });
 /** Stops what is still on its way, for when the reader leaves. */
 export const halt = () => stop.abort();
 /* The signal of the search on screen; a new one after halt(). */
@@ -139,13 +148,16 @@ export function refresh() {
 export const reachOf = s => Math.max(now.km, s.wide || 0);
 /** The hours that calls are shown for. Some come in half a day late, and would hardly be seen within one day. */
 export const hoursOf = s => (s.hours ? 48 : 24);
-/** The reports of the last days from one source, around a place. wait: ms that one request may take. */
+/**
+ * The reports of the last days from one source, around a place. wait: ms that one request may take. What lies in the circle is decided
+ * here, by the dot that is shown, and so it is the same whether the publisher is asked or a larger answer is there already.
+ */
 export async function ask(s, signal, days, { at, km } = { at: now.at, km: reachOf(s) }, wait = WAIT) {
   const get = ttl => (url, as, via) =>
       fetched(url, { as, via, signal, src: `${s.name}: ${s.kind === 'live' ? 'calls' : 'crimes'}`, timeout: wait, ttl }),
     q = question(s, {
       ...at,
-      km,
+      km: km + EDGE,
       days,
       limit: MOST,
       get: get(s.every ? s.every * 6e4 - 3e4 : s.kind === 'live' ? 0 : 6e5),
@@ -153,7 +165,7 @@ export async function ask(s, signal, days, { at, km } = { at: now.at, km: reachO
     }),
     got = tidy(s, await s.ask(q), at, km + (s.slack || 0)),
     rows = got.rows.slice(0, MOST);
-  return { ...got, rows, cut: !!q.cut || got.rows.length > MOST, partly: !!q.partly, made: q.made };
+  return { ...got, rows, cut: !!q.cut || got.rows.length > MOST, partly: !!q.partly, made: q.made, begins: q.begins };
 }
 const within = (rows, days) => {
   const from = Date.now() - days * DAY;
@@ -185,14 +197,16 @@ function sift(p) {
 async function load(p, signal, tries = 0) {
   const { s } = p,
     days = daysOf(s),
+    far = circleOf(s),
     { at } = now;
   p.busy = true;
   p.tried = Date.now();
   if (p.err || !p.at) tell(p);
   try {
-    const { rows, ...got } = await ask(s, signal, days);
+    const got = await ask(s, signal, days);
     if (signal.aborted) return;
-    sift(Object.assign(p, got, { all: rows, asked: { at, far: reachOf(s) + (s.slack || 0), days }, err: null, at: Date.now() }));
+    const came = { ...got, at, far, days, when: Date.now() };
+    sift(Object.assign(p, about(came), { came, all: got.rows, out: got.out }));
   } catch (e) {
     if (signal.aborted) return;
     // the same question was asked by the search before, and stopped together with it

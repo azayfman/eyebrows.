@@ -40,31 +40,48 @@ const times = v => Number(v.toPrecision(v < 1.95 ? 3 : 2)).toLocaleString('en-US
         : `${name} is about as wide as ${other}.`,
   capital = s => s[0].toUpperCase() + s.slice(1);
 
-/** What is drawn and said: { balls: [[name, radius in km, colour]], ring: whether the way of the Earth round the Sun is drawn, k: pixels for a kilometre, text }. */
+const round = (km, k) => Math.max(1.3, km * k),
+  GAP = 24;
+/** Puts the balls side by side: a little smaller until all fit, then in the middle. ring: the first one stands in that, in km. */
+function side(balls, k, ring = 0) {
+  const wide = () => balls.map(([name, km], i) => Math.max(name.length * 7.2, 2 * round(i ? km : Math.max(km, ring), k))),
+    all = () => wide().reduce((s, w) => s + w, GAP * (balls.length - 1));
+  while (all() > W - 16) k *= 0.97;
+  let at = (W - all()) / 2;
+  return { k, mids: wide().map(w => (at += w + GAP) - GAP - w / 2) };
+}
+
+/**
+ * What is drawn and said: { balls: [[name, radius in km, colour]], mids: where each of them stands, k: pixels for a kilometre,
+ * ring: whether the orbit of the Earth is drawn around the first one, text }.
+ */
 export function plan(x) {
   const name = the(x.name),
     me = [x.name.length > 17 ? 'This one' : x.name, x.r, isStar(x) ? colour(x.teff) : GROUND];
   if (!isStar(x)) {
     const balls = [me, ['The Earth', EARTH, '#5f8fd6']];
-    if (x.r > EARTH * 2.5) balls.push(['Jupiter', JUPITER, '#c9a27c']);
+    if (x.r > EARTH * 2.5 && x.id !== 'jupiter') balls.push(['Jupiter', JUPITER, '#c9a27c']);
     return {
       balls,
-      k: 62 / Math.max(...balls.map(b => b[1])),
+      ...side(balls, 62 / Math.max(...balls.map(b => b[1]))),
       ring: false,
       text: capital(against(name, x.r, 'the Earth', EARTH)),
     };
   }
   const size = x.r / SUN,
-    small = size < 0.07, // a white dwarf: beside the Sun it would be a dot, beside the Earth it is not
-    k = small ? 30 / Math.max(x.r, EARTH) : 64 / Math.max(x.r, SUN),
-    inside = ORBITS.filter(o => o[1] * AU < x.r).pop();
+    dwarf = size < 0.07, // a white dwarf: beside the Sun it would be a dot, beside the Earth it is not
+    ring = size > 30,
+    inside = ORBITS.filter(o => o[1] * AU < x.r).pop(),
+    balls = [me, ...(dwarf ? [['The Earth', EARTH, '#5f8fd6']] : []), ['The Sun', SUN, colour(5772)]];
   return {
-    balls: [me, ...(small ? [['The Earth', EARTH, '#5f8fd6']] : []), ['The Sun', SUN, colour(5772)]],
-    k,
-    ring: !small && AU * k < 150,
+    balls,
+    ...(dwarf
+      ? { k: 30 / Math.max(x.r, EARTH), mids: null } // the Sun does not fit in at this scale: only its edge is seen
+      : side(balls, ring ? 78 / Math.max(x.r, AU) : 64 / Math.max(x.r, SUN), ring ? AU : 0)),
+    ring,
     text: [
       capital(against(name, x.r, 'the Sun', SUN)),
-      small && capital(against(name, x.r, 'the Earth', EARTH)),
+      dwarf && capital(against(name, x.r, 'the Earth', EARTH)),
       inside && `In the place of the Sun it would reach beyond the orbit of ${inside[0]}.`,
     ]
       .filter(Boolean)
@@ -74,22 +91,17 @@ export function plan(x) {
 
 /** The drawing, and the same in words. */
 export function compare(x) {
-  const { balls, k, ring, text } = plan(x),
-    kids = [];
-  let at = 10;
-  balls.forEach(([name, km, fill], i) => {
-    const r = Math.max(1.3, km * k),
-      wide = Math.max(name.length * 7.2, 2 * r),
-      mid = r > W ? at + r : at + wide / 2;
-    if (i === 0 && ring) kids.push(h('svg:circle', { cx: mid, cy: MID, r: AU * k, class: AU * k < r ? 'way in' : 'way' }));
-    kids.push(
-      h('svg:circle', { cx: mid, cy: MID, r, fill, class: 'ball' }),
-      h('svg:text', { x: r > W ? W - 8 : mid, y: H - 14, 'text-anchor': r > W ? 'end' : 'middle' }, name),
-    );
-    at += wide + 24;
-  });
-  // the star covers the ring that lies inside it, so the ring comes last
-  kids.sort((a, b) => /way/.test(a.getAttribute('class')) - /way/.test(b.getAttribute('class')));
+  const { balls, k, mids, ring, text } = plan(x),
+    kids = balls.map(([name, km, fill], i) => {
+      const r = round(km, k),
+        cut = r > W, // the Sun beside a white dwarf
+        mid = mids ? mids[i] : cut ? 180 + r : 45 + i * 85;
+      return [
+        h('svg:circle', { cx: mid, cy: MID, r, fill, class: 'ball' }),
+        h('svg:text', { x: cut ? W - 8 : mid, y: H - 14, 'text-anchor': cut ? 'end' : 'middle', class: cut ? 'on' : null }, name),
+      ];
+    });
+  if (ring) kids.push(h('svg:circle', { cx: mids[0], cy: MID, r: AU * k, class: AU * k < balls[0][1] * k ? 'way in' : 'way' }));
   return h(
     'div',
     { class: 'ucompare' },
@@ -99,6 +111,7 @@ export function compare(x) {
       'p',
       { class: 'fine' },
       ring && 'The dashed ring is the orbit of the Earth. ',
+      x.guess && 'The size of this one has not been measured, only estimated. ',
       'All is drawn at one scale, without spots or clouds.',
     ),
   );

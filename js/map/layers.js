@@ -12,12 +12,13 @@
 //   heavy                       true when it needs a file of more than half a megabyte: those start after the others
 //   needs()                     a sentence when something must be set up first, otherwise ''
 // What load gives back: { type: 'points' | 'lines' | 'areas' | 'raster' | 'tiles', n, get(i), id?(i), mode, updated, ... } and, when they apply,
-//   asOf   date the content is really from      note   what a reader should know about its limits
+//   asOf   date the content is really from      note   what a reader should know about its limits. A function, for words that depend on the units
 //   left   how many items have no position      part   what did not load, so that a gap never looks like "nothing here"
 //   cut    true when the source had more than it sent      text   shown in place of a count
 //   moves  true when things move: the selected one is followed by its id      whole  true when a view load holds the whole world
 //   box    [south, west, north, east] a view load covers   frame  which picture this is, so an unchanged one is not drawn again
-//   t, frames  when the picture was taken, and those before it, oldest first: [{ t, tiles }], for js/map/play.js
+//   t, frames  when the picture was taken, and those before it, oldest first: [{ t, tiles, tileSize }], for js/map/play.js. tileSize: 512 when they
+//          may be half as sharp, for a source that draws each tile when it is asked for and takes long over it
 //   brief(i)  only { kind, made, run } of what get(i) gives, for counting thousands of them where get(i) takes long
 //   kind  the one kind of its things that is left, when somebody chose one (js/map/only.js), and all: the data with everything
 //   twin  { of, is(i), words(n) }: things that another layer has as well, and that are left to it while it is on
@@ -41,8 +42,8 @@ import { launchState, launchTime } from './launch.js';
 import { before } from './play.js';
 import { get, snap, manifest, hasRelay, oldAt } from '../core/net.js';
 import { byCode, km, compass } from '../core/geo.js';
-import { num, big, usd, ago, when, day, regionName, utc, plural, toDate } from '../core/dom.js';
-import { area, dense, dist, rain, speed, spot, temp } from '../core/units.js';
+import { num, big, usd, ago, when, day, regionName, serverState, utc, plural, toDate } from '../core/dom.js';
+import { area, dense, dist, height, rain, speed, spot, temp } from '../core/units.js';
 import { get as pref } from '../core/store.js';
 import { square, unpack } from './packed.js';
 import { OTHER, SEVERAL, countriesIn, knownMaker, lower, maker } from './names.js';
@@ -809,7 +810,7 @@ async function meteosat() {
     type: 'raster',
     tiles: tiles(t),
     t: Date.parse(t),
-    frames: before(Date.parse(t)).map(b => ({ t: b, tiles: tiles(new Date(b).toISOString()) })),
+    frames: before(Date.parse(t)).map(b => ({ t: b, tiles: tiles(new Date(b).toISOString()), tileSize: 512 })),
     frame: t,
     maxzoom: 7,
     opacity: 0.9,
@@ -998,7 +999,7 @@ async function planesInView(b, z, { signal }) {
       live(f.name, f.url),
     ),
     ...(wide <= REACH && { box: [south, west, north, east] }),
-    note: [wide > REACH && `Only within ${dist(460)} of the middle of the map`, f.note].filter(Boolean).join('. '),
+    note: () => [wide > REACH && `Only within ${dist(460)} of the middle of the map`, f.note].filter(Boolean).join('. '),
   };
 }
 
@@ -1134,6 +1135,7 @@ async function wind(b, z, { signal }) {
       }),
       live('Open-Meteo', 'https://open-meteo.com/'),
     ),
+    note: () => `At ${height(10)} above the ground`,
     part,
     nocluster: true,
     arrows: l.map(({ x }) => [(x.current.wind_direction_10m + 180) % 360, Math.min(1.4, 0.5 + x.current.wind_speed_10m / 50)]),
@@ -1588,8 +1590,9 @@ export const GROUPS = [
         ['#ffb3f0', 'With an exchange inside', 'with an exchange'],
       ],
       load: async () => {
+        // it answers a large question only once an hour for one address, and asks to keep the answer for a day
         const ask = (what, fields) =>
-            get(`https://www.peeringdb.com/api/${what}?fields=${fields}`, { src: 'PeeringDB', ttl: 36e5, timeout: 40000 }),
+            get(`https://www.peeringdb.com/api/${what}?fields=${fields}`, { src: 'PeeringDB', ttl: 36e5, timeout: 40000, last: 'peeringdb-' + what, young: 864e5 }), // prettier-ignore
           [fac, ix, where] = await Promise.allSettled([
             ask('fac', 'id,name,latitude,longitude,country,city,net_count,org_name'),
             ask('ix', 'id,name,name_long,net_count,website'),
@@ -1597,6 +1600,7 @@ export const GROUPS = [
           ]);
         if (fac.reason) throw fac.reason;
         const bare = ix.reason || where.reason,
+          from = Math.min(...[fac, ix, where].map(x => (x.value && oldAt(x.value)) || Infinity)),
           of = new Map((ix.value?.data || []).map(x => [x.id, x])),
           inside = new Map(); // building -> its exchanges, the largest first
         for (const x of where.value?.data || [])
@@ -1629,12 +1633,15 @@ export const GROUPS = [
         );
         return {
           ...d,
+          // the exchanges can come later than the buildings, and then it is another picture
+          ...(from < Infinity && { mode: 'copy', updated: new Date(from).toISOString(), frame: `${from} ${!bare}` }),
+          ...(from < Date.now() - 864e5 && { aged: from }), // asked again today, without an answer
           brief: i => ({
             run: d.rows[i].org_name,
             kind: inside.has(d.rows[i].id) ? 'Data centre with an exchange' : 'Data centre',
           }),
           colors: d.rows.map(x => (inside.has(x.id) ? '#ffb3f0' : '#8be9c4')),
-          part: bare ? 'The list of exchanges did not load, so only the buildings are shown' : '',
+          part: bare ? `The list of exchanges did not load, so only the buildings are shown (${lower(bare.message)})` : '',
         };
       },
     },
@@ -1736,8 +1743,7 @@ export const GROUPS = [
       note: 'Listed by abuse.ch, by country. A short list: often most of them are already offline',
       load: async () => {
         const s = await snap('c2'),
-          // "online" is what the list said on the day it last saw the server. After a few days that is no news any more
-          up = x => /online/i.test(x[2]) && Date.parse(x[7]) > Date.now() - 4 * 864e5,
+          up = x => serverState(x[2], x[7]) === 'Online',
           last = r => r.map(x => x[7]).filter(Boolean).sort().at(-1); // prettier-ignore
         return byCountry(
           s.data,
@@ -2516,7 +2522,7 @@ export const GROUPS = [
       id: 'wind',
       name: 'Wind',
       color: '#b2ebf2',
-      note: 'At 10 m above the ground, from a weather model',
+      note: 'From a weather model',
       view: { from: 0, load: wind },
     },
     {

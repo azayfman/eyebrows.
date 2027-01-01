@@ -279,6 +279,26 @@ const jobs = [
     check('ruler: no errors', !errs.length, errs);
     await ctx.close();
   },
+  /* an iPhone: what a board shows is whole in the strip of the map that stays above it */
+  async () => {
+    const { ctx, p } = await start('#/map/surveillance', { ...phone, stored: { 'on.surveillance': [] } });
+    await p.locator('.mobtabs [data-k=board]').tap();
+    await until(p, () => document.querySelector('.mapview').dataset.sheet === 'board' && document.querySelector('.board .tabs'));
+    const way = [-97.75, 30.26, -97.67, 30.51];
+    await p.evaluate(b => S.fit(b), way);
+    await until(p, () => !S.map.isMoving() && S.map.getZoom() > 6);
+    const r = await p.evaluate(([w, s, e, n]) => {
+      const top = S.map.getCanvas().getBoundingClientRect().top;
+      return {
+        from: top + S.map.project([(w + e) / 2, n]).y,
+        to: top + S.map.project([(w + e) / 2, s]).y,
+        buttons: document.querySelector('.strip')?.getBoundingClientRect().bottom || top,
+        board: document.querySelector('.board').getBoundingClientRect().top,
+      };
+    }, way);
+    check('on a phone a way is whole above its board', r.from >= r.buttons - 1 && r.to <= r.board + 1 && r.to - r.from > 25, r);
+    await ctx.close();
+  },
   /* an iPhone held sideways */
   async () => {
     const { ctx, p, errs } = await start('#/map/economy', { ...phone, viewport: { width: 750, height: 342 } });

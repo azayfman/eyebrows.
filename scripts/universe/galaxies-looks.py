@@ -35,7 +35,7 @@ WIDE = {
     "PGC57129": ("9", 241.563, 55.4297, 0.093, [(0.79, 0.555, 0.8, 0.555, 0.13), (0.68, 0.545, 0.53, 0.505, 0.045), (0.53, 0.505, 0.38, 0.455, 0.045), (0.38, 0.455, 0.23, 0.4, 0.045)]),
 }
 FINE = {"M33", "M51", "M74", "M83", "M100", "M101", "NGC1300", "NGC1365", "NGC1232", "NGC1566", "NGC6744", "PGC2248", *WIDE}  # twice as fine
-HIDE = {"M51": [(-0.95, 0.42, 0.2)], "SMC": []}  # neighbours that are galaxies of their own: place and radius in the turned picture
+HIDE = {"M51": [(-0.95, 0.42, 0.2)]}  # neighbours that are galaxies of their own: place and radius in the turned picture
 
 
 # Too large on the sky for one good photograph: a picture for each kind of thing in them, from surveys of the whole sky.

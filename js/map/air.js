@@ -1,6 +1,7 @@
 // Fine dust in the air: home sensors, without those that are plainly broken, and a model for the large cities of every country.
 import { get, snap } from '../core/net.js';
 import { num, regionName, when } from '../core/dom.js';
+import { dist } from '../core/units.js';
 import { LAYERS, fromSnap, live, points } from './layers.js';
 
 // US limits for a whole day (EPA, 2024), used here as a yardstick for a reading of a few minutes
@@ -119,7 +120,7 @@ export async function cities() {
         title: `${r[0]}: ${num(r[4])} µg/m³ PM2.5`,
         sub: `A whole day like this would be ${N[step(r[4])]}`,
         kind: 'Air in a city',
-        text: 'Worked out by the model of Copernicus, the European Union’s programme, for a square of about 45 km. Beside a busy road or a fire the air can be much worse.',
+        text: `Worked out by the model of Copernicus, the European Union’s programme, for a square of about ${dist(45)}. Beside a busy road or a fire the air can be much worse.`,
         facts: [
           ['Country', regionName(r[1])],
           ['Worked out for', when(at, true)],

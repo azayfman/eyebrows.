@@ -208,10 +208,10 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
       const d = shown(id),
         L = d?.name ? { ...LAYERS[id], name: d.name } : LAYERS[id],
         s = S.state[id] || {};
-      if (s.busy && !d) wait.push(L.name);
+      if (S.lacks(id)) wait.push(L.name + (s.asking && s.wait ? ` (${s.wait[0].toLowerCase()}${s.wait.slice(1)})` : ''));
       if (s.err || s.viewErr) bad.push(L.name);
       if (s.far) far.push(L.name);
-      if (!d) continue;
+      if (!d || (S.lacks(id) && !S.viewData[id])) continue; // squares of the whole world say nothing about this spot
       if (d.type === 'raster' || d.type === 'tiles') out.push([L, 'on']);
       else if (d.type !== 'points') {
         const n = d.type === 'areas' ? areasIn(d, inside) : drawn(id);
@@ -252,6 +252,7 @@ export function areaPanel(S, shown, pick, recounted = () => {}, only = () => {})
       ),
       !out.length &&
         !wait.length &&
+        (!bad.length || bad.length < S.on.size) && // of what did not load nobody knows
         h(
           'p',
           { class: 'note' },

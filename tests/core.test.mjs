@@ -383,10 +383,15 @@ const { base, close } = await serve(),
         [U.dist(0.35), U.dist(12.34), U.dist(4.26, 1), U.height(100), U.speed(100), U.temp(-5), U.area(100)].join(' | '),
       more = () =>
         [U.rain(0.5), U.rain(20), U.dense(100), U.spot('60 km W of Example'), U.spot('Example'), U.area(0.5, 2)].join(' | '),
-      out = { none: H.here(), km: all(), kmMore: more() };
+      warm = () =>
+        ['−180 to 430 °C', '−63 °C on average', '5,500 °C', '4.3 million °C, still hot', 'below -220 °C. Cold', '100 °C', '7 km']
+          .map(U.degrees)
+          .join(' | '),
+      out = { none: H.here(), km: all(), kmMore: more(), c: warm() };
     U.setUnits(true);
     out.mi = all();
     out.miMore = more();
+    out.f = warm();
     U.setUnits(false);
     let heard = 0;
     const off = H.onHere(() => heard++);
@@ -413,6 +418,12 @@ const { base, close } = await serve(),
     r.kmMore === '0.5 mm | 20 mm | 100 per km² | 60 km W of Example | Example | 500,000 m²' &&
       r.miMore === '0.02 in | 0.8 in | 259 per sq mi | 37 mi W of Example | Example | 123.55 acres',
     [r.kmMore, r.miMore],
+  );
+  check(
+    'temperatures within a text follow, and the large ones get no more exact than they were',
+    r.c === '−180 to 430 °C | −63 °C on average | 5,500 °C | 4.3 million °C, still hot | below -220 °C. Cold | 100 °C | 7 km' &&
+      r.f === '−292 to 810 °F | −81 °F on average | 9,900 °F | 7.7 million °F, still hot | below −364 °F. Cold | 212 °F | 7 km',
+    [r.c, r.f],
   );
   check('the place one looks at is passed on', r.none === null && r.heard === 1 && r.here === 'Chicago, north', r);
   check('one without a name is called by its position', r.bare === '35.60700, 36.44200', r.bare);

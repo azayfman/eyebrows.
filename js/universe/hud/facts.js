@@ -1,6 +1,7 @@
 // What is known about the chosen thing: beside the picture on a computer, a sheet from below on a phone.
 import { btn, copy, facts, h, link, set, spinner, tabs } from '../../core/dom.js';
 import { get as pref, put } from '../../core/store.js';
+import { degrees } from '../../core/units.js';
 import * as O from '../../astro/objects.js';
 import { pictures, skyPicture } from '../../astro/pictures.js';
 import { LY, PC, parsecs, toEq } from '../space.js';
@@ -91,7 +92,7 @@ export function makeFacts(U, H) {
     old = -1;
     sub = 'facts';
     set(name, item.name);
-    set(text, item.text);
+    set(text, degrees(item.text));
     text.hidden = !item.text;
     set(made, item.made);
     made.hidden = !item.made;
@@ -202,7 +203,7 @@ export function makeFacts(U, H) {
       f = null;
     }
     if (mine !== turn) return;
-    f = (f || []).filter(r => r && r[1] != null && r[1] !== '');
+    f = (f || []).filter(r => r && r[1] != null && r[1] !== '').map(r => [r[0], degrees(r[1])]);
     const key = JSON.stringify(f.map(r => [r[0], r[1].textContent ?? r[1]]));
     if (key === rows) return;
     const first = !rows;
@@ -225,6 +226,15 @@ export function makeFacts(U, H) {
     saveB.setAttribute('aria-pressed', kept);
     if (Math.abs(U.S.t - old) > 900) fill();
   }
+  addEventListener(
+    'hb:units',
+    () => {
+      if (!item) return;
+      set(text, degrees(item.text));
+      fill();
+    },
+    { signal: U.life.signal },
+  );
   U.on('choose', x => {
     item = x;
     turn++;

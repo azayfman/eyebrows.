@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { needs, stamp } from '../scripts/stamp.mjs';
+import { lists, needs, stamp } from '../scripts/stamp.mjs';
 import { serve, browser, context, open, checks, root } from './lib.mjs';
 const { check, done } = checks('stamp'),
   dirs = [],
@@ -33,12 +33,24 @@ const add = (f, text) => async d => fs.appendFile(path.join(d, f), text),
 /* what is written */
 check('the worker knows its version', sw.includes(`BUILD = '${one.build}'`) && /^[0-9a-f]{12}$/.test(one.build), one.build);
 check('the page names the version and its date', page.includes(`content="${one.build} 2026-12-31T21:00:00Z"`));
+const all = lists(sw),
+  bare = all.filter(f => !one.marks[f]);
 check(
-  'every file of the list has a fingerprint, but not the page itself',
-  one.marks['js/main.js'] &&
-    one.marks['vendor/three.mjs'] &&
+  'every file of the lists has a fingerprint, but not the page itself',
+  all.length > 200 &&
+    ['js/main.js', 'js/core/borderlines.js', 'vendor/three.mjs'].every(f => all.includes(f)) &&
     one.marks['data/universe/core/planets-moons.json'] &&
-    !one.marks['./'],
+    bare.join() === './',
+  bare,
+);
+const words = `const FILES = [\n  './',\n  'a.js', // it's the first, as in 'b.js'\n  // 'c.js',\n  'd.js'\n];\nconst LATER = [\n  'e.js', // last\n];\n`;
+check('words behind a name in the lists do not matter', lists(words).join() === './,a.js,d.js,e.js', lists(words));
+check(
+  'a file of the lists that is not there stops the publication',
+  await copy(async d => fs.rm(path.join(d, 'js/core/units.js'))).then(
+    () => false,
+    e => /units\.js/.test(e.message),
+  ),
 );
 check(
   'scripts that every start needs are named',

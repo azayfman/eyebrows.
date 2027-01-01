@@ -54,7 +54,7 @@ export const secret = {
   /** The keys in use now, by name. */
   all: () => Object.fromEntries(KEYS.map(k => [k, secret.get(k)]).filter(x => x[1])),
 };
-const b64 = {
+export const b64 = {
   to: b => btoa(String.fromCharCode(...new Uint8Array(b))),
   from: s => Uint8Array.from(atob(s), c => c.charCodeAt(0)),
 };
@@ -117,6 +117,56 @@ export const vault = {
   },
   drop: () => put('vault', undefined),
 };
+/* Cases and evidence can have a lock of their own (js/core/sealed.js does the work, js/caselock.js asks for the passphrase). What it
+   is made of lies here, so that everybody can see at once whether there is one, and in the database beside what it locks: another
+   page of the same address may empty this place, and without it nobody could open the cases again. The key lies in this tab only. */
+const CASEKEY = P + 'casekey';
+let theLock = null, // for browsers that store no settings
+  caseKey = box(() => sessionStorage.getItem(CASEKEY)) || ''; // the mark of the lock that it fits, and the key
+export const caseLock = {
+  ID: '~lock', // its place among the cases
+  lock: () => get('caselock') || theLock,
+  on: () => !!caseLock.lock(),
+  key: () => caseKey.split(' ')[1],
+  /** Whether there is a lock and this tab does not have the key to it. */
+  shut: () => caseLock.on() && caseKey.split(' ')[0] !== caseLock.lock().mark,
+  /** The same, after a look into the database too. */
+  closed: async () => (await found(), caseLock.shut()),
+  /** This tab forgets the key, and so does every other one (see guard). */
+  shutAll() {
+    put('caseshut', Date.now());
+    forgetCases();
+  },
+};
+export function setLock(l) {
+  theLock = l || null;
+  return put('caselock', l);
+}
+export function holdKey(mark, k) {
+  caseKey = k ? `${mark} ${k}` : '';
+  box(() => {
+    if (!k) return sessionStorage.removeItem(CASEKEY);
+    sessionStorage.setItem(CASEKEY, caseKey);
+    sessionStorage.setItem(USED, Date.now()); // the hours without a touch begin now
+  });
+}
+/** Whoever has cases in memory adds a function here that saves them. It gives false when that failed. */
+export const leaving = new Set();
+/* A case that is on the screen or in memory would still be there, so the page starts anew. */
+function forgetCases() {
+  holdKey();
+  if (leaving.size) location.reload();
+}
+/** Waits until the cases are open: asks for the passphrase if they are locked. Ends with an error when the reader does not open them. */
+export const casesOpen = async () => {
+  if (await caseLock.closed()) await (await import('../caselock.js')).ask();
+};
+export class Locked extends Error {
+  constructor(words = 'Your cases are locked.') {
+    super(words);
+    this.name = 'Locked';
+  }
+}
 /* What a passphrase has opened does not stay open for weeks, as a tab on a phone does: after some hours without a touch it is
    locked again, and a tab that wakes up looks first. */
 export const IDLE = 4; // hours
@@ -128,13 +178,21 @@ export function guard(onShut) {
   const used = () => +box(() => sessionStorage.getItem(USED)) || 0,
     touch = () => box(() => sessionStorage.setItem(USED, Date.now())),
     look = () => {
-      if (!vault.exists() || vault.locked()) return;
+      const keys = vault.exists() && !vault.locked(),
+        cases = caseLock.on() && !caseLock.shut();
+      if (!keys && !cases) return;
       const at = used(),
-        elsewhere = get('shut', 0) > at; // pressed in another tab
-      if (at && (elsewhere || Date.now() - at > IDLE * 36e5)) {
+        late = Date.now() - at > IDLE * 36e5;
+      if (!at) return touch();
+      if (keys && (late || get('shut', 0) > at)) {
         for (const k of KEYS) secret.set(k);
-        onShut(elsewhere);
-      } else if (!at) touch();
+        onShut(!late);
+      }
+      if (!cases) return;
+      // pressed in another tab, which has saved first. After a long sleep the newest changes are saved here.
+      if (get('caseshut', 0) > at) forgetCases();
+      else if (late)
+        Promise.race([Promise.allSettled([...leaving].map(f => f())), new Promise(r => setTimeout(r, 5000))]).then(forgetCases);
     };
   look();
   let noted = 0;
@@ -146,7 +204,11 @@ export function guard(onShut) {
   };
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, here, true);
   addEventListener('hb:keys', touch);
-  addEventListener('storage', e => e.key === P + 'shut' && look());
+  addEventListener('storage', e => {
+    if (e.key === P + 'shut' || e.key === P + 'caseshut') look();
+    // locked in another tab: what this one shows was open until now
+    if (e.key === P + 'caselock' && e.newValue && !e.oldValue && caseLock.shut()) forgetCases();
+  });
   document.addEventListener('visibilitychange', () => document.hidden || look());
   setInterval(look, 6e4);
 }
@@ -194,7 +256,10 @@ function db() {
     throw e;
   }));
 }
-/** f gets the store and may return a request (its result is returned) or an object { out } filled in later. */
+/**
+ * st: the store, or several of them. f gets the first one and the transaction, and may return a request (its result is returned) or an
+ * object { out } filled in later.
+ */
 const run = (st, mode, f) =>
   attempt(st, mode, f).catch(async e => {
     // no room left: the files of the Universe can be fetched again, somebody's work cannot
@@ -209,38 +274,135 @@ const attempt = async (st, mode, f) => {
     t.oncomplete = () => res(q && 'out' in q ? q.out : q?.result);
     // a full disk ends in "abort" without "error", so both have to be heard
     t.onerror = t.onabort = () => rej(t.error || new DOMException('The browser stopped the save', 'AbortError'));
-    q = f(t.objectStore(st));
+    q = f(t.objectStore([st].flat()[0]), t);
   });
 };
 /* A private window in Safari refuses to store files, but it does store their bytes. */
 const whole = v => (v?.bytes ? { ...v, blob: new Blob([v.bytes], { type: v.type || '' }), bytes: undefined } : v);
-export const idb = {
-  all: async s => (await run(s, 'readonly', o => o.getAll())).map(whole),
+/** Writes a record the way f(store, record, transaction) does, and if the browser takes no files, once more with the bytes of its file. */
+async function stow(s, v, f) {
+  try {
+    return await run(s, 'readwrite', (o, t) => f(o, v, t));
+  } catch (e) {
+    const k = ['blob', 'body'].find(k => v[k] instanceof Blob);
+    if (!k || e?.name === 'QuotaExceededError') throw e;
+    const bytes = await v[k].arrayBuffer();
+    return run(s, 'readwrite', (o, t) => f(o, k === 'blob' ? { ...v, blob: undefined, bytes } : { ...v, body: bytes }, t));
+  }
+}
+const unchanged = (a, b) =>
+  !a || !b ? !a === !b : a.iv || b.iv ? a.iv === b.iv : ['rev', 'saved', 'note', 'dropped'].every(k => a[k] === b[k]);
+const notLock = l => l.filter(x => (x.id ?? x) !== caseLock.ID);
+/** The records as they lie in the database, sealed or not. Only js/core/sealed.js works with these. */
+export const raw = {
   get: async (s, id) => whole(await run(s, 'readonly', o => o.get(id))),
-  async put(s, v) {
-    try {
-      return await run(s, 'readwrite', o => o.put(v));
-    } catch (e) {
-      if (!(v.blob instanceof Blob) || e?.name === 'QuotaExceededError') throw e;
-      const bytes = await v.blob.arrayBuffer();
-      return run(s, 'readwrite', o => o.put({ ...v, blob: undefined, bytes }));
-    }
-  },
+  all: async s => notLock(await run(s, 'readonly', o => o.getAll())),
+  keys: async s => notLock(await run(s, 'readonly', o => o.getAllKeys())),
+  put: (s, v) => stow(s, v, (o, v) => o.put(v)),
+  /** False when there is one with this number already. */
+  add: (s, v) =>
+    run(s, 'readwrite', o => o.add(v)).then(
+      () => true,
+      () => false,
+    ),
   del: (s, id) => run(s, 'readwrite', o => o.delete(id)),
-  /** Reads a record and writes f(record) back with nothing able to get in between. */
-  change: (s, id, f) =>
-    run(s, 'readwrite', o => {
-      const box = { out: undefined },
-        q = o.get(id);
-      q.onsuccess = () => {
-        box.out = f(q.result);
-        if (box.out) o.put(box.out);
+  /**
+   * Writes v in the place of was, or of anything when was is 'any'. False when what is there has changed. A sealed record is only written
+   * while the lock is in the database, and unlock() takes that away only when nothing sealed is left, or a tab that was slow could leave
+   * something behind that nobody can open any more.
+   */
+  swap: (s, was, v) =>
+    stow(v.iv ? [s, 'cases'] : s, v, (o, v, t) => {
+      const box = { out: false },
+        write = () => {
+          const q = o.get(v.id);
+          q.onsuccess = () => {
+            box.out = was === 'any' || unchanged(was, q.result);
+            if (box.out) o.put(v);
+          };
+        };
+      if (v.iv) {
+        const l = t.objectStore('cases').get(caseLock.ID);
+        l.onsuccess = () => l.result && !l.result.lock.off && write();
+      } else write();
+      return box;
+    }),
+  /** Takes the lock out of the database. False when something sealed is left. */
+  unlock: () =>
+    run(['cases', 'files'], 'readwrite', (o, t) => {
+      const box = { out: false },
+        cases = o.getAll(),
+        files = t.objectStore('files').getAll();
+      files.onsuccess = () => {
+        box.out = ![...cases.result, ...files.result].some(x => x.iv);
+        if (box.out) o.delete(caseLock.ID);
       };
       return box;
     }),
 };
+let looked;
+/** Whether the database knows of a lock that the settings of this browser have lost. Looked up once. */
+const found = () =>
+  (looked ||= raw.get('cases', caseLock.ID).then(
+    r => r?.lock && JSON.stringify(r.lock) !== JSON.stringify(get('caselock')) && setLock(r.lock),
+    () => (looked = null),
+  ));
+/** What opens and closes the records, when cases are locked and this tab has the key. Nothing when there is no lock. */
+async function sealing() {
+  if (await caseLock.closed()) throw new Locked();
+  return caseLock.on() ? import('./sealed.js') : null;
+}
+async function read(s, l, bare) {
+  const S = await sealing();
+  if (S) return S.all(s, l, bare);
+  if (l.some(x => x.iv)) throw new Locked(); // being locked in another tab at this moment
+  return l.map(whole);
+}
+export const idb = {
+  all: async s => read(s, await raw.all(s)),
+  /** The evidence of one case. */
+  files: async id =>
+    read(
+      'files',
+      (await raw.all('files')).filter(f => f.case === id),
+    ),
+  /** What is known about all evidence, without the files themselves if they would have to be opened first. */
+  list: async () => read('files', await raw.all('files'), true),
+  async get(s, id) {
+    const r = await raw.get(s, id);
+    if (!r?.iv) return (await sealing(), r);
+    const S = await sealing();
+    if (!S) throw new Locked(); // as above
+    return S.one(s, r);
+  },
+  async put(s, v) {
+    const S = await sealing();
+    return S ? S.write(s, v) : raw.put(s, v);
+  },
+  async del(s, id) {
+    await sealing();
+    return raw.del(s, id);
+  },
+  /** Reads a record and writes f(record) back with nothing able to get in between. */
+  async change(s, id, f) {
+    const S = await sealing();
+    if (S) return S.change(s, id, f);
+    return run(s, 'readwrite', o => {
+      const box = { out: undefined },
+        q = o.get(id);
+      q.onsuccess = () => {
+        if (q.result?.iv) return o.transaction.abort(); // as above
+        box.out = f(q.result);
+        if (box.out) o.put(box.out);
+      };
+      return box;
+    });
+  },
+};
 /** A sentence for a failed save. */
 export const saveError = e =>
-  e?.name === 'QuotaExceededError' || /quota|full/i.test(e?.message || '')
-    ? 'This browser has no room left. Delete old cases or evidence, or free up space on the device.'
-    : 'This browser would not save it' + (e?.message ? ` (${e.message.slice(0, 120)})` : '') + '.';
+  e?.name === 'Locked'
+    ? 'Your cases are locked.'
+    : e?.name === 'QuotaExceededError' || /quota|full/i.test(e?.message || '')
+      ? 'This browser has no room left. Delete old cases or evidence, or free up space on the device.'
+      : 'This browser would not save it' + (e?.message ? ` (${e.message.slice(0, 120)})` : '') + '.';

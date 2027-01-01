@@ -1922,15 +1922,15 @@ function build() {
       if (list) return { ...c, bottom: Math.min(c.bottom, t * 0.75) };
       return { ...c, bottom: Math.min(c.bottom, t * 0.62) };
     },
+    alike = (a, b) => Object.keys(b).every(k => Math.abs((a[k] || 0) - b[k]) <= (compact() ? 24 : 1)),
     pad = () => {
       if (!box.clientWidth) return;
       const p = padding(),
-        now = map.getPadding(),
-        few = compact() ? 24 : 1,
+        now = (round && trip && making) || map.getPadding(),
         to = !compact() && !trip && !map.isMoving() && isWhole() ? wholeZoom(p) : null,
         zoom = to != null && Math.abs(to - map.getZoom()) > 0.04 && to;
       foldLegend();
-      if (zoom === false && Object.keys(p).every(k => Math.abs((now[k] || 0) - p[k]) <= few)) return;
+      if (zoom === false && alike(now, p)) return;
       // the circle of a board is fitted anew when there is more or less room for it, unless the reader has moved the map since
       if (round && compact() && /^(board)?$/.test(el.dataset.sheet)) return circled();
       // making room must not end a flight: the flight starts again and makes room on its way, or the room waits for its end
@@ -1942,7 +1942,8 @@ function build() {
       }
     };
   // the circle that a board shows, { at, km }, as long as nothing else has moved the map: also while the board is hidden for a while
-  let round = null;
+  let round = null,
+    making = null; // on a phone, the room that the flight to it makes
   /* Shows that circle as large as fits. On a phone the board covers most of the map, so it goes into the strip that stays in sight. */
   function circled(c = round) {
     round = c;
@@ -1955,6 +1956,10 @@ function build() {
       across = room / (2 * c.km * 1e3); // pixels in a metre
     if (!small) map.setPadding(p);
     fly(c.at, Math.log2((across * 40075016 * Math.cos((c.at[1] * Math.PI) / 180)) / 512), c);
+    if (!small) return;
+    making = trip && p;
+    // a list that is still being put together covers less than it will: what counts is how much it covers once it has been painted
+    requestAnimationFrame(() => setTimeout(() => round === c && compact() && !alike(p, padding()) && pad()));
   }
   map.on('movestart', e => {
     if (e.originalEvent) round = null;

@@ -1164,7 +1164,36 @@ const days = u => +new URL(u).searchParams.get('days'),
   within = (l, u) => l.filter(x => x.when > Date.now() - days(u) * DAY);
 
 let pages = 0;
-const start = async (hash, answers, opts = {}) => {
+/* The circle on the map of a phone, and the part of the map that the board leaves free. */
+const circles = p => {
+  const free = () =>
+    p.evaluate(() => {
+      if (S.map.isMoving()) return null;
+      const box = S.map.getContainer().getBoundingClientRect(),
+        // the circle reaches 1 km to every side of the place
+        [n, s] = [40.009, 39.991].map(lat => S.map.project([-100, lat]).y + box.top),
+        board = document.querySelector('.board .panel').getBoundingClientRect();
+      return {
+        n,
+        s,
+        top: box.top,
+        free: (document.querySelector('.mapview').dataset.sheet === 'board' ? board.top : box.bottom) - box.top,
+      };
+    });
+  const fits = x => x && x.n > x.top && x.s < x.top + x.free && x.s - x.n > x.free * 0.4,
+    /* Waits until the circle fills the part of the map that is free, and gives what was seen last. */
+    fitted = async () => {
+      let x = null;
+      for (let i = 0; i < 200 && !fits(x); i++) {
+        await p.waitForTimeout(100);
+        x = await free();
+      }
+      return x;
+    };
+  return { free, fits, fitted };
+};
+/* early: runs in the page before the app does */
+const start = async (hash, answers, { early, ...opts } = {}) => {
   const asked = [],
     ctx = await context(brs[pages++ % 2], {
       ...opts,
@@ -1176,8 +1205,9 @@ const start = async (hash, answers, opts = {}) => {
           ]),
         ),
       },
-    }),
-    s = await open(ctx, base, hash);
+    });
+  if (early) await ctx.addInitScript(early);
+  const s = await open(ctx, base, hash);
   await s.p.evaluate(async () => {
     window.S = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView();
   });
@@ -2350,6 +2380,32 @@ const jobs = [
     await no.ctx.close();
   },
 
+  /* a phone whose browser paints the board only once it is complete, and so never says that it has grown */
+  async () => {
+    const early = () => {
+        const R = window.ResizeObserver;
+        window.ResizeObserver = class extends R {
+          observe(el, o) {
+            if (!el.classList.contains('board')) super.observe(el, o);
+          }
+        };
+      },
+      t = await start(HERE, { 'town.test': TOWN, 'county.test': [], 'calls.test': CALLS, ...QUIET }, { ...phone, early }),
+      { p } = t,
+      { fits, fitted } = circles(p);
+    await t.says(/3 reported crimes/);
+    for (const i of [1, 2]) {
+      await p.getByRole('tab', { name: 'Happening now' }).tap();
+      await t.until(() => S.map.getZoom() < 3 && !S.map.isMoving());
+      await p.getByRole('tab', { name: 'Near a place' }).tap();
+      await t.says(/3 reported crimes/);
+      const seen = await fitted();
+      check(`the circle fits the complete board all the same, ${i}`, fits(seen), seen);
+    }
+    check('no errors on that phone', !t.errs.length, t.errs);
+    await t.ctx.close();
+  },
+
   /* a phone, and the keyboard alone */
   async () => {
     const t = await start(
@@ -2370,30 +2426,7 @@ const jobs = [
         return a.top >= b.top - 1 && a.top < b.top + 40;
       }),
     );
-    const free = () =>
-      p.evaluate(() => {
-        if (S.map.isMoving()) return null;
-        const box = S.map.getContainer().getBoundingClientRect(),
-          // the circle reaches 1 km to every side of the place
-          [n, s] = [40.009, 39.991].map(lat => S.map.project([-100, lat]).y + box.top),
-          board = document.querySelector('.board .panel').getBoundingClientRect();
-        return {
-          n,
-          s,
-          top: box.top,
-          free: (document.querySelector('.mapview').dataset.sheet === 'board' ? board.top : box.bottom) - box.top,
-        };
-      });
-    const fits = x => x && x.n > x.top && x.s < x.top + x.free && x.s - x.n > x.free * 0.4,
-      /* Waits until the circle fills the part of the map that is free, and gives what was seen last. */
-      fitted = async () => {
-        let x = null;
-        for (let i = 0; i < 200 && !fits(x); i++) {
-          await p.waitForTimeout(100);
-          x = await free();
-        }
-        return x;
-      };
+    const { free, fits, fitted } = circles(p);
     let seen = await fitted();
     check('the circle lies in the part of the map that the board leaves free, and fills it', fits(seen), seen);
     const then = seen;

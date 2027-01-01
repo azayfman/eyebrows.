@@ -778,7 +778,7 @@ function build() {
   }
   const chooseMeasure = id => {
     put('measure.' + S.module, id || '');
-    bar.soon();
+    bar.now();
     return paintCountries(id);
   };
 
@@ -868,7 +868,7 @@ function build() {
   addEventListener('hb:saver', () => (saver.checked = saving())); // it can be changed in Settings too
   const saveOn = () => {
     put('on.' + S.module, [...S.on]);
-    bar.soon();
+    bar.now();
   };
   const side = h('div', { class: 'side l' }),
     right = h('div', { class: 'side r' }),

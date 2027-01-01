@@ -77,6 +77,12 @@ export function addressBar(now) {
     used: () => (busy = true),
     /** Something has changed: it is written in a moment, several changes at once. */
     soon: () => busy && (timer ||= setTimeout(write, 500)),
+    /** The same at once, for the layers: a page that is loaded again right after a press must not bring back what was switched off. */
+    now() {
+      if (!busy) return;
+      clearTimeout(timer);
+      timer = setTimeout(write);
+    },
     /** An address was opened, so Back leads to where the reader was before. */
     opened: () => {
       came = Date.now();

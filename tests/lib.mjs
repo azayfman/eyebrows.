@@ -202,4 +202,7 @@ export async function open(ctx, base, hash = '') {
   await p.goto(base + hash);
   return { p, errs };
 }
+/** Whether no figure in a text is finer than three digits: "260,000 light years" is rough, "260,925 light years" is not. */
+export const rough = text =>
+  (text.match(/\d[\d,]*(\.\d+)?/g) || []).every(n => n.replaceAll(',', '').replace(/^(\d+)$/, v => v.replace(/0+$/, '')).replace('.', '').replace(/^0+/, '').length <= 3); // prettier-ignore
 export const phone = { viewport: { width: 390, height: 660 }, isMobile: true, hasTouch: true };

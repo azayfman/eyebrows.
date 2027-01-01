@@ -43,7 +43,7 @@ const SUN_KM = 695700,
       [1e6, 'million'],
     ])
       if (v >= n) return `${+(v / n).toPrecision(3)} ${w}`;
-    return v >= 1000 ? Math.round(v).toLocaleString('en-US') : `${+v.toPrecision(3)}`;
+    return v >= 1000 ? Math.round(+v.toPrecision(3)).toLocaleString('en-US') : `${+v.toPrecision(3)}`;
   },
   span = days =>
     days < 0.1
@@ -272,7 +272,7 @@ export default {
     function facts(h) {
       const out = [],
         a = (k, v) => v && out.push([k, v]);
-      a('Distance from the Sun', say(length(h.at) * PC));
+      a('Distance from the Sun', say(length(h.at) * PC, 3));
       a('Mass', `${{ least: 'at least ', most: 'at most ' }[h.limit] || ''}${many(h.m)} × the Sun`);
       a('Weighed', HOW[h.how] || (/^ga|gas/.test(h.how || '') ? HOW.gas : h.how && HOW.star));
       a('Its edge', `${say(h.r * 2)} across; nothing comes back from inside`);

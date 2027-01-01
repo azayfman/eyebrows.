@@ -320,11 +320,12 @@ const TABLE = [
   // two sides
   ['Who launched more, China or SpaceX', '', 5, /^Flown since 6 Dec 2026, .*: “SpaceX” 3, China 2\. “SpaceX” had more\.$/i],
   ['did China launch more than SpaceX?', '', 5, /: “SpaceX” 3, China 2\. “SpaceX” had more/i],
+  ['us vs china launches', '', 11, /the United States 3, China 2/i],
   [
     'China vs US launches',
     '',
-    15,
-    /“?the United States”? 3, China 2.*\nPlanned until 31 Mar 2027, .*: the United States 5, China 1\. The United States has more/i,
+    11,
+    /the United States 3, China 2.*\nPlanned until 31 Mar 2027, .*: the United States 5, China 1\. The United States has more/i,
   ],
   [
     'who launched more in December, Russia or China',

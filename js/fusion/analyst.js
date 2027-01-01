@@ -143,9 +143,9 @@ function avoiding(text, sure, x, pool, now) {
  * no: a topic that the question turned out not to be about.
  */
 export function analyst(q, x, no = '') {
-  // in small letters "us" is no country, except in front of a rocket
+  // in small letters "us" is no country, except in front of a rocket and next to another country
   q = spoken(q, x.countries.whole).replace(
-    /(?<!\b(?:let|tell|show|give|for|to|of|at|on|with) )\bus(?= (?:rocket|space|satellite|launch))/g,
+    /(?<!\b(?:let|tell|show|give|for|to|of|at|on|with) )\bus(?= (?:rocket|space|satellite|launch))|^us(?= (?:vs|versus|or|and) )|(?<= (?:vs\.?|versus|or) )us$/g,
     'US',
   );
   // "above 6.5" is read first and taken out, so that the number is no word to look for and no date

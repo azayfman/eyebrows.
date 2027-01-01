@@ -1,7 +1,7 @@
 // Shows only one kind of a layer's things, such as the wind farms among the power plants.
 import { nameKey } from './names.js';
 
-const LISTS = ['lat', 'lon', 'rows', 'colors', 'size', 'weight', 'heat', 'dirs', 'arrows'];
+const LISTS = ['lat', 'lon', 'rows', 'colors', 'size', 'weight', 'heat', 'dirs', 'arrows', 'course'];
 /**
  * The same data with only the things of this kind, or of every kind when there is none. `all` leads back to everything.
  * without(i): things to leave out as well, because another layer shows them already.

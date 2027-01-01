@@ -175,6 +175,7 @@ const FILES = [
   'js/map/only.js',
   'js/map/launch.js',
   'js/map/play.js',
+  'js/map/aloft.js',
   'js/map/photos.js',
   'js/map/planes.js',
   'js/map/radio.js',

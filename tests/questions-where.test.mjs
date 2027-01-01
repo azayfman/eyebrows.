@@ -590,6 +590,30 @@ const MORE = [
       [IN + 'Luxembourg?', 'Alzette', true],
     ],
   ],
+  // the name of a firm says where it is only when nothing else does, and then not for sure
+  [
+    [
+      ['China Construction Bank', '103 avenue des Champs-Élysées, 75008 Paris'],
+      ['Bank of China', 'Große Gallusstraße 10, 60311 Frankfurt am Main'],
+      ['China Trading', { Founded: '1912' }],
+      ['Huaxia Metals', '18 Jianguomenwai Street, Beijing, China'],
+      ['Ohio Art', '12 rue Lafayette, 31000 Toulouse'],
+      ['Ohio Gas', { Founded: '1914' }],
+      ['Oslo Shipping', { 'Registered in': 'Liberia' }],
+      ['Oslo Salmon', { Founded: '1988' }],
+      ['Oslofjord', { Described: 'Shipyard in Oslo, Norway' }],
+      ['Bank of Scotland', '1 Boulevard Royal, 2449 Luxembourg'],
+      ['Acme (Norway)', { Founded: '1955' }],
+    ],
+    [
+      [IN + 'China?', 'Huaxia Metals', false, 'China Trading'],
+      [IN + 'Ohio?', '', false, 'Ohio Gas'],
+      [IN + 'Oslo?', 'Oslofjord', false, 'Oslo Salmon'],
+      [IN + 'Scotland?', '', false],
+      [IN + 'Norway?', 'Oslofjord,Acme (Norway)', true],
+      ['Which companies mention Ohio?', 'Ohio Art,Ohio Gas', true],
+    ],
+  ],
 ];
 try {
   const ctx = await context(br),

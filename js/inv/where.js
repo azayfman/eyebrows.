@@ -73,7 +73,8 @@ const over = e => {
 /**
  * What is written about an item, in parts:
  * own: its own words, with those of the places it is linked to · far: those of its other links · web: addresses · by: names of sources
- * and for places, where only values count and not the names of details: said: its name and description · named: everything
+ * and for places, where only values count and not the names of details: name: its name, unless that is a place itself · said: that one,
+ * and its description · named: everything
  * from: what it says about its place, and the same without birth and nationality (home) and for birth alone (birth), each as
  * { places: [item, name of the detail, value, that name or the words of the link] of each, at: these in words, lands: the countries,
  * sited: whether it gives more than a country }
@@ -84,7 +85,8 @@ function about(n, edges) {
     thing = !ONLY_NAME.test(n.kind),
     own = [n.label, n.note, ...plain.flat()],
     named = [n.label, n.note, ...plain.map(x => x[1])],
-    said = thing ? [n.label, n.note, n.facts.Described] : [],
+    called = !/^(?:place|country|event)$/.test(n.kind),
+    said = thing ? [!called && n.label, n.note, n.facts.Described] : [],
     far = [],
     by = new Set(G.sources(n)),
     places = [...(thing ? [[n, '', n.label, '']] : []), ...facts.map(x => [n, ...x, x[0]])];
@@ -113,13 +115,17 @@ function about(n, edges) {
     far: textOf(far),
     web: textOf([n.url, ...facts.map(x => x[1]).filter(isWeb)]),
     by,
+    name: textOf(thing && called ? [n.label] : []),
     said: textOf(said),
     named: textOf(named),
     from: part(() => true),
     home: part(x => !BIRTH.test(x) && !/^(?:nation|citizen)/i.test(x)),
-    birth: { ...part(x => BIRTH.test(x)), said: textOf([]) },
+    birth: { ...part(x => BIRTH.test(x)), name: textOf([]), said: textOf([]) },
   };
 }
+/** How sure it is that an item is where its name or its description says, when nothing else does: “Bank of China” may be anywhere. */
+const byName = (t, has, asked, only) =>
+  t.sited ? 0 : has(t.said) || (!asked && has(t.name)) ? THERE : has(t.name) ? (only('name'), MAY) : 0;
 /** What some details say about a place, as about() has it. */
 const placesOf = l => ({ places: l, at: textOf(l.map(placeIn)), lands: new Set(l.flatMap(landsIn)) });
 /** Gives a function that reads each item once: f(item) -> about(). */
@@ -205,17 +211,18 @@ function namesLand(s, land, has) {
     );
   return !isSomewhere(last) || inside(last, land) === true;
 }
-/** Whether an item is in a country. asked: the question asks for its place, not only for who mentions the country. */
-export function inLand(t, land, asked) {
+/** Whether an item is in a country. asked: the question asks for its place, not only for who mentions the country. only: as in inState(). */
+export function inLand(t, land, asked, only = () => {}) {
   const code = codeOf(land),
     has = landFinder(land),
     letters = code ? Math.max(0, ...t.places.map(p => codeIn(code, p))) : 0,
-    there = t.places.some(p => sitesOf(p).some(s => namesLand(s, land, has))) || (has(t.said) && !t.lands.size),
+    named = t.lands.size ? 0 : byName(t, has, asked, only),
+    there = t.places.some(p => sitesOf(p).some(s => namesLand(s, land, has))) || named === THERE,
     passing = !has(t.named) ? 0 : !asked ? THERE : t.lands.size ? ELSEWHERE : PASSING;
   if (letters === THERE || t.lands.has(land)) return THERE;
   if (code === 'GE' && (there || passing === THERE)) return MAY;
   if (code !== 'GE' && letters === MAY && !there) return code !== 'US' && inLand(t, USA, true) === THERE ? 0 : MAY;
-  return there ? THERE : passing;
+  return there ? THERE : Math.max(named, passing);
 }
 /** Whether one of these names stands in the words of a text. longer: names that hold one of them and are another place. */
 const standsIn = (text, names, longer = []) => {
@@ -289,7 +296,8 @@ function inState(t, code, asked, only = () => {}) {
     t.places.some(p => placeIn(p) && isCapital(p) && /^(?:WA)?$/.test(areaIn(p)) && landsIn(p).every(l => l === USA))
   )
     return inState(t, 'WA', true) === THERE ? 0 : MAY;
-  if (!other && has(t.said) && !t.sited && (!t.lands.size || t.lands.has(land))) return THERE;
+  const named = other || (t.lands.size && !t.lands.has(land)) ? 0 : byName(t, has, asked, only);
+  if (named) return named;
   return !has(t.named) ? 0 : !asked ? THERE : other || (t.lands.size && !t.lands.has(land)) ? ELSEWHERE : PASSING;
 }
 /** Whether people say “City” behind the name of a town to tell it from what lies around it: “New York City”, “Quebec City”. */
@@ -535,19 +543,23 @@ function boroughIn(p, name, only = () => {}) {
   );
 }
 /** The same for a town or a part of the world, by its name as the question has it. */
-function inTown(t, name, city, only, lands) {
+function inTown(t, name, city, asked, only, lands) {
   const has = x => standsIn(noStreets(x.t, name), [name]);
   if (REGIONS.has(name)) return has(t.named) ? PASSING : 0;
   if (city || sizeOf(name.replace(/ city$/, '')) > 0) {
     const here = Math.max(0, ...t.places.map(p => townIn(p, name, only, t)));
     // “Dorval, Quebec” does not mention Quebec City
-    return here || (standsIn(t.named.t, [`${name.replace(/ city$/, '')} city`]) ? (t.sited ? PASSING : THERE) : 0);
+    const called = x => standsIn(x.t, [`${name.replace(/ city$/, '')} city`]);
+    return here || byName(t, called, asked, only) || (called(t.named) ? PASSING : 0);
   }
   // Victoria is a town in Canada and a state in Australia
   if (name === 'victoria' && inState(t, 'AU-VIC', true) === THERE) return THERE;
-  if ((has(t.at) && t.places.some(p => hasTown(p, name))) || (has(t.said) && !t.sited)) return THERE;
+  if (has(t.at) && t.places.some(p => hasTown(p, name))) return THERE;
   const part = BOROUGH.test(name) ? Math.max(0, ...t.places.map(p => boroughIn(p, name, only))) : 0,
-    level = part || Math.max(0, ...t.places.map(p => calledIn(p, name, lands, only)));
+    level =
+      part ||
+      Math.max(0, ...t.places.map(p => calledIn(p, name, lands, only))) ||
+      (!t.lands.size || [...t.lands].some(x => inside(name, x) === true) ? byName(t, has, asked, only) : 0);
   // who lives in New York has nothing to do with York
   return level || (standsIn(noStreets(t.named.t, name), [name], longerCalled(name)) ? PASSING : 0);
 }
@@ -647,9 +659,11 @@ function placeSaid(t, x, code, asked, only, lands) {
     // “5 Queen Street, Glasgow G1 3DN” is in Scotland, and so in the United Kingdom, and not in England
     const parts = t.places.flatMap(p => sitesOf(p).map(s => partOfBritain(s.text))).filter(Boolean);
     if (parts.length) return parts.includes(x) ? THERE : 0;
-    if (x !== 'england') return standsIn(t.named.t, [x], ['new south wales']) ? (t.sited ? PASSING : THERE) : 0;
+    const has = s => standsIn(s.t, [x], ['new south wales']);
+    if (x !== 'england') return byName(t, has, asked, only) || (has(t.named) ? PASSING : 0);
   }
-  if (!code) return countryOf(x) ? inLand(t, countryOf(x), asked) : inTown(t, x.replace(CITY, ''), CITY.test(x), only, lands);
+  if (!code)
+    return countryOf(x) ? inLand(t, countryOf(x), asked, only) : inTown(t, x.replace(CITY, ''), CITY.test(x), asked, only, lands);
   const there = inState(t, code, asked, only);
   if (code === 'GA') {
     // the country has the same name
@@ -703,7 +717,7 @@ export function inBoth(t, group, asked, only = () => {}) {
   /** What a few details say, as if the item had no others. */
   function around(l) {
     const at = placesOf(l);
-    return { ...at, named: at.at, said: textOf([]), sited: true };
+    return { ...at, named: at.at, name: textOf([]), said: textOf([]), sited: true };
   }
   /** The same for one detail in which the town stands. */
   function said(p) {

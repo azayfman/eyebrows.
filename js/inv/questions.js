@@ -1267,6 +1267,7 @@ const DOUBT = {
   capital: '“Washington” can be the US state or the capital, Washington, DC',
   town: 'Only the town is written there, and not the country or state',
   part: 'It is in New York City, and nothing says in which part of it',
+  name: 'Only the name says it, and nothing else says where that is',
   land: 'The town has the name of the country or state around it, and nothing says which of them is meant',
 };
 /** What one item has of a kind in its details: “Address: 1 High Street”. word: how the question calls the kind. */

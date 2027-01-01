@@ -4,8 +4,8 @@
 //
 // It compares two things at every stretch of coast in the world: what countryAt() in js/core/geo.js says without this list, and what the
 // coastlines of OpenStreetMap (ODbL) say together with country-coder, the outlines that editors of OpenStreetMap use to tell in which
-// country an island lies (ISC licence). Run it by hand after scripts/places.mjs or when data/countries.json has changed. It takes about
-// ten minutes and a folder with these two files:
+// country an island lies (ISC licence). Run it by hand after scripts/places.mjs or when data/countries.json has changed. It takes a
+// few minutes and a folder with these two files:
 //   land_polygons.shp   from https://osmdata.openstreetmap.de/download/land-polygons-complete-4326.zip (900 MB, 1.3 GB unpacked)
 //   borders.json        src/data/borders.json of the package @rapideditor/country-coder (npm pack @rapideditor/country-coder)
 //   node scripts/isles.mjs <folder>

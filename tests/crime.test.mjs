@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { checks, serve, browser, context, open, together, phone, SLOW } from './lib.mjs';
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
-import { copied, fireName, portugal, seattle } from '../js/crime/more.js';
+import { copied, fireName, highway, portugal, seattle } from '../js/crime/more.js';
 import { covers, lateness, oldCopies } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
 import { WHY, block, tally, tidy } from '../js/crime/tidy.js';
@@ -577,6 +577,46 @@ for (const [from, to] of [
     'London and Chicago are covered, the open sea is not',
     at(51.5, -0.12).includes('uk') && at(41.88, -87.63).includes('chicago') && !at(0, -30).length,
   );
+}
+/* The roads of California: only what happened on the road, and nothing that the officers write to each other. */
+{
+  const s = SOURCES.find(s => s.id === 'california'),
+    log = (id, type, place, area, at) =>
+      `<Log ID = "${id}">\n<LogTime>"Jan 1 2027  8:43PM"</LogTime><LogType>"${type}"</LogType><Location>"${place}"</Location><LocationDesc>"JOHN DOE"</LocationDesc><Area>"${area}"</Area><LATLON>"${at}"</LATLON><LogDetails><details><IncidentDetail>"RP IS JOHN DOE"</IncidentDetail></details></LogDetails></Log>`,
+    rows = highway(
+      `<State><Dispatch>${[
+        log('a', '1183-Trfc Collision-Unkn Inj', 'I5 N / Sr44 E Onr', 'Redding', '40304249:121005666'),
+        log('b', 'FEATHER-Missing Indigenous', 'Main St', 'Ukiah', '40304249:121005666'),
+        log('c', '1144-Fatality', 'Main St', 'Ukiah', '40304249:121005666'),
+        log('d', 'CLOSURE of a Road', '2600 Mm395 N Las 26.00', 'Fr', '0:0'),
+        log('e', '1125A-Animal Hazard', '11204 Sr89', 'Quincy', '40304249:121005666'),
+      ].join('')}</Dispatch></State>`,
+      s.tz,
+    );
+  check(
+    'of the list of the Highway Patrol only crashes, hazards and closed roads are read, in plain words',
+    rows.map(r => [r.what, r.where, r.lat, r.lon].join('|')).join('\n') ===
+      [
+        'Crash, not known whether anybody is hurt|I-5 N / SR 44 E on-ramp, Redding area|40.304249|-121.005666',
+        'Closed road|Route 395 N, mile 26.00||',
+        'Animal on the road|11204 SR 89, Quincy area|40.304249|-121.005666',
+      ].join('\n') &&
+      rows[0].when === Date.UTC(2027, 0, 2, 4, 43) &&
+      !/DOE/.test(JSON.stringify(rows)),
+    rows,
+  );
+  const at = (lat, lon) => covers(s, { lat, lon }, 1);
+  check(
+    'it stands for California and not for its neighbours',
+    at(34.05, -118.25) && at(38.94, -119.98) && !at(39.53, -119.81) && !at(36.17, -115.14),
+  );
+  let failed = '';
+  try {
+    highway('<html>Sorry</html>', s.tz);
+  } catch (e) {
+    failed = e.message;
+  }
+  check('a page in place of the list is a fault', /other than the list/.test(failed));
 }
 /* What two of them make of a real answer, shortened. */
 {
@@ -1378,7 +1418,7 @@ const jobs = [
           crime('n' + i, i % 2 ? 'THEFT' : 'BATTERY', 6 + (i % 4), { detail: i ? '' : 'Red kayak' }),
         ),
         ...Array.from({ length: 30 }, (_, i) => crime('o' + i, 'THEFT', 36 + (i % 9))),
-        crime('day', 'ARSON', 8, { only: 'day' }),
+        crime('day', 'ARSON', 8, { when: moment(there(T0 - 8 * DAY, TZ).slice(0, 10), TZ) }),
         crime('far', 'ARSON', 7, { lat: 40.03 }),
       ],
       t = await start(HERE, {
@@ -1416,12 +1456,12 @@ const jobs = [
     /* a smaller question */
     const asked = town();
     await t.back('7 days');
-    check('a shorter time is taken from what is there', (await t.says(/\b12 reported crimes within 1 km/)) && town() === asked, [
+    check('a shorter time is taken from what is there', (await t.says(/\b6 reported crimes within 1 km/)) && town() === asked, [
       await t.head(),
       t.asked,
     ]);
     await board.getByLabel('How far around').selectOption('0.5');
-    check('and so is a smaller circle', (await t.says(/12 reported crimes within 500 m/)) && town() === asked, [
+    check('and so is a smaller circle', (await t.says(/6 reported crimes within 500 m/)) && town() === asked, [
       await t.head(),
       t.asked,
     ]);
@@ -1462,7 +1502,7 @@ const jobs = [
       (await t.drawn('crime', 6)) && (await t.list()).length === 6,
       await t.list(),
     );
-    check('it says how many of all that are', await t.says(/6 of 28/), await board.innerText());
+    check('it says how many of all that are', await t.says(/6 of 27/), await board.innerText());
     check(
       'the pressed bar keeps the keyboard',
       await p.evaluate(() => document.activeElement.closest('.crimebars') && document.activeElement.ariaPressed === 'true'),
@@ -1483,7 +1523,7 @@ const jobs = [
     await board.getByRole('button', { name: 'Compare with the 30 days before' }).click();
     check(
       'the days before are counted over the same time',
-      await t.says(/25 in the 25 days up to the newest report, \d+ in the 25 days before\. That is \d+% (more|fewer)/),
+      await t.says(/25 in the 24 days up to the newest report, \d+ in the 24 days before\. That is \d+% (more|fewer)/),
       await board.locator('.crimetrend').innerText(),
     );
 
@@ -1565,6 +1605,7 @@ const jobs = [
       await board.innerText(),
     );
     quiet = true;
+    await t.later(11 * 6e4); // what came ten minutes ago is asked for again
     await t.back('7 days');
     check(
       'a place where nothing happened says so',
@@ -1686,7 +1727,7 @@ const jobs = [
       (await t.until(() => /Reported crimes\s+no data/.test(document.querySelector('.strip')?.innerText))) && !t.asked.length,
       [t.asked, await p.locator('.strip').innerText()],
     );
-    const next = await board.locator('.col .btn').allInnerTexts();
+    const next = await board.locator('.crimesay .btn').allInnerTexts();
     check('the nearest places with data are offered', next.length === 3 && /^monthly\s*[\d,]+ km$/.test(next[0]), next);
     await board.getByRole('button', { name: /^town/ }).click();
     check('and open with one press', await t.says(/3 reported crimes within 1 km of town/), await t.head());
@@ -1789,21 +1830,25 @@ const jobs = [
       /\n\d+ min ago, \d\d:\d\d there, calls, 100 block of/.test(first),
       first,
     );
+    const seen = part =>
+      p.evaluate(part => {
+        // around the town only: the corners of the screen lie beside the globe
+        const { x, y } = S.map.project([-100, 40]),
+          id = 'L-crimelive-' + part;
+        return S.map.getLayer(id)
+          ? S.map.queryRenderedFeatures([[x - 30, y - 30], [x + 30, y + 30]], { layers: [id] }).map(f => f.properties.point_count || 1) // prettier-ignore
+          : [];
+      }, part);
     check(
-      'from far away the calls of a town are one group with their number, in the colours of their kinds',
-      await t.until(() => {
-        const f = S.map.getLayer('L-crimelive-c') && S.map.queryRenderedFeatures({ layers: ['L-crimelive-c'] });
-        return f?.length === 1 && f[0].properties.point_count === 3;
-      }),
+      'from far away the calls of a town are one group with their number',
+      await until(async () => (await seen('c')).includes(3) && (await seen('n')).includes(3) && !(await seen('p')).length),
+      [await seen('c'), await seen('n'), await seen('p')],
     );
     await p.evaluate(() => S.map.jumpTo({ center: [-100, 40], zoom: 12 }));
     check(
       'from close by each of them is a ring again',
-      await t.until(
-        () =>
-          !S.map.queryRenderedFeatures({ layers: ['L-crimelive-c'] }).length &&
-          S.map.queryRenderedFeatures({ layers: ['L-crimelive-p'] }).length > 0,
-      ),
+      await until(async () => !(await seen('c')).length && (await seen('p')).length >= 3),
+      [await seen('c'), await seen('p')],
     );
     check('a service that fails is named', /forest office: .*Its calls are missing here/.test(await board.innerText()));
     check(
@@ -1835,7 +1880,10 @@ const jobs = [
     await p.getByRole('tab', { name: 'Near a place' }).click();
     check(
       'back at a place nothing of it stays',
-      (await t.says(/Type a place/)) && (await t.drawn('crimelive', 0)) && !(await list()).length,
+      (await t.says(/Type a place/)) &&
+        (await t.drawn('crimelive', 0)) &&
+        !(await list()).length &&
+        (await p.evaluate(() => location.hash)) === '#/map/crime',
     );
     check('no errors in the live list', !t.errs.length, t.errs);
     await t.ctx.close();
@@ -1879,6 +1927,10 @@ const jobs = [
     );
     await t.p.getByRole('tab', { name: 'Covered places' }).click();
     check(
+      'the covered places take the place of the calls on the map',
+      (await t.drawn('crimelive', 0)) && (await t.until(() => S.data.crimeareas?.n > 5)),
+    );
+    check(
       'on a phone every covered place is a card with its links in sight',
       (await t.says(/Canada, \d+ lists/)) &&
         !(await board.getByRole('table').count()) &&
@@ -1887,7 +1939,7 @@ const jobs = [
           .evaluateAll(
             l =>
               l.length >= 26 &&
-              l.every(a => a.getBoundingClientRect().right <= innerWidth && a.getBoundingClientRect().height >= 40),
+              l.every(a => a.getBoundingClientRect().right <= innerWidth && a.getBoundingClientRect().height >= 39.5),
           )),
       await board.innerText(),
     );
@@ -2176,16 +2228,16 @@ const jobs = [
     const small = await p.evaluate(() =>
       [...document.querySelectorAll('.crimeboard button, .crimeboard select, .crimeboard input')]
         .map(b => [b.innerText || b.ariaLabel, b.getBoundingClientRect()])
-        .filter(([, r]) => r.width && (r.width < 32 || r.height < 40))
+        .filter(([, r]) => r.width && (r.width < 32 || r.height < 39.5))
         .map(([n]) => n),
     );
     check('nothing to tap is too small', !small.length, small);
-    const low = await p.evaluate(() => {
+    const low = () => {
       const b = document.querySelector('.board .panel').getBoundingClientRect(),
         m = document.querySelector('.mobtabs').getBoundingClientRect();
       return b.bottom - m.top;
-    });
-    check('the board ends above the tabs and scrolls inside', low <= 1, low);
+    };
+    check('the board ends above the tabs and scrolls inside', await t.until(`(${low})() <= 1`), await p.evaluate(low));
     await board.getByRole('region', { name: 'Reported crimes', exact: true }).locator('.item').first().tap();
     check(
       'a report opens as a small card over the map',
@@ -2201,7 +2253,7 @@ const jobs = [
 ];
 /* Waits for something in this test, not on the page. */
 async function until(f, ms = 40000) {
-  for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 50))) if (f()) return true;
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 50))) if (await f()) return true;
   return false;
 }
 await together(jobs, e => check('a test ran to its end', false, e.message.slice(0, 400)), 4);

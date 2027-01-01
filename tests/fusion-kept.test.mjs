@@ -417,6 +417,12 @@ await together(
         l.length === 6 && l.every(b => b.top === l[0].top && b.right <= 390 && b.height >= 40),
         l,
       );
+      l = await boxes('.entry .btn');
+      check(
+        'the buttons beside the items are large enough for a finger',
+        l.length > 3 && l.every(b => b.height >= 40 && b.width >= 40),
+        l,
+      );
       await p.evaluate(() => (location.hash = '#/fusion/src'));
       await p.getByText('Copies made on a schedule').waitFor();
       const copies = p.locator('.states').last().locator('li'),

@@ -129,15 +129,15 @@ export function makeFly(U) {
     rotate(axis(0), pitch, about);
     if (!rolled) straighten((Math.abs(yaw) + Math.abs(pitch)) * 1.5);
   }
-  /** Rolls the picture a little towards upright. k: how much, 1 is most of it. */
-  function straighten(k) {
+  /** Rolls the picture a little towards upright. k: how much, 1 is most of it, most: radians at most. Gives back the angle that was missing. */
+  function straighten(k, most = 9) {
     const z = axis(2),
       y = axis(1),
       want = plus(up, z, -dot(up, z)),
       s = length(want);
     if (s < 0.05) return 0;
     const angle = Math.atan2(dot(cross(y, want), z), dot(y, want));
-    rotate(z, angle * (1 - Math.exp(-k * s * s)));
+    rotate(z, limit(angle * (1 - Math.exp(-k * s * s)), -most, most));
     return angle;
   }
   /** Turns the view towards a direction. k: share of the way, most: radians at most. Gives back the angle that was missing. */
@@ -737,8 +737,14 @@ export function makeFly(U) {
       cam.q.slerp(t.q, u > 0.97 ? 1 : ease(f.dt, 0.9 - 0.8 * k));
     } else {
       // never a whip: the head turns no faster than one would like to look
-      aim(dir, ease(f.dt, 1 / (0.2 + 5.5 * smooth(0, 0.16, u) + 10 * smooth(0.6, 0.95, u))), 2.3 * f.dt * smooth(-0.2, 0.7, t.t));
-      straighten(f.dt * 2.4 * smooth(0.05, 0.3, u));
+      const most = 2.3 * f.dt,
+        k = ease(f.dt, 1 / (0.2 + 5.5 * smooth(0, 0.16, u) + 10 * smooth(0.6, 0.95, u))),
+        by = Math.min(aim(dir, k, most * smooth(-0.2, 0.7, t.t)) * k, most);
+      // both together neither: it rolls with what the turn has left, but in time to stand upright at the end
+      t.tilt = straighten(
+        f.dt * 2.4 * smooth(0.05, 0.3, u),
+        Math.max(Math.sqrt(most * most - by * by), (1.5 * Math.abs(t.tilt || 0) * f.dt) / Math.max(T - t.t - 0.5, 0.2)),
+      );
     }
     t.rush = smooth(0.2, 0.9, fast / here) * smooth(0.5, 0.95, dot(way, ahead()));
     if (t.t >= T) {

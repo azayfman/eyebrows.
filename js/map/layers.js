@@ -909,7 +909,7 @@ async function ships() {
               ['State', SAILING[q.navStat]],
               ['Speed', q.sog < 102 ? q.sog.toFixed(1) + ' knots' : 'Not sent'],
               ['Course', q.cog < 360 ? `${q.cog.toFixed(0)}° (${compass(q.cog)})` : 'Not sent'],
-              ['Bound for', port || s.destination],
+              [port.startsWith('between') ? 'Sails' : 'Bound for', port || s.destination],
               ['As the crew typed it', port && s.destination],
               ['Expects to arrive', s.eta ? eta(s.eta) : null],
               [
@@ -930,7 +930,7 @@ async function ships() {
           kind,
           facts: facts(),
           // the codes of ports have their names in a list of their own, which comes when a ship is pressed
-          ...(/[A-Z]{2}[ _]?[A-Z2-9]{3}/.test(s.destination) &&
+          ...(/(?<![A-Z])[A-Z]{2}[ _]?[A-Z2-9]{3}(?![A-Z0-9])/.test(s.destination) &&
             !portName(s.destination) && { newest: () => harbours().then(() => ({ facts: facts() })) }),
           text: 'Name, destination and arrival are typed in by the crew and are not always kept up to date.',
           send: ['vessel', s.imo ? 'IMO ' + s.imo : s.name || 'MMSI ' + f.mmsi],
@@ -2500,6 +2500,7 @@ export const GROUPS = [
         ['#c65bff', 'Major flooding'],
         ['#ff5050', 'Moderate flooding'],
         ['#ffa83d', 'Minor flooding'],
+        ['#a7adbb', 'Always listed, no flood level is set'],
       ],
       every: 18e5,
       load: async () => (await hazards()).rivers(),

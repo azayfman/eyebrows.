@@ -6,12 +6,14 @@ import { dest, km } from '../core/geo.js';
 import { height, imperial, speed } from '../core/units.js';
 
 /* ---- height and speed ---- */
+/* Whoever has chosen miles counts in feet as the pilots do; to others both are told. */
+const words = (km, ft) => () => (imperial() ? ft : `${km} (${ft[0].toLowerCase() + ft.slice(1)})`);
 /** The colour key: [colour, words, from how many feet]. */
 export const HIGH = [
-  ['#c79bff', 'Above 9 km (30,000 ft)', 3e4],
-  ['#55c8f2', '6 to 9 km (from 20,000 ft)', 2e4],
-  ['#7ee081', '3 to 6 km (from 10,000 ft)', 1e4],
-  ['#ffc857', 'Below 3 km', 1],
+  ['#c79bff', words('Above 9 km', 'Above 30,000 ft'), 3e4],
+  ['#55c8f2', words('6 to 9 km', '20,000 to 30,000 ft'), 2e4],
+  ['#7ee081', words('3 to 6 km', '10,000 to 20,000 ft'), 1e4],
+  ['#ffc857', words('Below 3 km', 'Below 10,000 ft'), 1],
   ['#a7adbb', 'On the ground, or height not sent', 0],
 ];
 /** Line of the colour key for a height in feet. */

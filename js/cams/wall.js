@@ -158,9 +158,9 @@ export const away = k => (k == null ? '' : `, ${dist(k)} away`);
  * foot(details, camera, tile element, distance): what stands under the picture, one element or several.
  * onpicture(camera): what pressing a still picture does.
  * most(): how many live videos may start by themselves; they do so while their tile is on screen.
- * peek: a tile on screen without a picture takes one out of its video.
+ * A tile on screen without a picture takes one out of its video, unless data is to be saved.
  */
-export function wallOf({ foot, step = 12, most = () => 0, onpicture, peek = false }) {
+export function wallOf({ foot, step = 12, most = () => 0, onpicture }) {
   const grid = h('div', { class: 'wall' }),
     more = h('div'),
     el = h('div', { class: 'col' }, grid, more);
@@ -187,13 +187,12 @@ export function wallOf({ foot, step = 12, most = () => 0, onpicture, peek = fals
   /* A few at a time, and only what is looked at: every one is some seconds of video. */
   let peeking = 0;
   const peeks = () => {
-    if (!peek || frugal() || document.hidden || !el.isConnected) return;
+    if (frugal() || document.hidden || !el.isConnected) return;
     for (const t of tiles) {
       if (peeking >= 3) return;
-      if (!t.seen || t.peeked) continue;
+      if (!t.seen) continue;
       const p = t.cam.peek();
       if (!p) continue;
-      t.peeked = true;
       peeking++;
       p.finally(() => {
         peeking--;
@@ -233,6 +232,8 @@ export function wallOf({ foot, step = 12, most = () => 0, onpicture, peek = fals
           sync();
         },
       });
+      // a picture that does not come: then the video is asked for one
+      t.cam.addEventListener('error', () => setTimeout(peeks), true);
       if (onpicture)
         t.cam.addEventListener('click', e => e.target.matches('img.camimg, canvas.camimg') && !t.cam.playing() && onpicture(x));
       t.el.append(t.cam, ...[foot(d, x, t.el, k)].flat());

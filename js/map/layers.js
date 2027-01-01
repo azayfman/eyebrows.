@@ -2073,6 +2073,7 @@ export const GROUPS = [
     },
     {
       id: 'warneu',
+      heavy: true,
       name: 'Severe weather (Europe)',
       color: '#9d6bff',
       note: 'What the weather services of 39 countries warn for, passed on by MeteoAlarm. Some warnings start later',

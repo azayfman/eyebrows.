@@ -324,11 +324,12 @@ const galaxy = await light();
 check('the Milky Way shines from outside', galaxy.mean > 5 && galaxy.top > 80, galaxy);
 
 // a part of the galaxy has no edge: its line and its name show it as long as it is chosen
-await uni(U => U.jump('milkyway:perseus'));
-const line = await until(U => {
-  return U.layers.get('milkyway').line > 0.95 && U.layers.get('milkyway').line;
+await uni(U => {
+  U.choose(U.items.find('milkyway:perseus'));
+  U.jump('milkyway:perseus');
 });
-check('an arm that one flies to is drawn as a line', line, line);
+const line = await until(U => U.layers.get('milkyway').line() > 0.95);
+check('an arm that one flies to is drawn as a line', line, await uni(U => U.layers.get('milkyway').line()));
 await uni(U => U.jump('M42'));
 check('and the line goes when something else is chosen', await until(U => U.layers.get('milkyway').line === 0));
 

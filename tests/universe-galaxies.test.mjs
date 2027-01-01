@@ -348,6 +348,19 @@ check('no cluster but one that crashes glows pink', await until(U => U.galaxies?
 await uni(U => (U.jump('Laniakea'), U.post.settle(), 1));
 check('the web comes when one is far enough outside', await until(U => U.galaxies?.web));
 check('close by, a galaxy of the surveys can be pointed at', await until(U => U.galaxies?.boxes > 0));
+// a wall or a void has no edge: while it is chosen all that does not belong to it steps back
+for (const name of ['Laniakea', 'Boötes Void']) {
+  const id = await uni(async (U, n) => {
+    const it = (await U.items.search(n, 1))[0];
+    U.choose(it);
+    U.jump(it.id);
+    return it.id;
+  }, name);
+  check(`${name} stands out while it is chosen`, await until((U, i) => U.galaxies?.only === i, id));
+  check(`and ${name} has a ring and keeps its name`, await uni((U, i) => U.items.find(i).area === 'ball', id));
+}
+await uni(U => U.choose(null));
+check('and then everything is as bright as before', await until(U => !U.galaxies?.only));
 await uni(U => (U.jump('cmb'), U.post.settle(), 1));
 check('the ball of the oldest light is drawn', await until(U => U.galaxies?.light));
 check('nothing went wrong on the page', !errs.length, errs.join('; '));

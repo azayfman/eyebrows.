@@ -140,6 +140,7 @@ check(
       ['a short form in front, and the name in brackets', body('US', 'PRIMER BROADCASTING COMPANY'), body('UK', 'PBC (Primer Broadcasting Company)'), body('EU', 'Primer Broadcasting Company (PBC)')],
       ['a short form that is the one main name', body('US', 'LIBERATION SAMPLES OF EAST PRIMER', { why: 'SDGT' }), body('UK', 'Liberation Samples of East Primer (LSEP)', { why: 'Counter-Terrorism' }), body('EU', 'LSEP', { why: 'Terrorism', also: ['Liberation Samples of East Primer'] })],
       ['a name that goes on with a part of it', body('US', 'PRIMAS', { why: 'SDGT', also: ['PRIMAS RESISTANCE MOVEMENT'] }), body('UK', 'Primas including the Al-Sample Brigades', { why: 'Counter-Terrorism' }), body('EU', 'Primas, including Primas-Al-Sample', { why: 'Terrorism' })],
+      ['the spelling of the US and of the others', body('US', 'PRIMER DEFENSE RESEARCH ORGANIZATION', { why: 'NPWMD' }), body('UK', 'Primer Defence Research Organisation (PDRO)', { why: 'Iran (Nuclear)' }), body('EU', 'Primer Defence Research Organisation', { why: 'Iran' })],
       ['the legal form in brackets', body('US', 'PRIMER SHIPPING LINES'), body('UK', 'Primer Shipping Lines (Limited Liability Company)'), body('EU', 'Primer Shipping Lines (offshore)')],
     ], // prettier-ignore
     apart = [
@@ -153,6 +154,8 @@ check(
       ['a branch in brackets', body('US', 'AL-PRIMER FOUNDATION', { why: 'SDGT' }), body('EU', 'Al-Primer Foundation (Kenya)', { why: 'Terrorism' })],
       ['two branches', body('US', 'AL-PRIMER FOUNDATION (PAKISTAN BRANCH)', { why: 'SDGT' }), body('EU', 'Al-Primer Foundation (Kenya branch)', { why: 'Terrorism' })],
       ['a part that another name includes', body('US', 'AL-SAMPLE BRIGADES', { why: 'SDGT' }), body('EU', 'Primas including Al-Sample Brigades', { why: 'Terrorism' })],
+      ['a party and its military wing', body('US', 'PRIMAS', { why: 'SDGT', also: ['PRIMAS SECURITY ORGANIZATION'] }), body('EU', 'Primas Security Organisation', { why: 'Terrorism', also: ['Primas Military Wing'] })],
+      ['two ministries that are called alike', body('EU', 'Ministry of Defence (MOD)', { why: 'Syria', also: ['Ministerio de Defensa', 'Ministero della Difesa', 'Verteidigungsministerium des Landes'] }), body('EU', 'Ministry of the Armed Forces', { why: 'North Korea', also: ['Ministry of Defence', 'Ministerio de Defensa', 'Ministero della Difesa', 'Verteidigungsministerium des Landes'] })],
       ['one short form of two names', body('US', 'PRIMER NETWORK (PRN)'), body('EU', 'Plant of River Navigation (PRN)')],
     ]; // prettier-ignore
   apart.find(x => /wrong number/.test(x[0]))[1][5] = 'UN99';
@@ -160,6 +163,12 @@ check(
   for (const [what, ...l] of apart) check(`two parties: ${what}`, joinedLists(l).length === 2, parties(...l));
   const both = [body('US', 'PRIMER LEI COMPANY', { why: 'DPRK, BURMA-EO14014' }), body('EU', 'Primer Lei', { why: 'North Korea' }), body('EU', 'Primer Lei Company', { why: 'Myanmar' })]; // prettier-ignore
   check('one list has it twice for two reasons, and another list has both of them', parties(...both) === 'US+EU+EU', parties(...both)); // prettier-ignore
+  const twice = [
+    body('US', 'PRIMER STUDIES AND RESEARCH CENTER', { why: 'NPWMD' }),
+    body('EU', 'Centre d’études Primer', { why: 'Syria', also: ['Primer Studies and Research Center (PSRC)', 'Centre de Recherche Primer', 'Centre Scientifique Primer'] }),
+    body('EU', 'Centre de Recherche Primer', { why: 'Chemical weapons', also: ['Primer Studies and Research Centre (PSRC)', 'Centre Scientifique Primer'] }),
+  ]; // prettier-ignore
+  check('one list has it twice, under two main names and with many names in common', parties(...twice) === 'US+EU+EU', parties(...twice)); // prettier-ignore
   const few = ['1548836', '53568083'],
     hk = [body('US', 'PRIMER QUAN ELECTRONICS HONGKONG CO', { papers: few }), body('UK', 'Primer Quan Electronics (Hong Kong) Co', { papers: few })]; // prettier-ignore
   check('two short numbers with the same words of a name', parties(...hk) === 'US+UK', parties(...hk));
@@ -225,6 +234,8 @@ const file = JSON.parse(await fs.readFile(path.join(root, 'data/sanctions.json')
     ['National Iranian Tanker Company', /^national iranian tanker company$/i, 'entity'],
     ['Hamas', /^hamas\b/i, 'entity'],
     ['the Haqqani Network', /^haqqani network/i, 'entity'],
+    ['the Scientific Studies and Research Centre', /^scientific studies and research cent/i, 'entity'],
+    ['the Atomic Energy Organisation of Iran', /^atomic energy organi[sz]ation of iran/i, 'entity'],
     ['the Liberation Tigers of Tamil Eelam', /^liberation tigers of tamil/i, 'entity'],
   ])
     check(

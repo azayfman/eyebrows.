@@ -353,8 +353,9 @@ export async function astro() {
     pic.redraw();
   }
   /* ---- the universe: loaded when it is opened for the first time ---- */
-  let uni, wanted;
+  let uni, wanted, onLeave; // called when one leaves the universe
   async function space(yes) {
+    if (!yes) onLeave?.();
     if (uni) {
       const u = await uni.catch(() => null);
       if (u) {
@@ -1376,7 +1377,16 @@ export async function astro() {
   setTimeout(() => showEvents(true), 60);
   // the comets are a larger file and nothing waits for them; the space stations are only needed for the night sky
   if (saved().some(i => i.startsWith('sat:'))) fetchFile('sats');
-  Promise.all(['sky', 'craft', 'asteroids'].map(fetchFile)).then(() => fetchFile('comets'));
+  setTimeout(async () => {
+    // when it is the universe that opens, it has the line for itself until its first picture stands
+    if (S.mode === 'universe' && uni)
+      await Promise.race([
+        uni.then(u => u.U?.ready).catch(() => {}),
+        new Promise(r => (onLeave = r)),
+        new Promise(r => setTimeout(r, 30e3)),
+      ]);
+    Promise.all(['sky', 'craft', 'asteroids'].map(fetchFile)).then(() => fetchFile('comets'));
+  });
   return {
     el,
     /** sub: "solar", "sky", "deep" or "universe", and "universe/saturn" to be at something in it. "sky/41.88,-87.63,Chicago" also sets the place. */

@@ -21,7 +21,8 @@ const BYTES = new Map([
 /** most: bytes that may stay. Gives { now, most, tight }. tight: whatever is not looked at should go. */
 export function memory(gl, most) {
   const sizes = new Map(), // textures, buffers and picture buffers: bytes
-    bound = {};
+    bound = {},
+    whole = new WeakSet(); // textures whose smaller copies are counted
   let now = 0,
     unit = 0;
   const set = (x, n) => {
@@ -43,17 +44,26 @@ export function memory(gl, most) {
   note('bindTexture', (t, x) => (bound[unit + side(t)] = x));
   note('bindBuffer', (t, x) => (bound[t] = x));
   note('bindRenderbuffer', (t, x) => (bound[t] = x));
-  note('texStorage2D', (t, levels, f, w, h) =>
-    set(bound[unit + t], w * h * dot(f) * (levels > 1 ? 4 / 3 : 1) * (t === CUBE ? 6 : 1)),
-  );
-  // the smaller copies of a box are an eighth, those of a stack of pictures a quarter
-  note('texStorage3D', (t, levels, f, w, h, d) =>
-    set(bound[unit + t], w * h * d * dot(f) * (levels > 1 ? (t === 0x806f ? 8 / 7 : 4 / 3) : 1)),
-  );
+  // with its smaller copies a picture takes a third more, a box a seventh
+  const BOX = 0x806f,
+    picture = (t, bytes, copies) => {
+      const x = bound[unit + side(t)];
+      set(x, bytes * (side(t) === CUBE ? 6 : 1) * (copies ? (t === BOX ? 8 / 7 : 4 / 3) : 1));
+      if (x) copies ? whole.add(x) : whole.delete(x);
+    };
+  note('texStorage2D', (t, levels, f, w, h) => picture(t, w * h * dot(f), levels > 1));
+  note('texStorage3D', (t, levels, f, w, h, d) => picture(t, w * h * d * dot(f), levels > 1));
   note('texImage2D', (t, level, f, w, h, from) => {
     if (level) return;
     if (from?.width) [w, h] = [from.width, from.height]; // the short form, with a picture
-    set(bound[unit + side(t)], w * h * dot(f) * (side(t) === CUBE ? 6 : 1));
+    picture(t, w * h * dot(f));
+  });
+  note('texImage3D', (t, level, f, w, h, d) => level || picture(t, w * h * d * dot(f)));
+  note('generateMipmap', t => {
+    const x = bound[unit + side(t)];
+    if (!sizes.has(x) || whole.has(x)) return;
+    set(x, sizes.get(x) * (t === BOX ? 8 / 7 : 4 / 3));
+    whole.add(x);
   });
   note('bufferData', (t, x) => set(bound[t], typeof x === 'number' ? x : x?.byteLength || 0));
   note('renderbufferStorage', (t, f, w, h) => set(bound[t], w * h * dot(f)));

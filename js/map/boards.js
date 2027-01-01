@@ -41,7 +41,9 @@ import {
   openAppeals,
   outageDrops,
   outbreakNotices,
+  nearness,
   paidShare,
+  placedIn,
   unreadWords,
 } from './layers.js';
 import { launchSort, launchState, launchTime } from './launch.js';
@@ -189,14 +191,10 @@ const layerRows = async id => {
   const d = await LAYERS[id].load();
   return {
     d,
-    rows: Array.from({ length: d.n }, (_, i) => ({
-      layer: d.source,
-      zoomTo: LAYERS[id].zoomTo,
-      ...d.get(i),
-      lat: d.lat[i],
-      lon: d.lon[i],
-      raw: d.rows[i],
-    })),
+    rows: Array.from({ length: d.n }, (_, i) => {
+      const x = d.get(i);
+      return { layer: d.source, ...x, zoomTo: nearness(id, d, i, x), lat: d.lat[i], lon: d.lon[i], raw: d.rows[i] };
+    }),
   };
 };
 /* Shows one thing and moves the map there. Something without a place still opens its details. */
@@ -260,14 +258,14 @@ async function agencies(ctx) {
         ['Technology', data.tech[x[0]]],
         ['Vendor', vendor[x[6]]],
         ['Place', `${x[2]}, ${STATES[x[3]] || x[3]}`],
-        ['Position', x[4] == null ? 'Not known' : 'Middle of the town or county, not the device'],
+        ['Position', x[4] == null ? 'Not known' : placedIn(x).words],
       ],
       lat: x[4],
       lon: x[5],
       links: [['Source', x[8]]],
       send: ['org', x[1]],
       source: 'EFF Atlas of Surveillance',
-      zoomTo: 11, // in the town or county it belongs to
+      zoomTo: placedIn(x).zoomTo,
     });
   const go = () => {
     const s = fold(q.value);
@@ -1894,7 +1892,7 @@ async function outbreaks() {
         url: x.url,
         from: 'World Health Organization',
         note: cut(x.text, 600),
-        ...(x.places.length === 1 && { lat: x.places[0].y, lon: x.places[0].x }),
+        ...(x.places.length === 1 && { lat: x.places[0].y, lon: x.places[0].x, zoomTo: 0 }),
       }),
     },
   );
@@ -1957,7 +1955,7 @@ async function appeals() {
           }),
           url: x.event ? `https://go.ifrc.org/emergencies/${x.event}` : 'https://go.ifrc.org/',
           from: 'IFRC GO',
-          ...(x.at.length === 1 && { lat: x.at[0].y, lon: x.at[0].x }),
+          ...(x.at.length === 1 && { lat: x.at[0].y, lon: x.at[0].x, zoomTo: 0 }),
         }),
       },
     ),

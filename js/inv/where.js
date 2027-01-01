@@ -48,6 +48,12 @@ import {
   TOWN_KEY,
   BY_LAW,
   lies,
+  noStreets,
+  SAINTS,
+  BEHIND,
+  BEFORE,
+  JOINED,
+  mainTown,
   bareTown,
   isTownLine,
   countriesWith,
@@ -62,9 +68,18 @@ import {
 export const stem = w => (w.length > 5 ? w.replace(/(?:ies|ing|ed|es|s|y)$/, '') : w.length > 3 ? w.replace(/s$/, '') : w);
 /** Words of several texts, each with a space around it, and their stems. */
 export function textOf(list) {
-  const raw = list.filter(x => x != null && x !== '').join(' | '),
-    t = ` ${words(raw)} `;
-  return { t, raw, stems: new Set(t.split(' ').map(stem)) };
+  const raw = list.filter(x => x != null && x !== '').join(' | ');
+  let t, stems;
+  // worked out when a question needs them: most ask for little of what an item says
+  return {
+    raw,
+    get t() {
+      return (t ??= ` ${words(raw)} `);
+    },
+    get stems() {
+      return (stems ||= new Set(this.t.split(' ').map(stem)));
+    },
+  };
 }
 /** Whether a link to a place is over. */
 const over = e => {
@@ -108,9 +123,11 @@ function about(n, edges) {
     if (over(e)) continue;
     places.push([o, '', o.label, e.label], ...Object.entries(o.facts).map(([k, v]) => [o, k, v, e.label]));
   }
+  let all = null;
   /** What those of the places say for which f(words of the detail or link) is true. */
   const part = f => {
     const l = places.filter(x => f(x[3]));
+    if (all && l.length === places.length) return all;
     return { ...placesOf(l), sited: l.some(([o, k]) => (k ? NEAR.test(k) : o.kind === 'place' && o !== n)) };
   };
   return {
@@ -121,7 +138,7 @@ function about(n, edges) {
     name: textOf(thing && called ? [n.label] : []),
     said: textOf(said),
     named: textOf(named),
-    from: part(() => true),
+    from: (all = part(() => true)),
     home: part(x => !BIRTH.test(x) && !/^(?:nation|citizen)/i.test(x)),
     birth: { ...part(x => BIRTH.test(x)), name: textOf([]), said: textOf([]) },
   };
@@ -207,14 +224,16 @@ function namesLand(s, land, has) {
   const at = s.st || s.prov,
     road = new RegExp(` (?:${landNames(land).join('|')}) ${ROAD}(?= )`, 'g'),
     says = x => {
-      const t = textOf([x]);
-      return has({ ...t, t: t.t.replace(road, ' |') });
+      const { t, raw } = textOf([x]);
+      return has({ raw, t: t.replace(road, ' |') });
     };
   // Georgia is a US state as well, and the question does not say which one it means
   if (at && !(s.either && s.prov)) return landOfArea(at) === land || (at === 'GA' && codeOf(land) === 'GE');
   if (!says(s.text)) return s.land === land;
   const parts = s.text.split(/\s*[,(|/]\s*/).filter(Boolean),
     last = bareTown(parts.at(-1));
+  // “Port of Spain” is a town somewhere else
+  if (!s.land && !landNames(land).includes(words(last)) && isSomewhere(last) && inside(last, land) !== true) return false;
   if (says(parts.at(-1)) || s.land === land) return true;
   if (s.land)
     return (
@@ -251,6 +270,8 @@ const standsIn = (text, names, longer = []) => {
       i = l.findIndex(x => words(x) === 'washington');
     return i >= 0 && !/\b(?:state|law|registered|incorporated|jurisdiction)\b/i.test(key) && (!i || STREET.test(l[i - 1]));
   };
+/** Whether a word of a text, as textOf() gives it, is only the name of a street there. */
+export const onlyStreet = (t, x) => t.includes(` ${x} `) && !standsIn(noStreets(t, x), [x]);
 const BOTH = /\b(?:and|or)\b|[&+]/;
 /**
  * The same for a US state or a province of Canada or Australia. Its letters can mean something else, and its name can be that of a town:
@@ -441,7 +462,7 @@ function calledIn(p, name, lands = [], only = () => {}) {
       // “Londres 5, Ciudad de México” is a street. “Milano, Via Dante 5” is turned round, and “Roma, Lazio” names the region
       cells.forEach((y, i) => {
         const rest = cells.slice(i + 1),
-          [full, whole] = (kept[i] ||= [words(bareTown(y)), words(y)]),
+          [full, whole] = (kept[i] ||= [words(mainTown(bareTown(y))), words(y)]),
           plain = e.names.has(full) ? full : full.replace(/ \p{L}$/u, ''), // “København V”
           [, own = plain] = /^(.{4,}) \d{1,2}$/.exec(whole) || [], // “Praha 1”
           said = e.names.has(plain) ? plain : !rest.length && e.names.has(own) ? own : '';
@@ -479,35 +500,6 @@ function calledIn(p, name, lands = [], only = () => {}) {
     return isKnownAs(said, people(mine), people(others)) ? MAY : 0;
   }
 }
-/* “Via Roma 12, Milano” is not in Rome, and “Münchener Platz” not in Munich: in many languages the kind of street stands in front, in others
-   behind it. “Col. Roma” is a quarter in Mexico. “5th Avenue New York” is no street in front of a town, and “23 avenue Matignon” one. */
-const noStreets = (s, name) => {
-  if (!s.includes(` ${name} `)) return s;
-  return s
-    .replace(
-      new RegExp(
-        ` (?:(?:via|viale|corso|piazza|piazzale|rue|quai|calle|cl|carrera|cra|avenida|avda|colonia|col|fracc|barrio|rua|ulica|ul|jalan|jl|jln)(?: (?:de|di|du|da|do|des|del|della|dela|la|las|los|l|d))*|(?:avenue|boulevard|place|route|chemin|allee|cours|impasse|plaza|paseo|carretera|praca|travessa|largo)(?: (?:de|du|des|del|da|do|d|la|las|los|l))+) ${name}(?= )`,
-        'g',
-      ),
-      ' |',
-    )
-    .replace(new RegExp(`^( (?:\\d+ )?)(?:av|ave|avenue|boulevard|bd|blvd) ${name}(?= )`), '$1|')
-    .replace(
-      new RegExp(
-        ` ${name} (?:circuit|close|crescent|parade|esplanade|place|gardens|row|mews|walk|strasse|str|platz|allee|weg|straat|laan|plein|kade|gatan|gata|gade|vej|veien|utca|caddesi|sokak|katu)(?= )`,
-        'g',
-      ),
-      ' |',
-    );
-};
-/* Words that make the name of another town out of one: “Miami Shores”, “Fort Worth”, “New Berlin”. “West Berlin” can be a part of it. */
-const BEHIND =
-    /^ (?:beach|heights|hills?|springs?|grove|gardens|shores|lakes?|falls|park|junction|township|village|mills|cent(?:er|re)|island|bay|valley|ridge|point|harbou?r|creek) /,
-  BEFORE =
-    / (?:new|old|fort|port|mount|lake|little|upper|lower|saint|st|san|santa|east|west|north|south|nova|novo|nuevo|nueva|nowa|nowy|neu|alt|el|la|las|los) $/,
-  /* “Newcastle-under-Lyme”, “Santiago de Cuba”, “Frankfurt an der Oder” */
-  JOINED =
-    /^ (?:de|del|dela|della|di|da|do|dos|das|du|des|d|la|le|les|en|sur|sous|les|lez|upon|on|under|in|by|am|an|im|a|ob|bei|vor|ob|nad|pod|v|na|op|aan|pe|sul|sulla) /;
 /** The parts of an address between its commas, without state and postcode: [{ raw, all: in words, town: the same without other numbers }]. */
 const cellsOf = s =>
   (s.cells ||= (s.own ?? s.text)
@@ -545,14 +537,18 @@ function hasTown(p, name, only = () => {}) {
     if (!standsIn(text, [name])) return 0;
     if (back === undefined) return THERE; // a part of the name is letters in front of a postcode
     const mine = rowsOf(name),
+      far = mine.some(x => x[5] > 1e6) ? 0.3 : 0.15, // “Dubai Marina”
       longer = rowsOf(c.town).filter(isThere(s)),
       people = l => Math.max(0, ...l.map(x => x[5]));
     if (longer.length) {
       // “Frankfurt am Main” is what the list calls it
-      if (longer.some(x => mine.includes(x) || (!front.trim() && townsCalled(name).includes(x)))) return THERE;
+      if (longer.some(x => mine.includes(x) || (!front.trim() && townsCalled(name).includes(x) && x[5] >= people(mine))))
+        return THERE;
       // “Newcastle” is short for the one upon Tyne, and “Santiago” not for the one in Cuba
       if (JOINED.test(back) && people(longer) * 3 > people(mine)) return MAY;
-      const near = longer.some(x => mine.some(y => Math.abs(x[3] - y[3]) < 0.15 && Math.abs(x[4] - y[4]) < 0.25));
+      const near = longer.some(x =>
+        mine.filter(isThere(s)).some(y => Math.abs(x[3] - y[3]) < far && Math.abs(x[4] - y[4]) < far * 1.6),
+      );
       // “New Delhi” and “Hamburg-Nord”, but not “East Orange” for sure
       if (near && (front === ' new ' || !/^(?:US|CA|AU|NZ|GB|IE|ZA)$/.test(longer[0][1]))) return THERE;
       return near && / (?:north|south|east|west) $/.test(front) ? MAY : ELSEWHERE;
@@ -560,8 +556,15 @@ function hasTown(p, name, only = () => {}) {
     // “Detroit Lakes, MN”: no town of that name is there
     if (mine.length && !mine.some(isThere(s))) return ELSEWHERE;
     // “Zürich City” is the middle of it, and “Nevada City” a town
-    if (back === ' city ') return mine.some(x => x[1] !== 'US' && x[5] > 1e5) ? THERE : MAY;
-    return BEHIND.test(back) || BEFORE.test(front) || (JOINED.test(back) && !c.raw.includes('-')) ? MAY : THERE;
+    if (/^ (?:city|cent(?:er|re)) $/.test(back)) return mine.some(x => x[1] !== 'US' && x[5] > 1e5) ? THERE : MAY;
+    // “Toluca de Lerdo, México” is Toluca in full
+    const inFull = s.land && mine.some(x => x[5] > 1e5 && isThere(s)(x));
+    return BEHIND.test(back) ||
+      BEFORE.test(front) ||
+      (SAINTS.test(name) && back.trim()) ||
+      (JOINED.test(back) && !inFull && !c.raw.includes('-'))
+      ? MAY
+      : THERE;
   }
 }
 /** The towns of the list that are called just so, in any language. */
@@ -626,7 +629,7 @@ function townPart(x) {
         (/^\p{Lu}\p{Ll}{1,2}$/u.test(y) && !isSomewhere(y) && !alsoCalled(words(y)).length && isSomewhere(bareTown(all[i - 1])))),
     cells = all.filter((y, i) => bareTown(y) && !region(y, i)),
     is = y => {
-      const town = bareTown(y || '').replace(/ (?:\d{1,2}|\p{Lu})$/u, ''); // “Praha 1”, “København V”
+      const town = mainTown(bareTown(y || '').replace(/ (?:\d{1,2}|\p{Lu})$/u, '')); // “Praha 1”, “København V”
       return town && !(STREET.test(y) && !isSomewhere(town) && !alsoCalled(words(town)).length) ? [town, y, zip] : null;
     },
     last = is(cells.at(-1));
@@ -675,7 +678,9 @@ function onlyIn(x, place) {
     l.length > 0 &&
     !townsOf(x).odd &&
     l.every(within(place)) &&
-    (!old || l.some(c => c[5] > 1e6) || ruledOut(x.text, x.left.at(-1) || x.text, codeName(old), x.zip))
+    (!old ||
+      l.some(c => c[5] > 1e6 && !(c[1] === 'PE' && /^\d{5} /.test(x.left.at(-1)))) ||
+      ruledOut(x.text, x.left.at(-1) || x.text, codeName(old), x.zip))
   );
 }
 /** How sure it is that an address is in a place by its town alone. isHere: as within() gives it, at: the country that the address says. */

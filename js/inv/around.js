@@ -6,7 +6,7 @@ import { dist } from '../core/units.js';
 import { fleeting, goHere, here } from '../core/here.js';
 import { keepBtn } from '../core/keep.js';
 import { placeBox } from '../core/placebox.js';
-import { LAYERS, MODULES } from '../map/layers.js';
+import { LAYERS, MODULES, nearness } from '../map/layers.js';
 import { forCase } from '../map/send.js';
 import { covers, ask as reports, isFull, inWords } from '../crime/search.js';
 import { details } from '../crime/layer.js';
@@ -150,7 +150,10 @@ async function part(id, at, r, signal) {
   }
   return {
     n: l.length,
-    near: l.slice(0, 8).map(x => ({ k: x.k, d: d.get(x.i), pos: d.type === 'points' && [d.lon[x.i], d.lat[x.i]] })),
+    near: l.slice(0, 8).map(({ k, i }) => {
+      const x = d.get(i);
+      return { k, d: { ...x, zoomTo: nearness(id, d, i, x) }, pos: d.type === 'points' && [d.lon[i], d.lat[i]] };
+    }),
     newest,
     next: next < Infinity && next,
     cut: d.cut && close,
@@ -327,7 +330,14 @@ export function aroundTab() {
     const { signal } = (stop = new AbortController());
     // the publishers are asked about a spot within some hundred metres of the reader, not about the door, as in Crime
     const near = x => (p.own ? +x.toFixed(3) : x);
-    at = { name: p.name, sub: p.sub, lat: near(p.lat), lon: near(p.lon), own: p.own, ...(p.zoom && { zoomTo: nearTo(p) }) };
+    at = {
+      name: p.name,
+      sub: p.sub,
+      lat: near(p.lat),
+      lon: near(p.lon),
+      own: p.own,
+      zoomTo: p.zoomTo ?? (p.zoom ? nearTo(p) : undefined),
+    };
     goHere(at, 'around');
     offer();
     rows = [];

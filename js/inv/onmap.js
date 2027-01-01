@@ -1,5 +1,5 @@
 import { plural, toast } from '../core/dom.js';
-import { middleOf } from '../core/geo.js';
+import { middleOf, viewFor } from '../core/geo.js';
 import { bestSide, boxOf } from '../map/side.js';
 import * as G from './model.js';
 import { M, KINDS, kindName } from './model.js';
@@ -50,15 +50,15 @@ export function placesOf(c = M.c) {
 const ROUGH = /^(event|topic|ip|vessel|aircraft)$/;
 const nearness = (n, wide) =>
   n.kind === 'country' || wide ? 0 : (n.zoomTo ?? (ROUGH.test(n.kind) || n.facts.Population || n.facts.People ? 11 : undefined));
-/* The country or area that an item stands in the middle of. Nobody has to look for it when something closer is known. */
-const wideOf = async n => (n.zoomTo && n.kind !== 'country' ? null : middleOf(n).catch(() => null));
+/* The country or area that an item stands in the middle of, whatever was written down about it: some layers used to say “a street” there. */
+const wideOf = n => middleOf(n).catch(() => null);
 /** How to show one item on the map, as S.go() in js/map/map.js takes it: all of a country, and the town around an address. */
 export async function viewOf(n) {
   const wide = await wideOf(n),
     zoomTo = nearness(n, wide);
   return {
     zoomTo,
-    zoom: Math.max(5, Math.min(12, zoomTo ?? 12)),
+    zoom: viewFor(zoomTo),
     ...(wide && { box: wide.box, [n.kind === 'country' ? 'country' : 'area']: true }),
   };
 }
@@ -77,7 +77,7 @@ export async function caseLayer() {
     { places, lines } = placesOf(c),
     feature = (type, coordinates, properties) => ({ type: 'Feature', geometry: { type, coordinates }, properties }),
     name = c.name || 'your open case',
-    near = await Promise.all(places.map(async n => nearness(n, n.zoomTo == null && n.kind !== 'country' && (await wideOf(n))))),
+    near = await Promise.all(places.map(async n => nearness(n, n.zoomTo !== 0 && n.kind !== 'country' && (await wideOf(n))))),
     middle = places.length ? bestSide(places).at.lon : 0,
     east = n => (n.lon - middle + 540) % 360 > 180;
   return {

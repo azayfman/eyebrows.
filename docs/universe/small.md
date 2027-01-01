@@ -38,6 +38,8 @@ Asteroids, comets, visitors from other stars, satellites and spacecraft: `js/uni
 
 `js/universe/small/towns.js` gives the search the cities and countries of the rest of the app (`data/cities.json`, `data/countries.json`). They are only fetched when somebody opens the search, through `U.items.later()`. The id of such a place holds its position and name, so a link works without the lists. "My place" is the one from the Night sky or the map; its link does not say where it is.
 
+Towns are also found by what they are called in other languages or were called before ("Cologne", "Mecca", "Bombay"; the lists of `js/core/othernames.js`), and with any name of their country behind them ("New York, USA", "London, England"). These names count only as a whole and go through `search` of the source, or a few letters would find hundreds of them. Whatever bears such a name itself stays first, even a small asteroid (Bilbo); the few that everybody means as the town are in `USUAL`.
+
 ## How it is drawn
 
 - **Hundreds of thousands of asteroids** are points whose places the graphics card works out from the orbits (two steps of Kepler's equation after a good start). A worker finds those close to the camera; the closest and the named ones are followed one by one in JavaScript and become a `rockBody`.

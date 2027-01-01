@@ -4,7 +4,7 @@ import * as maplibregl from '../../vendor/maplibre-gl.mjs';
 import { h, panel, when, num, toast, debounce, plural, compact } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
-import { borders, commonName, countryAt, dest, km, nearestCity, nearTo, STREET } from '../core/geo.js';
+import { borders, commonName, countryAt, dest, km, nearestCity, nearTo, STREET, withWhole } from '../core/geo.js';
 import { LAYERS, MODULES, MEASURES } from './layers.js';
 import { SHAPES, colorsOf, shapeOf } from './marks.js';
 import { hasFeed } from './feed.js';
@@ -564,11 +564,14 @@ function build() {
     const p = here();
     if (!el.isConnected) return;
     if (!p) return P.buttons.line.offer();
-    if (/^(map|crime)$/.test(p.by) || (map.getZoom() > 8 && map.getBounds().contains([p.lon, p.lat]))) had = p.at;
+    // a country is seen from far away, so it is the one that is chosen that tells
+    const chosen = S.sel && S.at?.[0] === p.lon && S.at[1] === p.lat;
+    if (chosen || /^(map|crime)$/.test(p.by) || (map.getZoom() > 8 && map.getBounds().contains([p.lon, p.lat]))) had = p.at;
     const { lat, lon, own } = p,
       name = own ? 'your location' : p.name;
-    P.buttons.line.offer(p.at > had && S.module !== 'crime' && `Show ${name}`, () => {
-      S.go({ lat, lon, own, name });
+    P.buttons.line.offer(p.at > had && S.module !== 'crime' && `Show ${name}`, async () => {
+      S.go(own ? { lat, lon, own, name } : await withWhole({ lat, lon, name }));
+      offerHere();
       P.card.panel.querySelector('button').focus({ preventScroll: true }); // the button that was pressed is gone
     });
   }

@@ -265,6 +265,8 @@ export function makePost(U, type) {
         held = new THREE.WebGLRenderTarget(s.x, s.y, { depthBuffer: false });
       }
       end.uniforms.hold.value = 0;
+      // what it is drawn into must not be read at the same time, or nothing is drawn and the picture of the jump before would be shown
+      end.uniforms.held.value = null;
       run(end, held);
       end.uniforms.held.value = held.texture;
       fade = { from: performance.now(), ms };

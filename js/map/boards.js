@@ -1599,12 +1599,114 @@ async function drought() {
 }
 /* ---------- government ---------- */
 const award = x => 'https://www.usaspending.gov/award/' + encodeURIComponent(x.generated_internal_id);
+/* The registers of Europe answer no web page, so there is a copy of the large contracts of the last year: scripts/tenders.mjs */
+const REGISTERS = {
+  eu: {
+    name: 'European Union',
+    id: 'eucontracts',
+    sign: '€',
+    src: 'TED',
+    all: 'https://ted.europa.eu/en/',
+    page: id => `https://ted.europa.eu/en/notice/${id}/html`,
+    more: 'Norway, Iceland and Switzerland announce theirs there too.',
+  },
+  uk: {
+    name: 'United Kingdom',
+    id: 'ukcontracts',
+    sign: '£',
+    src: 'Contracts Finder',
+    all: 'https://www.contractsfinder.service.gov.uk/Search',
+    page: id => `https://www.contractsfinder.service.gov.uk/notice/${id}`,
+    more: '',
+  },
+};
+async function announced(R, v) {
+  const { data, updated, note } = await snap(R.id),
+    words = fold(v).split(/\s+/).filter(Boolean),
+    /* who is paid counts most: what somebody types is mostly a company */
+    hits = data.rows.filter(x => {
+      const t = fold(`${x[4]} ${x[3]} ${x[5]}`);
+      return words.every(w => t.includes(w));
+    }),
+    least = R.sign + num(data.least),
+    sum = x => (x[2] == null ? 'Not clear' : R.sign + big(x[2])),
+    paid = x => x[4].split('; '),
+    more = h(
+      'p',
+      { class: 'fine' },
+      `Only contracts of ${least} or more, announced since ${day(data.from)}. ${R.more} ${note || ''} Copied from the register ${ago(updated)}. `,
+      link(`Search all of them in ${R.src}`, R.all),
+    );
+  if (!hits.length)
+    return [h('p', { class: 'note' }, `Nobody of that name among the ${num(data.rows.length)} contracts here.`), more];
+  return [
+    h('p', { class: 'note' }, v ? `${plural(hits.length, 'contract')} with “${v}”, the newest first.` : `All ${num(hits.length)} contracts, the newest first.`), // prettier-ignore
+    list(
+      [
+        {
+          t: 'Paid to',
+          head: true,
+          f: x => {
+            const l = paid(x),
+              some = l.slice(0, 3),
+              rest = l.length - 3 + (+/^and (\d+) more$/.exec(l.at(-1))?.[1] - 1 || 0); // of hundreds the copy names a dozen
+            return h(
+              'div',
+              { class: l.length > 1 ? 'several' : null },
+              some.map(n => (/^(\d+ suppliers|this contract|please refer|not applicable)/i.test(n) ? h('div', n) : company(n))),
+              rest > 0 && h('details', { class: 'fine folded' }, h('summary', `and ${num(rest)} more`), l.slice(3).join('; ')),
+            );
+          },
+          sort: x => x[4],
+        },
+        { t: 'Amount', n: 1, f: sum, sort: x => x[2] ?? -1 },
+        { t: 'Paid by', f: x => h('div', x[3] || 'Not named', R === REGISTERS.eu && x[6] && h('div', { class: 'fine' }, regionName(x[6]))), sort: x => x[3] }, // prettier-ignore
+        { t: 'For', f: x => x[5] },
+        { t: 'Announced', f: x => date(x[1]), sort: x => x[1] },
+        { t: '', f: x => link('Open', R.page(x[0])) },
+      ],
+      hits,
+      {
+        max: 50,
+        keep: x => ({
+          kind: 'document',
+          label: `${R === REGISTERS.uk ? 'UK' : 'EU'} contract ${R === REGISTERS.uk ? '' : x[0] + ', '}${paid(x)[0]}`.replace(
+            '  ',
+            ' ',
+          ),
+          at: x[1],
+          facts: known({
+            'Paid to': x[4],
+            Amount: x[2] != null && `${R.sign}${num(x[2])}`,
+            'Paid by': x[3],
+            Country: regionName(x[6]),
+            Announced: x[1],
+            For: x[5],
+          }),
+          url: R.page(x[0]),
+          from: R.src,
+        }),
+      },
+    ),
+    more,
+  ];
+}
 async function spending() {
   const q = input('Company or organisation, such as Palantir', pref('gov.q', 'Palantir')),
     out = slot(),
+    src = h('span', { class: 'fine' }),
+    where = h(
+      'select',
+      { 'aria-label': 'Who pays', style: { width: 'auto' }, onchange: () => (put('gov.where', where.value), go()) },
+      h('option', { value: 'us' }, 'United States'),
+      Object.entries(REGISTERS).map(([id, R]) => h('option', { value: id }, R.name)),
+    ),
     go = () => {
-      const v = q.value.trim();
+      const v = q.value.trim(),
+        R = REGISTERS[where.value];
       put('gov.q', v);
+      src.textContent = R ? R.src : 'USAspending';
+      if (R) return out.fill(() => announced(R, v));
       return out.fill(async () => {
         if (v.length < 3) throw new Error('Type at least three letters.');
         const now = new Date(),
@@ -1694,16 +1796,12 @@ async function spending() {
           : h('p', { class: 'note' }, 'No contracts under that name in the last three years.');
       });
     };
+  where.value = pref('gov.where', 'us') in REGISTERS ? pref('gov.where') : 'us';
   go();
   return h(
     'div',
     { class: 'col' },
-    form(
-      go,
-      h('div', { style: { flex: '0 1 340px' } }, q),
-      btn('Search contracts', null, 'hot', { type: 'submit' }),
-      h('span', { class: 'fine' }, 'USAspending'),
-    ),
+    form(go, h('div', { style: { flex: '0 1 340px' } }, q), where, btn('Search contracts', null, 'hot', { type: 'submit' }), src),
     out.el,
   );
 }
@@ -1989,7 +2087,7 @@ export const BOARDS = {
     ['drought', 'Drought', drought],
   ]),
   government: board('Government', [
-    ['spending', 'US contracts', spending],
+    ['spending', 'Contracts', spending],
     ['notices', 'US notices', notices],
   ]),
   humanitarian: board('Humanitarian', [

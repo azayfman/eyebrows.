@@ -924,6 +924,79 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   check('contractors: an office that does not answer is named', /missing: Office 0\.$/.test(d.extra.note), d);
 }
 
+/* large contracts in the European Union and the United Kingdom */
+{
+  const today = new Date().toISOString().slice(0, 10),
+    ago = days => hoursAgo(24 * days).slice(0, 10),
+    rates = "<Cube currency='PLN' rate='4'/><Cube currency='SEK' rate='10'/><Cube currency='DKK' rate='7.5'/>",
+    notice = (id, sum, money, over = {}) => ({
+      'publication-number': id,
+      'publication-date': ago(3) + '+01:00',
+      'notice-title': { deu: 'Polen – Funk – Zakup', eng: 'Poland – Radio telephones – Zakup &amp; dostawa\u200b' },
+      'buyer-name': { pol: ['Policja', 'Policja'] },
+      'buyer-country': ['POL'],
+      'winner-name': { pol: ['Radio Sp. z o.o.', 'Radio Sp. z o.o.', 'Example AG'] },
+      'total-value': sum,
+      'total-value-cur': money,
+      ...over,
+    }),
+    ted = [
+      ['ecb.europa.eu', rates],
+      ['"iterationNextToken":"two"', { notices: [notice('5-2026', 3e7, ['EUR'], { 'winner-name': { deu: [...Array.from({ length: 39 }, (_, i) => 'Firma ' + i), 'Erika Mustermann'].reverse() } })], iterationNextToken: null }], // prettier-ignore
+      [
+        'ted.europa.eu',
+        {
+          notices: [
+            notice('1-2026', 4e8, ['PLN']),
+            notice('2-2026', 7e13, ['EUR'], { 'publication-date': ago(2) + 'Z' }),
+            notice('3-2026', 3e7, ['EUR', 'DKK']),
+            notice('4-2026', 9e7, ['EUR'], { 'winner-name': undefined }),
+            notice('6-2026', 9e7, ['XXX']),
+          ],
+          iterationNextToken: 'two',
+        },
+      ],
+    ],
+    a = await run('eucontracts', ted);
+  check('EU contracts: in a long list of suppliers single people are counted, not named', !/Mustermann/.test(JSON.stringify(a.data)) && /28 more/.test(a.data?.rows[2][4]), a.data?.rows[2]); // prettier-ignore
+  same('EU contracts: in euros, each name once, without the country in the title, the newest first', a.data?.rows, [
+    ['2-2026', ago(2), null, 'Policja', 'Radio Sp. z o.o.; Example AG', 'Radio telephones – Zakup & dostawa', 'PL'],
+    ['1-2026', ago(3), 1e8, 'Policja', 'Radio Sp. z o.o.; Example AG', 'Radio telephones – Zakup & dostawa', 'PL'],
+    ['5-2026', ago(3), 3e7, 'Policja', Array.from({ length: 12 }, (_, i) => 'Firma ' + (38 - i)).join('; ') + '; and 28 more', 'Radio telephones – Zakup & dostawa', 'PL'], // prettier-ignore
+  ]);
+  check(
+    'EU contracts: asked for a year, and each kind of money from the same worth on',
+    a.asked[1]?.includes(`publication-date>=${ago(365).replaceAll('-', '')}`) &&
+      a.asked[1].includes('(PLN) AND total-value>=80000000'),
+    a.asked[1],
+  );
+  const old = { data: { to: ago(1), rows: [['9-2026', ago(20), 5e7, 'B', 'C', 'D', 'SE'], ['8-2025', ago(400), 5e7, 'B', 'C', 'D', 'SE'], ['1-2026', ago(3), 1, 'B', 'C', 'D', 'SE']] } }, // prettier-ignore
+    b = await run('eucontracts', ted, { prev: old });
+  check(
+    'EU contracts: later only the last days are asked, and what is older than a year goes',
+    b.asked[1]?.includes(`publication-date>=${ago(6).replaceAll('-', '')}`) &&
+      b.data.rows.map(x => x[0]).join() === '2-2026,1-2026,5-2026,9-2026' &&
+      b.data.rows[1][2] === 1e8,
+    [b.asked[1], b.data?.rows],
+  );
+  const c = await run('eucontracts', [['ecb.europa.eu', '<html>']]);
+  check('EU contracts: without exchange rates the older copy stays', /no exchange rates/.test(c.error), c);
+
+  const uk = (id, over = {}) => ({
+      item: { id, title: 'Roads &amp; paths', publishedDate: ago(4) + 'T10:00:00Z', awardedValue: 2e6, awardedSupplier: 'Example Ltd,Other &amp; Sons, Ltd', organisationName: 'A COUNCIL', ...over }, // prettier-ignore
+    }),
+    d = await run('ukcontracts', [
+      ['contractsfinder', { hitCount: 5, noticeList: [uk('a'), uk('b', { awardedValue: 5e5 }), uk('c', { organisationName: 'a3b773bedbb680101b84a5305b961983', publishedDate: today + 'T01:00:00Z' }), uk('d', { publishedDate: ago(500) }), uk('e', { awardedSupplier: null })] }], // prettier-ignore
+    ]);
+  same('UK contracts: each once, with the sum, the buyer and the suppliers', d.data?.rows, [
+    ['c', today, 2e6, '', 'Example Ltd; Other & Sons, Ltd', 'Roads & paths', 'GB'],
+    ['a', ago(4), 2e6, 'A COUNCIL', 'Example Ltd; Other & Sons, Ltd', 'Roads & paths', 'GB'],
+  ]);
+  check('UK contracts: a year is asked for month by month', d.asked.length === 13, d.asked.length);
+  const e = await run('ukcontracts', [['contractsfinder', { noticeList: [uk('a')] }]], { prev: { data: d.data } });
+  check('UK contracts: later only the last days', e.asked.length === 1 && e.data.rows.length === 2, [e.asked, e.data]);
+}
+
 /* the smaller jobs */
 {
   const v = await run(

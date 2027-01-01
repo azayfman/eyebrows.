@@ -27,7 +27,7 @@ for (const [on, opts] of [
   await look('Chicago');
   check(
     `${on}: the card of a place leads on to the other parts`,
-    (await p.locator(card + ' button').allTextContents()).join() === 'Crimes,Cameras,Night sky,Open in Geolocation',
+    (await p.locator(card + ' button').allTextContents()).join() === 'Crimes,Cameras,Night sky,Open in Geolocation,Older photos',
     await p.locator(card + ' button').allTextContents(),
   );
 

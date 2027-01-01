@@ -180,7 +180,7 @@ export function viewsWindow({ address, name, mine, open }) {
     ),
     h(
       'div',
-      { class: 'row' },
+      { class: 'row', style: { margin: '9px 0' } },
       btn(share ? 'Send a link to this view' : 'Copy link to this view', () => give(address, field.value, mine), 'hot'),
     ),
     said,

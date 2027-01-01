@@ -171,6 +171,48 @@ check(
   /Did you mean/i.test(await page.innerText('.ures')),
   await page.innerText('.ures'),
 );
+
+/* ---- Enter before the list is there: it waits for the one that belongs to the words ---- */
+await uni(
+  `const I = U.items, { hits, warm } = I;
+   window.held = { asked: 0, list: 0, names: 0 };
+   I.hits = async (...a) => { held.asked++; const l = await hits(...a); await new Promise(r => setTimeout(r, held.list)); return l; };
+   I.warm = async () => {
+     if (!held.names) return warm();
+     await new Promise(r => setTimeout(r, held.names));
+     I.add({ ...I.find('M1'), id: 'zorkville', name: 'Zorkville', also: [], rank: 20 });
+     return true;
+   };`,
+);
+/** Types into the empty box and presses Enter. list: ms until a list is there, names: until more names come, begun: Enter falls while a list is made. */
+const dash = async (words, { list = 0, names = 0, begun, then = '' } = {}) => {
+  await uni('U.choose(null); U.canvas.focus(); held.list = x[0]; held.names = x[1]; held.asked = 0;', [list, names]);
+  await page.keyboard.press('/');
+  await page.waitForFunction(() => !document.querySelector('.ures').hidden); // what is offered at the start
+  await page.keyboard.type(words);
+  if (begun) await page.waitForFunction(() => window.held.asked);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(then);
+  await page
+    .waitForFunction(() => document.querySelector('canvas.space').universe.chosen, null, {
+      timeout: then || !words ? 1200 : 8000,
+    })
+    .catch(() => {});
+  const id = await uni('return U.chosen?.id || null');
+  await page.fill('.ufield', '');
+  return id;
+};
+for (const [when, words, id, how] of [
+  ['at once', 'Mars', 'mars', { list: 300 }],
+  ['while the list is made', 'Venus', 'venus', { list: 500, begun: true }],
+  ['and more names arrive meanwhile', 'Saturn', 'saturn', { list: 500, names: 200, begun: true }],
+  ['for something whose name has not come yet', 'Zorkville', 'zorkville', { names: 600 }],
+]) {
+  const got = await dash(words, how);
+  check(`Enter pressed ${when} goes to ${words}, never to what was offered before`, got === id, got);
+}
+check('whoever types on after Enter is not taken away', (await dash('Mars', { list: 400, then: ' Ex' })) === null);
+check('Enter in an empty box leads nowhere', (await dash('')) === null);
 check('no errors on the page', !errs.length, errs);
 await br.close();
 site.close();

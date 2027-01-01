@@ -69,6 +69,8 @@ export const space = {
     every: 12 * HOUR,
     min: 8000,
     keep: 0.6,
+    limit: 10 * 60e3, // the first run without an older copy asks for all lists at once
+    v: 2, // since then it remembers when each was asked for
     source: 'CelesTrak',
     url: 'https://celestrak.org/',
     async run({ prev, extra }) {
@@ -90,21 +92,37 @@ export const space = {
           ...cat.map(x => [+x.NORAD_CAT_ID, /^[+PBSX]$/.test(x.OPS_STATUS_CODE)]),
         ]);
       for (const x of cat) if (x.LAUNCH_DATE) launches[x.OBJECT_ID.slice(0, 8)] = [x.LAUNCH_DATE, x.OWNER];
+      // No list holds all the silent satellites. The ring of television satellites and parts of names bring most of them, and the
+      // rest comes one by one. Their orbits hardly change, so each run asks only for those whose last turn is longest ago, and the
+      // others stay as they were. asked: when that was, in half days, so that each has its turn in time whatever else changes.
+      // The lists come round in two days and the single ones in about a week, long before an orbit is too old to be kept
+      const turn = Math.floor(Date.now() / (12 * HOUR)),
+        asked = new Map(Object.entries(prev?.data?.asked || {}).flatMap(([t, l]) => l.map(k => [k, +t]))),
+        next = (l, n) => l.toSorted((x, y) => (asked.get(x) || 0) - (asked.get(y) || 0)).slice(0, n),
+        up = new Map(cat.filter(x => !x.DECAY_DATE).map(x => [+x.NORAD_CAT_ID, x])),
+        payloads = [...up.values()].filter(x => x.OBJECT_TYPE === 'PAY' && x.ORBIT_CENTER === 'EA');
+      let whole = true; // the list of working satellites is CelesTrak's own
       /** One of CelesTrak's lists. live: 1 for working ones, 0 for those that do not work, left out: as the catalogue says. */
       const take = async (name, url, live, spare) => {
         const l = await get(url, { timeout: 120e3 })
-          .catch(e => (spare ? get(spare, { timeout: 120e3 }) : Promise.reject(e)))
           .catch(e => {
-            // one that is lost or too far out has no orbit in the lists, and then the answer is not a table
-            if (!name) return null;
+            if (!spare) throw e;
+            whole = false;
+            return get(spare, { timeout: 120e3 });
+          })
+          .catch(e => {
+            // one that is lost or too far out has no orbit in the lists, and then the answer is an error
+            if (!name) return [];
             console.warn('   orbiting', name, e.message);
             late.push(name);
-            return null;
+            return [];
           });
-        for (const o of Array.isArray(l) ? l : []) {
-          if (out.has(o.NORAD_CAT_ID)) continue;
-          out.set(o.NORAD_CAT_ID, [
-            o.NORAD_CAT_ID,
+        for (const o of l) {
+          const id = o.NORAD_CAT_ID;
+          if (out.has(id)) continue;
+          if (live == null) asked.set(id, turn);
+          out.set(id, [
+            id,
             o.OBJECT_NAME.trim(),
             o.OBJECT_ID,
             r(Date.parse(o.EPOCH + 'Z') / DAY - 10957.5, 6), // days since 2000-01-01 12:00
@@ -115,7 +133,7 @@ export const space = {
             o.ARG_OF_PERICENTER,
             o.MEAN_ANOMALY,
             +(+o.BSTAR).toPrecision(4),
-            live ?? (works.get(o.NORAD_CAT_ID) ? 1 : 0),
+            live ?? (works.get(id) ? 1 : 0),
           ]);
         }
         await sleep(2000);
@@ -130,39 +148,48 @@ export const space = {
       await take('Pieces', from('NAME=DEB'), 0);
       await take('Rockets', from('NAME=R/B'), 0);
       await take('Old Soviet and Russian satellites', from('NAME=COSMOS'), 0);
-      // No list holds all the silent satellites. The ring of television satellites and parts of names bring most of them, and the
-      // rest comes one by one. Their orbits hardly change, so each time only a share is asked for and the others stay as they were
-      const parts = 'SAT OPS USA LSTA ORB EXP AST ETS ESSA OSC ECO AMC ADE ERS IROS ALA EKRA ZON XING LNIY'.split(' '),
-        lists = [['The ring above the equator', 'SPECIAL=GPZ-PLUS'], ...parts.map(n => [`Names with ${n}`, 'NAME=' + n])],
-        turn = Math.floor(Date.now() / (12 * HOUR)),
-        known = [5, 22, 340, 424, 858, 20322, 22076, 25994], // Vanguard 1, Telstar 1, Syncom 3 and others one looks for
-        first = !old.some(q => q[0] === known[0]);
-      for (const [i, [name, q]] of lists.entries()) if (first || (i + turn) % 3 === 0) await take(name, from(q));
-      const rest = cat.filter(
-          x =>
-            x.OBJECT_TYPE === 'PAY' &&
-            !x.DECAY_DATE &&
-            x.ORBIT_CENTER === 'EA' &&
-            x.DATA_STATUS_CODE !== 'NEA' &&
-            !out.has(+x.NORAD_CAT_ID),
-        ),
-        alone = rest.filter(x => !parts.some(n => x.OBJECT_NAME.includes(n))).map(x => +x.NORAD_CAT_ID),
-        rounds = Math.max(1, Math.ceil(alone.length / 18));
-      for (const n of new Set([...(first ? known : []), ...alone.filter((_, i) => i % rounds === turn % rounds)]))
+      const ring = 'SPECIAL=GPZ-PLUS',
+        parts =
+          'SAT OPS USA LSTA ORB EXP AST ETS ESSA OSC ECO AMC ADE ERS IROS ALA EKRA ZON XING LNIY OBJECT ETE RIDI NOAA TER IDO RADIO RANSI UBE SOL RS- ELI CAT ION DAS NIMBU SPOT OKEAN RUBIN GGSE RAPID',
+        lists = [ring, ...parts.split(' ').map(n => 'NAME=' + n)];
+      for (const q of next(lists, old.length ? 11 : lists.length)) {
+        await take(q === ring ? 'The ring above the equator' : `Names with ${q.slice(5)}`, from(q));
+        asked.set(q, turn);
+      }
+      // One by one. At the very beginning those that people look for come first: Vanguard 1, Telstar 1, DFH 1, COBE and others.
+      // Without CelesTrak's own list of working ones nobody knows who is missing
+      const known = [5, 11, 20, 22, 340, 424, 858, 4382, 5580, 16613, 20322, 22076, 25994],
+        left = payloads
+          .filter(x => x.DATA_STATUS_CODE !== 'NEA')
+          .map(x => +x.NORAD_CAT_ID)
+          .filter(n => !out.has(n))
+          .sort((x, y) => known.includes(y) - known.includes(x));
+      for (const n of whole ? next(left, 20) : []) {
         await take('', from('CATNR=' + n));
-      // what was not asked for this time, and a list that did not come, are taken from the older copy
-      const up = new Set(cat.filter(x => !x.DECAY_DATE).map(x => +x.NORAD_CAT_ID));
-      for (const q of old)
-        if (!out.has(q[0]) && now - q[3] < (up.has(q[0]) || !cat.length ? 20 : late.length ? 10 : 0)) out.set(q[0], q);
-      const rows = [...out.values()].filter(q => now - q[3] < 20 && /^\d{4}-\d{3}/.test(q[2]));
+        asked.set(n, turn);
+      }
+      // what was not asked for this time, and a list that did not come, are taken from the older copy, and so is a newer orbit there
+      const fallen = new Set(cat.filter(x => x.DECAY_DATE).map(x => +x.NORAD_CAT_ID));
+      for (const q of old) {
+        const has = out.get(q[0]);
+        if (has ? q[3] > has[3] : !fallen.has(q[0])) out.set(q[0], q.with(11, has ? has[11] : works.get(q[0]) ? 1 : 0));
+      }
+      // the orbit of an old satellite changes little, and it is asked for more rarely, so it may be older than that of a piece
+      const rows = [...out.values()].filter(q => now - q[3] < (/ DEB| R\/B/.test(q[1]) ? 20 : 40) && /^\d{4}-\d{3}/.test(q[2]));
+      const turns = {};
+      for (const [k, t] of asked)
+        if (turn - t < 80 && (+k ? !cat.length || up.has(k) : lists.includes(k))) (turns[t] ||= []).push(k);
       const used = new Set(rows.map(q => q[2].slice(0, 8)));
       for (const k of Object.keys(launches)) if (!used.has(k)) delete launches[k];
       if (late.length) extra.late = late;
       extra.asOf = new Date((rows.map(q => q[3]).sort((a, b) => a - b)[rows.length >> 1] + 10957.5) * DAY)
         .toISOString()
         .slice(0, 10);
-      extra.note = 'Positions are worked out from the newest published orbits. They are good for about two weeks either way.';
-      return { rows, launches };
+      const secret = payloads.filter(x => x.DATA_STATUS_CODE === 'NEA').length;
+      extra.note =
+        'Positions are worked out from the newest published orbits. They are good for about two weeks either way.' +
+        (secret ? ` ${secret} satellites are missing because nobody publishes their orbits. Most of them are military.` : '');
+      return { rows, launches, asked: turns };
     },
   },
   craft: {

@@ -457,8 +457,10 @@ const look = async () => {
     `const C = U.layers.get('constellations'), out = {};
      for (const [k, at] of [['home', [0, 0, 0]], ['Trappist', [12.07, -2.5, -1.1]]]) {
        U.choose(null); U.cam.at = { a: U.anchor('test:' + k, at), p: [0, 1e9, 0] };
-       for (let i = 0; i < 40; i++) { U.draw(); await new Promise(r => setTimeout(r, 15)); }
-       out[k] = C.mid.visible && C.mid.children.filter(m => m.visible).length; } return out;`,
+       const seen = () => C.mid.visible && C.mid.children.filter(m => m.visible).length;
+       // they fade by the clock, and a slow machine draws few pictures in that time
+       for (let i = 0, end = Date.now() + 20000; i < 40 || (k !== 'home' && seen() && Date.now() < end); i++) { U.draw(); await new Promise(r => setTimeout(r, 15)); }
+       out[k] = seen(); } return out;`,
   );
   check('their lines are there at home and gone at the next suns', lines.home > 0 && !lines.Trappist, lines);
   check('a constellation is looked at from home', far.from < 1e13, far);

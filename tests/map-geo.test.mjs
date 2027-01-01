@@ -419,10 +419,132 @@ const found = await p.evaluate(async OTHER => {
         !/^([A-Z]{2}( [A-Z]{2})*)?$/.test(cc) ||
         more.length ||
         ![lat, lon, w, s, e, n].every(v => v && Number.isFinite(+v)) ||
-        !(+s <= +lat && +lat <= +n && +w <= +lon && +lon <= +e) ||
-        Math.abs(lat) > 90,
+        // an east of more than 180 is across the date line, where the longitude starts again at -180
+        !(+s <= +lat && +lat <= +n && +w <= (+lon < +w ? +lon + 360 : +lon) && (+lon < +w ? +lon + 360 : +lon) <= +e) ||
+        !(Math.abs(w) <= 180 && e - w <= 360) ||
+        Math.abs(lat) > 90 ||
+        Math.abs(lon) > 180,
     );
   check('every line of the list of regions is whole', rows.length > 3900 && !broken.length, broken.slice(0, 9));
+}
+/* Where places lie, from other maps and not from the lists: name, latitude, longitude, and how many km off the spot may be. Seas and islands on
+   both sides of the date line, groups of islands whose name stood at the smallest of them, and mountains with their middle beside them. */
+const LIES = `
+Ross Sea|-75|-175|300
+Bering Sea|59|-178|300
+Aleutian Islands|52.1|-173.5|200
+Chukchi Sea|69|-171|200
+Queen Maud Mountains|-86|-160|250
+Kiribati|1.4|173|50
+Pitcairn Islands|-25.1|-130.1|30
+Polynesia|-12|-155|500
+Sakhalin|50|143|150
+Okinawa Prefecture|26.5|128|60
+Kagoshima Prefecture|31.5|130.6|80
+Nagasaki Prefecture|33|129.8|80
+Andaman and Nicobar Islands|12|92.8|150
+Galapagos|-0.7|-90.9|60
+Azores|38.6|-28|100
+Canary Islands|28.3|-16|100
+Hawaii|20.8|-156.5|100
+Hawaiian Islands|20.8|-156.5|150
+Maluku|-3.2|129|150
+North Maluku|0.8|127.8|100
+Milne Bay|-10.2|150.2|120
+Temotu|-10.7|165.9|60
+Drake Passage|-58.5|-65|150
+Scotia Sea|-57.5|-40|150
+Luzon Strait|20.5|121|150
+Transantarctic Mountains|-84.3|166.5|150
+Drakensberg|-29.3|29|120
+Himalayas|29|83|250
+Andes|-17.5|-68|200
+Cordillera Real|-16.1|-68.2|60
+Salt Range|32.6|72.5|60
+Timbuktu|16.8|-3|30
+District of Columbia|38.9|-77|30
+Washington DC|38.9|-77|30
+Panjshir|35.4|69.8|50
+Daykundi|33.7|66.1|60
+Napo|-0.8|-77.6|60
+Tungurahua|-1.3|-78.5|40
+Stavropol|45|42|40
+Philadelphia|39.95|-75.2|30
+Bahia|-12.5|-41.7|150
+Pernambuco|-8.3|-38|150
+Ceara|-5.2|-39.5|150
+Maranhao|-5|-45.3|150
+Henan|33.9|113.5|150
+Paraguay|-22|-60|300`
+    .trim()
+    .split('\n')
+    .map(l => l.split('|')),
+  /* Provinces and a town that is the capital of each: the files have some of them under the name of their neighbour. */
+  SEATS = `
+Cuyuni-Mazaruni, Guyana|6.4|-58.62
+Pomeroon-Supenaam, Guyana|7.26|-58.49
+Demerara-Mahaica, Guyana|6.8|-58.16
+Mahaica-Berbice, Guyana|6.39|-57.6
+East Berbice-Corentyne, Guyana|6.25|-57.52
+Essequibo Islands-West Demerara, Guyana|6.84|-58.35
+Upper Demerara-Berbice, Guyana|6|-58.31
+Upper Takutu-Upper Essequibo, Guyana|3.38|-59.8
+Maekel, Eritrea|15.34|38.93
+Anseba, Eritrea|15.78|38.45
+Debub, Eritrea|14.89|38.82
+Northern Red Sea, Eritrea|15.61|39.45
+Napo, Ecuador|-0.99|-77.81
+Tungurahua, Ecuador|-1.24|-78.62
+Panjshir, Afghanistan|35.31|69.52
+Parwan, Afghanistan|35.01|69.17
+Daykundi, Afghanistan|33.72|66.13
+Uruzgan, Afghanistan|32.63|65.87`
+    .trim()
+    .split('\n')
+    .map(l => l.split('|')),
+  /* Names that an old list has for a city, and that mean another place to everybody: the city they must not lead to. */
+  TAKEN = {
+    'White House': 'Casablanca',
+    Jonestown: 'Baltimore',
+    'Old Town': 'Baltimore|Las Vegas',
+    Whitehall: 'Atlanta',
+    Waterloo: 'Austin',
+    Franklin: 'El Paso|Columbus',
+    Bethlehem: 'Belém',
+    Salem: 'Jerusalem',
+    Alexandria: 'Mashhad',
+    Islamabad: 'Chattogram',
+    Zaragoza: 'Tijuana',
+    'Santa Cruz': 'Agadir',
+    Paraguay: 'Asunción',
+    'Federal City': 'Washington',
+    Galata: 'Iaşi',
+    Caesarea: 'Kayseri',
+  },
+  spots = await p.evaluate(
+    async names => {
+      const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+      return Promise.all(names.map(async q => (await g.localPlaces(q, 6)).map(o => [o.name, o.lat, o.lon, o.box])));
+    },
+    [...LIES, ...SEATS, ...Object.keys(TAKEN).map(x => [x])].map(x => x[0]),
+  ),
+  apart = (a, b, c, d) => 111 * Math.hypot(a - c, (((b - d + 540) % 360) - 180) * Math.cos(c / 57.3));
+{
+  const wrong = LIES.map(([q, lat, lon, km], i) => [
+      q,
+      +km,
+      apart(...(spots[i][0] || [0, 99, 99]).slice(1, 3), +lat, +lon),
+    ]).filter(([, km, x]) => !(x <= km)),
+    out = SEATS.filter(([, lat, lon], i) => {
+      const [w, s, e, n] = spots[LIES.length + i][0]?.[3] || [];
+      return !(+lat >= s - 0.1 && +lat <= n + 0.1 && +lon >= w - 0.1 && +lon <= e + 0.1);
+    }),
+    led = Object.entries(TAKEN).filter(([, city], i) =>
+      spots[LIES.length + SEATS.length + i].some(o => city.split('|').includes(o[0])),
+    );
+  check(`${LIES.length} seas, islands, mountains and provinces are where they are on other maps`, !wrong.length, wrong);
+  check('a province has its capital in it, and not that of its neighbour', !out.length, out);
+  check('the name of another place does not lead to a city that was once called so', !led.length, led);
 }
 const first = q => found[q][0] || {},
   wide = ([w, , e] = [0, 0, 400]) => e - w;

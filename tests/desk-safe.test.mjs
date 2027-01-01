@@ -92,8 +92,9 @@ await Promise.all([
       places = () =>
         p.evaluate(async () => (await import('./js/inv/model.js')).M.c.nodes.map(n => [n.x, n.y].map(Math.round)).join());
     await three(p);
-    await p.waitForTimeout(1500);
-    const before = await places();
+    // the items drift into place first
+    let before = '';
+    for (let i = 0; i < 40 && before !== (before = await places()); i++) await p.waitForTimeout(400);
     await p.click('.gbar button:text-is("Tree")');
     await p.waitForTimeout(700);
     check('the Undo button wakes up after a new arrangement', await p.locator('.gbar button:text-is("Undo")').isEnabled());

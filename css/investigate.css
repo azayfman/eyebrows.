@@ -413,7 +413,8 @@
 @media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
   .subbar .caseid {
     max-width: 100%;
-    min-height: 30px;
+    min-height: 40px;
+    margin: -8px 0 -4px; /* a finger needs the height, the eye does not */
     padding: 0 14px;
   }
 }

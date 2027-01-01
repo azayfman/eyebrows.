@@ -586,6 +586,7 @@ export function add(kind, label, { facts, url, note, by = 'You', lat, lon, color
       by,
       at: Date.now(),
       facts: {},
+      said: {}, // in the shape that tidy() gives it: another tab must not take that for a change
     };
     nodes.push(n);
     ids.set(n.id, n);
@@ -1140,7 +1141,12 @@ export const dropCase = async id => {
     held.delete(id);
     await writing;
   }
-  await idb.change('cases', id, now => now && { ...now, dropped: Date.now(), rev: (now.rev || 0) + 1 });
+  try {
+    await idb.change('cases', id, now => now && { ...now, dropped: Date.now(), rev: (now.rev || 0) + 1 });
+  } catch (e) {
+    if (c) gone.delete(c); // it is still there, so what is changed in it from now on must be saved as before
+    throw e;
+  }
   dropDraft(id);
   tell({ dropped: id });
   emit('dropped');

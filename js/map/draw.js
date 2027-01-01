@@ -33,7 +33,7 @@ function classes(id, d) {
 export function groupWords(id, d, props) {
   const total = d?.weight ? props.w : props.point_count,
     { name, key = [] } = LAYERS[id],
-    words = `${num(total)} ${name.toLowerCase()}`;
+    words = `${num(total)} ${d?.what || name.toLowerCase()}`;
   if (d?.mean) return `${words}, ${d.mean.words(props.m / props.point_count)}`;
   const l = classes(id, d || {})
     .map((c, k) => [key.find(x => x[0] === c)?.[1], props['k' + k]])

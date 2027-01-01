@@ -389,7 +389,7 @@ const usedUp = () => {
   const until = pagesLeft()?.until;
   return Object.assign(
     new Error(
-      `Microlink opens ${pagesLeft()?.of || PAGES_A_DAY} pages a day for free, and these are used up${until ? ` until ${when(until)}` : '. Try again tomorrow'}. What the page loads and links to is missing here`,
+      `Microlink opens ${pagesLeft()?.of || PAGES_A_DAY} pages a day for free, and these are used up${until ? ` until ${when(until)}` : '. Try again tomorrow'}`,
     ),
     { status: 429 },
   );

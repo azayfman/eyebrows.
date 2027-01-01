@@ -88,10 +88,12 @@ await run(async () => {
 });
 await p.waitForSelector('button:text-is("Two different people")');
 await p.locator('button:text-is("Two different people")').first().click();
-await p.waitForTimeout(200);
+await p.waitForFunction(
+  () => [...document.querySelectorAll('button')].filter(b => b.textContent === 'Two different people').length === 1,
+);
 await p.locator('button:text-is("The same person")').first().click();
 await p.click('dialog button:text-is("Join them")');
-await p.waitForTimeout(200);
+await p.locator('dialog').waitFor({ state: 'detached' });
 const joined = await run(async () => {
   const G = await import('./js/inv/model.js'),
     { put2graph } = await import('./js/inv/jobs.js'),

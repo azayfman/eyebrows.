@@ -1,5 +1,5 @@
 // What the graph looks like from afar, links that can be changed, questions with a condition, and what only shares a name.
-import { serve, browser, context, open, checks, phone } from './lib.mjs';
+import { serve, browser, context, open, checks, together, phone, SLOW } from './lib.mjs';
 const { check, done } = checks('desk-look'),
   { base, close } = await serve(),
   br = await browser();
@@ -47,13 +47,24 @@ const net = (p, many) =>
     G.changed();
     await G.fresh();
     await G.open(id); // opened again, everything stays where it is
-    await new Promise(r => setTimeout(r, 500));
+    // as many pictures as it takes to have all names and lines on it
+    for (let was, i = 0; i < 40 && !(was === window.seen.names.length && was); i++) {
+      was = window.seen.names.length;
+      await new Promise(r => setTimeout(r, 300));
+    }
     return window.seen;
   }, many);
 
-await Promise.all([
+/** Asks again and again until the answer fits, and gives the last one. */
+const until = async (ask, fits, seconds = 8) => {
+  let a = await ask();
+  for (const end = Date.now() + seconds * 1000 * SLOW; !fits(a) && Date.now() < end; a = await ask())
+    await new Promise(r => setTimeout(r, 100));
+  return a;
+};
+const jobs = [
   /* from afar */
-  (async () => {
+  async () => {
     const { ctx, p, errs } = await start();
     for (const [many, least] of [
       [30, 20],
@@ -75,9 +86,9 @@ await Promise.all([
     }
     check('from afar without errors', !errs.length, errs.join(' | '));
     await ctx.close();
-  })(),
+  },
   /* on a phone */
-  (async () => {
+  async () => {
     const { ctx, p, errs } = await start(phone);
     const s = await net(p, 66),
       small = Math.min(...s.names.map(x => x[1])),
@@ -88,27 +99,29 @@ await Promise.all([
     check('phone: the arrangements are one button', !(await p.locator('.gbar .seg').isVisible()));
     await p.locator('.laym').tap();
     await p.locator('.menu button:has-text("Circle")').tap();
-    await p.waitForTimeout(700);
-    check(
-      'phone: and its menu arranges',
-      (await p.evaluate(async () => (await import('./js/inv/model.js')).M.c.layout)) === 'circle',
+    const how = await until(
+      () => p.evaluate(async () => (await import('./js/inv/model.js')).M.c.layout),
+      x => x === 'circle',
     );
+    check('phone: and its menu arranges', how === 'circle', how);
     await p.locator('.fullb').tap();
-    await p.waitForTimeout(300);
-    const full = await size();
+    const full = await until(size, x => x > 560);
     check('phone: full screen gives the picture nearly all of it', full > 560, full);
     await p.evaluate(async () => {
       const G = await import('./js/inv/model.js');
       G.pick([G.M.c.nodes[0].id]);
     });
     await p.locator('.selbar button:text-is("Details")').tap();
-    await p.waitForTimeout(600);
-    check('phone: Details leads out of it to the item', (await size()) === was && (await p.locator('.itemnote').isVisible()));
+    const out = await until(
+      async () => [await size(), await p.locator('.itemnote').isVisible()],
+      ([x, y]) => x === was && y,
+    );
+    check('phone: Details leads out of it to the item', out[0] === was && out[1], [was, out]);
     check('phone without errors', !errs.length, errs.join(' | '));
     await ctx.close();
-  })(),
+  },
   /* links */
-  (async () => {
+  async () => {
     const { ctx, p, errs } = await start();
     await p.evaluate(async () => {
       const G = await import('./js/inv/model.js');
@@ -119,12 +132,18 @@ await Promise.all([
       G.changed();
       await G.fresh();
       await G.open(id);
-      await new Promise(r => setTimeout(r, 400));
     });
-    const box = await p.locator('.gcan canvas').boundingBox();
-    await p.mouse.click(box.x + box.width / 2 - 20, box.y + box.height / 2 - 5); // near the line, between the two
-    await p.waitForSelector('dialog:has-text("Change this link")');
-    const d = p.locator('dialog');
+    const box = await p.locator('.gcan canvas').boundingBox(),
+      d = p.locator('dialog');
+    await until(
+      async () => {
+        await p.mouse.click(box.x + box.width / 2 - 20, box.y + box.height / 2 - 5); // near the line, between the two
+        await p.waitForTimeout(200);
+        return d.isVisible();
+      },
+      x => x,
+    );
+    check('a press on a line opens a form for it', /Change this link/.test(await d.innerText()));
     await d.locator('label:has-text("Words on the link") input').fill('director of');
     await d.locator('label:has-text("How sure") select').selectOption('3');
     await d.locator('label:has-text("I checked this") input').check();
@@ -135,7 +154,7 @@ await Promise.all([
     check('a date that cannot be read is told', /not a date/.test(await d.innerText()));
     await d.locator('label:has-text("Until") input').fill('2020');
     await d.locator('button:text-is("Save")').click();
-    await p.waitForTimeout(200);
+    await d.waitFor({ state: 'detached' });
     const e = await p.evaluate(async () => {
       const G = await import('./js/inv/model.js'),
         { put2graph } = await import('./js/inv/jobs.js'),
@@ -186,9 +205,9 @@ await Promise.all([
     check('the row of a link opens the form too, and a removed link comes back with Undo', none === 0 && one === 1, [none, one]);
     check('links without errors', !errs.length, errs.join(' | '));
     await ctx.close();
-  })(),
+  },
   /* the side: note first, and not a wall of links */
-  (async () => {
+  async () => {
     const { ctx, p, errs } = await start();
     await p.evaluate(async () => {
       const G = await import('./js/inv/model.js');
@@ -197,7 +216,7 @@ await Promise.all([
       G.changed();
       G.pick([a.id]);
     });
-    await p.waitForTimeout(300);
+    await p.waitForSelector('.lline');
     const y = await p.evaluate(() => {
       const top = document.querySelector('.seltitle').getBoundingClientRect(),
         note = document.querySelector('.itemnote').getBoundingClientRect();
@@ -212,9 +231,9 @@ await Promise.all([
     check('and the rest with one press', (await p.locator('.lline').count()) === 60);
     check('side without errors', !errs.length, errs.join(' | '));
     await ctx.close();
-  })(),
+  },
   /* questions with a condition, and what only shares a name */
-  (async () => {
+  async () => {
     const { ctx, p, errs } = await start();
     const r = await p.evaluate(async () => {
       const G = await import('./js/inv/model.js'),
@@ -278,22 +297,27 @@ await Promise.all([
       location.hash = '#/investigate/case';
     });
     await p.click('.casetab [role=tab]:text-is("Timeline")');
-    await p.waitForTimeout(250);
     const out = p.locator('.caseout'),
-      t1 = await out.innerText();
-    await out.locator('label:has-text("only share a name") input').check();
-    const t2 = await out.innerText();
+      tick = out.locator('label:has-text("only share a name") input');
+    await tick.waitFor();
+    const t1 = await out.innerText();
+    await tick.check();
+    const t2 = await until(
+      () => out.innerText(),
+      t => /1990-01-02/.test(t),
+    );
     check(
       'the timeline leaves them out until asked, and marks them then',
       !/1990-01-02/.test(t1) && /1950-01-02/.test(t1) && /1990-01-02[\s\S]*Not confirmed/i.test(t2),
       [t1, t2],
     );
     await p.click('.casetab [role=tab]:text-is("Report")');
-    await p.waitForTimeout(250);
     const r1 = await p.innerText('.report');
     await out.locator('label:has-text("With name matches") input').check();
-    await p.waitForTimeout(250);
-    const r2 = await p.innerText('.report');
+    const r2 = await until(
+      () => p.innerText('.report'),
+      t => /1990-01-02/.test(t),
+    );
     check(
       'and so does the report',
       /2 items are left out/.test(r1) &&
@@ -304,8 +328,11 @@ await Promise.all([
     );
     check('questions without errors', !errs.length, errs.join(' | '));
     await ctx.close();
-  })(),
-]);
+  },
+];
+let broken = '';
+await together(jobs, e => (broken += e.stack));
+check('nothing broke off', !broken, broken);
 await br.close();
 close();
 done();

@@ -150,7 +150,8 @@ export async function context(br, { answers = {}, clock, first = false, kept, ..
   await ctx.addInitScript(noteToasts);
   ctx.setDefaultTimeout(30e3 * (SLOW > 1 ? 3 : 1));
   await ctx.route(
-    u => u.hostname !== 'localhost',
+    // what a page keeps in its own memory (blob:) is not a site: Safari's engine asks about that too
+    u => u.hostname !== 'localhost' && u.protocol !== 'blob:',
     async r => {
       const url = r.request().url(),
         k = Object.keys(answers).find(k => url.includes(k));

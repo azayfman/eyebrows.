@@ -306,7 +306,7 @@ function build() {
     onclick: showViews,
   });
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-  // on a phone "Reset map" has no room at the top. This one stays over the place that is in the middle
+  // it stays over the place that is in the middle. "Reset map" at the top, which a phone has no room for, goes to the Atlantic
   box.querySelector('.maplibregl-ctrl-zoom-out').after(
     h('button', {
       type: 'button',

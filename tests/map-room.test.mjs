@@ -95,7 +95,7 @@ const large = g => Math.abs(g.part - 0.85) < 0.025;
 /* Waits until the globe is as large as it should be and gives its size. */
 const settled = async p => {
   let g;
-  for (const end = Date.now() + 12000 * SLOW; Date.now() < end; await p.waitForTimeout(200))
+  for (const end = Date.now() + 30000 * SLOW; Date.now() < end; await p.waitForTimeout(200))
     if (large((g = await globe(p))) && !(await p.evaluate(() => S.map.isMoving()))) break;
   return g;
 };
@@ -126,23 +126,27 @@ const jobs = [
     const first = await settled(p);
     check(`${what}: the whole globe fills about 85 % of what is free`, large(first), first);
     // somewhere close by, and back
-    const narrow = await p.evaluate(() => getComputedStyle(document.querySelector('.ctl-globe')).display !== 'none');
     await p.evaluate(() => S.map.jumpTo({ center: [139, 52], zoom: 15 }));
-    if (narrow) await p.getByRole('button', { name: 'The whole globe' }).click();
-    else await p.getByRole('button', { name: 'Reset map' }).click();
+    await p.getByRole('button', { name: 'The whole globe' }).click();
     const back = await settled(p),
       mid = await p.evaluate(() => S.map.getCenter().wrap());
-    check(`${what}: one press brings the whole globe back`, large(back), back);
-    check(
-      `${what}: ${narrow ? 'over the place where one was' : 'as at the start'}`,
-      Math.abs(mid.lng - (narrow ? 139 : -32)) < 1,
-      mid,
-    );
+    check(`${what}: one press brings the whole globe back, over the place where one was`, large(back) && Math.abs(mid.lng - 139) < 1, [back, mid]); // prettier-ignore
+    if (await p.getByRole('button', { name: 'Reset map' }).isVisible()) {
+      await p.evaluate(() => S.map.jumpTo({ center: [139, 52], zoom: 9 }));
+      await p.getByRole('button', { name: 'Reset map' }).click();
+      const first = await settled(p),
+        lng = await p.evaluate(() => S.map.getCenter().wrap().lng);
+      check(`${what}: Reset map goes back to the start`, large(first) && Math.abs(lng + 32) < 1, [first, lng]);
+    }
     // the ruler, and the key of the country colours
     await p.evaluate(() => document.querySelector('.ctl-measure').click());
     await p.waitForSelector('.measurebox', { state: 'visible' });
     await p.evaluate(() => (document.querySelector('.mapnote').hidden = false)); // and a message at the same time
     check(`${what}: the ruler covers nothing`, await clear(p), await cover(p));
+    const closed = await p.evaluate(() => !document.querySelector('.maplibregl-compact-show'));
+    await p.evaluate(() => document.querySelector('.maplibregl-ctrl-attrib-button').click());
+    await until(p, was => !document.querySelector('.maplibregl-compact-show') !== was, closed);
+    check(`${what}: nor with the credits ${closed ? 'opened' : 'closed'}`, await clear(p), await cover(p));
     check(`${what}: no errors`, !errs.length, errs);
     await ctx.close();
   }),

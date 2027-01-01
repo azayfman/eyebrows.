@@ -297,7 +297,7 @@ export const NOTES = [
     23416,
     'Almaaz',
     { r: 180, m: 15, t: 7750, rank: 76, n: 2 },
-    'Every 27 years a huge dark disc of dust passes in front of this supergiant and takes half of its light for almost two years. Next time in 2036.',
+    'Every 27 years a huge dark disc of dust passes in front of this supergiant and takes half of its light for almost two years, as from 2009 to 2011.',
   ],
   [
     92420,
@@ -727,7 +727,7 @@ export const NOTES = [
     36208,
     "Luyten's Star",
     { r: 0.293, m: 0.26, t: 3382, rank: 66 },
-    'A quiet red dwarf with a planet that might have liquid water. In 2017 people sent it a radio message with music; it arrives in 2030.',
+    'A quiet red dwarf with a planet that might have liquid water. In 2017 people sent it a radio message with music, which needs 12 years to get there.',
   ],
   [
     114622,

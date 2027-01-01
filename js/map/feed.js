@@ -1,4 +1,4 @@
-import { snap } from '../core/net.js';
+import { get, snap } from '../core/net.js';
 import { ago, toDate } from '../core/dom.js';
 import { LAYERS, outbreakNotices, recentDrops } from './layers.js';
 import { cuts } from './outages.js';
@@ -16,6 +16,35 @@ const news = async (kinds, keep = () => true) =>
   (await snap('news')).data
     .filter(x => kinds.includes(x.k) && keep(x))
     .map(x => ({ id: x.u, title: x.t, at: x.at, source: x.s, kind: 'News', text: x.d, links: [['Read', x.u]] }));
+/**
+ * The newest 25 launches that have flown, about three weeks of them. The list of the map holds only those to come. An anonymous reader
+ * may ask Launch Library 15 times an hour, so this is asked once in three hours.
+ */
+const flown = async () =>
+  (
+    await get('https://ll.thespacedevs.com/2.3.0/launches/previous/?limit=25&mode=normal', {
+      src: 'Launch Library 2, past launches',
+      ttl: 3 * 36e5,
+      last: 'launches-past',
+    })
+  ).results.map(x => ({
+    id: x.id,
+    title: x.name,
+    at: x.net,
+    status: x.status?.name,
+    run: x.launch_service_provider?.name,
+    kind: 'Launch',
+    lat: x.pad?.latitude == null ? undefined : +x.pad.latitude,
+    lon: x.pad?.longitude == null ? undefined : +x.pad.longitude,
+    facts: [
+      ['State', x.status?.name],
+      ['By', x.launch_service_provider?.name],
+      ['Pad', x.pad?.name],
+      ['Mission', x.mission?.type],
+    ].filter(f => f[1]),
+    text: x.mission?.description || '',
+    source: 'Launch Library',
+  }));
 /* Central banks publish little, so world news is searched for these words as well. */
 const MONEY =
   /\b(econom\w*|inflation|tariffs?|trade|markets?|stocks?|shares|banks?|banking|oil|gas|fuel|prices?|currenc\w+|dollar|euro|yuan|debt|budgets?|jobs|unemployment|interest rates?|gdp|exports?|imports?|sanctions?|shipping|ports?|tax\w*|invest\w*|imf|world bank|wages|recession|bankrupt\w*|factor(y|ies)|energy|mining|supply)\b/i;
@@ -78,16 +107,21 @@ export const FEEDS = {
     const { rows, until } = await recentDrops();
     return cuts(rows, until);
   },
+  // those to come and those that have flown. flown: false when the second list did not answer, so that nobody reads "none" into it
   launches: async () => {
-    const l = await fromLayer('launches', 'Launch Library');
+    const [next, past] = await Promise.allSettled([fromLayer('launches', 'Launch Library'), flown()]);
+    if (next.reason) throw next.reason;
+    const done = past.value || [],
+      had = new Set(done.map(x => x.id));
     return Object.assign(
-      l.map(x => ({
+      // one that has just flown stands on both lists for a day
+      [...next.value.filter(x => !had.has(x.id)), ...done].map(x => ({
         ...x,
         tags: [x.run, x.status].filter(Boolean),
         // the day is only a guess so far
         loose: /to be (determined|confirmed)/i.test(x.status || ''),
       })),
-      { old: l.old },
+      { old: next.value.old, flown: !past.reason },
     );
   },
   volcanoes: async () => {

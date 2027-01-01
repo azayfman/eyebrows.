@@ -290,7 +290,10 @@ const jobs = [
       check('on a phone only a few photos are fetched ahead, one step closer', z.length > 0 && z.length <= 12 && new Set(z).size === 1, z); // prettier-ignore
       await p.evaluate(async () => (await import(new URL('js/core/saver.js', document.baseURI).href)).setSaving(true));
       await p.evaluate(() => S.map.jumpTo({ center: [32, -14], zoom: 9 }));
+      // the photos of the place itself come first, and a slow machine takes its time over them
       await sleep(1200);
+      await until(p, () => S.map.loaded() && !S.map.isMoving());
+      await sleep(600);
       photos.length = 0;
       await sleep(3000);
       check('and none with "Save data"', !photos.length, photos.length);

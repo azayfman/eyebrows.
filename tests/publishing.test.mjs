@@ -270,18 +270,59 @@ for (const f of fs.readdirSync(path.join(root, '.github/workflows'))) {
 }
 for (const f of fs.readdirSync(scripts))
   check(`${f} can be read by the shell`, !execFileSync('bash', ['-n', path.join(scripts, f)]).length);
-fs.rmSync(dir, { recursive: true, force: true });
 {
-  // the image with the browsers and the library that steers them only work together when they are of one version
-  const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8')).packages['node_modules/playwright']
-      .version,
-    dirW = path.join(root, '.github/workflows'),
-    used = fs
-      .readdirSync(dirW)
-      .flatMap(f => [...fs.readFileSync(path.join(dirW, f), 'utf8').matchAll(/playwright:v([\d.]+)/g)].map(m => [f, m[1]]));
-  check('the image with the browsers has the version of the library', used.length && used.every(x => x[1] === lock), [
-    lock,
-    used,
-  ]);
+  // The image with the browsers and the library that steers them only work together when they are of one version. So the image is
+  // named from package-lock.json, and accepting a new version there cannot part them.
+  const lock = fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'),
+    now = JSON.parse(lock).packages['node_modules/playwright'].version,
+    image = l => run('playwright.sh', [], { files: { 'package-lock.json': l } }),
+    newer = JSON.parse(lock);
+  newer.packages['node_modules/playwright'].version = '9.8.7';
+  check('the image is that of the library', image(lock).out.image === `mcr.microsoft.com/playwright:v${now}-noble`, image(lock));
+  check('also after a newer one has been accepted', /:v9\.8\.7-noble$/.test(image(JSON.stringify(newer)).out.image));
+  newer.packages['node_modules/playwright'].version = '1 && x';
+  const odd = image(JSON.stringify(newer));
+  check('what is no version names no image', odd.code !== 0 && !odd.out.image, odd);
+  const dirW = path.join(root, '.github/workflows'),
+    all = Object.fromEntries(fs.readdirSync(dirW).map(f => [f, fs.readFileSync(path.join(dirW, f), 'utf8')])),
+    images = Object.entries(all).flatMap(([f, t]) => [...t.matchAll(/^ +image: (.*)$/gm)].map(m => `${f}: ${m[1]}`)),
+    fixed = images.filter(
+      x => !/: \$\{\{ (needs\.(image\.outputs\.name|code\.outputs\.image)|steps\.browsers\.outputs\.image) \}\}$/.test(x),
+    );
+  check('no workflow names an image by itself', images.length >= 4 && !fixed.length, images);
+  check(
+    'a change that is offered is tested before anybody accepts it',
+    /^ {2}pull_request:$/m.test(all['browsers.yml']) &&
+      /TRIAL: \$\{\{ github\.event_name == 'workflow_dispatch' \}\}/.test(all['browsers.yml']),
+  );
+
+  // every test file goes to exactly one of the machines, and each has about as much to do
+  for (const of of [1, 2, 3]) {
+    const parts = [...all['pages.yml'].matchAll(/PART: \$\{\{ matrix\.part \}\}\/(\d)/g)].map(m => +m[1]),
+      said = execFileSync(process.execPath, [path.join(root, 'tests/run.mjs')], {
+        encoding: 'utf8',
+        env: { ...process.env, CI: '1', DEAL: '1', PART: `1/${of}` },
+      }),
+      lines = said.trim().split('\n'),
+      dealt = lines.flatMap(l => l.replace(/^.*? s: /, '').split('; ')),
+      files = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWith('.test.mjs')),
+      time = lines.map(l => +l.match(/, (\d+) s: /)[1]);
+    check(
+      `tests on ${of} machine${of > 1 ? 's' : ''}: all of them, each once, and nobody waits for the slowest`,
+      lines.length === of &&
+        new Set(dealt).size === dealt.length &&
+        files.every(f => dealt.some(d => d.startsWith(f))) &&
+        Math.max(...time) < Math.min(...time) * 1.15,
+      said,
+    );
+    if (of === 3)
+      check(
+        'publishing uses as many machines as it deals the tests out to',
+        parts.length === 1 &&
+          all['pages.yml'].includes(`part: [${Array.from({ length: parts[0] }, (_, i) => i + 1).join(', ')}]`),
+        parts,
+      );
+  }
 }
+fs.rmSync(dir, { recursive: true, force: true });
 done();

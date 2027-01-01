@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { browser, checks, context, open, phone, root, serve } from './lib.mjs';
+import { SLOW, browser, checks, context, open, phone, root, serve } from './lib.mjs';
 import * as E from '../js/astro/ephem.js';
 import * as C from '../js/astro/comets.js';
 import * as P from '../js/astro/passes.js';
@@ -271,6 +271,31 @@ const site = await serve(p =>
   fact = (p, name) =>
     p.evaluate(n => [...document.querySelectorAll('.chosen dt')].find(d => d.textContent === n)?.nextSibling.textContent, name),
   names = p => p.evaluate(() => [...document.querySelectorAll('.stage canvas')].find(c => c.names).names.map(n => n[5])),
+  /** Waits until a part of the page holds these words. The check after it says what is there instead. */
+  shows = (p, where, words) =>
+    p
+      .waitForFunction(
+        ([s, r]) => [...document.querySelectorAll(s)].some(e => new RegExp(r).test(e.textContent)),
+        [where, words.source],
+        { timeout: 8000 * SLOW },
+      )
+      .catch(() => {}),
+  /** The same for the first thing in the list. */
+  first = (p, words) =>
+    p
+      .waitForFunction(r => new RegExp(r).test(document.querySelector('.picklist .item')?.textContent), words.source, {
+        timeout: 8000 * SLOW,
+      })
+      .catch(() => {}),
+  /** Waits until a name stands in the picture. */
+  drawn = (p, name) =>
+    p
+      .waitForFunction(
+        n => [...document.querySelectorAll('.stage canvas')].find(c => c.names)?.names.some(x => x[5].includes(n)),
+        name,
+        { timeout: 8000 * SLOW },
+      )
+      .catch(() => {}),
   ready = async (opts, state) => {
     const ctx = await context(br, { clock: '2026-12-31T09:00:00Z', ...opts });
     await ctx.addInitScript(s => {
@@ -282,10 +307,10 @@ const site = await serve(p =>
   };
 async function sky() {
   const { ctx, p, errs } = await ready({ timezoneId: 'America/New_York' }, { 'hb.home': NEW_YORK, 'hb.astro.mode': 'sky' }),
-    first = p.locator('.dates .item').first();
+    pass = p.locator('.dates .item').first();
   await p.waitForSelector('.dates h3:text("Space stations over New York")');
   await p.waitForFunction(() => /Space Station/.test(document.querySelector('.dates .item')?.textContent));
-  const t = await first.innerText();
+  const t = await pass.innerText();
   check(
     'the next pass over New York stands on top, on the clock of the device',
     /31 Dec 2026, 06:06/.test(t) && /for 4 min/.test(t),
@@ -296,8 +321,9 @@ async function sky() {
     /in the west, highest 30° high in the south-west, sets in the south/.test(t) && /Brighter than any star/.test(t),
     t,
   );
-  await first.click();
-  await p.waitForTimeout(400);
+  await pass.click();
+  await shows(p, '.clock', /06:08/);
+  await drawn(p, 'ISS');
   check('a press goes to that moment', /31 Dec 2026, 06:08/.test(await text(p, '.clock')), await text(p, '.clock'));
   check('and shows the station in the sky', (await names(p)).includes('ISS'), await names(p));
   check(
@@ -305,22 +331,26 @@ async function sky() {
     /30° high in the south-west/.test(await fact(p, 'From New York')) && /km a second/.test(await fact(p, 'Speed')),
     await text(p, '.chosen'),
   );
+  await shows(p, '.picklist', /Tiangong[^]*Hubble|Hubble[^]*Tiangong/);
   check(
     'the list has the three',
     (await text(p, '.picklist')).includes('Tiangong') && (await text(p, '.picklist')).includes('Hubble'),
   );
   // comets
   await tab(p, 'Comets');
+  await first(p, /Encke[^]*Magnitude/);
   check(
     'Encke is the first in the list of comets',
     /2P\/Encke[^]*Magnitude about 1\d/.test(await text(p, '.picklist .item')),
     await text(p, '.picklist .item'),
   );
   await p.fill('.picklist input[type=search]', 'atlas 2025 n1');
+  await first(p, /3I/);
   check('3I/ATLAS is found by its other name', /3I\/ATLAS/.test(await text(p, '.picklist .item')), await text(p, '.picklist'));
   await p.fill('.picklist input[type=search]', 'hale');
+  await first(p, /Hale-Bopp/);
   await p.locator('.picklist .item').first().click();
-  await p.waitForTimeout(200);
+  await shows(p, '.chosen', /1997/);
   check(
     'Hale-Bopp has its facts',
     /1997/.test(await fact(p, 'Closest to the Sun')) && /60 km/.test(await fact(p, 'Size')),
@@ -328,10 +358,10 @@ async function sky() {
   );
   await p.selectOption('.dates select', 'comets');
   await p.waitForFunction(() => /Encke closest to the Sun/.test(document.querySelector('.dates').textContent), null, {
-    timeout: 8000,
+    timeout: 8000 * SLOW,
   });
   await p.click('.dates .item:has-text("Encke closest to the Sun")');
-  await p.waitForTimeout(300);
+  await shows(p, '.clock', /10 Feb 2027/);
   check(
     'a date of a comet goes to that day and to the comet',
     /10 Feb 2027/.test(await text(p, '.clock')) && /Encke/.test(await text(p, '.chosen h3')),
@@ -356,7 +386,7 @@ async function solar() {
   const { ctx, p, errs } = await ready({ ...phone }, { 'hb.home': NEW_YORK });
   await tab(p, 'Comets');
   await p.locator('.picklist .item').first().click();
-  await p.waitForTimeout(500);
+  await drawn(p, 'Encke');
   check(
     'on a phone a comet is shown in the solar system',
     (await names(p)).some(n => /Encke/.test(n)),

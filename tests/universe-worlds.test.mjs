@@ -157,7 +157,7 @@ const { p, errs } = await open(ctx, site.base, '#/astro/universe'),
 await p.waitForFunction(() => document.querySelector('canvas.space')?.universe, null, { timeout: 30000 });
 await p.evaluate(async () => {
   const U = document.querySelector('canvas.space').universe;
-  await U.ready;
+  await U.complete;
   U.play(false);
 });
 check('both layers are there', await until(U => U.layers.has('worlds') && U.layers.has('blackholes')));

@@ -288,16 +288,22 @@ const jobs = [
       kind = x => box.locator(`select[aria-label="What “${x}” is"]`);
     await p.fill(
       'textarea',
-      'example.org, example.com; example.net\nAcme Holdings Ltd, Example AG\n9V-SMF\n10 Downing Street, London',
+      'example.org, example.com; example.net\nAcme Holdings Ltd, Example AG\n9V-SMF\n10 Downing Street, London\nParis, Berlin\nParis, France',
     );
-    await kind('example.net').waitFor();
+    await kind('Paris').waitFor();
     check(
       'each thing in the box is listed with its kind',
       (await box.locator('select').evaluateAll(l => l.map(s => s.selectedOptions[0].textContent).join())) ===
-        'Website,Website,Website,Organisation,Aircraft,Place',
+        'Website,Website,Website,Organisation,Organisation,Aircraft,Place,Place',
     );
-    await p.click('button[aria-label="Take “Acme Holdings Ltd, Example AG” as a list"]');
-    await kind('Example AG').waitFor();
+    await p.click('button:text-is("List all 10")');
+    await kind('Paris, France').waitFor();
+    check(
+      'what may be one thing or several can be taken either way, places too',
+      (await box.locator('button:text-is("Keep as one")').count()) === 3 &&
+        (await box.locator('button:text-is("Split")').evaluateAll(l => l.map(b => b.getAttribute('aria-label')).join('|'))) ===
+          'Take “10 Downing Street, London” as a list|Take “Paris, France” as a list',
+    );
     await kind('Acme Holdings Ltd').selectOption({ label: 'Topic' });
     await box.locator('.row', { hasText: 'example.org, example.com' }).locator('button:text-is("Keep as one")').click();
     await kind('example.org, example.com; example.net').waitFor();
@@ -309,10 +315,20 @@ const jobs = [
     check(
       'and added as it was chosen',
       got ===
-        'domain example.org|domain example.com|domain example.net|topic Acme Holdings Ltd|org Example AG|aircraft 9V-SMF|place 10 Downing Street, London',
+        'domain example.org|domain example.com|domain example.net|topic Acme Holdings Ltd|org Example AG|aircraft 9V-SMF|place 10 Downing Street, London|place Paris|place Berlin|place Paris, France',
       got,
     );
     check('the list is empty again', (await box.locator('select').count()) === 0);
+    // words that say nothing about themselves: the question for them has the list as its first answer
+    await p.fill('textarea', 'apple, banana, cherry');
+    await p.click('.tries button:text-is("A list of 3")');
+    await kind('cherry').waitFor();
+    // with a kind chosen for all, it is still said what is taken apart
+    await p.fill('textarea', 'octocat, torvalds');
+    await p.locator('select[aria-label="Kind"]').selectOption({ label: 'Username' });
+    await box.locator('text=“octocat, torvalds” is taken as a list.').waitFor();
+    await p.fill('textarea', '');
+    await p.locator('select[aria-label="Kind"]').selectOption('');
     await G(p, G => G.pick([G.M.c.nodes.at(-1).id]));
     await selected(p).locator('button:text-is("Find it on the map")').waitFor();
     check('kinds: no errors', !errs.length, errs.join(' | '));

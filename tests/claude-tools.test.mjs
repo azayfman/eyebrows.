@@ -94,18 +94,18 @@ await p.evaluate(async () => {
     isNew: () => false,
     gaps: () => ['A gap.'],
   });
-  window.use = async (name, input, yes = true) => {
+  window.use = async (name, input, yes = true, round = 1) => {
     const said = [],
       may = [],
       step = s => (said.push(s), { end: x => said.push(x), may: async q => (may.push(q), yes) });
     try {
-      return { t: await window.box.use(name, input, { signal: new AbortController().signal, step }), said, may };
+      return { t: await window.box.use(name, input, { signal: new AbortController().signal, step, round }), said, may };
     } catch (e) {
       return { bad: e.message, said, may };
     }
   };
 });
-const use = (name, input, yes) => p.evaluate(a => window.use(...a), [name, input, yes]);
+const use = (name, input, yes, round) => p.evaluate(a => window.use(...a), [name, input, yes, round]);
 let r = await p.evaluate(async () => {
   const { REACH } = await import(new URL('js/inv/around.js', document.baseURI)),
     { LOOKUPS } = await import(new URL('js/inv/lookups.js', document.baseURI)),
@@ -248,8 +248,18 @@ for (const [name, ...some] of [
     r,
   );
 }
-r = await use('items_near', { place: 'Frankfurt, Germany' }, false);
-check('asked for once more, it is another place, and the reader is asked', /Frankfurt, Germany/.test(r.may[0]), r);
+r = await use('crimes_near', { place: 'Frankfurt, Germany' }, false);
+check(
+  'another look-up of the same round gets the same names',
+  !r.may.length && /\n- Frankfurt am Main, Germany\n/.test(r.bad),
+  r,
+);
+r = await use('items_near', { place: 'Frankfurt, Germany' }, false, 2);
+check(
+  'asked for once more, it is another place, and the reader is asked',
+  /Frankfurt, Germany.*another one than those of this app/.test(r.may[0]),
+  r,
+);
 r = await use('items_near', { place: 'Athens, Georgia' });
 check('the reader sees which one was looked at', /of Athens, Georgia, United States: /.test(r.said.at(-1)), r);
 r = await p.evaluate(async () => {

@@ -1017,7 +1017,7 @@ export function graphTab() {
     right,
     plus,
   );
-  el.shown = () => V.wake();
+  el.shown = () => V.seen();
   el.ask = recipe => {
     const d = el.querySelector(`[data-recipe="${recipe}"]`);
     if (!d) return;

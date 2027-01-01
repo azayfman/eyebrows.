@@ -913,7 +913,7 @@ export function evidenceTab() {
           },
         ],
         l,
-        { onpick: view, label: 'Evidence in this case' },
+        { onpick: view, label: 'Evidence in this case', cards: true },
       ),
     );
   }

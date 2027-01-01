@@ -287,7 +287,7 @@ export async function ask({ task, data = '', history = [], onText, signal, max =
           if (round > ROUNDS || ++looks > LOOKS)
             return { ...found(c.id, 'No look-ups are left for this question.'), is_error: true };
           try {
-            return found(c.id, await tools.use(c.name, c.input, signal));
+            return found(c.id, await tools.use(c.name, c.input, signal, round));
           } catch (e) {
             signal?.throwIfAborted();
             return { ...found(c.id, e.message), is_error: true };
@@ -503,11 +503,12 @@ export async function run(el, { signal, tools, ...opts }) {
     if (now !== at) note.textContent = now;
   }, 1000);
   /** One look-up with the steps it takes. */
-  const use = async (name, input, s) => {
+  const use = async (name, input, s, round) => {
     const mine = [];
     try {
       return await tools.use(name, input, {
         signal: s,
+        round,
         step(say) {
           mine.push(step(say));
           return mine.at(-1);

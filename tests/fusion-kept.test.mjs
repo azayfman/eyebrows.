@@ -101,7 +101,9 @@ const paper = (t, at = now - hour, more = {}) => ({
       49 + i / 100,
       36,
       900 - i,
-      '20270101120000',
+      iso(now - 4 * hour)
+        .replace(/\D/g, '')
+        .slice(0, 14), // as GDELT writes it
       `https://paper.test/${from + i}`,
       'A',
       'B',

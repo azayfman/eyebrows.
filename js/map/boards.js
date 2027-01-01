@@ -192,6 +192,7 @@ const layerRows = async id => {
     d,
     rows: Array.from({ length: d.n }, (_, i) => ({
       layer: d.source,
+      zoomTo: LAYERS[id].zoomTo,
       ...d.get(i),
       lat: d.lat[i],
       lon: d.lon[i],
@@ -267,6 +268,7 @@ async function agencies(ctx) {
       links: [['Source', x[8]]],
       send: ['org', x[1]],
       source: 'EFF Atlas of Surveillance',
+      zoomTo: 11, // in the town or county it belongs to
     });
   const go = () => {
     const s = fold(q.value);

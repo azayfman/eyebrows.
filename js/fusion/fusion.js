@@ -461,6 +461,7 @@ export async function fusion() {
           facts: [['When', x.said || when(x.at)], ['How sure', SURE[x.c][0]], ...(x.facts || []).filter(f => f[0] !== 'When')],
           source: x.src,
           back: ['Back to the Fusion Center', '#/fusion/' + S.tab],
+          zoomTo: 0, // news are put in the middle of a town or a country
         },
         [x.lon, x.lat],
       );

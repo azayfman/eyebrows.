@@ -72,15 +72,57 @@ export const asNumber = words =>
       !!open === !!close ? (rock && 'asteroid ') + n.replace(/\D/g, '') : all,
     );
 
+// Who has no Greek letters writes the Latin one that looks or begins like it: "o Ceti" is Omicron Ceti, Mira. The usual one stands first
+const LATIN = {
+  a: 'alpha',
+  b: 'beta',
+  c: 'chi',
+  d: 'delta',
+  e: 'epsilon eta',
+  f: 'phi',
+  g: 'gamma',
+  h: 'eta',
+  i: 'iota',
+  k: 'kappa',
+  l: 'lambda',
+  m: 'mu',
+  n: 'nu eta',
+  o: 'omicron omega',
+  p: 'pi phi psi',
+  r: 'rho',
+  s: 'sigma',
+  t: 'tau theta',
+  u: 'upsilon mu',
+  w: 'omega',
+  x: 'xi chi',
+  y: 'gamma psi',
+  z: 'zeta',
+};
+/**
+ * Other ways to read typed words, the likely one first: with the Greek letter, and "Algol A" as Algol, whose second star is called Algol B.
+ * points: what such a whole name is worth. Something that is called as it was typed has at least 64.
+ */
+function otherwise(p) {
+  const [, letter, no, rest] = /^([a-z])(\d?) ([a-z]{3}.*)$/.exec(p) || [],
+    first = /^([a-z]{3}.*) a$/.exec(p)?.[1],
+    ways = (LATIN[letter] || '')
+      .split(' ')
+      .filter(Boolean)
+      .map((g, i) => [`${g}${no} ${rest}`, 59 - 4 * i]);
+  if (first) ways.push([first, 62]);
+  return ways.map(([s, points]) => ({ key: squash(s), parts: s.split(' '), number: /\d/.test(s), points }));
+}
+
 /** What has been typed, ready for comparing. */
 export function query(words) {
   const p = plain(words),
     parts = p.split(' ').filter(Boolean),
     // "M 1" is one name, not something with an M and a 1 in it
     one = parts.length === 2 && parts[0].length < 4 && /^\d/.test(parts[1]);
-  return { raw: fold(words), key: squash(p), parts: one ? [squash(p)] : parts, number: /\d/.test(p) };
+  return { raw: fold(words), key: squash(p), parts: one ? [squash(p)] : parts, number: /\d/.test(p), other: otherwise(p) };
 }
-export const maybe = (q, all) => all.includes(q.key) || (q.parts.length > 1 && q.parts.every(w => all.includes(w)));
+export const maybe = (q, all) =>
+  all.includes(q.key) || (q.parts.length > 1 && q.parts.every(w => all.includes(w))) || !!q.other?.some(o => all.includes(o.key));
 
 const digit = c => c >= '0' && c <= '9';
 /**

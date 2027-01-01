@@ -11,6 +11,8 @@
 //   what                        what many of them are called in a group, when that is not the name
 //   only                        [words, name]: a choice to show only a part. It is kept under that name, and load() looks it up
 //   heavy                       true when it needs a file of more than half a megabyte: those start after the others
+//   zoomTo                      how near "Go closer" leads at least, when its things have no address: 0 for what is as large as a country or only placed
+//                               in the middle of one, then it goes two steps. Without it: 15 for dots, which shows the street, and 0 for areas and lines
 //   needs()                     a sentence when something must be set up first, otherwise ''
 // What load gives back: { type: 'points' | 'lines' | 'areas' | 'raster' | 'tiles', n, get(i), id?(i), mode, updated, ... } and, when they apply,
 //   asOf   date the content is really from      note   what a reader should know about its limits. A function, for words that depend on the units
@@ -1562,6 +1564,7 @@ export const GROUPS = [
       id: 'landings',
       name: 'Cable landing points',
       color: '#a9d2ff',
+      zoomTo: 11,
       note: 'Where undersea cables come ashore',
       load: async () => {
         const s = await snap('cables');
@@ -1578,6 +1581,7 @@ export const GROUPS = [
       id: 'outages',
       name: 'Internet outages',
       color: '#ff5d8f',
+      zoomTo: 0,
       note: 'Countries with drops in the last 24 hours. The larger the circle, the more was gone',
       every: 6e5,
       load: async () => {
@@ -1626,6 +1630,7 @@ export const GROUPS = [
       id: 'censor',
       name: 'Censorship reports',
       color: '#ffb454',
+      zoomTo: 0,
       note: 'Written up by OONI',
       load: async () => {
         const s = await snap('ooni');
@@ -1712,6 +1717,7 @@ export const GROUPS = [
       id: 'anchors',
       name: 'Measuring stations',
       color: '#c3a6ff',
+      zoomTo: 10,
       note: 'RIPE Atlas anchors',
       load: async () => {
         const u = p =>
@@ -1751,6 +1757,7 @@ export const GROUPS = [
       id: 'devices',
       name: 'Devices you searched',
       color: '#fff27a',
+      zoomTo: 10,
       note: 'From the Devices tab',
       load: async () =>
         points(
@@ -1779,6 +1786,7 @@ export const GROUPS = [
       id: 'ransom',
       name: 'Ransomware victims',
       color: '#e17177',
+      zoomTo: 0,
       note: 'Victims that the gangs name themselves, by country',
       load: async () => {
         const s = await snap('ransomware');
@@ -1803,6 +1811,7 @@ export const GROUPS = [
       id: 'c2',
       name: 'Botnet control servers',
       color: '#ff9d5c',
+      zoomTo: 0,
       note: 'Listed by abuse.ch, by country. A short list: often most of them are already offline',
       load: async () => {
         const s = await snap('c2'),
@@ -1835,6 +1844,7 @@ export const GROUPS = [
       id: 'scan',
       name: 'Busiest scanning addresses',
       color: '#e6ff5c',
+      zoomTo: 10,
       note: 'Top 20 reported to SANS today',
       load: async () => {
         const a = await get('https://isc.sans.edu/api/topips/records/20?json', { src: 'SANS Internet Storm Center', ttl: 18e5 });
@@ -1956,6 +1966,7 @@ export const GROUPS = [
       id: 'sats',
       name: 'Satellites overhead',
       color: '#d6e4ff',
+      zoomTo: 0,
       note: 'Stations, science, weather, GPS and bright satellites. Moves every 15 seconds.',
       every: 15e3,
       load: satellites,
@@ -2010,6 +2021,7 @@ export const GROUPS = [
       id: 'launches',
       name: 'Upcoming launches',
       color: '#ff9ecb',
+      zoomTo: 13,
       note: 'The next 40',
       every: 36e5,
       load: async () => {
@@ -2057,6 +2069,7 @@ export const GROUPS = [
       id: 'choke',
       name: 'Shipping chokepoints',
       color: '#4dd0e1',
+      zoomTo: 8,
       note: 'Ships a day, IMF PortWatch',
       load: async () => {
         const s = await snap('chokepoints'),
@@ -2130,6 +2143,7 @@ export const GROUPS = [
       id: 'ports',
       name: 'Sea ports',
       color: '#80cbc4',
+      zoomTo: 13,
       load: async () => {
         const s = await snap('ports');
         return points(
@@ -2159,6 +2173,7 @@ export const GROUPS = [
       id: 'airports',
       name: 'Airports',
       color: '#b0c4ff',
+      zoomTo: 13,
       load: async () => {
         const s = await snap('airports');
         return points(
@@ -2180,6 +2195,7 @@ export const GROUPS = [
       id: 'delays',
       name: 'Airport delays (US)',
       color: '#ffc94d',
+      zoomTo: 12,
       note: 'Airports where flights are held or late, or that are closed, drawn as rings. From the US aviation authority (FAA)',
       key: [
         ['#ff5d5d', 'Flights held on the ground, or airport closed'],
@@ -2249,6 +2265,7 @@ export const GROUPS = [
       id: 'ships',
       name: 'Ships, live (northern Baltic)',
       color: '#3bce85',
+      zoomTo: 12,
       note: 'From Finland’s open ship data. No other free source lets web pages read ship positions, so other seas stay empty',
       every: 6e4,
       load: ships,
@@ -2257,6 +2274,7 @@ export const GROUPS = [
       id: 'planes',
       name: 'Aircraft, live',
       color: '#ff9ff3',
+      zoomTo: 10,
       note: 'Every aircraft in view that broadcasts its position. Asked for once in 45 seconds, and moved on by speed and heading in between',
       mixed: 4,
       key: HIGH,
@@ -2276,6 +2294,7 @@ export const GROUPS = [
       id: 'trains',
       name: 'Trains, live (US, Canada, Finland)',
       color: '#5ad1c4',
+      zoomTo: 13,
       note: 'Passenger trains of Amtrak, VIA Rail, Brightline and Finland. No other railway is asked',
       key: [
         ['#5ad1c4', 'On time, or up to 5 minutes late'],
@@ -2301,6 +2320,7 @@ export const GROUPS = [
       id: 'cityair',
       name: 'Air quality in cities',
       color: '#3f8f6b',
+      zoomTo: 11,
       note: 'Fine dust (PM2.5) in the large cities of every country at this hour, from a model. It fills the many places without sensors',
       key: AIR,
       every: 18e5,
@@ -2387,6 +2407,7 @@ export const GROUPS = [
       id: 'quakes',
       name: 'Earthquakes',
       color: '#f3813f',
+      zoomTo: 9,
       note: 'Magnitude 2.5 and up, last 7 days',
       every: 3e5,
       load: async () => {
@@ -2433,6 +2454,7 @@ export const GROUPS = [
       id: 'fires',
       name: 'Active fires',
       color: '#ff9f1c',
+      zoomTo: 13,
       note: 'Heat seen from orbit. From far away a warmth, with a dot for each strong fire',
       key: [
         ['#ffe08a', 'Under 10 MW, often a burning field'],
@@ -2511,6 +2533,7 @@ export const GROUPS = [
       id: 'cuts',
       name: 'Power cuts (US and England)',
       color: '#ffd21f',
+      zoomTo: 0,
       note: 'The larger the circle, the more customers. Only where the lists may be read: California, the US utilities in a federal collection, and the south-east of England with London',
       key: [
         ['#ff4f6d', '1,000 customers and more'],
@@ -2638,6 +2661,7 @@ export const GROUPS = [
       id: 'volc',
       name: 'Active volcanoes',
       color: '#f53f2d',
+      zoomTo: 11,
       note: 'This week’s report',
       load: async () => {
         const s = await snap('volcanoes');
@@ -2665,6 +2689,7 @@ export const GROUPS = [
       id: 'usvolc',
       name: 'Volcano alerts (US)',
       color: '#ffad33',
+      zoomTo: 11,
       note: 'US volcanoes above their normal level, drawn as rings. Most are in this week’s report too, so a ring can stand around a dot',
       key: [
         ['#ffe14d', 'Yellow, restless'],
@@ -2678,6 +2703,7 @@ export const GROUPS = [
       id: 'gdacs',
       name: 'Disaster alerts',
       color: '#ff9f2e',
+      zoomTo: 0,
       mixed: 3,
       marks: ['worst', 'bad', 'dot'],
       note: 'GDACS. Going on now or ended in the last 4 days',
@@ -2746,6 +2772,7 @@ export const GROUPS = [
       id: 'tv',
       name: 'Live news channels',
       color: '#d7e359',
+      zoomTo: 11,
       note: 'Click one to watch it',
       load: async () =>
         points(
@@ -2780,6 +2807,7 @@ export const GROUPS = [
       id: 'radio',
       name: 'Radio stations',
       color: '#c792ea',
+      zoomTo: 12,
       note: 'Click one to listen. From the Radio Browser, a list kept by volunteers, as far as a web page can play them',
       key: [
         ['#c792ea', 'Its own place', 'with a place of their own'],
@@ -2809,6 +2837,7 @@ export const GROUPS = [
       id: 'mil',
       name: 'Military aircraft',
       color: '#a3ff8f',
+      zoomTo: 10,
       note: 'Broadcasting their position',
       get every() {
         return hasRelay() ? pace(6e4) : 6e5;
@@ -2882,6 +2911,7 @@ export const GROUPS = [
       id: 'gdelt',
       name: 'World events in the news',
       color: '#ff8a80',
+      zoomTo: 0,
       note: 'Reports counted by a computer (GDELT), not confirmed events',
       key: [
         ['#ffd166', REPORT[14], 'about protests'],
@@ -2929,6 +2959,7 @@ export const GROUPS = [
       id: 'who',
       name: 'Disease outbreaks',
       color: '#e28bb8',
+      zoomTo: 0,
       note: 'WHO notices of the last 12 months, on the countries that the title or else the summary names',
       every: 36e5,
       load: async () => {
@@ -2953,6 +2984,7 @@ export const GROUPS = [
       id: 'ifrc',
       name: 'Red Cross appeals',
       color: '#ffb3b3',
+      zoomTo: 0,
       note: 'Appeals still open. Amounts are in Swiss francs (CHF)',
       every: 36e5,
       load: async () =>
@@ -2983,6 +3015,7 @@ export const GROUPS = [
       id: 'hpc',
       name: 'UN aid plans',
       color: '#958cde',
+      zoomTo: 0,
       note: 'Money asked for and received. Plans for several countries stand in each of them',
       every: 36e5,
       load: async () => {
@@ -3037,6 +3070,7 @@ export const GROUPS = [
       id: 'crimeareas',
       name: 'Places with open data',
       color: '#8fbfe8',
+      zoomTo: 11,
       note: 'Where officials publish reports that this page can read. No dot means no data, not no crime',
       load: async () => (await crime()).areas(),
     },

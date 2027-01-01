@@ -5,6 +5,7 @@ import { SLOW, browser, checks, context, open, serve } from './lib.mjs';
 import { kindsFor } from '../js/universe/hud/kinds.js';
 import { ANSWERS, EVERYDAY, answer, asNumber, key, plain, query, rate, slips } from '../js/universe/names.js';
 import { PLACES } from '../js/universe/look/places.js';
+import { registry } from '../js/universe/items.js';
 const { check, done } = checks('universe-search');
 
 /* ---- how names are compared ---- */
@@ -48,6 +49,61 @@ check(
     rate(query('m orion'), 'M Orionis') > 0 &&
     rate(query('tauri'), 'T Tauri') > 0,
 );
+/* ---- who comes first: things as the app has them, with how well known they are ---- */
+{
+  const items = registry(),
+    put = (id, rank, name, ...also) => ({ id, name, also, rank, kind: 'star' });
+  items.add([
+    put('puebla', 29.8, 'Puebla', 'Puebla, Mexico'),
+    put('hamlet', 4.5, 'Puebla, Mexico', 'Puebla, Mexico'),
+    put('mira', 61, 'Mira', 'Omicron Ceti'),
+    put('t', 20, 'T Ceti', 'HR 85'),
+    put('tau', 42, 'Tau Ceti', '52 Ceti'),
+    put('fo', 9, 'FO Ceti'),
+    put('betelgeuse', 85, 'Betelgeuse', 'Alpha Orionis'),
+    put('theta', 30, 'Theta¹ Orionis A'),
+    put('albireo', 55, 'Albireo', 'Beta¹ Cygni'),
+    put('61b', 40, '61 Cygni B'),
+    put('beta', 50, 'Beta Pictoris'),
+    put('planet', 62, 'Beta Pictoris b'),
+    put('bp', 15, 'B Persei'),
+    put('algol', 63, 'Algol', 'Beta Persei'),
+    put('tt', 30, 'T Tauri', 'HIP 20390'),
+    put('hind', 38, "Hind's Variable Nebula", 'T Tauri Nebula'),
+    put('u', 14, 'U Cephei'),
+    put('mu', 45, 'Mu Cephei'),
+    put('ep', 20, 'EP Eridani'),
+    put('epsilon', 72, 'Epsilon Eridani'),
+    put('keid', 40, 'Keid', 'Omicron² Eridani'),
+    put('m87', 70, 'M87', 'Virgo A'),
+    put('virgo', 60, 'Virgo'),
+  ]);
+  for (const [typed, ...want] of [
+    ['Puebla, Mexico', 'puebla', 'hamlet'],
+    ['Puebla', 'puebla'],
+    ['o Ceti', 'mira'], // without Greek letters
+    ['a Orionis', 'betelgeuse'],
+    ['b Cygni', 'albireo'],
+    ['b Cyg', 'albireo'],
+    ['b Pictoris', 'beta', 'planet'],
+    ['e Eridani', 'epsilon'],
+    ['o2 Eridani', 'keid'],
+    ['t Ceti', 't', 'tau'], // what has the Latin letter itself comes first
+    ['b Persei', 'bp', 'algol'],
+    ['U Cephei', 'u', 'mu'],
+    ['T Tauri', 'tt'],
+    ['EP Eridani', 'ep', 'epsilon'],
+    ['Algol A', 'algol'],
+    ['Virgo A', 'm87', 'virgo'],
+  ]) {
+    const got = (await items.search(typed, 5)).map(x => x.id);
+    check(
+      `"${typed}" gives ${want.join(', then ')}`,
+      want.every((id, i) => got[i] === id),
+      got,
+    );
+  }
+}
 check(
   'slips are counted',
   slips('andromida', 'andromeda', 2) === 1 && slips('sautrn', 'saturn', 2) === 1 && slips('abc', 'xyz', 1) > 1,
@@ -282,9 +338,19 @@ const WANT = {
     'R Leonis': 'star:48036',
     'G191-B2B': 'star:23692',
     'BD+60 2522': 'gaia:2014149897293278848',
+    'o Ceti': 'star:10826',
+    'e Eridani': 'star:16537',
+    'a Lyrae': 'star:91262',
+    'u Andromedae': 'star:7513',
+    'd Cephei': 'star:110991',
   },
   have = await first(Object.keys(WANT));
 for (const [w, id] of Object.entries(WANT)) check(`"${w}" gives ${id} first`, have[w]?.id === id, have[w]);
+// two towns of one name: the large one is called Puebla here, and only the small one needs its country
+for (const town of ['Puebla, Mexico', 'Kawasaki, Japan', 'Campinas, Brazil', 'Jodhpur, India']) {
+  const l = await uni(`return (await U.items.search(x, 2)).map(i => [i.name, i.rank])`, town);
+  check(`"${town}" gives the city first and then the village`, l[0]?.[0] === town.split(',')[0] && l[0][1] > l[1]?.[1] + 10, l);
+}
 const others = PLACES.flatMap(([, name, , , , , , also = []]) => also.map(w => [w, name])),
   missed = await uni(
     `const out = []; for (const [w, name] of x) if (!(await U.items.search(w, 3)).some(i => i.name === name)) out.push(w); return out;`,

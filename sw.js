@@ -209,6 +209,7 @@ const FILES = [
   'js/map/harbours.js',
   'js/map/hazards.js',
   'js/map/launch.js',
+  'js/map/look.js',
   'js/map/play.js',
   'js/map/aloft.js',
   'js/map/photos.js',

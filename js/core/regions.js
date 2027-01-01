@@ -129,6 +129,7 @@ Amami Ōshima|Islands||28.3|129.4|129.1|28.1|129.7|28.5
 Amapá|State|BR|1.4|-51.7|-54.8|-1.2|-49.9|4.4
 Amasya|Province|TR|40.6|35.8|35|40.2|36.5|41.1
 Amazon Delta|Delta||-0.8|-50.1|-52.7|-2.9|-47.5|1.3
+Amazon River/Rio Amazonas|River||-3.1|-59.9|-73.5|-4.4|-50|-1.6
 Amazon basin/Amazon|Basin||-7.7|-62.5|-78.8|-20.1|-46.2|4.8
 Amazonas|Department|CO|-1.3|-71.9|-74.4|-4.2|-69.4|0.1
 Amazonas|Department|PE|-5|-78|-78.8|-7|-77.2|-3
@@ -140,8 +141,10 @@ Amman|Province|JO|31.6|36.4|35.7|31.2|37.2|32
 Amoron'i Mania|Autonomous Province|MG|-20.5|46.8|45.8|-21|47.8|-19.9
 Ampara/Ampāra|District|LK|7.2|81.7|81|6.5|81.9|7.7
 Amsterdam and Saint-Paul Islands/Iles Saint-Paul et Nouvelle-Amsterdam|Region|TF|-37.9|77.5|77.5|-38.7|77.6|-37.8
+Amu Darya River/Amu Darya|River||37.4|66.1|58.3|36.7|72.7|44.4
 Amundsen Gulf|Sea||70.6|-122.6|-128|69.2|-117.2|72
 Amundsen Sea|Sea||-73.7|-106.6|-114.6|-75.4|-98.6|-72
+Amur River/Heilong Jiang/Heilongjiang River|River||50.2|127.6|121.4|47.7|140.7|53.6
 Amur|Region|RU|52.9|128.4|119.7|48.9|135|57
 Anabar|Region|NR|-0.5|166.9|166.9|-0.5|167|-0.5
 Anambra State/Anambra|State|NG|6.3|7|6.6|5.7|7.4|6.8
@@ -158,6 +161,7 @@ Andorra la Vella|Region|AD|42.5|1.5|1.5|42.5|1.6|42.5
 Androy|Autonomous Province|MG|-24.8|45.5|44.7|-25.6|46.2|-23.9
 Anetan|Region|NR|-0.5|166.9|166.9|-0.5|166.9|-0.5
 Ang Laren/Ngangla Ringeo|Lake||31.5|83.1|82.8|31.4|83.3|31.7
+Angara River/Angara|River|RU|56.3|101.8|93|51.9|104.9|59
 Angaur|Region|PW|6.9|134.2|134.1|6.9|134.2|6.9
 Angus|County|GB|56.7|-2.9|-3.4|56.5|-2.4|57
 Anhui|Province|CN|32|117.3|114.9|29.4|119.6|34.6
@@ -204,6 +208,7 @@ Aragon/Aragón|Region|ES|41.4|-0.7|-2.2|39.9|0.8|42.9
 Aragua|State|VE|10.2|-67.3|-67.9|9.4|-66.5|10.5
 Arakan Mountains|Mountains||19.3|94.2|93.3|17.2|95.1|21.3
 Ararat|Province|AM|39.9|44.7|44.4|39.7|45.1|40.2
+Aras River/Araxes|River||39.1|45.4|43.5|38.9|48.5|40.8
 Araucanía/La Araucanía|Region|CL|-38.7|-72.4|-74|-39.7|-70.8|-37.6
 Arauca|Department|CO|6.6|-70.9|-72.4|6|-69.4|7.1
 Archipelago of Saint Andréws/San Andrés y Providencia|Department|CO|12.5|-81.7|-81.7|12.5|-80.1|13.6
@@ -217,6 +222,7 @@ Argyll and Bute/Argyll|County|GB|56.1|-5.5|-7|55.3|-4.6|56.7
 Arica y Parinacota|Region|CL|-18.3|-69.7|-70.4|-19.2|-69|-17.5
 Arima|City|TT|10.6|-61.3|-61.3|10.6|-61.3|10.7
 Arizona|State|US|34.3|-111.9|-114.8|31.3|-109|37
+Arkansas River|River|US|36.1|-96|-106.4|33.8|-91.1|39.2
 Arkansas|State|US|34.8|-92.1|-94.6|33|-89.7|36.5
 Arkhangai/Arhangay|Province|MN|48|100.9|98.2|46.8|103.7|49.2
 Arkhangelsk/Arkhangel'sk|Region|RU|63.3|42|35.9|60.6|69|77
@@ -452,6 +458,7 @@ Blantyre|District|MW|-15.7|34.9|34.7|-16|35.1|-15.4
 Blekinge|County|SE|56.3|15.2|14.4|56|16.1|56.5
 Blida|Province|DZ|36.5|3|2.5|36.4|3.5|36.7
 Blowing Point|District|AI|18.2|-63.1|-63.1|18.2|-63.1|18.2
+Blue Nile River|River||11.8|34.4|32.5|9.8|38.5|15.6
 Blue Nile|State|SD|11.2|34.1|33.1|9.5|35.1|12.7
 Bluenose Lake|Lake||68.5|-119.7|-119.9|68.2|-119.5|68.8
 Boaco|Department|NI|12.5|-85.5|-86|12|-85|12.8
@@ -501,6 +508,7 @@ Bouïra/Bouira|Province|DZ|36.2|3.8|3.3|35.9|4.4|36.7
 Boyacá|Department|CO|5.7|-72.9|-74.7|4.7|-72|7
 Bragança|District|PT|41.5|-6.8|-7.4|41|-6.2|42
 Braga|District|PT|41.6|-8.3|-8.8|41.3|-7.8|41.8
+Brahmaputra River/Brahmaputra/Yarlung Tsangpo|River||26.2|91.7|82.4|23.5|95.5|30.4
 Brakna|Region|MR|17.1|-13.6|-14.9|16.1|-12.3|18.6
 Brandenburg|State|DE|52.8|12.9|11.3|51.3|14.8|53.5
 Braničevo/Branicevski|District|RS|44.5|21.5|21|44.1|22|44.8
@@ -680,6 +688,7 @@ Chandigarh|Union Territory|IN|30.7|76.8|76.7|30.7|76.8|30.8
 Changhua|County|TW|24|120.5|120.2|23.8|120.7|24.2
 Channel Islands of California|Islands||33.5|-119.4|-120.6|32.7|-118.3|34.2
 Chany/L. Chany|Lake||54.8|77.4|76.7|54.6|78|55.1
+Chao Phraya River/Chao Phraya|River|TH|15.2|100.1|100|13.5|100.6|15.7
 Chao/Chao Hu|Lake||31.6|117.6|117.3|31.4|117.9|31.7
 Chaouia-Ouardigha/Chaouia - Ouardigha|Region|MA|33.1|-7.1|-8.1|32.3|-6|33.8
 Chapala/Lago de Chapala|Lake||20.2|-103|-103.4|20.1|-102.7|20.3
@@ -763,10 +772,11 @@ Collines|Department|BJ|8|2.2|1.6|7.4|2.7|8.8
 Colombo/Kŏḷamba|District|LK|6.9|80|79.8|6.7|80.2|7
 Colonia|Department|UY|-34.2|-57.7|-58.4|-34.5|-56.9|-33.8
 Colorado Plateau|Plateau||37.2|-110.3|-114|33.6|-106.7|40.8
+Colorado River|River||36.1|-112.1|-115.2|32|-105.8|40.4
 Colorado|State|US|39|-105.5|-109|37|-102|41
 Columbia Mountains|Mountains||51.8|-119.5|-123.9|47.8|-115.2|55.8
 Columbia Plateau|Plateau||45.1|-116.3|-121.5|42.1|-111.2|48.1
-Columbia River|River||46.2|-123.6|-124.1|46.1|-123.2|46.3
+Columbia River|River||45.6|-121.2|-124.1|45.6|-115.9|52.1
 Colville Lake|Lake||67.2|-126|-126.2|67.1|-125.7|67.3
 Colón|Department|HN|15.8|-85.7|-86.4|15.1|-85|16
 Colón|Province|PA|9.2|-80|-80.9|8.6|-79.1|9.6
@@ -777,6 +787,7 @@ Comoé/Comoe|Department|CI|6.8|-3.5|-3.8|5.8|-3.1|7.3
 Comoé/Komoé|Province|BF|10.2|-4.4|-5.1|9.6|-3.7|10.9
 Conakry|Administrative Zone|GN|9.5|-13.7|-13.7|9.5|-13.6|9.6
 Concepción|Department|PY|-22.8|-57.1|-58|-23.5|-56.1|-22.1
+Congo River|River||0.1|18.2|13.2|-11.7|27.1|2.2
 Congo basin|Basin||-1.1|21.5|12|-11.8|31|9.5
 Connecticut|State|US|41.6|-72.8|-73.7|41|-71.8|42.1
 Constance/Bodensee|Lake||47.6|9.4|9.1|47.5|9.7|47.8
@@ -852,11 +863,14 @@ Dalou Mountains|Mountains||28|106.1|103.9|26.4|108.3|29.6
 Damascus|Province|SY|33.5|36.3|36.2|33.5|36.4|33.6
 Damietta/Dumyat|Governorate|EG|31.4|31.7|31.5|31.2|32.1|31.5
 Danube Delta|Delta||45.1|29.2|28.7|44.7|29.7|45.4
+Danube River/Danube/Donau|River||44.8|20.5|8.2|43.7|29.7|49
 Dar es Salaam/Dar-Es-Salaam|Region|TZ|-6.9|39.3|39|-7.2|39.6|-6.6
 Daraa/Dar\`a|Province|SY|32.9|36.2|35.8|32.4|36.6|33.3
 Darién|Province|PA|7.9|-77.7|-78.5|7.2|-77.2|9.1
 Darkhan-Uul/Darhan-Uul|Municipality|MN|49.4|106.3|105.8|49.1|106.8|49.8
+Darling River|River|AU|-31.6|143.4|141.9|-34.1|147.4|-29.9
 Dasht-e Lut|Desert||31.7|58.1|56.3|29.8|59.9|33.7
+Daugava River/Western Dvina|River||55.9|26.5|24.1|55.1|32.3|57.1
 Dauphin Quarter/Dauphin|Quarter|LC|14|-60.9|-60.9|14|-60.9|14.1
 Davis Strait|Sea||65.1|-57|-69.3|60.2|-44.7|70
 Daykundi|Province|AF|33.8|66.3|65.2|33.1|67.4|34.4
@@ -866,6 +880,7 @@ Debub|Region|ER|14.9|39|38.2|14.4|39.7|15.2
 Deccan Plateau|Plateau||16.3|77.7|74.2|12.5|81.3|20.1
 Dedza|District|MW|-14.2|34.2|33.6|-14.6|34.7|-13.9
 Deir ez-Zor/Dayr Az Zawr|Province|SY|35.1|40.3|39.2|34.1|41.3|36.5
+Delaware River|River|US|40.2|-74.8|-75.4|39.6|-74.6|42.4
 Delaware|State|US|38.9|-75.4|-75.8|38.5|-75|39.8
 Delhi|Union Territory|IN|28.7|77.1|76.8|28.4|77.3|28.9
 Delta Amacuro|State|VE|8.8|-61.6|-62.6|7.8|-59.8|10.1
@@ -902,6 +917,8 @@ Diyala|Province|IQ|34|45.1|44.2|33|46|35.1
 Diyarbakır/Diyarbakir|Province|TR|38|40.3|39.1|37.4|41.4|38.7
 Djelfa|Province|DZ|34.2|3.7|2.3|32.8|5.1|35.8
 Djibouti|City|DJ|11.6|43|42.9|11.5|43.2|11.6
+Dnieper River/Dnieper/Dnipro River|River||48.5|35.1|30|46.6|35.2|55.9
+Dniester River/Dniester|River||48.4|27.8|22.8|46.1|30.5|49.6
 Dnipropetrovsk/Dnipropetrovs'k|Region|UA|48.6|35|33|47.5|36.9|49.2
 Doboj|Region|BA|44.9|18.1|17.7|44.6|18.8|45.1
 Dobrich|Province|BG|43.7|27.9|27.2|43.4|28.6|44
@@ -912,7 +929,9 @@ Domagnano|Region|SM|43.9|12.5|12.4|43.9|12.5|44
 Dome A|Plateau||-80.4|77.4|74.7|-83.1|80.1|-77.7
 Dome C|Plateau||-75.1|123.4|120.7|-77.8|126.1|-72.4
 Dome F|Plateau||-77.3|39.7|37|-80|42.4|-74.6
+Don River|River|RU|50.4|40.1|38.3|47.1|44|54.1
 Donegal|County|IE|54.9|-8|-8.8|54.5|-6.9|55.4
+Donets River/Seversky Donets/Siverskyi Donets|River||49|38.5|36.4|47.6|40.9|51
 Donetsk/Donets'k|Region|UA|48.1|37.8|36.5|46.9|39.1|49.2
 Donga|Department|BJ|9.3|1.8|1.3|8.5|2.2|10
 Dornod|Province|MN|48.8|114.3|112.1|46.3|119.9|50.3
@@ -920,10 +939,13 @@ Dornogovi|Province|MN|44.4|109.8|107.7|42.4|112|47
 Dorset|County|GB|50.8|-2.3|-2.9|50.5|-1.7|51.1
 Dosso|Department|NE|12.8|3.6|2.5|11.7|4.6|14.7
 Doukkala Abda/Doukkala - Abda|Region|MA|32.4|-8.7|-9.5|31.7|-8|33.5
+Douro River/Douro/Duero River|River||41.5|-5.7|-8.6|41|-2.4|42
 Dowa|District|MW|-13.6|33.9|33.4|-13.8|34.3|-13.2
 Drake Passage|Sea||-58.5|-65|-70|-62.5|-56|-55.5
 Drakensberg|Mountains||-29.3|28.8|23.5|-33.5|32.3|-22.4
+Drava River|River||45.6|18.7|12.3|45.5|18.9|46.8
 Drenthe|Province|NL|52.9|6.6|6.1|52.6|7.1|53.2
+Drina River/Drina|River||44.3|19.1|18.8|43.3|19.6|44.9
 Duarte|Province|DO|19.2|-70|-70.4|19|-69.7|19.5
 Dubawnt Lake|Lake||63.1|-101.4|-102.2|62.7|-100.6|63.5
 Dublin|County|IE|53.4|-6.3|-6.4|53.3|-6.1|53.4
@@ -972,6 +994,7 @@ Eastern|Province|SL|8.3|-10.9|-11.6|7.3|-10.3|9.1
 Eastern|Province|ZM|-13.8|31.8|30|-15|33.5|-11.6
 Eastern|Region|GH|6.4|-0.5|-1.2|5.7|0.3|7.2
 Ebonyi State/Ebonyi|State|NG|6.3|8|7.5|5.7|8.4|6.8
+Ebro River/Ebro|River|ES|41.7|-0.9|-4.3|40.7|0.9|43
 Eckerö|Region|AX|60.2|19.6|19.5|60.1|19.7|60.3
 Edirne|Province|TR|41|26.5|26|40.6|26.9|42
 Edo State/Edo|State|NG|6.5|5.8|5|5.7|6.7|7.6
@@ -988,6 +1011,7 @@ El Seibo/El Seybo|Province|DO|18.8|-69.1|-69.3|18.5|-68.8|19.1
 El Tarf|Province|DZ|36.7|8.1|7.6|36.4|8.6|37
 Elazığ/Elazig|Province|TR|38.6|39.4|38.3|38.3|40.4|39.2
 Elbasan|County|AL|41|20.1|19.7|40.7|20.6|41.4
+Elbe River/Elbe/Labe|River||51.9|12.7|8.7|50|15.9|53.5
 Elburz Mountains|Mountains||36.5|51.8|48.2|35.4|55.1|37.9
 Ellesmere Island|Island||79.7|-76.4|-91.7|76.2|-61.2|83.1
 Ellsworth Land|Region||-75.9|-91.5|-103.2|-80|-79.7|-71.8
@@ -1030,6 +1054,7 @@ Essex|County|GB|51.8|0.6|0|51.4|1.3|52.1
 Estelí|Department|NI|13.2|-86.4|-86.7|12.8|-86.1|13.4
 Estuaire|Province|GA|0.3|10.1|9.3|-0.6|11|1.1
 Ethiopian Highlands|Mountains||11.1|38.7|34|4.1|43.4|18
+Euphrates River/Euphrates|River||35.3|40.2|37.8|30.9|47.5|40.2
 Europe|Continent||53|28.4|-9.5|34.9|66.4|71.1
 Ewa|Region|NR|-0.5|166.9|166.9|-0.5|166.9|-0.5
 Extremadura|Region|ES|39.2|-6.1|-7.6|37.9|-4.7|40.5
@@ -1082,6 +1107,7 @@ Francisco Morazán|Department|HN|14.3|-87.2|-87.6|13.7|-86.7|15
 Francistown|City|BW|-21.2|27.5|27.4|-21.2|27.6|-21.1
 Franz Josef Land|Islands||80.8|55.2|44.6|79.5|65.8|82.2
 Fraser Plateau|Plateau||53.3|-123.9|-127.3|51|-120.5|55.6
+Fraser River|River|CA|52.1|-122.3|-123|49.1|-118.3|54.3
 Free Hanseatic Bremen/Bremen|State|DE|53.1|8.7|8.5|53|9|53.6
 Free State/Free|Province|ZA|-28.6|26.5|24.3|-30.7|29.8|-26.7
 French Guiana/Guyane française|Region|FR|3.9|-53.1|-54.6|2.1|-51.6|5.7
@@ -1118,12 +1144,14 @@ Gampaha|District|LK|7.1|80|79.8|6.9|80.2|7.3
 Gamprin|Region|LI|47.2|9.5|9.5|47.2|9.5|47.2
 Gandaki Zone/Gandaki|District|NP|28.3|84.3|83.4|27.8|85.2|28.9
 Ganges Delta|Delta||23|89.5|87.5|21.6|91.5|24.4
+Ganges River/Ganges/River Ganges/Ganga|River||25.3|83|78|22|90.4|30.9
 Gangwon|Province|KR|37.8|128.2|127|36.6|129.5|38.6
 Gansu|Province|CN|38.7|100.7|92.8|32.6|108.7|42.8
 Ganzourgou|Province|BF|12.2|-0.8|-1.1|11.8|-0.4|12.7
 Gaoual Prefecture/Gaoual|Prefecture|GN|11.7|-13.4|-14|11.1|-12.7|12.3
 Gaoyou/Gaoyou Hu|Lake||32.9|119.2|118.9|32.7|119.4|33.2
 Gao|Region|ML|16.4|1.3|-1.7|14.9|4.2|19
+Garonne River/Garonne|River||44.2|0.6|-0.6|42.6|1.4|45
 Gasa|District|BT|28.1|89.9|89.4|27.7|90.6|28.4
 Gash-Barka/Gash Barka|Region|ER|15|37.6|36.4|14.1|38.8|16.4
 Gaspé Peninsula|Peninsula||48.6|-65.7|-67.2|48|-64.2|49.3
@@ -1167,6 +1195,7 @@ Gloucestershire|County|GB|51.8|-2.1|-2.7|51.4|-1.6|52.1
 Gnagna|Province|BF|12.9|0.1|-0.4|12.2|0.6|13.6
 Goa|State|IN|15.3|74|73.7|14.9|74.3|15.8
 Gobi Desert|Desert||42.8|106.1|94.5|37.8|117.7|47.8
+Godavari River/Godavari|River|IN|18.8|79.5|73.7|16.3|82.3|20
 Gods Lake|Lake||54.6|-94.2|-94.8|54.4|-93.6|54.8
 Goiás|State|BR|-15.9|-49.6|-53.2|-19.5|-45.9|-12.4
 Golestan|Province|IR|37.3|55|53.7|36.5|56.3|38.1
@@ -1232,6 +1261,7 @@ Grodno|Region|BY|53.5|25.1|23.5|52.7|26.7|55
 Groningen|Province|NL|53.3|6.7|6.2|52.8|7.2|53.6
 Gros Islet Quarter/Gros Islet|Quarter|LC|14.1|-60.9|-61|14|-60.9|14.1
 Guadalcanal|Province|SB|-9.6|160.2|159.6|-9.9|160.8|-9.2
+Guadalquivir River/Guadalquivir|River|ES|37.9|-4.8|-6.2|36.9|-2.8|38.2
 Guadeloupe|Region|FR|16.2|-61.7|-61.8|15.8|-61|16.5
 Guainía|Department|CO|2.7|-68.9|-70.9|1.2|-66.9|4
 Guairá|Department|PY|-25.8|-56.1|-56.7|-26.2|-55.6|-25.6
@@ -1336,6 +1366,7 @@ Hebei|Province|CN|38.5|115.3|113.4|36.1|119.9|42.6
 Hedmark|County|NO|61.5|11.3|9.7|59.9|12.9|62.7
 Heilongjiang|Province|CN|46.8|128|121.2|43.4|134.8|53.6
 Hejaz Mountains|Mountains||25.7|37.7|35.4|22.6|40|28.9
+Helmand River|River||31.6|64.3|61.6|30.2|68.5|34.6
 Helmand/Hilmand|Province|AF|30.9|64|62.6|29.4|65.4|33.4
 Henan|Province|CN|33.9|113.5|110.3|31.4|116.6|36.4
 Herat/Hirat|Province|AF|34.2|62.5|60.5|32.8|64.5|35.6
@@ -1387,6 +1418,7 @@ Huancavelica|Department|PE|-13.1|-75|-75.8|-14.1|-74.3|-12
 Huanuco/Huánuco|Department|PE|-9.6|-75.9|-77.3|-10.4|-74.5|-8.4
 Hubei|Province|CN|31|112.3|108.4|29.1|116.1|33.3
 Hudson Bay|Sea||60.4|-85.7|-95|54.7|-76.5|66
+Hudson River|River|US|41.7|-73.9|-74.2|40.7|-73.6|44.1
 Hudson Strait|Sea||62.6|-72.9|-81|60.3|-64.7|64.8
 Huehuetenango|Department|GT|15.6|-91.6|-92.1|15.2|-91|16.1
 Huila|Department|CO|2.7|-75.5|-76.6|1.6|-74.5|3.8
@@ -1424,6 +1456,7 @@ Indian Ocean|Sea||-25.1|92.8|19.6|-60.5|166.1|10.4
 Indiana|State|US|39.9|-86.1|-88.1|37.8|-84.8|41.8
 Indo-Gangetic Plain|Plain||26.1|84|76.6|21.7|91.3|30.5
 Indus River Delta|Delta||24.4|67.8|67.2|23.7|68.4|25
+Indus River/Indus|River||31.8|71|67.5|23.9|79.7|35.8
 Ingrid Christensen Coast|Coast||-70.9|77|72.5|-74|81.4|-67.8
 Inhambane|Province|MZ|-21.7|35.5|33.1|-24.9|35.6|-21
 Inner Mongolia/Inner Mongol|Autonomous Region|CN|41.6|111.6|97.2|37.4|126.1|53.3
@@ -1439,6 +1472,8 @@ Iringa|Region|TZ|-7.8|35.5|33.8|-9|37|-6.9
 Irish Sea|Sea||53.3|-4.7|-6.6|51.7|-2.7|55
 Irkutsk|Region|RU|56.8|106|95.7|51.1|119.1|64.3
 Irrawaddy Delta|Delta||16.8|95.3|94.2|15.7|96.4|17.8
+Irrawaddy River/Irrawaddy/Ayeyarwady River|River|MM|22|96|94.7|16|97.5|25.7
+Irtysh River/Irtysh|River||55|73.4|68.1|47|90.3|61.1
 Isabela Island|Islands||-0.4|-91.2|-91.6|-1|-90.8|0.2
 Isabel|Province|SB|-8.4|159.6|158.2|-8.6|159.9|-7.4
 Isfahan/Esfahan|Province|IR|33|52.4|49.5|30.8|55.4|34.5
@@ -1503,6 +1538,7 @@ Johnston Atoll|Region|UM|16.7|-169.5|-169.5|16.7|-169.5|16.8
 Johor|State|MY|2|103.4|102.5|1.3|104.3|2.9
 Jomala|Region|AX|60.1|19.9|19.7|60.1|20.1|60.2
 Jonglei|State|SS|7.2|32.6|30.2|5.8|35|9.5
+Jordan River/River Jordan|River||32.3|35.6|35.4|31.2|35.9|33.6
 Jowzjan/Jawzjan|Province|AF|36.9|66|65.1|35.9|66.6|37.6
 Jufra/Al Jufrah|Municipality|LY|27.9|17.3|14.4|26|19.2|29.9
 Jujuy|Province|AR|-23.2|-65.7|-67.3|-24.6|-64.2|-21.8
@@ -1536,6 +1572,7 @@ Kalmar|County|SE|57.3|16.1|15.4|56.2|17.1|58.1
 Kaluga|Region|RU|54.2|35.3|33.4|53.3|37.3|55.3
 Kalutara/Kaḷutara|District|LK|6.6|80.1|79.9|6.3|80.4|6.8
 Kam/Kâmpóng Spœ|Province|KH|11.5|104.3|103.8|11.1|104.8|12.1
+Kama River|River|RU|58|56.2|49.4|55.2|56.7|60.5
 Kamchatka Krai/Kamchatka|Region|RU|56.5|160.2|155.6|50.9|174.5|64.9
 Kamchatka Peninsula|Peninsula||56.8|161|155.6|51|166.3|62.6
 Kampong Cham/Kâmpóng Cham|Province|KH|12.1|105.6|104.8|11.6|106.4|12.5
@@ -1680,6 +1717,7 @@ Kola|Peninsula||67.7|36.9|32.5|66.1|41.4|69.3
 Kolda|Region|SN|13|-14.4|-15.4|12.6|-13.4|13.6
 Kolubara/Kolubarski|District|RS|44.3|19.9|19.4|44.1|20.4|44.6
 Kolyma Lowland|Plain||68.9|154.7|149.8|66.8|159.7|71.1
+Kolyma River/Kolyma|River|RU|65.5|151.3|145.2|61.4|160.8|68.8
 Kolyma mountains|Mountains||62.9|159.5|154.5|60.7|164.5|65.1
 Komi Republic/Komi|Republic|RU|64.1|55.8|45.4|59.2|66.2|68.4
 Komondjari|Province|BF|12.7|0.8|0.2|12.3|1.3|13.1
@@ -1714,6 +1752,7 @@ Krasnodar Krai/Krasnodar|Territory|RU|45.8|39.5|36.6|43.4|41.7|46.9
 Krasnoyarsk Krai/Krasnoyarsk|Territory|RU|65.6|95.2|76.1|51.8|113.9|81.3
 Krasnoye/Ozero Krasnoye|Lake||64.6|174.5|174.2|64.4|174.8|64.7
 Kratié/Krâchéh|Province|KH|12.7|106.2|105.6|11.9|106.8|13.4
+Krishna River|River|IN|16.5|80.6|73.8|15.9|80.9|18
 Kronoberg|County|SE|56.8|14.6|13.3|56.4|15.8|57.2
 Kuala Lumpur|Federal Territory|MY|3.1|101.7|101.6|3|101.8|3.2
 Kubenskoe/Ozero Kubenskoye|Lake||59.7|39.4|39.1|59.5|39.8|59.9
@@ -1728,6 +1767,7 @@ Kunar|Province|AF|34.9|71.1|70.6|34.5|71.6|35.5
 Kunduz|Province|AF|36.9|68.7|68|36.3|69.3|37.3
 Kunene|Region|NA|-19.9|14|11.7|-21.2|16.7|-17
 Kunlun Mountains|Mountains||36.4|88.7|78|35.1|99.5|37.7
+Kura River|River||41.7|44.8|42.4|39.4|49.4|42.1
 Kurdistan/Kordestan|Province|IR|35.6|46.9|45.5|34.7|48.2|36.5
 Kurgan|Region|RU|55.4|65.4|62|54.2|68.7|56.8
 Kuril Islands|Islands||47.3|151|145.2|43.4|156.7|51.2
@@ -1914,6 +1954,7 @@ Leizhou Peninsula|Peninsula||20.9|110.1|109.7|20.3|110.5|21.5
 Lemland|Region|AX|60|20.1|20|60|20.2|60.1
 Lempira|Department|HN|14.4|-88.6|-89|14|-88.3|14.9
 Lena Delta|Delta||72.9|126.4|123.3|72.1|129.4|73.8
+Lena River|River|RU|62|129.9|105.1|53.8|130.1|73
 Leningrad|Region|RU|60|32.8|26.9|58.4|35.7|61.3
 Leribe|District|LS|-28.9|28.2|27.6|-29.3|28.8|-28.7
 Lesser Antilles|Islands||13.7|-60.6|-70.4|9.9|-59.2|19.2
@@ -1942,6 +1983,7 @@ Limburg|Province|BE|51|5.4|5|50.7|5.9|51.3
 Limburg|Province|NL|51.2|5.9|5.6|50.7|6.2|51.8
 Limerick|City|IE|52.6|-8.6|-8.7|52.6|-8.6|52.7
 Limerick|County|IE|52.5|-8.8|-9.4|52.3|-8.2|52.8
+Limpopo River|River||-22.2|30|27|-25.2|33.7|-22.1
 Limpopo|Province|ZA|-23.6|29.1|26.4|-25.4|31.9|-22.1
 Limón|Province|CR|9.7|-83.1|-83.9|9.1|-82.6|10.9
 Lincolnshire|County|GB|53.2|-0.3|-0.9|52.6|0.4|53.7
@@ -1950,6 +1992,7 @@ Line Islands|Islands||-3.3|-156.3|-162.8|-13.3|-149.7|6.7
 Lipetsk|Region|RU|52.7|39.2|37.7|51.9|40.7|53.6
 Liquiçá/Liquica|District|TL|-8.7|125.3|125.1|-8.8|125.5|-8.6
 Lisbon/Lisboa|District|PT|39|-9.1|-9.5|38.7|-8.8|39.3
+Litani River/Litani|River|LB|33.6|35.7|35.2|33.2|36.2|34.1
 Litoral|Province|GQ|1.3|9.8|9.3|0.9|10.3|2.3
 Littoral|Department|BJ|6.4|2.4|2.4|6.3|2.5|6.4
 Littoral|Province|CM|4.2|10.1|9.3|3.3|11.1|5.4
@@ -1964,6 +2007,7 @@ Lofa|County|LR|8.1|-9.9|-10.6|7.2|-9.4|8.6
 Logar|Province|AF|34.1|69.3|68.7|33.6|69.9|34.4
 Logone Occidental|Prefecture|TD|8.8|15.9|15.3|8.3|16.6|9.2
 Logone Oriental|Prefecture|TD|8.1|16.2|15.2|7.5|17.2|9.1
+Loire River|River|FR|47.4|0.7|-2.2|44.8|4.3|47.9
 Loja|Province|EC|-4.2|-79.8|-80.5|-4.8|-79.1|-3.3
 Lola Prefecture/Lola|Prefecture|GN|7.9|-8.3|-8.6|7.5|-8.1|8.2
 Lombardy/Lombardia|Region|IT|45.7|10|8.5|44.7|11.4|46.6
@@ -2025,9 +2069,11 @@ Macau|Region|MO|22.1|113.6|113.5|22.1|113.6|22.2
 Macenta Prefecture/Macenta|Prefecture|GN|8.5|-9.3|-9.9|7.8|-8.9|9.1
 Machinga|District|MW|-15|35.5|35.2|-15.3|35.9|-14.5
 Mackenzie Mountains|Mountains||62.6|-130.3|-137.4|59.3|-123.2|65.9
+Mackenzie River|River|CA|65.3|-126.8|-135.6|61|-113.7|69.3
 Macquarie Island|Region|AU|-54.6|158.9|158.8|-54.8|159|-54.5
 Madaba|Province|JO|31.6|35.7|35.5|31.4|35.9|31.8
 Madang|Province|PG|-5.1|145.1|144|-6|147.2|-4
+Madeira River|River||-8.8|-63.9|-65.5|-10.4|-58.7|-3.3
 Madeira|Autonomous Region|PT|32.7|-16.9|-17.3|30|-15.9|33.1
 Madhya Pradesh|State|IN|22.9|78.4|74|21.1|82.8|26.9
 Madinat ash Shamal/Madinat ach Shamal|Municipality|QA|26|51.2|50.9|25.8|51.4|26.2
@@ -2038,6 +2084,7 @@ Maekel|Region|ER|15.3|39.1|38.8|15.2|39.3|15.6
 Mafeteng|District|LS|-29.8|27.7|27|-30|28.3|-29.5
 Mafraq|Province|JO|32.2|37.6|35.9|31.7|39.3|33.4
 Magadan/Maga Buryatdan|Region|RU|62.6|153.8|144.7|58.8|163.5|66.4
+Magdalena River|River|CO|7.1|-73.9|-76.5|1.9|-73.8|11.1
 Magdalena|Department|CO|10.4|-74.3|-74.9|8.9|-73.6|11.4
 Magellan and the Chilean Antarctic/Magallanes y Antártica Chilena|Region|CL|-53.5|-71.4|-75.7|-55.9|-66.4|-48.6
 Magway|Division|MM|19.6|94.9|93.9|18.4|95.9|22.7
@@ -2112,6 +2159,7 @@ Marie Byrd Land|Region||-79|-130.8|-158.5|-84.8|-103.1|-73.3
 Mariehamn|Region|AX|60.1|19.9|19.9|60|20|60.1
 Marijampolė/Marijampoles|County|LT|54.7|23.2|22.6|54.2|23.8|55.1
 Maritime|Region|TG|6.4|1.2|0.7|6.1|1.8|6.9
+Maritsa River/Evros River|River||41.7|26.5|23.7|40.7|26.6|42.3
 Marj/Al Marj|Municipality|LY|32.2|21|20.3|31|21.7|32.8
 Markazi|Province|IR|34.6|50|48.9|33.5|51|35.7
 Marlborough/Marlborough District|Unitary Authority|NZ|-41.6|173.7|172.7|-42.5|174.4|-40.7
@@ -2172,6 +2220,7 @@ Meghalaya|State|IN|25.5|91.3|89.8|25|92.8|26.1
 Mehedinți/Mehedinti|County|RO|44.6|22.9|22|44.1|23.5|45.1
 Meknès-Tafilalet/Meknès - Tafilalet|Region|MA|31.8|-4.8|-6.4|30.2|-3.2|34.3
 Mekong Delta|Delta||10.3|106|105.2|9.4|107.1|11
+Mekong River/Mekong/Lancang River|River||18|102.6|96.9|10|106.1|32
 Melaka|State|MY|2.3|102.3|102|2.1|102.6|2.5
 Melaky|Autonomous Province|MG|-17.6|44.9|43.9|-19.3|46|-16.2
 Melanesia|Islands||-13.4|154.2|125.2|-29.9|183.2|3.2
@@ -2188,6 +2237,7 @@ Merseyside|County|GB|53.5|-2.9|-3.1|53.3|-2.6|53.7
 Mersin|Province|TR|36.7|33.8|32.6|36|35.1|37.4
 Mesopotamia|Region||34|42.8|38.1|30.9|47.5|37.1
 Meta|Department|CO|3.5|-73|-74.9|1.6|-71.1|4.9
+Meuse River/Maas River|River||50.6|5.6|4.2|48|6.2|51.8
 Mexican Plateau|Plateau||25.8|-104.2|-108.8|19.9|-99.5|31.8
 Mexico/Distrito Federal|Federal District|MX|19.3|-99.1|-99.3|19.1|-98.9|19.6
 Međimurje/Medimurska|County|HR|46.4|16.5|16.2|46.3|16.9|46.5
@@ -2222,7 +2272,9 @@ Misiones|Department|PY|-27|-57.1|-57.7|-27.5|-56.5|-26.4
 Misiones|Province|AR|-27.1|-54.8|-56|-28.1|-53.7|-25.5
 Misrata/Misratah|Municipality|LY|32.2|15|13.4|29.4|16.5|32.4
 Mississippi River Delta|Delta||29.2|-89.4|-89.8|29|-89|29.5
+Mississippi River|River|US|35.1|-90.1|-95.3|28.9|-89|47.5
 Mississippi|State|US|32.9|-89.7|-91.7|30.2|-88.1|35
+Missouri River|River|US|41.3|-95.9|-112|38.5|-90.1|48.2
 Missouri|State|US|38.5|-92.4|-95.8|36|-89.1|40.6
 Mitiaro|Region|CK|-19.8|-157.7|-157.7|-19.9|-157.7|-19.8
 Mitumba Mountains|Mountains||-1.4|29.2|28|-5.5|31.4|2.7
@@ -2276,6 +2328,8 @@ Mouhoun/Mou Houn|Province|BF|12.3|-3.4|-4|11.7|-2.8|12.7
 Mount Athos/Ayion Oros|Autonomous Monastic State|GR|40.3|24.2|24|40.1|24.4|40.4
 Mount Lebanon|Province|LB|33.9|35.7|35.4|33.5|36|34.2
 Mouth of the Amazon|River||-1.1|-51.2|-52.7|-2|-49.7|-0.2
+Mouth of the Columbia River|River||46.2|-123.6|-124.1|46.1|-123.2|46.3
+Mouth of the Yangtze|River||31.6|121.4|120|30.9|121.9|32.1
 Moxico|Province|AO|-13.3|21|17.9|-16.2|24.1|-10.6
 Moyen-Cavally/Cavally|Department|CI|6|-7.8|-8.6|5.6|-7|7
 Moyen-Chari|Prefecture|TD|9.1|18.5|17.3|8|19.9|10.6
@@ -2296,6 +2350,7 @@ Murcia|Region|ES|38.1|-1.5|-2.3|37.4|-0.7|38.8
 Mureș/Mures|County|RO|46.6|24.6|24|46.1|25.3|47.1
 Murmansk|Region|RU|68|34.3|28.4|66.1|41.4|70
 Murqub/Al Marqab|Municipality|LY|32.5|14.1|13.2|31.9|14.8|32.8
+Murray River|River|AU|-34.2|142.2|139.3|-37|148.2|-34
 Murray–Darling basin|Basin||-30.6|145.2|138.8|-36.9|151.5|-24.2
 Murzuq Desert|Desert||24.7|13.3|11.7|23.4|14.8|26.1
 Murzuq|Municipality|LY|25|15.3|11.3|21.9|19.2|27.1
@@ -2346,6 +2401,7 @@ Napo|Province|EC|-0.6|-77.7|-78.4|-1.2|-77|0
 Nara Prefecture/Nara|Prefecture|JP|34.3|135.9|135.5|33.8|136.2|34.8
 Narayani Zone/Narayani|Administrative Zone|NP|27.4|84.7|83.9|26.7|85.5|27.9
 Nariño|Department|CO|1.6|-78|-79|0.3|-76.8|2.7
+Narmada River|River|IN|22.3|76.2|73.1|21.8|81.6|23.1
 Naryn|Region|KG|41.3|76|73.7|40.3|78.2|42.5
 Nasarawa State/Nasarawa/Nassarawa|State|NG|8.5|8.3|6.9|7.8|9.6|9.3
 Navarre/Foral de Navarra|Region|ES|42.6|-1.6|-2.5|41.9|-0.7|43.3
@@ -2365,6 +2421,7 @@ Nerpichye/Ozero Nerpich'ye|Lake||69.3|160.1|159.8|69.2|160.5|69.4
 Nettilling Lake|Lake||66.5|-70.3|-71.4|66|-69.2|67
 Neuchâtel|Canton|CH|47|6.8|6.4|46.8|7.1|47.2
 Neuquén|Province|AR|-38.4|-70|-72|-41.1|-68|-36.1
+Neva River/Neva|River|RU|59.9|30.5|30.2|59.8|31.4|60.2
 Nevada|State|US|39.4|-117|-120|35|-114|42
 Nevşehir/Nevsehir|Province|TR|38.7|34.6|34.2|38.3|35.1|39.4
 New Britain|Islands||-5.5|151.5|148.3|-6.3|152.4|-4.1
@@ -2404,9 +2461,11 @@ Nicobar Islands|Islands||7.9|93.4|92.4|6.3|94.3|9.5
 Nicosia|District|CY|35|33|32.6|34.9|33.5|35.2
 Nidwalden|Canton|CH|46.9|8.4|8.2|46.8|8.6|47
 Niger Delta|Delta||5.2|6.1|4.7|4.3|7.6|6.2
+Niger River|River||13.5|2.1|-10.8|4.4|6.8|17.1
 Niger State/Niger|State|NG|10|5.5|3.6|8.2|7.3|11.3
 Niigata Prefecture/Niigata|Prefecture|JP|37.5|139|137.6|36.7|139.9|38.5
 Nile Delta|Delta||30.8|30.9|29.8|30.1|32.1|31.6
+Nile River/Nile|River||21.8|31.3|30.2|-0.9|34|31.5
 Nimba|County|LR|6.9|-8.7|-9.2|5.8|-8.3|7.7
 Nimruz/Nimroz|Province|AF|30.8|62.2|60.8|29.4|63.6|32.3
 Nineveh/Ninawa|Province|IQ|35.9|42.7|41.2|34.9|44.3|37.1
@@ -2539,12 +2598,14 @@ O'Higgins/Libertador General Bernardo O'Higgins|Region|CL|-34.5|-71.1|-72.1|-35|
 Oahu|Islands||21.5|-158|-158.3|21.3|-157.6|21.7
 Oates Land|Coast||-70.3|157.9|153.6|-72.3|162.3|-68.3
 Oaxaca|State|MX|16.9|-96.2|-98.6|15.7|-93.9|18.7
+Ob River|River|RU|61.1|68.8|65|52.3|85.1|66.8
 Obock|Region|DJ|12.3|43|42.7|11.8|43.4|12.7
 Obwalden|Canton|CH|46.9|8.2|8|46.8|8.5|47
 Occitania/Occitanie|Region|FR|43.7|2.3|-0.3|42.3|4.8|45
 Ocotepeque|Department|HN|14.5|-89|-89.4|14.2|-88.7|14.7
 October Revolution Island|Island||79.5|96.7|93.1|78.8|100.3|80.2
 Oddar Meanchey/Otdar Mean Chey|Province|KH|14.2|103.5|103|13.9|104.1|14.4
+Oder River/Oder/Odra|River||52.3|14.6|14.1|49.6|18.4|53.6
 Odesa/Odessa|Region|UA|46|29.8|28.2|45.2|31.3|48.2
 Odisha|State|IN|20.6|84.4|81.4|17.8|87.5|22.6
 Oe-Cusse Ambeno/Ambeno|District|TL|-9.3|124.2|124|-9.5|124.5|-9.2
@@ -2555,6 +2616,7 @@ Ogooué-Lolo|Province|GA|-1|12.5|11.5|-1.9|13.6|0.3
 Ogooué-Maritime|Province|GA|-0.7|9|8.7|-2.7|10.6|-0.3
 Ogun State/Ogun|State|NG|7|3.3|2.7|6.3|4.6|8
 Ohangwena|Region|NA|-17.6|16.8|15.6|-17.9|18|-17.4
+Ohio River|River|US|38.3|-85.8|-89.2|37|-80|40.7
 Ohio|State|US|40.1|-82.7|-84.8|38.4|-80.5|42.3
 Oio|Region|GW|12.3|-15.3|-15.8|11.9|-14.8|12.7
 Okayama Prefecture/Okayama|Prefecture|JP|34.9|133.8|133.3|34.4|134.4|35.3
@@ -2573,6 +2635,7 @@ Oneida Lake|Lake||43.2|-75.9|-76.1|43.2|-75.7|43.3
 Ontario|Province|CA|50.5|-84.8|-95.2|41.7|-74.3|56.9
 Opole Voivodeship/Opole|Province|PL|50.5|17.8|16.9|50|18.7|51.2
 Oppland|County|NO|61.6|9.2|7.3|60.2|11.2|62.4
+Orange River|River||-28.5|21.2|16.5|-30.7|29.1|-28
 Orange Walk|District|BZ|17.7|-88.9|-89.2|17.3|-88.3|18.2
 Oran|Province|DZ|35.5|-0.6|-1.1|35.3|-0.1|35.9
 Ordino|Region|AD|42.6|1.5|1.5|42.6|1.6|42.6
@@ -2583,6 +2646,7 @@ Orellana|Province|EC|-0.9|-76.4|-77.6|-1.5|-75.2|0
 Orenburg|Region|RU|51.5|56.2|50.8|50.5|61.7|54.4
 Orientale|Province|CD|2.4|26.8|22.3|-2.1|31.3|5.4
 Oriental|Region|MA|33.6|-2.5|-4|31.7|-1|35.4
+Orinoco River/Orinoco|River||8.2|-63.5|-67.9|2.1|-61.1|9.7
 Orkhon/Orhon|Municipality|MN|49|104.3|104|48.9|104.6|49.1
 Orkney Islands/Orkney|County|GB|59|-3.2|-3.4|58.7|-2.4|59.4
 Oro/Northern|Province|PG|-9.1|148.2|147|-10|149.5|-8
@@ -2648,8 +2712,10 @@ Paphos|District|CY|34.9|32.5|32.3|34.7|32.8|35.2
 Papua|Province|ID|-4.1|138.7|134.2|-9.1|141|-0.6
 Paracel Islands|Region|CN|15.8|111.2|111.2|15.8|112.7|16.9
 Paraguarí|Department|PY|-26|-57.1|-57.7|-26.6|-56.6|-25.4
+Paraguay River|River||-25.3|-57.7|-58.7|-27.3|-56|-14.3
 Paramaribo|District|SR|5.8|-55.2|-55.2|5.8|-55.1|5.9
 Paramushir|Islands||50.4|155.7|155.2|50|156.2|50.8
+Paraná River/Rio Paraná|River||-27.4|-55.9|-60.8|-34|-50.5|-19
 Paraná|State|BR|-24.7|-51.3|-54.6|-26.7|-48|-22.5
 Para|District|SR|5.5|-55.3|-56|5|-54.6|5.7
 Paraíba|State|BR|-7.3|-36.3|-38.7|-8.3|-34.8|-6
@@ -2715,6 +2781,7 @@ Plateau|Department|BJ|7.2|2.6|2.4|6.5|2.8|7.7
 Pleven|Province|BG|43.5|24.6|24|43.2|25.3|43.8
 Plovdiv|Province|BG|42.3|24.8|24.4|41.8|25.3|42.8
 Plzeň-/Plzeňský|Region|CZ|49.6|13.2|12.4|48.9|13.8|50.1
+Po River|River|IT|45.1|9.7|7.1|44.6|12.5|45.2
 Po/Po Hu|Lake||30.2|116.4|116.3|30.1|116.5|30.2
 Podkarpackie Voivodeship/Podkarpackie/Subcarpathian|Province|PL|49.9|22.4|21.2|49|23.7|50.8
 Podlaskie Voivodeship/Podlaskie/Podlachian|Province|PL|53.3|22.7|21.5|52.3|23.9|54.4
@@ -2744,6 +2811,7 @@ Porto|District|PT|41.2|-8.3|-8.8|41|-7.9|41.5
 Portuguesa|State|VE|9.2|-69.4|-70.2|8.1|-68.6|9.8
 Posavina Canton/Posavina|Canton|BA|45.1|18.3|18.1|44.8|18.8|45.2
 Potaro-Siparuni|Region|GY|4.9|-59.2|-60.2|4|-58.3|5.7
+Potomac River|River|US|39|-77.2|-79.6|37.9|-77.1|39.7
 Potosí|Department|BO|-20.9|-66.8|-68.8|-22.9|-64.7|-17.9
 Powys|County|GB|52.3|-3.4|-3.9|51.8|-3|52.9
 Poyang/Poyang Hu|Lake||29.2|116.3|116|28.8|116.7|29.8
@@ -2869,13 +2937,16 @@ Republic of North Ossetia-Alania/North Ossetia-Alania/North Ossetia|Republic|RU|
 Republic of Tatarstan/Tatarstan|Republic|RU|55.4|50.7|47.2|54|54.2|56.7
 Retalhuleu|Department|GT|14.4|-91.8|-92.2|14.1|-91.5|14.7
 Reykjavík|Region|IS|64.1|-21.9|-22.1|64|-21.6|64.3
+Rhine River/Rhine/Rhein|River||50.4|7.6|4.1|46.6|9.6|51.9
 Rhineland-Palatinate/Rheinland-Pfalz|State|DE|49.9|7.4|6.1|49|8.5|50.9
 Rhode Island|State|US|41.6|-71.5|-71.9|41.1|-71.1|42
+Rhône River|River||44.9|4.9|4.4|43.5|8.4|46.6
 Riau Islands/Kepulauan Riau|Province|ID|-0.1|104.6|103.3|-0.7|109.1|4.8
 Riau|Province|ID|0.4|101.7|100.1|-1.1|103.8|2.6
 Rif Dimashq|Province|SY|33.5|37.1|35.8|32.7|38.3|34.2
 Rift Valley|Province|KE|1.2|36|34|-3.2|38.1|5
 Rikkavesi|Lake||62.9|29.6|29.4|62.7|29.8|63.1
+Rio Grande River/Rio Bravo del Norte|River||29.6|-104.4|-107.4|25.8|-97.1|37.8
 Rio Grande do Norte|State|BR|-5.7|-36.5|-38.6|-7|-35|-4.8
 Rio Grande do Sul|State|BR|-29.7|-53.7|-57.6|-33.7|-49.7|-27.1
 Rio de Janeiro|State|BR|-22.4|-43.1|-44.9|-23.4|-41|-20.8
@@ -2884,6 +2955,7 @@ Rivas|Department|NI|11.4|-85.8|-86.2|10.9|-84.9|11.7
 River Cess|County|LR|5.8|-9.4|-9.7|5.3|-9.1|6.4
 River Gee|County|LR|5.3|-7.9|-8.4|4.8|-7.4|5.5
 River Nile|State|SD|17.6|33.8|31.9|15.9|35.7|22
+River Thames/Thames/Thames River|River|GB|51.5|-0.1|-2.1|51.4|0.4|51.8
 Rivera|Department|UY|-31.5|-55.3|-56.2|-32.1|-54.5|-30.8
 Riverina|Region||-34.6|146|143.2|-36.1|148.8|-33
 Rivers State/Rivers|State|NG|5|6.8|6.4|4.3|7.6|5.7
@@ -3021,6 +3093,7 @@ Salt Range|Mountains||32.6|72.5|71.3|32.2|73.8|33.1
 Salta|Province|AR|-25|-64.5|-68.6|-26.4|-62.3|-22
 Salton Sea|Lake||33.3|-115.8|-116.1|33.1|-115.6|33.5
 Salto|Department|UY|-31.4|-57|-58.1|-31.9|-56|-30.8
+Salween River/Salween/Thanlwin River/Nu River|River||19.1|97.5|91.5|16.6|99.1|31.9
 Salzburg|State|AT|47.3|13|12.1|47|13.9|48
 Samangan|Province|AF|36.1|67.7|66.8|35.4|68.5|36.6
 Samaná|Province|DO|19.3|-69.5|-69.8|19|-69.2|19.4
@@ -3099,6 +3172,7 @@ Satakunta|Region|FI|61.5|22.1|21.3|60.9|23|62.3
 Satpura Range|Mountains||22|77.4|74.9|21.1|80|23
 Satu Mare|County|RO|47.7|22.9|22.2|47.3|23.6|48.1
 Satupa'itea|Region|WS|-13.6|-172.6|-172.7|-13.8|-172.3|-13.6
+Sava River|River||45.1|18|15.2|44.6|20.5|46
 Savai'i|Islands||-13.6|-172.5|-172.8|-13.8|-172.2|-13.5
 Savanes|Department|CI|9.8|-5.4|-6.9|8.5|-3.8|10.7
 Savanes|Region|TG|10.5|0.4|-0.2|9.9|1|11.1
@@ -3127,6 +3201,7 @@ Sea of Galilee|Lake||32.8|35.6|35.5|32.7|35.6|32.9
 Sea of Japan|Sea||43.1|135.3|128.3|34.3|142.2|51.9
 Sea of Okhotsk|Sea||51.5|147.2|137.2|43.3|157.1|59.8
 Sea of the Hebrides|Sea||56.6|-6.4|-8.2|54.6|-4.6|58.6
+Seine River/Seine|River|FR|48.9|2.3|0.1|47.5|4.7|49.5
 Sejong|Special self-governing city|KR|36.5|127.2|127.1|36.4|127.4|36.7
 Sekong/Xékong|Province|LA|15.6|107|106.3|15|107.7|16.2
 Selangor|State|MY|3.3|101.4|100.8|2.6|102|3.9
@@ -3136,6 +3211,7 @@ Selva|Region||-5.3|-72.8|-77.7|-12.9|-67.9|2.3
 Selwyn Mountains|Mountains||62|-128.8|-134.2|59.5|-123.4|64.6
 Semnan|Province|IR|35.4|54.4|51.8|34.3|57.1|37.4
 Seneca Lake|Lake||42.6|-76.9|-77|42.4|-76.9|42.9
+Senegal River|River||16.2|-13.5|-16.5|13.8|-10.9|16.7
 Sennar|Region|SD|13.2|34.3|32.8|11.9|35.7|14.1
 Seoul|Capital Metropolitan City|KR|37.5|127|126.8|37.4|127.2|37.7
 Seram Island|Island||-3.3|129.4|127.9|-3.9|130.9|-2.8
@@ -3229,6 +3305,7 @@ Sliven|Province|BG|42.7|26.2|25.8|42.2|26.7|43
 Smith's Parish/Smith's|Region|BM|32.3|-64.7|-64.7|32.3|-64.7|32.3
 Smolensk|Region|RU|54.7|33.1|30.8|53.4|35.4|56.1
 Smolyan|Province|BG|41.7|24.6|24.1|41.3|25.2|41.9
+Snake River|River|US|43.6|-116.9|-119.1|42.5|-110.6|46.7
 Snares Islands/The Snares|Region|NZ|-48|166.6|166.6|-48.1|166.6|-48
 Sobradinho/Represa de Sobradinho|Lake||-10.1|-42.1|-43.2|-11.3|-40.8|-9
 Sofala|Province|MZ|-18.8|34.9|33.4|-21.3|36.2|-16.8
@@ -3301,6 +3378,7 @@ South/Sud|Province|NC|-22|166.3|165.1|-22.7|167.6|-21.3
 Southampton|Region|BM|32.3|-64.8|-64.9|32.2|-64.8|32.3
 Southeast Sulawesi/Sulawesi Tenggara|Province|ID|-4.1|122.1|120.9|-6|124.1|-2.9
 Southern Alps/Kā Tiritiri o te Moana|Mountains||-43.7|170|166.8|-46|173.3|-41.4
+Southern Bug River/Southern Bug/Pivdennyi Buh|River||47.8|31.1|26.5|46.9|31.8|49.6
 Southern Cook Islands|Islands||-19.9|-160.4|-163.8|-22.3|-157.1|-17.5
 Southern Denmark/Syddanmark|Region|DK|55.3|9.1|8.1|54.7|11|55.9
 Southern Highlands|Province|PG|-6.4|143.4|142.2|-6.8|144.7|-5
@@ -3328,6 +3406,7 @@ Sredinny Range|Mountains||57|160.4|156.9|53.4|164|60.7
 Srem/Sremski|District|RS|45|19.7|19|44.6|20.4|45.2
 St. Gallen/Sankt Gallen|Canton|CH|47.2|9.2|8.8|46.9|9.7|47.5
 St. George/City of Saint George|Region|BM|32.4|-64.7|-64.7|32.4|-64.7|32.4
+St. Lawrence River/Saint Lawrence River|River||46.8|-71.2|-76.5|44.1|-67|49.3
 Staffordshire|County|GB|52.8|-2|-2.5|52.4|-1.6|53.2
 Stann Creek|District|BZ|16.8|-88.5|-88.8|16.5|-88.2|17.1
 Stanovoy Highlands/Stanovoy Upland|Plateau||56.8|112.4|108.3|53.7|116.4|59.9
@@ -3365,15 +3444,18 @@ Surrey|County|GB|51.3|-0.4|-0.8|51.1|0.1|51.5
 Surxondaryo/Surkhandarya|Region|UZ|38|67.4|66.5|37.2|68.4|39
 Suss-Massa-Draa/Souss - Massa - Draâ|Region|MA|30.7|-7.7|-10.4|29.1|-4.8|32
 Sussex|County|GB|50.9|0|-1|50.7|0.9|51.2
+Sutlej River/Sutlej|River||31|74.5|71|29.4|81.4|31.8
 Svalbard|Territory|NO|78.8|18.1|10.5|74.3|33.6|80.8
 Svay Rieng|Province|KH|11|105.9|105.6|10.8|106.2|11.6
 Sverdlovsk|Region|RU|58.9|61.7|57.2|56.1|66.2|62
 Swains Island/Swain's Island|Region|AS|-11.1|-171.1|-171.1|-11.1|-171.1|-11.1
 Sylhet|Division|BD|24.6|91.7|90.9|24|92.5|25.2
+Syr Darya River/Syr Darya|River||44.9|65.5|60.9|40.2|70.4|46.1
 Syrian Desert|Desert||32.3|40.2|36.9|30.5|43.5|34.1
 Syunik|Province|AM|39.2|46.2|45.7|38.9|46.6|39.9
 Syvash|Lake||45.9|34.7|33.7|45.3|35.4|46.3
 Sánchez Ramírez|Province|DO|19|-70.2|-70.4|18.9|-69.9|19.2
+São Francisco River|River|BR|-9.4|-40.5|-45.4|-19.1|-36.4|-8.5
 São Paulo|State|BR|-22.2|-48.5|-53.2|-25.3|-44.2|-19.8
 São Tomé|Region|ST|0.2|6.6|6.5|0|6.8|0.4
 Sédhiou|Region|SN|12.9|-15.6|-16|12.4|-15.1|13.4
@@ -3396,6 +3478,7 @@ Tadla-Azilal/Tadla - Azilal|Region|MA|32.2|-6.4|-7.3|31.4|-5.4|32.8
 Tafea|Province|VU|-18.8|169.1|169|-20.3|169.9|-18.6
 Tafilah|Province|JO|30.8|35.6|35.3|30.6|36|31
 Tagant|Region|MR|18.6|-10.3|-12.7|17.1|-8|19.7
+Tagus River/Tagus/Tejo River/Tajo River|River||39.7|-7.6|-9.3|39.1|-1.6|40.9
 Tahiti|Islands||-17.7|-149.4|-149.6|-17.9|-149.1|-17.5
 Tahoua|Department|NE|15.6|5.3|3.9|13.6|6.7|18.6
 Tai/Tai Hu|Lake||31.2|120.3|119.9|30.9|120.6|31.5
@@ -3458,6 +3541,7 @@ Telšiai|County|LT|56|22.1|21.5|55.6|22.7|56.4
 Temburong|District|BN|4.6|115.2|115|4.3|115.4|4.9
 Temotu|Province|SB|-10.7|165.9|165.7|-12.3|168.8|-9.8
 Tengiz/Tengiz Köli|Lake||50.4|68.9|68.7|50.2|69.6|50.7
+Tennessee River|River|US|34.8|-87.6|-88.6|34.4|-84|37.1
 Tennessee|State|US|35.8|-86.3|-90.3|35|-81.7|36.7
 Terengganu|State|MY|4.9|103|102.4|3.9|103.5|5.9
 Ternopil/Ternopil'|Region|UA|49.5|25.5|24.7|48.5|26.4|50.3
@@ -3481,6 +3565,7 @@ Thyolo|District|MW|-16.1|35.1|34.9|-16.4|35.3|-15.9
 Tian Shan|Mountains||42.3|81.9|73|39.7|95.2|44.2
 Tianjin|Municipality|CN|39.4|117.3|116.7|38.6|118|40.3
 Tiaret|Province|DZ|34.9|1.6|0.5|34.1|2.6|35.7
+Tiber River/Tiber/Tevere|River|IT|41.9|12.5|12|41.7|12.6|43.8
 Tibesti Mountains|Mountains||21.8|17.8|15.7|19.5|19.9|24.1
 Tibesti|Prefecture|TD|21.5|16.6|15|17.1|18.9|23.4
 Tibet/Xizang|Autonomous Region|CN|31.5|88.4|78.4|27.3|99.1|36.5
@@ -3489,6 +3574,7 @@ Ticino|Canton|CH|46.4|8.8|8.4|45.8|9.2|46.6
 Tierra del Fuego|Island||-54.2|-68.7|-72.2|-55.9|-65.2|-52.5
 Tierra del Fuego|National Territory|AR|-54.4|-67.5|-68.7|-55.1|-63.8|-52.6
 Tigray|Administrative State|ET|14.1|38.2|36.4|12.3|40|14.9
+Tigris River/Tigris|River||34.6|43.7|39.2|31|47.5|38.5
 Tikchik Lakes|Lake||60|-158.7|-159.2|59.2|-158.2|60.3
 Tillabéri|Department|NE|13.9|2.2|0.2|11.9|4.3|15.7
 Timiș/Timis|County|RO|45.6|21.4|20.2|45.2|22.5|46.2
@@ -3502,6 +3588,7 @@ Tipperary/South Tipperary|County|IE|52.4|-7.8|-8.4|52.2|-7.4|52.7
 Tirana/Tiranë|County|AL|41.1|19.8|19.4|41|20.2|41.5
 Tiris Zemmour|Region|MR|24.3|-9|-13.2|21.4|-4.8|27.3
 Tissemsilt|Province|DZ|35.7|1.8|1.2|35.5|2.3|36
+Tisza River/Tisza/Tisa River|River||46.3|20.1|20|45.1|24.9|48.4
 Titicaca/Lago Titicaca|Lake||-15.9|-69.3|-70|-16.6|-68.6|-15.3
 Tizi Ouzou|Province|DZ|36.7|4.2|3.7|36.5|4.6|36.9
 Tlaxcala|State|MX|19.4|-98.2|-98.7|19.1|-97.6|19.7
@@ -3570,6 +3657,7 @@ Tula|Region|RU|54.1|37.4|35.9|53|38.9|54.8
 Tulcea|County|RO|45|28.6|28|44.7|29.7|45.5
 Tumba/Lac Tumba|Lake||-0.8|18|17.8|-1|18.1|-0.7
 Tumbes|Department|PE|-3.9|-80.6|-81.1|-4.2|-80.2|-3.4
+Tumen River|River||42.6|129.8|128.2|42|130.7|43
 Tunapuna-Piarco Regional Corporation/Tunapuna/Piarco|Region|TT|10.7|-61.3|-61.4|10.6|-61.2|10.8
 Tunceli|Province|TR|39.2|39.6|38.7|38.8|40.6|39.6
 Tungurahua|Province|EC|-1.3|-78.5|-78.9|-1.5|-78.1|-1
@@ -3619,7 +3707,9 @@ Upper Takutu-Upper Essequibo|Region|GY|2.7|-59|-60|1.2|-57.9|4.5
 Upper West|Region|GH|10.4|-2.1|-2.9|9.7|-1.4|11
 Uppsala|County|SE|60.2|17.8|16.8|59.4|18.6|60.6
 Ural Mountains|Mountains||59.2|59.5|56.2|51.6|66.9|68.4
+Ural River|River||51.2|51.4|51.1|46.9|59.4|54.7
 Uri|Canton|CH|46.8|8.6|8.4|46.5|8.9|47
+Uruguay River|River||-31.4|-58|-58.2|-34|-49.7|-27.1
 Uruzgan/Urozgan|Province|AF|32.8|66.1|65.2|32.3|67|33.3
 Ustyurt Plateau|Plateau||44|55.3|53.2|42.7|57.4|45.3
 Usulután|Department|SV|13.4|-88.5|-88.8|13.2|-88.1|13.7
@@ -3695,12 +3785,14 @@ Virovitica-Podravina/Viroviticko-Podravska|County|HR|45.7|17.6|17.1|45.5|18.1|46
 Viscount Melville Sound|Sea||73.9|-110.1|-115.4|72.5|-104.9|75.2
 Viseu|District|PT|40.8|-7.8|-8.4|40.3|-7.3|41.2
 Vistula Lagoon/Kaliningradskiy Zaliv|Lake||54.5|19.8|19.3|54.3|20.4|54.7
+Vistula River/Vistula/Wisła|River|PL|52.2|21|18.1|49.6|22|54.4
 Vitebsk|Region|BY|55.3|28.7|26.2|54.2|31.2|56.2
 Viti Levu|Islands||-17.8|178|177.3|-18.3|178.7|-17.3
 Vladimir|Region|RU|55.9|40.6|38.3|55.1|42.9|56.8
 Vlasenica|Region|BA|44.2|19.1|18.7|43.9|19.6|44.6
 Vlorë|County|AL|40.2|19.8|19.3|39.6|20.3|40.7
 Volga Delta|Delta||46.1|48.2|47.5|45.5|48.9|46.8
+Volga River/Volga|River|RU|53.2|50.1|32.6|45.8|50.2|58.3
 Volgograd|Region|RU|49.5|44.4|41.2|47.4|47.4|51.2
 Vologda|Region|RU|59.6|40.9|34.7|58.5|47.1|61.6
 Volta|Region|GH|7.3|0.4|-0.4|5.8|1.2|8.8
@@ -3778,6 +3870,7 @@ West/Ouest|Province|CM|5.4|10.6|9.9|4.9|11.3|6.3
 Western Area/Western|Province|SL|8.3|-13.1|-13.3|8.2|-12.9|8.5
 Western Australia|State|AU|-25.8|121.6|112.9|-35.1|129|-13.7
 Western Bahr el Ghazal|State|SS|7.3|26.4|24.1|6.6|28.6|10.4
+Western Bug River/Western Bug/Bug River|River||52.1|23.6|20.7|49.9|25|52.7
 Western Cape|Province|ZA|-33.5|21|17.8|-34.8|24.2|-30.5
 Western Desert|Desert||27.6|29|25.1|24.8|32.9|30.3
 Western District/Western|Region|AS|-14.3|-170.8|-170.8|-14.4|-170.7|-14.3
@@ -3801,6 +3894,7 @@ Westmeath|County|IE|53.5|-7.5|-8|53.3|-6.9|53.8
 Westmoreland|Parish|JM|18.3|-78.1|-78.4|18.1|-77.9|18.3
 Wexford|County|IE|52.4|-6.6|-7|52.1|-6.2|52.8
 Wheeler Lake|Lake||34.7|-87.3|-87.7|34.6|-86.9|34.9
+White Nile River|River||12.5|32.8|30.2|3.6|32.8|15.6
 White Nile|State|SD|13.6|32.4|31.5|12|33.2|15.2
 White Sea|Sea||65.5|38|31.9|63.8|44.5|68.7
 Wholdaia Lake|Lake||60.7|-104.1|-104.6|60.3|-103.6|61
@@ -3824,6 +3918,7 @@ Xorazm/Khorezm|Region|UZ|41.2|61.2|60|40.5|62.4|42
 Yablonoi Mountains|Mountains||54.1|116.2|111.1|49.4|121.4|58.9
 Yagha|Province|BF|13.3|0.7|0.1|12.9|1.3|13.9
 Yalova|Province|TR|40.6|29.2|28.8|40.5|29.4|40.7
+Yalu River/Amnok River|River||40.1|124.4|124.4|40.1|128.3|41.9
 Yamagata Prefecture/Yamagata|Prefecture|JP|38.4|140.1|139.5|37.7|140.6|39.1
 Yamaguchi Prefecture/Yamaguchi|Prefecture|JP|34.2|131.6|130.9|33.8|132.5|34.7
 Yamal Peninsula|Peninsula||69.8|70.1|66.6|66.5|73.6|73
@@ -3831,8 +3926,9 @@ Yamalo-Nenets Autonomous Okrug/Yamalo-Nenets/Yamal-Nenets|Autonomous Province|RU
 Yamanashi Prefecture/Yamanashi|Prefecture|JP|35.6|138.6|138.2|35.2|139.1|36
 Yambol|Province|BG|42.3|26.6|26.1|41.9|27.1|42.7
 Yamdrok/Yamzho Yumco|Lake||29|90.7|90.4|28.8|91|29.2
+Yamuna River/Yamuna|River|IN|27.2|78|77.1|25.3|81.9|30.9
 Yangon|Division|MM|17.1|96.1|95.7|16.3|96.8|17.8
-Yangtze|River||31.6|121.4|120|30.9|121.9|32.1
+Yangtze River/Yangtze/Chang Jiang/Yangzi River|River|CN|30.6|114.3|90.8|26|121.9|34.8
 Yap State/Yap|Region|FM|9.6|138.1|138.1|9.4|140.5|9.8
 Yaracuy|State|VE|10.3|-68.7|-69.2|9.9|-68.3|10.7
 Yaren|Region|NR|-0.5|166.9|166.9|-0.6|166.9|-0.5
@@ -3843,8 +3939,10 @@ Yarroto Vtoroe/Ozero Yarroto Vtoroye|Lake||68|71.2|70.9|68|71.4|68.1
 Yatenga|Province|BF|13.7|-2.3|-2.9|13|-1.7|14.1
 Yathkyed Lake|Lake||62.7|-97.9|-98.5|62.4|-97.3|63
 Yazd|Province|IR|32.7|55.5|52.8|29.8|58.2|35.2
+Yellow River/Huang He/Huanghe River|River|CN|40.5|109.8|96.2|33.3|119.2|40.9
 Yellow Sea|Sea||36|123.1|119.2|32|127|40
 Yellowstone Lake|Lake||44.4|-110.4|-110.6|44.3|-110.2|44.6
+Yenisei River/Yenisei/Yenisey|River|RU|61.6|90|83.2|51.6|94.5|70.1
 Yerevan/Erevan|City|AM|40.1|44.5|44.4|40.1|44.6|40.2
 Yilan|County|TW|24.6|121.6|121.3|24.3|122|25
 Yin Mountains|Mountains||41.6|108.7|105.7|40.8|111.7|42.4
@@ -3858,6 +3956,7 @@ Yucatan Peninsula|Peninsula||18.8|-89.4|-91.9|15.9|-86.8|21.6
 Yucatán|State|MX|20.7|-89|-90.4|19.7|-87.5|21.6
 Yukon Flats|Plain||66.5|-146|-149.6|65.5|-142.4|67.5
 Yukon Plateau|Plateau||62.3|-136.6|-140.1|60.4|-133.2|64.2
+Yukon River|River||64.7|-156|-164.9|61.6|-134.9|66.6
 Yukon|Territory|CA|63.6|-135.7|-141|60|-123.8|69.7
 Yungas|Region||-14|-66.1|-68.9|-16.2|-63.3|-11.9
 Yunlin|County|TW|23.7|120.4|120.1|23.5|120.7|23.8
@@ -3876,6 +3975,7 @@ Zaire|Province|AO|-6.8|13.6|12.3|-7.8|15|-5.8
 Zaječar/Zajecarski|District|RS|43.7|22.2|21.6|43.3|22.7|44.2
 Zakarpattia/Transcarpathia|Region|UA|48.4|23.4|22.1|47.9|24.6|49.1
 Zambezi Delta|Delta||-18.5|36.2|35.7|-18.9|36.7|-18.1
+Zambezi River|River||-17.9|25.8|22.5|-18.8|36.5|-11.1
 Zambezi/Caprivi|Region|NA|-17.8|23.1|21|-18.5|25.3|-17.5
 Zambezia|Province|MZ|-16.4|37.1|35.1|-18.9|39.1|-15
 Zamfara State/Zamfara|State|NG|12|6.1|5|10.9|7.2|13.2

@@ -314,6 +314,40 @@ await together(
             post('coast', 'High wind in Fresno', 'https://warn.example/alerts/?state=CA'),
             post('coast', 'Flood watch for San Diego', 'https://warn.example/alerts/?state=CA'),
           ]),
+          // short ones, and ones that differ in nothing but the number of a flaw, an exit or a flight
+          ...Object.fromEntries(
+            Object.entries({
+              fires: ['Fire in Fresno', 'Fire in San Diego', 'https://news.example/fires'],
+              quakes: ['Earthquake in Chile', 'Earthquake in Peru', 'https://news.example/quake'],
+              strong: ['M 4.1 earthquake near Ridgecrest', 'M 3.2 earthquake near Ridgecrest', 'https://quakes.example/latest'],
+              flaws: [
+                'CISA adds CVE-2026-1111 to its list of exploited flaws',
+                'CISA adds CVE-2026-2222 to its list of exploited flaws',
+                'https://go.example/Z3Q',
+              ],
+              exits: ['A7 closed between exits 12 and 13', 'A7 closed between exits 31 and 32', 'https://roads.example/a7'],
+              flights: ['Flight 12 to Oslo is late', 'Flight 14 to Oslo is late', 'https://air.example/board'],
+              streets: ['Road closed: Main Street', 'Road closed: High Street', 'https://police.example/news'],
+              counties: [
+                'Flood Warning for Kern County',
+                'Flood Warning for Kern and Inyo County',
+                'https://warn.example/alerts/?state=CA',
+              ],
+              gangs: [
+                'Acme (acme.example) was hit by Gang',
+                'Kite Corp (kite.example) was hit by Gang',
+                'https://leaks.example/group/gang',
+              ],
+              // and one article each
+              one_story: ['Fire at Notre Dame', 'Cathedral of Paris burns', 'https://news.example/story/48213377'],
+              one_short: ['Fire at Notre Dame', 'Cathedral of Paris burns', 'https://short.example/x7Kq2'],
+              one_decimal: ['Inflation at 3.5 percent', 'Inflation at 3.9 percent', 'https://news.example/inflation'],
+              one_slip: ['Bridge colapse in Springfield', 'Bridge collapse in Springfield', 'https://news.example/news'],
+              one_more: ['HUGE FIRE IN PORTO', 'HUGE FIRE IN PORTO UNDER CONTROL', 'https://news.example/news'],
+              one_toll: ['Ferry sinks off Greece, 3 dead', 'Ferry sinks off Greece, 5 dead', 'https://news.example/latest'],
+              one_toll_ja: ['地震 熊本 3人 死亡', '地震 熊本 5人 死亡 確認', 'https://news.example/world'],
+            }).map(([k, [a, b, link]]) => [k, names([post('x', a, link), post('x', b, link)])]),
+          ),
           // an article that its paper posts once more when there is more to say
           update: names([
             post('paper', 'Bridge collapse in Springfield kills 3', 'https://news.example/bridge'),
@@ -362,6 +396,10 @@ await together(
       check('two warnings without a word in common are two rows', groups.unlike.length === 2, groups.unlike);
       check('so are two victims that only differ in their web address', groups.claims.length === 2, groups.claims);
       check('and warnings in a script without capitals', groups.kana.length === 2, groups.kana);
+      for (const k of ['fires', 'quakes', 'strong', 'flaws', 'exits', 'flights', 'streets', 'counties', 'gangs'])
+        check(`two reports about different things are two rows: ${k}`, groups[k].length === 2, groups[k]);
+      for (const k of Object.keys(groups).filter(k => k.startsWith('one_')))
+        check(`one article in two wordings is one row: ${k.slice(4)}`, groups[k].length === 1, groups[k]);
       check('an article that is posted once more with other numbers is one row', groups.update.length === 1, groups.update);
       check('also when its second headline says it in other words', groups.study.length === 1, groups.study);
       check('an article that its paper names twice is still one row', groups.again.join() === 'paper+paper+reader', groups.again);

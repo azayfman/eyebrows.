@@ -276,8 +276,10 @@ export function searchTerms(
   left = oneWord(left).replace(
     /(?<![\p{L}\p{N}.])[\p{L}\p{N}](?:[.,:/-][\p{L}\p{N}])+(?![\p{L}\p{N}]|[.,:/-][\p{L}\p{N}])\.?/gu,
     p => {
-      const say = p.replace(/\.$/, '');
-      out.push({ say, test: x => wordsIn(x).text.includes(plainText(say)) });
+      const say = p.replace(/\.$/, ''),
+        // "A.I" without its last dot is still AI
+        short = /^\p{L}(\.\p{L})+$/u.test(say) && say.replaceAll('.', '').toUpperCase();
+      out.push({ say, test: x => wordsIn(x).text.includes(plainText(say)) || (!!short && wordsIn(x).caps.has(short)) });
       return ' ';
     },
   );

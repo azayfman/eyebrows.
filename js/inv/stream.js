@@ -5,6 +5,7 @@ import { get as kept, put } from '../core/store.js';
 import * as G from './model.js';
 import { posts, postCounts, newsAbout, hashtag, TONGUES } from './lookups.js';
 import { short } from './ask.js';
+import { oneOff } from './kinds.js';
 import { reveal, fileName, silent, waitingFor } from './results.js';
 /* The two tabs that search for a word: in public posts, and in the headlines. */
 
@@ -49,39 +50,70 @@ const inText = r => [
 ].filter(Boolean); // prettier-ignore
 /**
  * The addresses that an account attaches to posts about different things, such as a page with all warnings of a state or all victims of
- * a gang, as “account address”. Two posts can also be about one article, which a paper posts once more with another headline. They are
- * about different things when each names something that the other one does not, and they begin alike, as those of a robot do: “Flash
- * Flood Warning for Kern County” and “Flood Warning for Inyo County”, but not “Bridge collapse in Springfield kills 3” and “UPDATE:
- * Bridge collapse in Springfield kills 5”. Or when they have no word of weight in common, and the address does not look like that of one
- * article either: “High wind in Fresno” and “Flood watch for San Diego”.
+ * a gang, as “account address”. Two posts can also be about one article, which a paper posts once more with another headline. A report
+ * that is hidden is worse than an article in two rows, so when in doubt they are two.
  */
 const SMALL = new Set(
     'a an and are as at be breaking by exclusive for from has have how in into is it its just live more new news now of on or our out over says that the their this to up update updated us was watch we what when who why will with you der die das ein eine und in im von mit für auf ist neu le la les un une des du et en pour sur el los las una y de del por para con'.split(
       ' ',
     ),
   ),
-  // a name: written with a capital, a web address, or in a script that has no capitals
-  isName = w => /[.@#]/.test(w) || (/\p{L}/u.test(w) && (w !== w.toLowerCase() || w.toLowerCase() === w.toUpperCase())),
+  // what stands before a number that is a name: “exit 12”, “flight 370”, “CVE-2026-1234”
+  NUMBERED =
+    /(?<![\p{L}\p{N}])((?:exits?|junctions?|lines?|routes?|roads?|flights?|trains?|bus|gates?|platforms?|zones?|districts?|wards?|episodes?|parts?|cases?|advisory|bulletin|no|nr|linie|abfahrt|ausfahrt)\.? #?|#|\p{L}{2,5}-)(\d[\d-]*)(?:(?: and | und |, | ?[-–/] ?)(\d+))?(?![\p{L}\p{N}])/giu,
+  isNumber = w => /^[\d.]+$/.test(w),
+  // a name: written with a capital, a web address, a number that stands for a thing, or in a script that has no capitals
+  isName = w =>
+    !isNumber(w) && (/[.@#]/.test(w) || (/\p{L}/u.test(w) && (w !== w.toLowerCase() || w.toLowerCase() === w.toUpperCase()))),
   /** The words of weight in a post, as they are written. */
   weighty = t =>
     String(t || '')
       .replace(/https?:\/\/\S+/g, '')
-      .split(/[^\p{L}\p{N}.@#]+/u)
+      .replace(/(\d)(?=\p{Lo})|(\p{Lo})(?=\d)/gu, '$& ') // “3人” is a number too
+      .replace(NUMBERED, (_, x, n, m) => ` #${(x + n + (m ? '-' + m : '')).replace(/[^\p{L}\p{N}-]/gu, '')} `)
+      .split(/(?!(?<=#[\p{L}\p{N}-]*)-)[^\p{L}\p{N}.@#]+/u)
       .map(w => w.replace(/^\.+|\.+$/g, ''))
       .filter(w => w && !SMALL.has(w.toLowerCase())),
-  /** Whether an address is that of one article: it ends with its headline, or with a word of it. */
+  /* A page with many things: it is called a list, alerts or news, or shows those of one state. One with a long name is an article. */
+  LISTS =
+    /^(?:alerts?|warn\p{L}*|news|latest|status|map|karte|list|liste|kev|jobs|updates|feed|incidents|events|reports|advisor(?:y|ies)|bulletins?|victims|catalog(?:ue)?|traffic|verkehr|meldungen|presse|aktuell|today|index|home|releases)$/iu,
+  SHOWS = /[?&](?:state|region|county|country|area|zone|land|city|type|category|cat|q|query|search|filter|tag)=/i,
+  endOf = a => bare(a.split('?')[0].split('/').slice(1).pop().replace(/\.\p{L}{2,5}$/u, '')).split(' '), // prettier-ignore
+  isList = a => SHOWS.test(a) || (endOf(a).length < 5 && LISTS.test(endOf(a).pop())),
+  /** Whether an address is that of one article: it ends with its headline, a word of it or a number, or it is a short link. */
   isArticle = (a, texts) => {
-    const end = bare(a.split('?')[0].split('/').slice(1).pop()).split(' ');
-    return !a.includes('?') && (end.length > 3 || end.some(w => texts.some(t => t.split(' ').includes(w))));
+    const end = endOf(a);
+    return (
+      /[/=-]\d{5,}(?:\.\p{L}+)?$/u.test(a) ||
+      /^[^/]+\/(?=\w*\d)\w{3,9}$/.test(a) ||
+      (!a.includes('?') && (end.length > 3 || end.some(w => texts.some(t => t.split(' ').includes(w)))))
+    );
+  },
+  /** How many words two posts have in common from their beginning, or from their end. */
+  alike = (x, y) => {
+    let n = 0;
+    while (n < x.length && x[n] === y[n]) n++;
+    return n;
   };
 function apart(a, [[one, l], [other, m]]) {
-  const low = l => new Set(l.map(w => w.toLowerCase())),
+  const low = l => l.map(w => w.toLowerCase()),
     [x, y] = [low(l), low(m)],
-    first = s => [...s].slice(0, 3),
-    own = (l, s) => l.some(w => isName(w) && !s.has(w.toLowerCase()));
+    own = (l, y) => l.some(w => isName(w) && !y.includes(w.toLowerCase())),
+    within = (x, y) => ` ${y.join(' ')} `.includes(` ${x.join(' ')} `);
+  // a slip of the pen, or one that says more than the other
+  if (x.length === y.length && x.every((w, i) => w === y[i] || (w.length > 4 && !isName(l[i]) && oneOff(w, y[i])))) return false;
+  if (within(x, y) || within(y, x)) return false;
+  const rest = (x, y) => x.filter(w => !y.includes(w)),
+    diff = [...rest(x, y), ...rest(y, x)];
+  if (isList(a)) return !diff.length || !diff.every(w => /^\d+$/.test(w)); // “kills 3” and “kills 5”, but not “M 4.1” and “M 3.2”
+  if (endOf(a).length > 3) return false;
   // the first word has a capital anyway
-  if (![...x].some(w => y.has(w))) return own(l.slice(1), y) && own(m.slice(1), x) && !isArticle(a, [one, other]);
-  return first(x).filter(w => first(y).includes(w)).length > 1 && own(l, y) && own(m, x);
+  if (!x.some(w => y.includes(w))) return own(l.slice(1), y) && own(m.slice(1), x) && !isArticle(a, [one, other]);
+  if (!own(l, y) || !own(m, x)) return false;
+  // they begin or end alike, as those of a robot do
+  const first = x => x.slice(0, 3),
+    same = Math.max(first(x).filter(w => first(y).includes(w)).length, alike(x, y) + alike([...x].reverse(), [...y].reverse()));
+  return same > (Math.min(x.length, y.length) < 4 ? 0 : 1);
 }
 function overviews(rows, key) {
   const all = new Map(); // account and address -> [address, Map(text -> its words of weight)]

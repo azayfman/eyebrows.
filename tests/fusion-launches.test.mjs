@@ -89,7 +89,6 @@ const ROCKETS = [
   ['Starlink launches from Florida', ''],
   ['Starlink launches tracker', ''],
   ['rideshare mission launches', ''],
-  ['GPS launches', ''],
   ['Transporter-17 launch', ''],
   ['Transporter-17 launches', ''],
   ['Transporter 17 launches', ''],
@@ -336,6 +335,12 @@ const TABLE = [
   ['launches without cheese', LEO, 9, /^No launch on the list fits “cheese”, so there was nothing to leave out/i],
   ['What launches in January and on a Friday?', LEO, 5, /“(on )?(a )?Friday”/i],
   ['launches today and tomorrow', LEO, 9, /^No launch is planned in the next 24 hours and tomorrow/i],
+  ['launches neither from China nor by SpaceX', 'Aspera', 4, /^Left out, as you asked/],
+  ['which rockets have not launched yet?', LEO, 9, /^The next launch/],
+  // a series of satellites that the list does not have now
+  ['Sentinel-3 launches', LEO, 1, /^No planned launch with “Sentinel-3” is on the list\. The next one of all/i],
+  ['Progress launch', LEO, 1, /^No planned launch with “Progress” is on the list/i],
+  ['when does GPS launch?', LEO, 1, /^No planned launch with “GPS” is on the list/i],
   // two sides
   ['Who launched more, China or SpaceX', '', 5, /^Flown since 6 Dec 2026, .*: “SpaceX” 3, China 2\. “SpaceX” had more\.$/i],
   ['did China launch more than SpaceX?', '', 5, /: “SpaceX” 3, China 2\. “SpaceX” had more/i],
@@ -531,6 +536,24 @@ for (const [q, want] of [
   );
 }
 /* ---- times that were not known before ---- */
+/* ---- short forms in the news: each has to stand in what is listed for it ---- */
+const short = {
+  ...view,
+  items: [...view.items, item('news', 'Court rules on AI models', d(12, 31)), item('news', 'A U-2 plane lands', d(12, 31))],
+};
+for (const [q, n, first] of [
+  ['A.I. news', 1, /AI models/],
+  ['U-2', 1, /U-2/],
+  ['T-72', 0],
+  ['X-9', 0],
+]) {
+  const a = analyst(q, short);
+  check(`"${q}" finds only what has it`, (a?.items?.length || 0) === n && (!n || first.test(a.items[0].title)), [
+    a?.t,
+    a?.items?.map(i => i.title),
+  ]);
+}
+
 /* ---- how strong the earthquakes asked about have to be ---- */
 const MAGS = [6.6, 6.5, 6.1, 5.5, 5, 4.6, 3.1, 2.7],
   shakes = {
@@ -578,6 +601,9 @@ for (const [q, says] of [
   ['earthquakes not in Japan', /^Left out, as you asked: “in Japan”\.\n3 earthquakes of M 4\.5 or more/],
   ['headlines without Chewy', /^Left out, as you asked: “Chewy”/],
   ['homes without power', /^(?!Left out)/],
+  ['news on Iran but not Israel', /^Left out, as you asked: “Israel”/],
+  ['earthquakes within 100 km of Tokyo', /^I could not use “within 100 km”, so I left it out/],
+  ['magnitude seven', /^No earthquake of M 7 or more/],
 ]) {
   const a = analyst(q, shakes);
   check(`"${q}" says so`, says.test(a?.t), a?.t);

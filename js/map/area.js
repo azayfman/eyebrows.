@@ -57,7 +57,8 @@ export function areaPanel(S, shown, pick, recounted = () => {}) {
         l.push(i);
         n += d.weight ? d.weight[i] : 1;
       }
-    return { l, n: d.many ? d.many(l) : n, words: d.here ? d.here(l) : num(n) };
+    if (d.many) n = d.many(l);
+    return { l, n, words: d.here ? d.here(l) : num(n) };
   };
   /* A layer that is loaded only for the part in view brings more than one sees: its box holds the whole slanted view, and what lies
      under the panels. What is told of it, on its button as in the list, is what this panel counts as well. */

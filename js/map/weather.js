@@ -130,7 +130,7 @@ export async function others() {
           h(
             'div',
             h('div', `${num(count)}, ${LEVEL[level].toLowerCase()}, ${ends(count, until, open)}`),
-            places.length && h('div', { class: 'note' }, places.join('; ') + (count > places.length ? ' and more' : '')),
+            places.length > 0 && h('div', { class: 'note' }, places.join('; ') + (count > places.length ? ' and more' : '')),
           ),
         ]),
         text: 'Drawn in the middle of the country, not where the warnings are. In the words of the country’s own weather service. A warning without an end holds until the service takes it back.',

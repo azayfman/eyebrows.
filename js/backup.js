@@ -12,7 +12,7 @@ const HERE =
     'vault shut keysgone caselock caseshut draft relay last here case sw-test copied copy.told met camera cams.at aircraft.left watch.next watch.new'.split(
       ' ',
     ),
-  DEVICE = 'saver cams.auto hills.keep sidehid'.split(' '),
+  DEVICE = 'saver cams.auto hills.keep hills.slow sidehid'.split(' '),
   stays = k => /^(key|shut)\.|^universe\.(level|device|save|stick|folded|met)$/.test(k) || HERE.includes(k) || DEVICE.includes(k);
 /* the same inside a setting that is otherwise the reader's: the heavy parts of the map, which also go off by themselves on a slow device */
 const HEAVY = { looks: ['hills', 'b3d'] },

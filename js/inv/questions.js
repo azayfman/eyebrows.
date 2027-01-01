@@ -14,6 +14,7 @@ import {
   alsoCalled,
   isProvince,
   townsNamed,
+  mainTown,
   isSomewhere,
   inside,
   dateIn as firstDay,
@@ -1061,7 +1062,7 @@ const noStreets = (s, name) =>
   );
 /** The same for a town or a part of the world, by its name as the question has it. */
 function inTown(t, name, city, only, lands) {
-  const has = x => standsIn(x === t.at ? noStreets(x.t, name) : x.t, [name]);
+  const has = x => standsIn(noStreets(x.t, name), [name]);
   if (REGIONS.has(name)) return has(t.named) ? PASSING : 0;
   if (city || sizeOf(name.replace(/ city$/, '')) > 0) {
     const here = Math.max(0, ...t.places.map(p => townIn(p, name, only, t)));
@@ -1076,9 +1077,32 @@ function inTown(t, name, city, only, lands) {
       ? PASSING
       : 0;
 }
+/** An item in “10117 Berlin” may be in Germany, and one in “Chicago” in Illinois, also when nobody has written that down. */
+function byTown(t, land, code, only) {
+  const same = code ? (a, b) => a[1] === b[1] && a[2] === b[2] : (a, b) => a[1] === b[1],
+    there = t.places.some(p =>
+      sitesOf(p).some(x => {
+        if (x.st || x.prov || x.either || x.may.length || !x.town || isLand(x.town)) return false;
+        const at = x.land || landIn(p),
+          c = (!at || (code && at === land)) && mainTown(x.town, same);
+        return (
+          !!c &&
+          c[1] === codeOf(land) &&
+          (!code || (code in STATES ? c[2] === code : lies(x.town, PROVINCES.get(code).name) === true))
+        );
+      }),
+    );
+  if (there) only();
+  return there ? MAY : 0;
+}
 /** The same for any place of one name. */
 function inPlace(t, x, asked, only, lands) {
-  const code = !CITY.test(x) && areaOf(x);
+  const code = !CITY.test(x) && areaOf(x),
+    land = code ? landOfArea(code) : countryOf(x),
+    level = placeSaid(t, x, code, asked, only, lands);
+  return level || !asked || !land || CITY.test(x) || (!code && t.lands.size) ? level : byTown(t, land, code, only);
+}
+function placeSaid(t, x, code, asked, only, lands) {
   if (!code) return countryOf(x) ? inLand(t, countryOf(x), asked) : inTown(t, x.replace(CITY, ''), CITY.test(x), only, lands);
   const there = inState(t, code, asked, only);
   if (code === 'GA') {

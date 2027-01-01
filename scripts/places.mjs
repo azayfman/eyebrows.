@@ -58,6 +58,9 @@ const FIXED = {
     'Banadir|Region': 'Banaadir Coast/Benadir Coast',
     'Amazon basin': 'Amazon basin/Amazon',
     Amazon: 'Mouth of the Amazon',
+    // only the wide water at their end, and RIVERS has the whole of them
+    'Columbia River': 'Mouth of the Columbia River',
+    Yangtze: 'Mouth of the Yangtze',
   },
   SORT = { 'Iberian Peninsula': 'Peninsula', Labrador: 'Region' },
   /* Where the shape is only a sliver of the water, lies beside the place or says little about it: latitude, longitude and the box */
@@ -167,6 +170,116 @@ const MIXED = { AF: /^(Uruzgan|Parwan)$/, EC: /^(Napo|Tungurahua)$/, ER: /^(Anse
   for (const { name, alt, kind, polys } of joined.values())
     if (!had.some(([ns, b]) => ns.includes(name) && within(boxOf(polys), b))) add([name, alt], kind, '', polys);
 }
+
+/* Great rivers: a spot about half way, and the box around all of it, out of Natural Earth's ne_10m_rivers_lake_centerlines. In that file
+   they lie in pieces under several names each, so these are written down here. Where a country, a state or a town has the same name,
+   only the one with "River" is given. */
+rows.push(
+  ...`
+Danube River/Danube/Donau|River||44.8|20.5|8.2|43.7|29.7|49
+Rhine River/Rhine/Rhein|River||50.4|7.6|4.1|46.6|9.6|51.9
+Elbe River/Elbe/Labe|River||51.9|12.7|8.7|50|15.9|53.5
+Oder River/Oder/Odra|River||52.3|14.6|14.1|49.6|18.4|53.6
+Vistula River/Vistula/Wisła|River|PL|52.2|21|18.1|49.6|22|54.4
+Seine River/Seine|River|FR|48.9|2.3|0.1|47.5|4.7|49.5
+Loire River|River|FR|47.4|0.7|-2.2|44.8|4.3|47.9
+Rhône River|River||44.9|4.9|4.4|43.5|8.4|46.6
+Garonne River/Garonne|River||44.2|0.6|-0.6|42.6|1.4|45
+Po River|River|IT|45.1|9.7|7.1|44.6|12.5|45.2
+Tiber River/Tiber/Tevere|River|IT|41.9|12.5|12|41.7|12.6|43.8
+Ebro River/Ebro|River|ES|41.7|-0.9|-4.3|40.7|0.9|43
+Tagus River/Tagus/Tejo River/Tajo River|River||39.7|-7.6|-9.3|39.1|-1.6|40.9
+Douro River/Douro/Duero River|River||41.5|-5.7|-8.6|41|-2.4|42
+Guadalquivir River/Guadalquivir|River|ES|37.9|-4.8|-6.2|36.9|-2.8|38.2
+Meuse River/Maas River|River||50.6|5.6|4.2|48|6.2|51.8
+Dnieper River/Dnieper/Dnipro River|River||48.5|35.1|30|46.6|35.2|55.9
+Dniester River/Dniester|River||48.4|27.8|22.8|46.1|30.5|49.6
+Southern Bug River/Southern Bug/Pivdennyi Buh|River||47.8|31.1|26.5|46.9|31.8|49.6
+Donets River/Seversky Donets/Siverskyi Donets|River||49|38.5|36.4|47.6|40.9|51
+Don River|River|RU|50.4|40.1|38.3|47.1|44|54.1
+Volga River/Volga|River|RU|53.2|50.1|32.6|45.8|50.2|58.3
+Kama River|River|RU|58|56.2|49.4|55.2|56.7|60.5
+Neva River/Neva|River|RU|59.9|30.5|30.2|59.8|31.4|60.2
+Ural River|River||51.2|51.4|51.1|46.9|59.4|54.7
+Ob River|River|RU|61.1|68.8|65|52.3|85.1|66.8
+Irtysh River/Irtysh|River||55|73.4|68.1|47|90.3|61.1
+Yenisei River/Yenisei/Yenisey|River|RU|61.6|90|83.2|51.6|94.5|70.1
+Angara River/Angara|River|RU|56.3|101.8|93|51.9|104.9|59
+Lena River|River|RU|62|129.9|105.1|53.8|130.1|73
+Kolyma River/Kolyma|River|RU|65.5|151.3|145.2|61.4|160.8|68.8
+Amur River/Heilong Jiang/Heilongjiang River|River||50.2|127.6|121.4|47.7|140.7|53.6
+Tigris River/Tigris|River||34.6|43.7|39.2|31|47.5|38.5
+Euphrates River/Euphrates|River||35.3|40.2|37.8|30.9|47.5|40.2
+Jordan River/River Jordan|River||32.3|35.6|35.4|31.2|35.9|33.6
+Litani River/Litani|River|LB|33.6|35.7|35.2|33.2|36.2|34.1
+Kura River|River||41.7|44.8|42.4|39.4|49.4|42.1
+Aras River/Araxes|River||39.1|45.4|43.5|38.9|48.5|40.8
+Amu Darya River/Amu Darya|River||37.4|66.1|58.3|36.7|72.7|44.4
+Syr Darya River/Syr Darya|River||44.9|65.5|60.9|40.2|70.4|46.1
+Helmand River|River||31.6|64.3|61.6|30.2|68.5|34.6
+Indus River/Indus|River||31.8|71|67.5|23.9|79.7|35.8
+Sutlej River/Sutlej|River||31|74.5|71|29.4|81.4|31.8
+Ganges River/Ganges/River Ganges/Ganga|River||25.3|83|78|22|90.4|30.9
+Yamuna River/Yamuna|River|IN|27.2|78|77.1|25.3|81.9|30.9
+Brahmaputra River/Brahmaputra/Yarlung Tsangpo|River||26.2|91.7|82.4|23.5|95.5|30.4
+Godavari River/Godavari|River|IN|18.8|79.5|73.7|16.3|82.3|20
+Krishna River|River|IN|16.5|80.6|73.8|15.9|80.9|18
+Narmada River|River|IN|22.3|76.2|73.1|21.8|81.6|23.1
+Irrawaddy River/Irrawaddy/Ayeyarwady River|River|MM|22|96|94.7|16|97.5|25.7
+Salween River/Salween/Thanlwin River/Nu River|River||19.1|97.5|91.5|16.6|99.1|31.9
+Mekong River/Mekong/Lancang River|River||18|102.6|96.9|10|106.1|32
+Chao Phraya River/Chao Phraya|River|TH|15.2|100.1|100|13.5|100.6|15.7
+Yangtze River/Yangtze/Chang Jiang/Yangzi River|River|CN|30.6|114.3|90.8|26|121.9|34.8
+Yellow River/Huang He/Huanghe River|River|CN|40.5|109.8|96.2|33.3|119.2|40.9
+Yalu River/Amnok River|River||40.1|124.4|124.4|40.1|128.3|41.9
+Tumen River|River||42.6|129.8|128.2|42|130.7|43
+Murray River|River|AU|-34.2|142.2|139.3|-37|148.2|-34
+Darling River|River|AU|-31.6|143.4|141.9|-34.1|147.4|-29.9
+Nile River/Nile|River||21.8|31.3|30.2|-0.9|34|31.5
+Blue Nile River|River||11.8|34.4|32.5|9.8|38.5|15.6
+White Nile River|River||12.5|32.8|30.2|3.6|32.8|15.6
+Niger River|River||13.5|2.1|-10.8|4.4|6.8|17.1
+Senegal River|River||16.2|-13.5|-16.5|13.8|-10.9|16.7
+Congo River|River||0.1|18.2|13.2|-11.7|27.1|2.2
+Zambezi River|River||-17.9|25.8|22.5|-18.8|36.5|-11.1
+Limpopo River|River||-22.2|30|27|-25.2|33.7|-22.1
+Orange River|River||-28.5|21.2|16.5|-30.7|29.1|-28
+Mississippi River|River|US|35.1|-90.1|-95.3|28.9|-89|47.5
+Missouri River|River|US|41.3|-95.9|-112|38.5|-90.1|48.2
+Ohio River|River|US|38.3|-85.8|-89.2|37|-80|40.7
+Arkansas River|River|US|36.1|-96|-106.4|33.8|-91.1|39.2
+Colorado River|River||36.1|-112.1|-115.2|32|-105.8|40.4
+Snake River|River|US|43.6|-116.9|-119.1|42.5|-110.6|46.7
+Columbia River|River||45.6|-121.2|-124.1|45.6|-115.9|52.1
+Rio Grande River/Rio Bravo del Norte|River||29.6|-104.4|-107.4|25.8|-97.1|37.8
+Tennessee River|River|US|34.8|-87.6|-88.6|34.4|-84|37.1
+Hudson River|River|US|41.7|-73.9|-74.2|40.7|-73.6|44.1
+Delaware River|River|US|40.2|-74.8|-75.4|39.6|-74.6|42.4
+Potomac River|River|US|39|-77.2|-79.6|37.9|-77.1|39.7
+St. Lawrence River/Saint Lawrence River|River||46.8|-71.2|-76.5|44.1|-67|49.3
+Yukon River|River||64.7|-156|-164.9|61.6|-134.9|66.6
+Mackenzie River|River|CA|65.3|-126.8|-135.6|61|-113.7|69.3
+Fraser River|River|CA|52.1|-122.3|-123|49.1|-118.3|54.3
+Orinoco River/Orinoco|River||8.2|-63.5|-67.9|2.1|-61.1|9.7
+Magdalena River|River|CO|7.1|-73.9|-76.5|1.9|-73.8|11.1
+Amazon River/Rio Amazonas|River||-3.1|-59.9|-73.5|-4.4|-50|-1.6
+Madeira River|River||-8.8|-63.9|-65.5|-10.4|-58.7|-3.3
+Paraná River/Rio Paraná|River||-27.4|-55.9|-60.8|-34|-50.5|-19
+Paraguay River|River||-25.3|-57.7|-58.7|-27.3|-56|-14.3
+Uruguay River|River||-31.4|-58|-58.2|-34|-49.7|-27.1
+São Francisco River|River|BR|-9.4|-40.5|-45.4|-19.1|-36.4|-8.5
+Sava River|River||45.1|18|15.2|44.6|20.5|46
+Drava River|River||45.6|18.7|12.3|45.5|18.9|46.8
+Drina River/Drina|River||44.3|19.1|18.8|43.3|19.6|44.9
+Tisza River/Tisza/Tisa River|River||46.3|20.1|20|45.1|24.9|48.4
+Maritsa River/Evros River|River||41.7|26.5|23.7|40.7|26.6|42.3
+Western Bug River/Western Bug/Bug River|River||52.1|23.6|20.7|49.9|25|52.7
+Daugava River/Western Dvina|River||55.9|26.5|24.1|55.1|32.3|57.1
+River Thames/Thames/Thames River|River|GB|51.5|-0.1|-2.1|51.4|0.4|51.8
+`
+    .trim()
+    .split('\n'),
+);
 
 /* ---- disputed areas ---- */
 /* Leaves out the points of a line that lie closer than `by` degrees to it (Douglas and Peucker). */

@@ -425,10 +425,11 @@ await Promise.all([
     });
     await p.locator('.gbar button:text-is("Select several")').tap();
     await p.waitForTimeout(300);
-    const [c, d] = [await where('Left'), await where('Right')];
-    await p.touchscreen.tap(c.x, c.y);
-    await p.waitForTimeout(400);
-    await p.touchscreen.tap(d.x, d.y);
+    for (const name of ['Left', 'Right']) {
+      const at = await where(name); // the picture may still be settling, and a finger goes to where an item is now
+      await p.touchscreen.tap(at.x, at.y);
+      await p.waitForTimeout(400);
+    }
     check('phone: several items can be tapped together', (await sel(p)).join() === 'Left,Right', await sel(p));
     check('phone: linking and merging are at hand', (await p.locator('.selbar button:text-is("Merge")').isEnabled()) === true);
     check(

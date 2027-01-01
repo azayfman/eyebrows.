@@ -258,7 +258,7 @@ check('the cities of the list are in their own countries, and none is at sea', l
       [8.645, 111.915], // in the Spratly Islands
       [35.9085, -5.4185],
       [80.827, -66.45],
-    ].map(([la, lo]) => (c => (c ? `${c.n}. ${c.say || ''}` : 'sea'))(g.countryAt(la, lo)));
+    ].map(([la, lo]) => (c => (c ? `${c.n}. ${c.say || ''}${c.shared ? ' (agreed)' : ''}` : 'sea'))(g.countryAt(la, lo)));
   });
   for (const [i, n] of [
     'Scarborough Shoal',
@@ -271,7 +271,7 @@ check('the cities of the list are in their own countries, and none is at sea', l
     // prettier-ignore
     check(`${n}: told who claims it`, names[i].startsWith(`${n} (claimed by `), names[i]);
   check('the coast beside Perejil is Morocco', names[6].startsWith('Morocco.'), names[6]);
-  check('Hans Island is told as shared', /^Greenland\. Canada and Denmark have shared/.test(names[7]), names[7]);
+  check('Hans Island is told as shared', /^Greenland\. Canada and Denmark have shared.*\(agreed\)$/.test(names[7]), names[7]);
 }
 /* What the water is called. */
 {

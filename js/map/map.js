@@ -1749,7 +1749,7 @@ function build() {
       again = () => S.sel === d && select(d, [lng, lat], { quiet: true });
     const { M, v, shapes, key } = S.choro || {};
     if (coast) d.facts.push(['Nearest coast', coast]);
-    if (why) d.facts.push(['Disputed', why]);
+    if (why) d.facts.push([c?.shared ? 'Border' : 'Disputed', why]);
     /* A figure with the year it is from, where the countries have different ones. */
     const figure = k => {
       const [last, year] = v.gone?.get(k) || [];

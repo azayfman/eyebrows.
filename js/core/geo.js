@@ -378,7 +378,7 @@ for (const a of DISPUTED) {
 }
 /* A disputed area as what countryAt() gives. */
 function asClaimed(area) {
-  if (area.in) return (area.as ||= { ...grid().by.get(area.in), say: area.say });
+  if (area.in) return (area.as ||= { ...grid().by.get(area.in), say: area.say, shared: area.shared });
   return (area.as ||= {
     n: `${area.n} (claimed by ${area.by})`,
     short: area.n,

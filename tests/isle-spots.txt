@@ -207,8 +207,11 @@ EC -3.41056 -80.26827 Vacas
 EH 23.872 -15.785 Herne
 ES 35.2134 -3.8893 Alhucemas
 FI 60.50568 27.77098 an islet off Virolahti
+FI 65.77057 24.14298 Puotikari, beside an islet of Sweden
 GD 12.5235 -61.385 Petite Martinique
 GR 37.0616 27.088 Kalolimnos
+ID 4.06393 117.92522 the south of Sebatik
+ID 4.14443 117.7936 Sebatik, close to the border that runs across it
 KH 10.3965 104.3283 Koh Pou
 KH 10.3592 104.32 Koh Ach Seh
 KH 10.3627 104.3087 Koh Angkrong
@@ -217,9 +220,11 @@ KP 37.69724 125.99943 Unjom
 KP 37.67788 126.02839 Hambak
 KP 39.835 124.205 north-west of Sindo
 MY 4.11471 118.62871 Sipadan
+MY 4.2 117.85 the north of Sebatik
 NO 58.9975 11.083 south of Søndre Sandøy
 QA 25.6755 52.411 Halul
 RU 60.41985 27.71125 Dolgiy Rif
+RU 60.49248 27.81988 Bolshoy Pogranichny
 SA 26.25525 50.31811 the larger Lubaynah
 SG 1.33027 104.40588 Pedra Branca
 TW 20.7038 116.7292 Dongsha

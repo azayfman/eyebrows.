@@ -250,6 +250,7 @@ function build() {
       }),
       S.choro?.classes && { name: S.choro.M.name, color: S.choro.classes[0][0], from: S.choro.M.source, key: S.choro.classes },
       map.getSource('route-quiet') && { name: 'Planned way', color: '#57e0a5', from: 'worked out from OpenStreetMap', key: WAYS },
+      tool.words() && { name: 'Measured line', color: '#ffffff', from: tool.words() },
     ].filter(Boolean),
     missing: [
       ...[...S.on].flatMap(id => {
@@ -2137,7 +2138,7 @@ function build() {
       }
       placed = true;
     };
-  // the circle that a board shows, { at, km }, as long as nothing else has moved the map: also while the board is hidden for a while
+  // the circle that a board shows, { at, km }, or what it looks at, { at, zoom() }, as long as nothing else has moved the map: also while the board is hidden for a while
   let round = null,
     making = null, // on a phone, the room that the flight under way makes
     before = null; // leads back to what the map showed with the list of a board, after one of its lines was opened
@@ -2178,7 +2179,7 @@ function build() {
         across = room / (2 * c.km * 1e3); // pixels in a metre
       return Math.log2((across * 40075016 * Math.cos((c.at[1] * Math.PI) / 180)) / 512);
     };
-    fly(c.at, zoom, c);
+    fly(c.at, c.zoom || zoom, c);
   }
   map.on('movestart', e => {
     if (e.originalEvent) shows(null);
@@ -2298,7 +2299,8 @@ function build() {
             fly(at, Math.max(map.getZoom(), zoom || 0));
           }, thisView()),
         /** Shows a place while the board stays as it is: in the middle of what it leaves free. zoom: as in fly(). */
-        look: (at, zoom) => fly(at, zoom),
+        /** zoom: a number, or a function that says it. Then a phone asks it again when there is more or less room, like for a circle. */
+        look: (at, zoom) => (compact() && typeof zoom === 'function' ? circled({ at, zoom }) : fly(at, zoom)),
         /** Shows a circle around a place, as large as fits. still: a board that fills the screen stays as it is. Nothing: lets go of it. */
         circle: (at, km, still) => {
           if (!at) return shows(null);
@@ -2686,8 +2688,11 @@ function build() {
       if (box.clientWidth) sized();
     }),
   ).observe(box);
-  // the board of a phone grows while results come in, and what the map shows with it stays in the part that is free
-  new ResizeObserver(() => compact() && el.dataset.sheet === 'board' && requestAnimationFrame(pad)).observe(boardEl);
+  // the board of a phone grows while results come in, and the buttons at the top come later than the map. What the map shows with the
+  // board stays in the part that is free
+  const freed = new ResizeObserver(() => compact() && el.dataset.sheet === 'board' && requestAnimationFrame(pad));
+  freed.observe(boardEl);
+  freed.observe(line.el);
   looks();
   select(null);
   return S;

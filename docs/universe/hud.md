@@ -52,7 +52,7 @@ Lengths come from `js/astro/lengths.js`, which Astro uses too: `say(km)` for a d
 
 ## Where one was
 
-`H.before()` goes back to where the last flight began (the button Back, `B`, Backspace, and a round button on a phone).
+`H.before()` goes back to where the last flight began (the button Back, `B`, Backspace, and a round button on a phone). What was chosen there is chosen again, or else what one was at: `note()` and `settle()` in `fly.js` keep apart what was chosen at a place and what was only chosen for the flight away from it.
 
 Every 2.5 seconds, and when the page is left, `universe.js` writes the chosen thing (or what one is at, when nothing is chosen) and, when the clock does not show now, the moment into the address: `#/astro/universe/1P%2FHalley/2061-07-28T12:00Z` (`js/astro/address.js`; times are world time). It replaces the address, so the Back button of the browser still leaves the universe. The mark `universe` in `history.state` tells an address that was written here from a link that somebody followed: the first leads back to exactly the same picture (`universe.last`), the second flies to the thing.
 

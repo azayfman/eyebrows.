@@ -3,9 +3,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fromRaDec } from '../js/universe/space.js';
-import { absOfSize, fits, kelvinOfType, kindOf, mass, power, radius } from '../js/universe/look/starkind.js';
+import { absOfSize, fits, isGiant, kelvinOfType, kindOf, mass, power, radius, undimmed } from '../js/universe/look/starkind.js';
 import { LIST } from '../js/universe/layers/nebulae-great.js';
+import { renewed } from '../js/universe/layers/stars.js';
 import { BURST, PASSING } from '../scripts/universe/milkyway-known.mjs';
+import { against } from '../scripts/universe/milkyway-stars.mjs';
 import { heatOf } from '../scripts/universe/stars-heat.mjs';
 import { SLOW, browser, checks, context, open, rough, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-stars');
@@ -15,7 +17,7 @@ const data = new URL('../data/universe/', import.meta.url),
   read = f => (f.endsWith('.gz') ? gunzipSync(readFileSync(new URL(f, data))) : readFileSync(new URL(f, data))),
   json = f => JSON.parse(read(f)),
   index = json('core/stars-index.json'),
-  names = json('core/stars-names.json.gz'),
+  names = renewed(json('core/stars-names.json.gz'), index.late),
   figures = json('core/stars-figures.json.gz'),
   clusters = json('core/stars-clusters.json.gz'),
   heats = json('core/stars-heat.json.gz'),
@@ -29,7 +31,11 @@ const data = new URL('../data/universe/', import.meta.url),
   },
   row = new Map();
 for (let i = 0, h = 0; i < N; i++) row.set((h += num(4 + N * 16, N, 2, i, b => b.readUInt16LE())), i);
-const where = h => [0, 1, 2].map(j => num(4, N * 3, 4, j * N + row.get(h), b => b.readFloatLE())),
+const late = new Map(index.late?.far), // stars that stand elsewhere than in the large file
+  where = h => {
+    const at = [0, 1, 2].map(j => num(4, N * 3, 4, j * N + row.get(h), b => b.readFloatLE()));
+    return late.has(h) ? at.map(x => (x * late.get(h)) / Math.hypot(...at)) : at;
+  },
   // what is known better than in the large file, and of which stars nobody can tell how hot they are
   sums = (l, h = 0) => l.map(s => (h += s)),
   better = new Map(sums(heats.hip).map((h, i) => [h, heats.t[i] * 10])),
@@ -237,6 +243,18 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
     ['HD 228789', 'vdB130'],
     ['CD-38 11636 B', 'Sh2-3'],
     ['HD 253247', 'Sh2-254'],
+    ['BD+60 2522', 'NGC7635'], // whose wind has blown the Bubble Nebula
+    // and these were left beside their clouds, because nobody asked wide clouds and stars of other types
+    [34042, 'Sh2-296'], // Z Canis Majoris in the Seagull Nebula
+    [26176, 'Sh2-264'], // Phi1 Orionis in the Lambda Orionis Ring
+    [26212, 'Sh2-264'],
+    [80461, 'rho-oph'], // Rho Ophiuchi D
+    [31955, 'NGC2264'], // HD 47777 in the Cone Nebula
+    [26314, 'M42'],
+    [89956, 'M17'],
+    [25733, 'Sh2-230'], // LY Aurigae
+    [118126, 'Sh2-171'],
+    [22925, 'vdB31'], // SU Aurigae
   ]) {
     const n = neb.find(n => n[0] === id),
       g = LIST.find(g => g.id === id),
@@ -249,15 +267,14 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
   }
   check('the stars that light a nebula or have thrown it off stand in it', !off.length, off);
   // And the rule behind it, for all of them: a hot star makes the gas around it glow. One that stands in a cloud for the eye has to stand in it
-  // in space as well, or somebody has looked at it and written down that it only stands in front or behind (PASSING in milkyway-known.mjs).
-  // Large clouds are left out, where hot stars stand before and behind all over the sky, and what an explosion has left
+  // in space as well, or its own measure says clearly that it only stands in front or behind (the builder writes these down), or somebody has
+  // looked at it and written it down (PASSING in milkyway-known.mjs). What an explosion has left is not asked
   {
-    const clouds = [
+    const measured = JSON.parse(readFileSync(new URL('../scripts/universe/milkyway-measured.json', import.meta.url))),
+      clouds = [
         ...LIST.filter(g => !BURST.includes(g.id)).map(g => [g.id, fromRaDec(g.ra, g.dec, g.d), g.r]),
         ...neb.filter(n => n[3] < 2 && !LIST.some(g => g.id === n[0])).map(n => [n[0], fromRaDec(n[4], n[5], n[6]), n[8]]),
-      ]
-        .map(([id, p, r]) => ({ id, p, r, d: Math.hypot(...p), wide: (Math.atan(r / Math.hypot(...p)) * 180) / Math.PI }))
-        .filter(c => c.wide <= 2),
+      ].map(([id, p, r]) => ({ id, p, r, d: Math.hypot(...p), wide: (Math.atan(r / Math.hypot(...p)) * 180) / Math.PI })),
       lone = [];
     let inside = 0;
     for (const hip of row.keys()) {
@@ -265,9 +282,10 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
       const at = where(hip),
         d = Math.hypot(...at);
       for (const c of clouds) {
-        if (Math.abs(at[2] / d - c.p[2] / c.d) > 0.04 || angle(at, c.p) > c.wide) continue;
+        if (Math.abs(at[2] / d - c.p[2] / c.d) > c.r / c.d || angle(at, c.p) > c.wide) continue;
         inside++;
-        if (Math.abs(d - c.d) > c.r * 1.05 && !PASSING[c.id]?.includes(hip)) lone.push([hip, d, c.id, c.d, 'radius', c.r]);
+        if (Math.abs(d - c.d) > c.r * 1.05 && ![PASSING, measured].some(l => l[c.id]?.includes(hip)))
+          lone.push([hip, d, c.id, c.d, 'radius', c.r]);
       }
     }
     check('no hot star stands in a nebula for the eye only, unless that is known', inside > 150 && !lone.length, [inside, lone]);
@@ -289,6 +307,52 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
       lost,
     );
   }
+  // A star is only moved when its own measure allows it: [parallax, its error, ruwe] of Gaia, and the parsecs of the nebula
+  const ask = [
+    ['Z Canis Majoris, which blinds Gaia', [2.035, 0.632, 36.8], 1180, true],
+    ['Phi1 Orionis', [2.674, 0.286, 1.62], 400, true],
+    ['LY Aurigae, a close pair', [0.07, 0.162, 2.28], 1970, true],
+    ['HIP 13255', [0.602, 0.019, 1.3], 1954, false],
+    ['HD 46485 before the Rosette Nebula', [0.771, 0.024, 0.9], 1550, false],
+    ['V862 Scorpii behind the Butterfly Cluster', [1.841, 0.045, 1], 459, false],
+  ].filter(([, m, pc, may]) => Math.abs(against(m, pc)) <= 2.5 !== may);
+  check('the rule tells which stars may be moved into a nebula', !ask.length && against([], 400) === 0, ask);
+  // these had been moved against a good measure, and one of them stood beside its nebula even then
+  const own = id => {
+      const m = names.more.find(m => m[1] === id);
+      return m ? [m[0], Math.hypot(m[3], m[4], m[5])] : ['star:' + id, Math.hypot(...where(id))];
+    },
+    bent = [
+      ['BD+60 2523', 2400],
+      ['LS I +56 15', 2430],
+      ['ALS 6157', 2350],
+      [13255, 1620],
+      [31303, 1270],
+      [30046, 2000],
+      [86468, 540],
+    ]
+      .map(([id, pc]) => [id, pc, ...own(id)])
+      .filter(([, pc, id, d]) => Math.abs(d / pc - 1) > 0.05 || index.as[id]);
+  check('a star that Gaia has measured well elsewhere stays there', !bent.length, bent);
+  // and whoever was moved stands in a nebula for the eye as well. R Coronae Australis lights a small cloud right beside one
+  const spots = [
+      ...LIST.map(g => [fromRaDec(g.ra, g.dec, g.d), g.r]),
+      ...neb.map(n => [fromRaDec(n[4], n[5], n[6]), Math.max(n[8], n[6] * 0.0004)]),
+    ].map(([p, r]) => [p, r, Math.hypot(...p)]),
+    places = Object.entries(index.as)
+      .filter(([, as]) => as === 'nebula')
+      .map(([id]) => {
+        const at = id.startsWith('star:') ? where(+id.slice(5)) : names.more.find(m => m[0] === id).slice(3, 6);
+        return [id, at, Math.hypot(...at)];
+      }),
+    stray = places.filter(
+      ([id, at, d]) =>
+        id !== 'star:93449' &&
+        !spots.some(
+          ([p, r, e]) => Math.abs(d / e - 1) < 0.01 && Math.hypot(...p.map((x, k) => x / e - at[k] / d)) < (r / e) * 1.05,
+        ),
+    );
+  check('every star that was moved into a nebula stands in it', places.length > 150 && !stray.length, [places.length, stray]);
   // these make their clouds glow, and the catalogue had some of them down as white or blue stars that are far too cool for it
   const faint = [38430, 88943, 56890, 34297, 26237, 4121, 36369].filter(h => heatIn(h) < (h === 26237 ? 20000 : 30000));
   check('the stars that make a cloud glow are hot enough for it', !faint.length, faint);
@@ -403,6 +467,40 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
     ['super', 'white', 'dwarf', 'giant', 'dwarf'].every((k, i) => k === kinds[i] || (i === 4 && kinds[i] === 'hot')),
     kinds,
   );
+  // nobody can tell from their colour how hot these are, so they counted as faint stars: a type that begins with D settles it
+  const white = [23692, 12031, 64766].map(h => [h, names.names.find(n => n[0] === h), names.facts['star:' + h], late.get(h)]),
+    brightness = { 23692: 8.26, 12031: 7.96, 64766: 8.83 };
+  check(
+    'G191-B2B, Feige 24 and HZ 43 are white dwarfs, in their published size and heat',
+    white.every(([, n, f]) => f && /^D/.test(n?.[3]) && kindOf(absOfSize(f[0], f[3]), f[3], n[3]) === 'white' && f[0] < 0.03) &&
+      white.every(([h]) => kindOf(brightness[h], 8400, 'DAwe') === 'white'),
+    white,
+  );
+  check(
+    'but no star is one that gives more light than they can, or whose type is in doubt',
+    kindOf(1.7, 7500, 'DAn...') !== 'white' && kindOf(4.7, 37500, 'DA:') !== 'white' && kindOf(8.5, 3930, 'DA:') === 'dwarf',
+  );
+  // Herschel 36 in the Lagoon Nebula: dust swallows all but one part in a hundred of its light, and it stood there smaller than the Sun's
+  // neighbour Sirius. The size and mass of such stars: Martins and others 2005, Pecaut & Mamajek 2013
+  const veiled = undimmed(-0.3, 37222, 'dwarf');
+  check(
+    'a hot star behind dust gets the size and mass of its type',
+    Math.abs(radius(veiled, 37222) - 9) < 1.5 && Math.abs(mass(veiled, 37222, 'dwarf') / 26 - 1) < 0.25,
+    [veiled, radius(veiled, 37222), mass(veiled, 37222, 'dwarf')],
+  );
+  check(
+    'and the others keep what their light says',
+    [
+      [-4.5, 37222, 'dwarf'],
+      [4.8, 30000, 'faint'],
+      [6, 5700, 'dwarf'],
+      [11, 25000, 'white'],
+    ].every(s => undimmed(...s) === null) &&
+      isGiant('B0Ib') &&
+      isGiant('O9III') &&
+      !isGiant('B2IV') &&
+      !isGiant('O7V'),
+  );
   check('a heavy star behind dust is no white dwarf', kindOf(-1.1, 37222) === 'dwarf' && kindOf(-0.3, 31400) === 'dwarf');
   // "as small as the Earth" stood over sizes of up to five Suns
   const large = [],
@@ -453,6 +551,7 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
   const open = [
     [25916, 'F0wG/K', 1.148, 1.469, 8.33, 1270, [0, 0, 0, 'K']],
     [33165, 'WN5 (SB1)', -0.056, 0.03, 6.65, 1506, [0, 0, 0, 'O']], // EZ Canis Majoris
+    [34042, 'Bpe', 1.446, 1.66, 9.84, 1180, [0, 0, 0, 'G']], // Z Canis Majoris, newborn and in its own dust: it was called an old giant
   ];
   check('where neither can be trusted, it says so', open.every(s => !judge(s).sure && unsure.has(s[0])), open.map(judge)); // prettier-ignore
   check(
@@ -557,7 +656,9 @@ const look = async () => {
     `const L = U.layers.get('stars'), F = L.field, set = [...F.sets].find(s => s.id === 'hip'), off = [], rows = {};
      for (let i = 7; i < set.n; i += 401) { const x = set.item(i), t = F.read(set, i).teff; if (Math.abs(Math.log(t / x.teff)) > 0.04) off.push([x.id, t, x.teff]); }
      for (const id of ['star:11818', 'star:25916', 'star:33165']) rows[id] = [(await U.items.find(id)).text, ...(await U.items.find(id).facts(0))];
-     return { off, rows };`,
+     for (const q of ['Herschel 36', 'G191-B2B', 'HZ 43', 'Feige 24', 'T Tauri', 'Z Canis Majoris', 'HIP 13255']) {
+       const x = (await U.items.search(q, 1))[0]; rows[q] = [x.text, ...(await x.facts(0))]; }
+     return { off, rows, made: ['star:34042', 'star:11818'].map(id => U.items.find(id).made) };`,
   );
   check('a star on the screen has the colour of the temperature in its facts', !same.off.length, same.off);
   const said = (id, k) => same.rows[id].find(f => f[0].startsWith(k))?.[1] || '',
@@ -568,6 +669,38 @@ const look = async () => {
     'a star that nobody can judge has no number for its heat and size',
     !dark.length && said('star:25916', 'Size'),
     same.rows,
+  );
+  const big = k => parseFloat(said('Herschel 36', k));
+  check(
+    'Herschel 36 is as large and heavy as others of its type, and says why',
+    big('Size') > 7 &&
+      big('Size') < 11 &&
+      big('Mass') > 18 &&
+      big('Mass') < 35 &&
+      /its type; dust hides/.test(said('Herschel 36', 'Size')),
+    same.rows['Herschel 36'],
+  );
+  check(
+    'known white dwarfs are called that',
+    ['G191-B2B', 'HZ 43', 'Feige 24'].every(q => /^White dwarf/.test(said(q, 'Kind')) && parseFloat(said(q, 'Size')) < 0.03),
+    same.rows,
+  );
+  check(
+    'a star that was moved says so, and one that was not does not',
+    /^3,8\d\d light years \(as far as the nebula/.test(said('Z Canis Majoris', 'Distance')) &&
+      /^5,4\d\d light years$/.test(said('HIP 13255', 'Distance')),
+    [said('Z Canis Majoris', 'Distance'), said('HIP 13255', 'Distance')],
+  );
+  check(
+    'T Tauri and Z Canis Majoris are newborn stars and no old giants',
+    ['T Tauri', 'Z Canis Majoris'].every(q => /^Newborn star/.test(said(q, 'Kind'))) &&
+      !/\d/.test(said('Z Canis Majoris', 'Size')),
+    same.rows,
+  );
+  check(
+    'and it does not say that its surface comes from a size and a heat that nobody knows',
+    !/temperature/.test(same.made[0]) && /temperature/.test(same.made[1]),
+    same.made,
   );
   check('and its text says why', /not clear how hot/.test(same.rows['star:25916'][0]), same.rows['star:25916']);
   check(

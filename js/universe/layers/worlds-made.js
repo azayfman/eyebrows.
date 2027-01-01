@@ -9,9 +9,14 @@ export const MADE = 'Nobody has seen planets here. These are made up from what i
  * Stars where nobody would look for planets. Those above about eight suns live a few million years and blow away the gas and dust that
  * planets are made of; the supergiants and the stars that have lost their skin were such stars. A star that gives gas to another
  * one, as in a nova, and a swollen star with a second one beside it leave no calm orbits close by.
+ * And around one that is not finished yet neither are its planets.
  */
 export const barren = ({ teff, lum, mass, kind, suns = 1, giant, ember }) =>
-  mass > 8 || lum > 20000 || ['super', 'wind'].includes(kind) || (teff > 10500 && !ember) || (suns > 1 && (giant || ember));
+  mass > 8 ||
+  lum > 20000 ||
+  ['super', 'wind', 'young'].includes(kind) ||
+  (teff > 10500 && !ember) ||
+  (suns > 1 && (giant || ember));
 /**
  * star: an item with r (km), teff, mass (suns), look (kind) and suns (how many belong together) where they are known. sun: U.sun there.
  * Gives a row like those of the catalogue (see docs/universe/worlds.md) with `made`, or null when there is nothing to make up.

@@ -170,9 +170,21 @@ jobs.push(async () => {
   });
   await p.evaluate(() => S.go({ lat: 40, lon: -100, own: true, name: 'your location', zoom: 9 }, false));
   await until(p, () => !S.map.isMoving() && S.state.quakes?.err);
+  // a line of the ruler is on the picture as well
+  await p.getByRole('button', { name: 'Measure distance and area' }).click();
+  for (const x of [-60, 60]) {
+    const at = await p.evaluate(x => {
+      const r = S.map.getCanvas().getBoundingClientRect(),
+        m = S.map.project(S.map.getCenter());
+      return [r.left + m.x + x, r.top + m.y + 40];
+    }, x);
+    await p.mouse.click(...at);
+    await p.waitForTimeout(400); // two quick presses would zoom
+  }
   const words = await take(p, box),
     told = await box.innerText();
   check('a layer that did not load is named as missing', /Not in this picture: .*Earthquakes \(it did not load\)/.test(words) && /Earthquakes \(it did not load\)/.test(told), words); // prettier-ignore
+  check('what the ruler says stands there too', /Measured line, [\d.]+ mi, going east \((89|90|91)°\)/.test(words), words);
   check('the scale in miles', /Scale bar: [\d.,]+ (mi|ft)\./.test(words), words);
   check('it says that it shows where the reader is', /shows where you are/.test(told) && !/Your location/i.test(words), [
     told,

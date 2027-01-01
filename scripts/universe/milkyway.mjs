@@ -3,17 +3,20 @@
 // The folder holds psrcat.db and the tables named below (see docs/universe/milkyway.md for where they come from). hyg41.csv is the one that
 // stars.mjs downloads: it tells which star has which HD number. Run stars.mjs first: nebulae stand where their stars and clusters stand, and
 // young clusters whose distance Gaia does not confirm are moved into the nebula that they lie in (core/stars-clusters.json.gz is written anew),
-// and so are stars that belong to a nebula whose distance is known better than theirs (core/stars-hip.bin.gz is written anew).
+// and so are stars that belong to a nebula whose distance is known better than theirs (core/stars-index.json: see milkyway-stars.mjs).
 // The pictures of the Milky Way itself are made by milkyway-maps.py.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { format, resolveConfig } from 'prettier';
 import { LIST } from '../../js/universe/layers/nebulae-great.js';
 import { fromRaDec } from '../../js/universe/space.js';
 import { off, sky } from './milkyway-stars.mjs';
 import {
   BEATS,
   BURST,
+  DESPITE,
   EMBEDDED,
   FAR,
   GROUPS,
@@ -669,52 +672,96 @@ for (const o of all) o.pc = round(o.pc, o.how === HOW.star || o.ids.some(id => l
       o.d = c.pc;
       as.set(o, c.id ? 'nebula' : 'cluster');
     };
+  /**
+   * When a star may be moved: its own measure allows the distance of the cloud or cluster, and it stands in it on the sky. A move that puts it
+   * against a good measure, or beside the cloud, makes nothing better. DESPITE has the few where something else says that they belong there.
+   */
+  const MOST = 2.5,
+    against = (o, c) => stars.against(o, c.pc, c.id ? 0.03 : 0.02), // the distance of a cluster comes from hundreds of stars
+    beside = (o, c) => off(o, c.to) > Math.max(0.02, c.deg * (c.id ? 1.02 : 1.35)),
+    may = (o, c) => Math.abs(against(o, c)) <= MOST && !beside(o, c),
+    // types O, W, B0 to B4 and B without a number, and those with lines of glowing gas around them ("Bpe", "A5IIevar", but not "Fe" or "del Del")
+    HOT = /^(O|W|B(?![5-9])|LBV|sdO)|^[BAFGK][^/+]*(?<![Fd])e/;
+  stars.need([...moving.keys(), ...[...lights.values()].flat(), ...suns.filter(o => HOT.test(o.type))]);
   for (const [o, id] of moving) {
     const c = cloud(id);
     if (!c) throw new Error(`No nebula or cluster ${id} for the star ${o.id}`);
     // a slip in the list would show here
-    if (off(o, c.to) > Math.max(0.05, c.deg * 1.35)) wrong.push(`${o.id} is not in ${id}`);
-    put(o, c);
+    if (!may(o, c) && !DESPITE[o.hip || o.gaia])
+      wrong.push(
+        `${o.id} (${o.type}, ${o.v.toFixed(1)}) ${round(o.d, 4)} parsecs is not to be moved into ${id} at ${round(c.pc, 4)}: ${
+          beside(o, c) ? 'it stands beside it' : `its measure is ${round(against(o, c), 2)} times its error off`
+        }`,
+      );
+    // (one that stands in it as it is measured stays there)
+    if (Math.abs(o.d - c.pc) > c.r) put(o, c);
     if (clouds.get(c.id) === c) linked.push([o, id]);
   }
   // those that Foster and Brunt name. Gaia is easily wrong by a tenth at ten thousand light years, which is many times the width of a cloud;
-  // what is farther off than that is not one of its stars
+  // what is farther off than that is not one of its stars. Those that may not be moved keep their own distance, and a name all the same
   for (const [n, l] of lights)
     for (const o of l) {
       const c = cloud('Sh2-' + n);
       if (!c || moving.has(o) || Math.abs(o.d - c.pc) > c.pc * Math.min(0.3, Math.max(0.05, c.pc / 1e4))) continue;
-      if (o.gaia && Math.abs(o.d - c.pc) > c.r) o.name = o.titles[0] || 'Star in ' + c.name;
-      if (Math.abs(o.d - c.pc) > c.r) put(o, c);
+      const out = Math.abs(o.d - c.pc) > c.r;
+      if (o.gaia && out) o.name = o.titles[0] || 'Star in ' + c.name;
       if (o.name) o.also = o.titles.slice(1);
+      if (out && !may(o, c)) {
+        console.log(`${o.id} ${o.name || ''} stays at ${round(o.d, 4)} parsecs, not in Sh2-${n} at ${round(c.pc, 4)}: ${beside(o, c) ? 'beside it' : round(against(o, c), 2)}`); // prettier-ignore
+        continue;
+      }
+      if (out) put(o, c);
       linked.push([o, 'Sh2-' + n]);
     }
   /**
    * The guard: what stands in a cloud for the eye has to stand in it in space as well, or somebody has looked at it and it is only in front or
-   * behind. Three sorts of stars are asked: those that a catalogue or a list ties to the cloud; the hot ones, which make a cloud glow, wherever
-   * they stand in it; and every star that is so bright and so near to the middle that chance puts one there in one cloud of a hundred at most.
+   * behind. Three sorts of stars are asked: those that a catalogue or a list ties to the cloud; the hot and the newborn ones, which make a
+   * cloud glow or come from it, wherever they stand in it and however wide it is; and every star that is so bright and so near to the middle that
+   * chance puts one there in one cloud of a hundred at most. The last two sorts only when their own measure allows that they are in it.
    */
   const ask = (o, c, why) => {
-    if (Math.abs(o.d - c.pc) > c.r * 1.02 && !PASSING[c.id]?.includes(o.hip || o.id))
-      wrong.push(
-        `${o.id} ${o.name || ''} (${o.type}, ${o.v.toFixed(1)}) ${round(o.d, 4)} parsecs, ${c.id} ${c.name || ''} ${round(c.pc, 4)}, radius ${round(c.r, 2)}: ${why}`,
-      );
-  };
+      if (Math.abs(o.d - c.pc) <= c.r * 1.02) return;
+      const known = PASSING[c.id]?.includes(o.hip || o.id);
+      if (known) needed.add(c.id + ' ' + (o.hip || o.id));
+      else
+        wrong.push(
+          `${o.id} ${o.name || ''} (${o.type}, ${o.v.toFixed(1)}) ${round(o.d, 4)} parsecs, ${c.id} ${c.name || ''} ${round(c.pc, 4)}, radius ${round(c.r, 2)}, ${round(against(o, c), 2)}: ${why}`,
+        );
+    },
+    needed = new Set(),
+    /** Cloud -> the stars that only stand in it for the eye, as their own measure says. */
+    measured = {};
   for (const [o, id] of linked) if (cloud(id)) ask(o, cloud(id), 'tied to it');
-  const visible = [...suns, ...stars.others].filter(o => o.d > 1);
+  const named = [...new Set(called.values())].filter(o => o.gaia && o.name),
+    visible = [...suns, ...stars.others, ...named].filter(o => o.d > 1);
   for (const [id, c] of clouds) {
-    if (!c.id || c.id !== id || ![KIND.hii, KIND.reflect, KIND.planetary].includes(c.kind) || c.deg > 2 || BURST.includes(id))
-      continue;
-    const wide = visible.filter(o => Math.abs(o.to[2] - c.to[2]) < 0.09 && off(o, c.to) < 5);
+    if (!c.id || c.id !== id || ![KIND.hii, KIND.reflect, KIND.planetary].includes(c.kind) || BURST.includes(id)) continue;
+    const reach = Math.max(5, c.deg),
+      wide = visible.filter(o => Math.abs(o.to[2] - c.to[2]) < reach * 0.018 && off(o, c.to) < reach);
     for (const o of wide) {
-      const beside = off(o, c.to);
-      if (beside > Math.max(c.deg, 0.002)) continue;
-      const chance = wide.filter(x => x.v <= o.v).length * (beside / 5) ** 2;
-      if (c.kind !== KIND.planetary && /^(O|W|B[0-2]|LBV|sdO)/.test(o.type)) ask(o, c, 'hot');
-      else if (chance < 0.01) ask(o, c, `chance ${round(chance, 1)}`);
+      const away = off(o, c.to);
+      if (away > Math.max(c.deg, 0.002)) continue;
+      const chance = wide.filter(x => x.v <= o.v).length * (away / reach) ** 2,
+        why =
+          c.kind !== KIND.planetary && HOT.test(o.type) ? 'hot' : chance < 0.01 && c.deg < 2 ? `chance ${round(chance, 1)}` : '';
+      if (!why) continue;
+      if (Math.abs(against(o, c)) <= MOST) ask(o, c, why);
+      else if (Math.abs(o.d - c.pc) > c.r) (measured[id] ||= []).push(o.hip || o.id);
     }
   }
+  for (const [id, l] of Object.entries(PASSING))
+    for (const o of l) if (!needed.has(id + ' ' + o)) wrong.push(`${o} need not be in PASSING for ${id}`);
   if (wrong.length) throw new Error(`${wrong.length} stars and nebulae: \n` + [...new Set(wrong)].join('\n'));
-  console.log(...stars.write(as), 'stars of Hipparcos and of Gaia moved into their nebulae and clusters');
+  // for the tests, which do not have the measures
+  const list = new URL('milkyway-measured.json', import.meta.url);
+  fs.writeFileSync(
+    list,
+    await format(JSON.stringify(measured), { ...(await resolveConfig(fileURLToPath(list))), filepath: fileURLToPath(list) }),
+  );
+  console.log(
+    ...stars.write(as),
+    'stars of Hipparcos and of Gaia in their nebulae and clusters, and how much of that is not in the large files',
+  );
 }
 
 const rows = all

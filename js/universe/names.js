@@ -96,10 +96,12 @@ export function rate(q, name) {
   if (best > 5) return best;
   if (q.parts.length > 1 && q.parts.every(w => words.some(t => (w.length < 2 || digit(w.at(-1)) ? t === w : t.startsWith(w)))))
     return 10;
-  // in the middle of a word only when enough has been typed, or "MRO" would find everybody called Timrose
+  // in the middle of a word only when enough has been typed, or "MRO" would find everybody called Timrose. And not with a word of one or two
+  // letters: "T Tauri" would find Proxima Centauri, and "U Cephei" Mu Cephei
   if (
     q.key.length > 3 &&
     !q.number &&
+    q.parts.every(w => w.length > 2) &&
     (squash(words.join(' ')).includes(q.key) || q.parts.every(w => words.some(t => t.includes(w))))
   )
     return Math.max(best, 2);

@@ -9,7 +9,11 @@ const MB = 1e6,
   FOLDERS = { 'data/universe/': 290, 'data/': 330, 'vendor/': 12, 'assets/': 5, 'js/': 8 },
   FILE = 12;
 // what is in Git, not what the data builder has put beside it on this computer
-const files = execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 26 })
+// (in a container the folder can belong to somebody else, and then Git wants to be told that it may look)
+const files = execFileSync('git', ['-c', 'safe.directory=*', '-C', root, 'ls-files', '-z'], {
+  encoding: 'utf8',
+  maxBuffer: 1 << 26,
+})
   .split('\0')
   .filter(f => f && fs.existsSync(path.join(root, f)))
   .map(f => [f, fs.statSync(path.join(root, f)).size]);

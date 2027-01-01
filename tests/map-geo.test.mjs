@@ -207,6 +207,12 @@ const sent = await p.evaluate(async () => {
         [-97.7, 30.3],
       ].map(x => forCase({ title: 'Fire', kind: 'Fire', at, facts: [], source: 'NASA FIRMS' }, x)),
     ),
+    strong: await Promise.all(
+      [
+        [-120.5, 37.6],
+        [-97.7, 30.3],
+      ].map(x => forCase({ title: 'Strong fire, 152 MW', kind: 'Fire', at, facts: [] }, x)),
+    ),
     claims: await forCase({ title: 'Italy', kind: 'Ransomware', facts: [] }, [11, 44.7]),
     ship: await forCase(
       { title: 'EXAMPLE', kind: 'Ship', send: ['vessel', 'EXAMPLE'], moves: true, moment: at, facts: [], source: 'Digitraffic' },
@@ -236,10 +242,68 @@ check(
   sent.fires.map(f => f.label),
 );
 check(
+  'two strong fires of one moment too',
+  sent.strong[0].label !== sent.strong[1].label && /near .*Texas/.test(sent.strong[1].label),
+  sent.strong.map(f => f.label),
+);
+check('a list for a country is not taken for the country', sent.claims.label === 'Ransomware: Italy', sent.claims);
+check(
   'a ship says when it was there',
   sent.ship.kind === 'vessel' && sent.ship.facts['Position at'] === '2026-05-06 07:08 UTC',
   sent.ship,
 );
+
+/* ---- the same words for disputed land on the fires board and in the Fusion Center ---- */
+await p.route('**/data/fires.json*', r =>
+  r.fulfill({
+    json: {
+      updated: new Date().toISOString(),
+      source: 'NASA FIRMS (VIIRS, 24 h)',
+      url: 'https://firms.modaps.eosdis.nasa.gov/',
+      data: [
+        [44.95, 34.1, 900, 60, new Date().toISOString(), 'NOAA-20', 'high', 3],
+        [48.2, 31.5, 300, 60, new Date().toISOString(), 'NOAA-20', 'high', 2],
+      ],
+    },
+  }),
+);
+await p.evaluate(() => (location.hash = '#/map/environment'));
+await p.waitForFunction(() => /Fires by country/.test(document.body.textContent) && document.querySelector('.board table td'));
+const board = await p.evaluate(() =>
+  [...document.querySelectorAll('.board table tr')].map(r => r.textContent.replace(/\s+/g, ' ')),
+);
+check(
+  'the fires board says who claims Crimea, and counts it for neither',
+  board.some(r => /Crimea \(claimed by Russia and Ukraine\)\s*1/.test(r)) &&
+    !board.some(r => /Russia(n Federation)?\s*\d/.test(r)),
+  board.slice(0, 6),
+);
+const told = await p.evaluate(async () => {
+  const u = x => import(new URL(x, document.baseURI).href),
+    g = await u('js/core/geo.js'),
+    { countryFinder } = await u('js/fusion/names.js'),
+    c = g.countryAt(44.95, 34.1);
+  return [c.a2, countryFinder(await g.countries()).name(c.n)];
+});
+check(
+  'and the Fusion Center uses the same words',
+  told[0] === '-99' && told[1] === 'Crimea (claimed by Russia and Ukraine)',
+  told,
+);
+
+/* ---- "Save data" in Settings ---- */
+await p.click('#top button:has-text("Settings")');
+const sw = p.getByLabel('Load no pictures ahead'),
+  look = async on => {
+    await sw.setChecked(on);
+    await p.waitForFunction(() => !document.querySelector('dialog[open] label.ck input').getAnimations().length);
+    return p.evaluate(async () => [
+      getComputedStyle(document.querySelector('dialog[open] label.ck input')).backgroundImage,
+      (await import(new URL('js/core/saver.js', document.baseURI).href)).saving(),
+    ]);
+  },
+  [on, off] = [await look(true), await look(false)];
+check('"Save data" in Settings works, and one sees whether it is on', on[1] && !off[1] && on[0] !== off[0], [on, off]);
 
 check('no errors on the page', !errs.length, errs);
 await b.close();

@@ -1,6 +1,7 @@
 // Names for what is too large to be one thing: clusters, superclusters, walls, voids. Nothing is drawn here, the galaxies in them are.
-import { MPC, PC, SOL, fromRaDec, length, place, say } from '../space.js';
+import { LY, MPC, PC, SOL, fromRaDec, length, place, say } from '../space.js';
 import { travel } from './cosmos.js';
+import { CRASHES, filled, front } from './crowd.js';
 import { FIELDS, LENSES } from './lens.js';
 import { kept } from '../kept.js';
 
@@ -16,7 +17,7 @@ const KIND = {
 /** All rows of the list, loaded once. */
 const rows = U =>
   kept(U, 'great', () =>
-    U.load('core/galaxies-great.json.gz', 'json').then(({ fields, list }) =>
+    U.load('core/galaxies-great.json.gz?v=2', 'json').then(({ fields, list }) =>
       list.map(g => Object.fromEntries(fields.map((f, i) => [f, g[i]]))),
     ),
   );
@@ -40,9 +41,12 @@ export async function marks(U, kinds, seen) {
     item = g => {
       if (made.has(g.id)) return made.get(g.id);
       const pl = place(at(g)),
-        r = g.r * MPC,
+        // of a wall or a chain the published length counts: the ring around it is as wide as the facts say
+        r = (g.long ? (g.long * 1e6 * LY) / MPC / 2 : g.r) * MPC,
+        area = g.kind === 'structure' || g.kind === 'void',
         bends = LENSES[g.id],
-        filled = FIELDS.includes(g.id),
+        looked = FIELDS.includes(g.id),
+        many = filled(g),
         x = {
           id: g.id,
           name: g.name,
@@ -52,10 +56,19 @@ export async function marks(U, kinds, seen) {
           at: () => pl,
           r,
           get view() {
-            return (bends ? bends.view * PC : filled ? 0.32 * MPC : 2.6 * Math.max(r, 0.25 * MPC)) * (U.w < U.h ? 1.7 : 1);
+            return (
+              (bends
+                ? bends.view * PC
+                : looked
+                  ? 0.32 * MPC
+                  : many
+                    ? front(g) * MPC
+                    : (area ? 3.2 : 2.6) * Math.max(r, 0.25 * MPC)) * (U.w < U.h ? 1.7 : 1)
+            );
           },
-          // the arcs around it are only seen from our side
-          ...(bends ? { from: g.at.map(v => -v), up: fromRaDec(0, 90, 1) } : {}),
+          ...(area ? { area: 'ball' } : {}),
+          // the arcs around it are only seen from our side, and from there a crash of clusters looks as in the pictures of it
+          ...(bends || CRASHES[g.id] || g.id === 'MarkarianChain' ? { from: g.at.map(v => -v), up: fromRaDec(0, 90, 1) } : {}),
           text: g.text || KIND[g.kind][1],
           facts: () => [
             ['Kind', KIND[g.kind][0]],
@@ -66,7 +79,7 @@ export async function marks(U, kinds, seen) {
                   ['Redshift', String(g.z)],
                 ]
               : []),
-            ['Width', `about ${say(2 * r)}`],
+            g.long ? ['Length', `about ${say(g.long * 1e6 * LY)}`] : ['Width', `about ${say(2 * r)}`],
             ...(g.mass
               ? [['Weight', `${Math.round(g.mass * 100).toLocaleString('en-US')} trillion Suns, dark matter included`]]
               : []),
@@ -74,11 +87,14 @@ export async function marks(U, kinds, seen) {
           ],
           made: bends
             ? 'The galaxies in its middle and most of the arcs are generated, the size is true. The arcs belong to our line of sight: from anywhere else they would not be there, so they fade when you fly sideways.'
-            : filled
+            : looked
               ? 'The galaxies around this marker are generated, in the usual mixture of colours and sizes: the real ones of the picture are strewn over twelve billion light years behind each other.'
-              : g.kind === 'galaxy-cluster' || g.kind === 'field'
-                ? undefined
-                : 'Where a wall or a void ends is a matter of taste, so its size is only rough.',
+              : many
+                ? 'Its place, distance and size are measured. At this distance the surveys saw only its brightest galaxies, so the others are generated: about as many as go with its weight.' +
+                  (CRASHES[g.id] ? ' The pink glow stands for its hot gas. Eyes would not see it, X-ray telescopes do.' : '')
+                : g.kind === 'galaxy-cluster' || g.kind === 'field'
+                  ? undefined
+                  : 'The ring shows which part of space is meant. Where a wall or a void ends is a matter of taste, so its size is only rough.',
           links: [['NASA/IPAC database', `https://ned.ipac.caltech.edu/byname?objname=${encodeURIComponent(g.name)}`]],
         };
       made.set(g.id, x);
@@ -108,6 +124,8 @@ export async function marks(U, kinds, seen) {
   const rel = [0, 0, 0];
   return {
     item: id => ids.has(id) && item(ids.get(id)),
+    row: id => ids.get(id),
+    all,
     labels(cam, f, add) {
       const open = seen();
       if (open < 0.12) return;

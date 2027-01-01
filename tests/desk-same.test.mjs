@@ -129,12 +129,14 @@ const sent = await run(async () => {
       lon: -150,
       note: 'Felt in town',
     }),
-    day = await sendToGraph('event', 'Protest', { at: '2026-12-30', from: 'GDELT', lat: 1, lon: 1 });
+    day = await sendToGraph('event', 'Protest', { at: '2026-12-30', from: 'GDELT', lat: 1, lon: 1 }),
+    night = await sendToGraph('event', 'Rocket launch', { at: Date.UTC(2026, 11, 30, 0, 0, 12), from: 'NASA', lat: 2, lon: 2 });
   return {
     places: G.M.c.nodes.filter(n => n.kind === 'place').map(n => [G.nameOf(n), n.lat, n.facts.Population || '']),
     fires: G.M.c.nodes.filter(n => /Heat/.test(n.label)).map(n => [n.lat, n.facts.Date]),
     quake: [quake.kind, quake.facts, quake.url, G.sources(quake), quake.lat, quake.note],
     day: day.facts.Date,
+    night: night.facts.Date,
     dates: events().map(e => e.iso + ' ' + e.what),
   };
 });
@@ -161,6 +163,7 @@ check(
 );
 check('it stands in the timeline', sent.dates.includes('2026-12-31T08:09 M 5.1, 10 km N of Example'), sent.dates);
 check('a day without a time stays a day', sent.day === '2026-12-30', sent.day);
+check('a time just after midnight is kept', sent.night === '2026-12-30 00:00 UTC', sent.night);
 
 /* ---- what was refused, deleted or renamed ---- */
 const twice = await run(async () => {

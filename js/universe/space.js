@@ -48,8 +48,8 @@ export const toGal = v => {
   const e = toEq(v);
   return GAL.map(r => r[0] * e[0] + r[1] * e[1] + r[2] * e[2]);
 };
-/** Where the middle of the Milky Way is, in parsecs from the Sun (GRAVITY collaboration 2019: 8,178 pc). */
-export const CENTRE = fromGal([8178, 0, -20.8]);
+/** Where the middle of the Milky Way is, in parsecs from the Sun: at the black hole Sagittarius A* (GRAVITY collaboration 2019: 8,178 pc). */
+export const CENTRE = fromRaDec(266.41684, -29.00781, 8178);
 /** 32-bit parts of a 64-bit number, for shaders that need more digits than one float has. */
 export const split = v => {
   const hi = Math.fround(v);

@@ -1,6 +1,7 @@
 // What is written by hand about galaxies: measured shapes, names and texts. scripts/universe/galaxies.mjs puts it into the data.
 // Distances in megaparsecs. r: radius in thousands of parsecs. inc: tilt in degrees (0: seen from above, 90: from the side).
 // pa: direction of the long side on the sky, from north to east. near: which half of the short side is nearer to us ('N', 'S', 'E', 'W').
+// alone: the surveys have it a second time, at a slightly other distance and without its name: the app leaves that one out.
 // cw: whether the arms, going out, turn clockwise as we see it. look: how the generated picture is made (see js/universe/look/galaxy.js).
 
 /** Galaxies with a hand-made look or text. Ids as in js/astro/objects.js where they exist there. */
@@ -159,7 +160,15 @@ export const KNOWN = {
     rank: 82,
     text: 'Two spirals that have been running into each other for some hundred million years. Long tails of stars are thrown out, and thousands of new star clusters are born.',
   },
-  NGC7318A: { name: 'NGC 7318A', d: 87, how: 'z', r: 13, rank: 45, text: "One of the galaxies of Stephan's Quintet." },
+  NGC7318A: {
+    name: 'NGC 7318A',
+    d: 87,
+    how: 'z',
+    z: 0.0221, // SIMBAD; OpenNGC has a redshift that belongs to nothing here
+    r: 13,
+    rank: 45,
+    text: "One of the galaxies of Stephan's Quintet.",
+  },
   NGC7318B: {
     name: 'NGC 7318B',
     d: 87.1,
@@ -263,8 +272,8 @@ export const KNOWN = {
   },
   IC1101: {
     name: 'IC 1101',
+    alone: 1,
     also: [],
-    d: 345,
     r: 160,
     rank: 78,
     text: 'One of the largest galaxies known, a giant in the middle of a cluster, grown by swallowing its neighbours.',
@@ -616,4 +625,198 @@ export const KNOWN = {
     rank: 50,
     text: 'Its jets span about 16 million light years, more than a hundred times the width of the Milky Way.',
   },
+  NGC4151: {
+    name: 'NGC 4151',
+    also: ['Eye of Sauron'],
+    d: 15.8, // Cepheids: Yuan and others 2020, ApJ 902, 26
+    rank: 62,
+    text: 'A spiral with a bright active black hole in its middle. In a picture of its hot gas it looks like a glowing eye, hence its nickname, the Eye of Sauron.',
+  },
+  IC4553: {
+    name: 'Arp 220',
+    also: ['IC 4553', 'IC 1127'],
+    rank: 66,
+    text: 'Two spirals that have almost become one. Stars are born in its middle a hundred times as fast as in the whole Milky Way, hidden behind thick dust.',
+  },
+  NGC2936: {
+    name: 'Penguin Galaxy',
+    also: ['NGC 2936', 'Arp 142', 'Penguin and Egg', 'Porpoise Galaxy', 'Penguin', 'Hummingbird Galaxy'],
+    t: 4,
+    d: 100, // the same as its neighbour: they pull at each other. NASA: 326 million light years
+    how: 'z',
+    rank: 66,
+    text: 'Once a spiral, now pulled into the shape of a penguin that bends over its egg, the round galaxy NGC 2937 next to it.',
+  },
+  NGC2937: {
+    name: 'NGC 2937',
+    also: ['Egg Galaxy', "The Penguin's Egg"],
+    d: 100,
+    how: 'z',
+    rank: 46,
+    text: 'A calm ball of old stars. The Penguin Galaxy bends around it like a bird around its egg.',
+  },
+  NGC4194: {
+    name: 'Medusa Merger',
+    also: ['NGC 4194', 'Medusa Galaxy', 'Medusa Galaxy Merger', 'Arp 160'],
+    rank: 56,
+    text: 'Two galaxies became one here. A stream of stars stands off to one side like the snakes on the head of Medusa.',
+  },
+  NGC6872: {
+    name: 'Condor Galaxy',
+    also: ['NGC 6872', 'Condor'],
+    d: 65, // 212 million light years, and 522,000 from tip to tip: NASA GALEX 2013
+    how: 'z',
+    r: 80,
+    rank: 64,
+    text: 'One of the widest spirals known: 522,000 light years from tip to tip, five times as wide as the Milky Way. A small galaxy that flew past has drawn its arms out.',
+  },
+  NGC3690: {
+    name: 'Arp 299',
+    also: ['NGC 3690', 'IC 694'],
+    rank: 58,
+    text: 'Two galaxies in a crash. So many heavy stars are born in it that eight of them were seen to explode in twenty years.',
+  },
+  NGC3808: {
+    name: 'Arp 87',
+    also: ['NGC 3808', 'NGC 3808A', 'NGC 3808B'],
+    rank: 54,
+    text: 'Two spirals that dance around each other. A long bridge of stars and gas reaches from the large one and wraps itself around the small one.',
+  },
+  IC298: {
+    name: 'Arp 147',
+    also: ['IC 298'],
+    rank: 56,
+    text: 'A small galaxy went through the middle of a large one, and a blue ring of newborn stars, thirty thousand light years wide, runs outwards.',
+  },
+  Arp148: {
+    name: 'Arp 148',
+    alone: 1,
+    also: ["Mayall's Object", 'PGC 33423'],
+    ra: 165.9746,
+    dec: 40.85,
+    z: 0.0345,
+    r: 12,
+    ba: 0.75,
+    pa: 40,
+    t: 10,
+    c: 0.45,
+    mv: -21.2,
+    rank: 54,
+    text: 'The moment after a crash: a ring runs outwards from one galaxy, and the other one flies away from it with a long tail.',
+  },
+  Arp273: {
+    name: 'Arp 273',
+    alone: 1,
+    also: ['Rose Galaxies', 'The Rose', 'UGC 1810', 'PGC 8961'],
+    ra: 35.3697,
+    dec: 39.3758,
+    z: 0.0251,
+    r: 28,
+    ba: 0.62,
+    pa: 35,
+    t: 3,
+    mv: -22.4,
+    rank: 68,
+    text: 'A large spiral, bent into a rose by a smaller one that dived through it. The small galaxy below it is the stem.',
+  },
+  UGC1813: {
+    name: 'UGC 1813',
+    alone: 1,
+    also: ['PGC 8970'],
+    ra: 35.3858,
+    dec: 39.357,
+    z: 0.0251,
+    r: 14,
+    ba: 0.3,
+    pa: 125,
+    t: 2,
+    mv: -20.9,
+    rank: 44,
+    text: 'The small galaxy of Arp 273, the stem of the rose. New stars are born in its middle since it dived through its large neighbour.',
+  },
+  UGC2885: {
+    name: "Rubin's Galaxy",
+    alone: 1,
+    also: ['UGC 2885', 'Godzilla Galaxy', 'PGC 14030'],
+    ra: 58.26,
+    dec: 35.5895,
+    d: 71, // 232 million light years, 2.5 times as wide as the Milky Way: NASA and ESA 2020
+    how: 'z',
+    z: 0.0194,
+    r: 70,
+    ba: 0.48,
+    pa: 42,
+    t: 5,
+    mv: -23,
+    rank: 66,
+    text: 'One of the largest spirals near us, about 460,000 light years wide with ten times as many stars as the Milky Way. It is named after Vera Rubin, who found signs of dark matter in it.',
+  },
+  HannysVoorwerp: {
+    name: "Hanny's Voorwerp",
+    also: ['Voorwerp', "Hanny's Object"],
+    what: 'Cloud of gas',
+    ra: 145.2659,
+    dec: 34.7263,
+    z: 0.05001, // as IC 2497 next to it
+    r: 14,
+    ba: 0.6,
+    pa: 10,
+    t: 10,
+    c: 0.1,
+    mv: -18.5,
+    rank: 62,
+    text: 'A cloud of glowing gas as large as a galaxy. A Dutch teacher, Hanny van Arkel, found it in 2007 while she sorted pictures of galaxies for scientists. The black hole of the galaxy IC 2497 next to it lit it up and has since gone quiet.',
+  },
+  CosmicEyelash: {
+    name: 'Cosmic Eyelash',
+    also: ['SMM J2135-0102', 'Eyelash Galaxy'],
+    ra: 323.7985,
+    dec: -1.0478,
+    z: 2.3259,
+    r: 2.5,
+    ba: 0.6,
+    pa: 120,
+    t: 10,
+    c: 0.62,
+    mv: -21.5,
+    rank: 56,
+    text: 'A dusty galaxy of the young universe that makes stars a hundred times as fast as ours. A cluster in front of it stretches its picture into the shape of an eyelash, so its single clouds can be seen.',
+  },
+};
+
+/**
+ * Giants in the middle of a cluster stand where the cluster stands (galaxies-great.mjs): their own speeds in it would put them up to
+ * thirty million light years in front of it or behind it.
+ */
+export const IN = {
+  NGC1275: 'PerseusCluster',
+  NGC4889: 'ComaCluster',
+  NGC4874: 'ComaCluster',
+  NGC3842: 'LeoCluster',
+  NGC4696: 'CentaurusCluster',
+  NGC3311: 'HydraCluster',
+  NGC3309: 'HydraCluster',
+  NGC3268: 'AntliaCluster',
+  NGC3258: 'AntliaCluster',
+  NGC1399: 'FornaxCluster',
+  NGC6166: 'A2199',
+  IC1101: 'A2029',
+};
+
+/** Galaxies that pull at each other. They stand side by side, whatever their speeds or the depth of their group say. The first one leads. */
+export const TOGETHER = [
+  ['HCG92', 'NGC7318A', 'NGC7318B', 'NGC7319', 'NGC7317'],
+  ['NGC2936', 'NGC2937'],
+  ['Arp273', 'UGC1813'],
+  ['IC2497', 'HannysVoorwerp'],
+];
+
+/** Small galaxies that carry the name of a constellation and nothing more: catalogue name -> [name here, other names]. */
+export const DWARFS = {
+  'Sagittarius dIrr': ['Sagittarius Dwarf Irregular Galaxy', ['SagDIG', 'Sagittarius dIrr']],
+  'Pegasus dIrr': ['Pegasus Dwarf Irregular Galaxy', ['Peg DIG', 'Pegasus Dwarf', 'Pegasus dIrr']],
+  Sagittarius: [
+    'Sagittarius Dwarf Galaxy',
+    ['Sagittarius Dwarf', 'Sagittarius Dwarf Spheroidal', 'Sgr dSph', 'Sagittarius Dwarf Elliptical'],
+  ],
 };

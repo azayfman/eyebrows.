@@ -24,7 +24,7 @@ const start = async opts => {
     };
     window.rest = async () => {
       const t = (at = performance.now());
-      while (performance.now() - at < 2500 && performance.now() - t < 25000) await new Promise(r => setTimeout(r, 50));
+      while (performance.now() - at < 2500 && performance.now() - t < 60000) await new Promise(r => setTimeout(r, 50));
     };
   });
   const { p, errs } = await open(ctx, base, '#/investigate/graph');

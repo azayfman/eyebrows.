@@ -107,17 +107,25 @@ export const GREAT = {
     for (int i = 0; i < 3; i++) { float a = 1.35 + float(i) * 2.1 + .25 * sin(float(i) * 7.); vec3 e = vec3(cos(a), sin(a), .0) * .62; lane = min(lane, stick(vec3(s.xy, s.z * .5 - .12), vec3(.0), e) + .05 * S(w * 1.4) + .02 * t2); }
     float dust = (1. - smoothstep(.015, .07, lane)) * (1. - smoothstep(.45, .65, r)) * step(-.2, s.z) + .4 * smoothstep(.42, .56, r) * (1. - smoothstep(.6, .85, length(p))) * t * step(s.z, .1);
     float blue = (1. - smoothstep(.12, .36, length(n) + .06 * S(p * 1.1))) * (.25 + .6 * t); return vec4(gas + dust * .25, dust + blue, 0., 0.); }`,
-  // A dark wall seen from the side in front of a glowing curtain; a piece of it looks like the head of a horse
-  horsehead: `vec4 shape(vec3 p){
-    vec3 w = p + warp(p * .6, .055) + warp(p * 1.9, .022); float t = T(w * .9), t2 = T(w * 2.4), all = 1. - smoothstep(.55, .95, length(p * vec3(1., .95, 1.1)));
-    // the wall fills the east; its edge runs from north to south
-    float edge = w.x + .30 + .07 * S(vec3(.3, w.y * 1.3, w.z)) + .05 * t, wall = 1. - smoothstep(-.05, .02, edge);
-    vec3 h = (w - vec3(-.34, -.05, .1)) / 1.8 + vec3(-.34, .0, .0); h.z *= .8; float neck = stick(h, vec3(-.32, -.02, .0), vec3(-.10, .04, .0)) - mix(.13, .09, clamp((h.x + .32) * 4., 0., 1.));
-    float head = stick(h, vec3(-.10, .06, .0), vec3(.01, .07, .0)) - .085, nose = stick(h, vec3(.01, .05, .0), vec3(.055, -.055, .0)) - .05, mane = stick(h, vec3(-.12, .12, 0.), vec3(-.04, .155, 0.)) - .025;
-    float d = 1.8 * min(min(neck, head), min(nose, mane)) + .05 * (t - .4) + .025 * (t2 - .4), horse = 1. - smoothstep(-.03, .02, d);
-    float solid = max(wall, horse) * bump(w.z - .08, .42), skin = max(.5 * bump(d - .01, .03) * step(-.34, w.x), bump(edge - .02, .035)) * bump(w.z - .08, .4);
-    float curtain = bump(w.z + .42 + .1 * S(p * .5), .16) * (.30 + .35 * T(vec3(w.x * .5, w.y * 2.6, .3)) + .2 * t) * smoothstep(-.75, -.1, w.x + .4);
-    return vec4((curtain + skin * .30 + solid * .03) * all, solid * (.8 + .2 * t) * all, 0., 0.); }`,
+  // A dark cloud in front of a glowing curtain. A piece of it stands out to the west and looks like the head of a horse, its nose to the
+  // north. The outline follows the plates of the Digitized Sky Survey; tap: a stick with two ends of different thickness (x, y, radius)
+  horsehead: `
+    float tap(vec3 p, vec3 a, vec3 b){ vec2 d = b.xy - a.xy; float h = clamp(dot(p.xy - a.xy, d) / dot(d, d), 0., 1.); return length(vec3(p.xy - a.xy - d * h, p.z)) - mix(a.z, b.z, h); }
+    vec4 shape(vec3 p){
+      vec3 w = p + warp(p * 1.1, .022) + warp(p * 3.1, .010); float t = T(w * 1.3), t2 = T(w * 3.2), all = 1. - smoothstep(.40, .97, length(p));
+      vec3 h = vec3(w.xy, (w.z - .12) * .75) / 1.28;
+      float d = min(tap(h, vec3(.064, .196, .050), vec3(.112, .108, .056)), tap(h, vec3(.112, .108, .056), vec3(.190, .040, .058)));
+      d = min(d, min(tap(h, vec3(.180, .062, .032), vec3(.246, .064, .008)), tap(h, vec3(.160, -.020, .075), vec3(.132, -.150, .055))));
+      d = min(d, min(tap(h, vec3(.132, -.150, .055), vec3(.0, -.190, .044)), tap(h, vec3(.0, -.190, .044), vec3(-.40, -.165, .055))));
+      d = min(d, min(tap(h, vec3(.100, -.040, .088), vec3(-.13, -.035, .080)), tap(h, vec3(-.13, -.035, .080), vec3(-.60, .06, .22))));
+      d = 1.28 * min(d, tap(h, vec3(.09, -.11, .07), vec3(-.30, -.09, .07))) + .022 * (t2 - .4) + .02 * (t - .4) - .006;
+      float horse = 1. - smoothstep(-.022, .020, d), ridge = .02 + .09 * S(vec3(.2, w.y * .8, .4));
+      // the rest of the cloud is thinner and has a soft edge
+      float east = (1. - smoothstep(-.42, .0, w.x - ridge + .10 * (t - .4))) * bump(w.z - .10, .30) * (.30 + .5 * t + .2 * t2);
+      // only its rim is lit, from behind: the side that we see stays black
+      float skin = bump(d - .012, .020) * smoothstep(-.10, .12, w.x) * (1. - smoothstep(-.02, .08, w.z - .12)) * .5;
+      float curtain = bump(w.z + .38 + .08 * S(p * .5), .20) * smoothstep(-.55, .02, w.x - ridge) * (.42 + .30 * T(vec3(w.x * 2.2, w.y * .6, .3)) + .16 * t + .30 * bump(w.x - ridge - .06, .12));
+      return vec4((curtain + skin) * all, max(horse, east * .55) * all, 0., 0.); }`,
   // Glowing gas behind a branching dark lane that splits it like the trunk of a tree
   flame: `vec4 shape(vec3 p){
     vec3 w = p + warp(p * .5, .10) + warp(p * 1.6, .035); float t = T(w * .7), t2 = T(w * 2.), body = 1. - smoothstep(.35, .85, length(w * vec3(1.1, .9, 1.2)) + .1 * S(p * .7));
@@ -152,12 +160,15 @@ export const GREAT = {
       g += .5 * (1. - smoothstep(.0, .022, stick(q, vec3(.05, .60, 0.), vec3(.12, .84, 0.)))) + .5 * (1. - smoothstep(.0, .022, stick(q, vec3(-.05, -.60, 0.), vec3(-.12, -.84, 0.))));
       float r = length(p); for (int i = 0; i < 4; i++) g += .055 * bump(r - .52 - float(i) * .105, .018); g += .06 * (1. - smoothstep(.2, .8, r));
       return vec4(g * (.45 + .6 * t + .4 * t2), .05 * g, 0., 0.); }`,
-  // Two lobes of dust that a star threw out, with a ragged skirt between them
+  // Two bubbles of dust that a star threw out, narrow where they meet, with a ragged skirt between them. The near one, in the south-east,
+  // comes towards us: the axis leans 41 degrees out of our line of sight (Smith 2006). Their skin is full of cells and dark lanes
   homunculus: `vec4 shape(vec3 p){
-    vec3 q = p; q.xy *= turn(-.72); q.yz *= turn(.72); vec3 w = q + warp(q * .9, .045) + warp(q * 2.4, .02); float a = abs(w.y), rho = length(w.xz), prof = .40 * pow(sin(clamp(a / .90, 0., 1.) * 3.1416 * .82 + .28), .8), d = rho - prof;
-    float t = T(w * 1.1), cells = H(w * 1.5), shell = a < .93 ? bump(d + .03, .055) : 0., cap = bump(length(vec3(w.x, (a - .56) * .95, w.z)) - .36, .05) * smoothstep(.55, .75, a); shell = max(shell, cap);
-    float ang = atan(w.z, w.x), skirt = bump(w.y + .03 * S(w * 1.2), .045) * smoothstep(.12, .2, rho) * (1. - smoothstep(.45, .78, rho + .16 * S(vec3(cos(ang), sin(ang), 0.) * .7))) * (.3 + T(vec3(cos(ang), sin(ang), rho * .1) * 1.1));
-    float dust = shell * (.30 + .75 * cells * cells + .3 * t) + skirt * .55 + .05 * (1. - smoothstep(.0, .3, d)) * step(a, .9); return vec4(.12 * skirt + .1 * shell, dust, .10 * skirt, .1); }`,
+    vec3 q = p; q.xy *= turn(-.80); q.yz *= turn(.70); vec3 w = q + warp(q * 1.1, .030) + warp(q * 2.9, .014); float a = abs(w.y), rho = length(w.xz), x = clamp(a / .88, 0., 1.);
+    float prof = .045 + .36 * pow(sin(3.1416 * pow(x, .80)), .62) * step(a, .88), d = rho - prof, slope = mix(1., .55, smoothstep(.65, .95, x));
+    float t = T(w * 1.4), cells = H(w * 2.1), lanes = net(w * 1.05), skin = a < .90 ? bump(d * slope + .02, .040) : 0.;
+    skin = max(skin, bump(a - .86, .035) * (1. - smoothstep(.02, .14, rho)));
+    float ang = atan(w.z, w.x), rays = T(vec3(cos(ang), sin(ang), 0.) * 1.3 + .2), skirt = bump(w.y + .02 * S(w * 1.2), .030) * smoothstep(.06, .14, rho) * (1. - smoothstep(.30, .62, rho + .22 * (.5 - rays))) * (.15 + 1.1 * rays * rays);
+    float dust = skin * clamp(.16 + .95 * cells * cells + .30 * t - .30 * lanes, .04, 1.) + skirt * .45; return vec4(.10 * skirt + .06 * skin, dust, .12 * skirt, .1); }`,
   // Three rings around the place of an exploded star, and the young remnant that has just reached the inner one
   sn1987a: `vec4 shape(vec3 p){
     vec3 q = p; q.yz *= turn(.75); q.xy *= turn(.15); float a = atan(q.y, q.x), rho = length(q.xy), t = T(q * 2.2);

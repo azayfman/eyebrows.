@@ -1,6 +1,6 @@
 // Written by scripts/universe/offline.mjs: the files under data/universe/core/, each with a mark of what is in it and its size in bytes.
 export const CORE = {
-  'galaxies-great.json.gz': ['c47d4cc5', 81752],
+  'galaxies-great.json.gz': ['f1f47f1d', 81755],
   'galaxies-near.bin.gz': ['183debbf', 762959],
   'galaxies.json.gz': ['c9c4b8a3', 402860],
   'milkyway-band.webp': ['98201e81', 92442],
@@ -40,7 +40,7 @@ export const CORE = {
   'small-more.json.gz': ['9e24d525', 1933],
   'small-names.txt.gz': ['d685e2fe', 136201],
   'small-rocks.bin.gz': ['8a9fc310', 950575],
-  'stars-clusters.json.gz': ['8e127d64', 85996],
+  'stars-clusters.json.gz': ['dbfae251', 85929],
   'stars-figures.json.gz': ['bd2ea6f6', 50650],
   'stars-hip.bin.gz': ['daefdc41', 1229008],
   'stars-index.json': ['ba514bf4', 10560],

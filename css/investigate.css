@@ -1288,14 +1288,16 @@ dialog.wide {
 .choose td {
   overflow-wrap: anywhere;
 }
-/* stays in view below a long table */
+/* Stays in view below a long table. It reaches down over the inner edge of the window (20 px, see “dialog .in”), where else the lines of
+   the table would show again below the buttons. */
 .choosefoot {
   position: sticky;
-  bottom: -2px;
+  bottom: -20px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 10px 0 14px;
+  margin-bottom: -20px;
+  padding: 10px 0 24px;
   background: linear-gradient(#0000, #1f192b 12px);
 }
 /* on a narrow screen each entry is a block: its name, and what is known below it */
@@ -1366,6 +1368,31 @@ span.thumb {
   align-items: center;
   gap: 5px;
   margin-top: 5px;
+}
+/* the names of two items and of their link are long */
+.owners .btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.evlist td input {
+  min-width: 130px;
+}
+@media (max-width: 600px) {
+  .evlist .tbl.cards td.head .owners {
+    display: flex;
+    font-weight: 400;
+  }
+  .evlist .tbl.cards td[data-t='Note'] {
+    display: flex;
+    flex: 1 1 200px;
+    align-items: center;
+    gap: 9px;
+  }
+  .evlist .tbl.cards td:last-child > .row {
+    display: flex;
+  }
 }
 
 /* the report: its pictures, and what goes into it */

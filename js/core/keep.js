@@ -2,7 +2,7 @@
 import { btn, h, toast } from './dom.js';
 
 /**
- * what: { kind, label, facts, url, lat, lon, note, from, at }, or a function that gives it (asked when pressed). kind is one of
+ * what: { kind, label, facts, url, lat, lon, zoomTo, note, from, at }, or a function that gives it (asked when pressed). kind is one of
  * js/inv/kinds.js; facts holds { name: value }; from names the source ("USGS"); at is the time of the thing itself, not of now.
  */
 export async function keep(what) {

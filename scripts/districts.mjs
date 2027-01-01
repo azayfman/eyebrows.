@@ -981,6 +981,6 @@ ${[...parts]
 const list = l => `{\n${l.map(([id, x]) => `    "${id}": ${JSON.stringify(x).replace(',', ', ')}`).join(',\n')}\n  }`;
 await fs.writeFile(
   BETTER,
-  `{\n  "names": ${list(called.map(([t, name]) => [t.id, name]))},\n  "places": ${list(moved.map(p => [p.id, [three(p.lat), three(p.lon)]]))},\n  "people": ${list(Object.entries(COUNT))},\n  "twice": ${JSON.stringify(TWICE)}\n}\n`,
+  `{\n  "names": ${list(called.map(([t, name]) => [t.id, name]))},\n  "places": ${list(moved.map(p => [p.id, [three(p.lat), three(p.lon)]]))},\n  "people": ${list(Object.entries(COUNT))},\n  "twice": [\n    ${TWICE.map(id => `"${id}"`).join(',\n    ')}\n  ]\n}\n`,
 );
 console.log(`${called.length} new names, ${moved.length} new places, ${n} parts of ${parts.size} cities`);

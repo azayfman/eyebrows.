@@ -123,7 +123,7 @@ export function fitting(n, r, L) {
     facts: {},
     at: null,
     items: [
-      may(n.kind, hint ? `${name} (${hint})` : name, f, f.Wikipedia, { at }),
+      may(n.kind, hint ? `${name} (${hint})` : name, f, f.Wikipedia, { at, zoomTo: r.zoomTo }),
       ...(r.items || []).filter(i => i.rel === 'may be' && !i.on),
     ],
     note: notThis(n.kind, why),
@@ -157,7 +157,7 @@ export function put2graph(n, r, L, { asked = false } = {}) {
     .find(Boolean);
   if (called && numberOf(n.label)?.kind === 'org') G.rename(n, called);
   G.dropTwins(n);
-  if (r.at && n.lat == null && r.at.every(Number.isFinite)) [n.lat, n.lon] = r.at;
+  if (r.at && n.lat == null && r.at.every(Number.isFinite)) G.setPlace(n, ...r.at, r.zoomTo);
   const out = [],
     no = new Set(),
     /** Whether the person does not want this one back. What is on the graph now is wanted. */
@@ -178,7 +178,7 @@ export function put2graph(n, r, L, { asked = false } = {}) {
     const o = G.add(
       i.kind,
       i.label,
-      { facts: i.facts, url: i.url, by, lat: i.at?.[0], lon: i.at?.[1], far: FAR },
+      { facts: i.facts, url: i.url, by, lat: i.at?.[0], lon: i.at?.[1], zoomTo: i.zoomTo, far: FAR },
       from && { node: from, rel: i.rel, c: i.c ?? 2, back: i.back, via: L.id, about: i.about },
     );
     if (!o) continue;

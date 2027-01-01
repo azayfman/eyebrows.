@@ -3,7 +3,7 @@ import { hasRelay, health } from '../core/net.js';
 import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural, serverState } from '../core/dom.js';
 import { dist } from '../core/units.js';
-import { km, onePlace, notAName, borders, countryAt, commonName, STATES } from '../core/geo.js';
+import { km, onePlace, nearTo, STREET, notAName, borders, countryAt, commonName, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list, short } from './ask.js';
 import { affected, versionsOf } from './versions.js';
 import { findClaims, claimFits, claimKeys } from './claims.js';
@@ -31,8 +31,8 @@ import { wallet, holder, extorted, isBitcoin, isName } from './wallets.js';
 export { oneOff } from './kinds.js';
 export { validImo, watchlists } from './companies.js';
 export { SITES, posts, postCounts, newsAbout, hashtag, TONGUES } from './accounts.js';
-/* Every lookup returns { facts, items, note, at, failed }.
-   items: [{ kind, label, rel, c, facts, url, back, by, about, on, at, extra }]
+/* Every lookup returns { facts, items, note, at, zoomTo, failed }. zoomTo: how exact the position is, where that is known, see js/map/layers.js.
+   items: [{ kind, label, rel, c, facts, url, back, by, about, on, at, zoomTo, extra }]
      c      how sure the link is: 3 certain, 2 likely, 1 only a name in common. Items linked with "may be" are candidates.
      about  details of the link itself, such as the years
      on     { kind, label, rel }: the item this one hangs on, when that is not the item that was looked up
@@ -1592,7 +1592,7 @@ def(
   'Wikipedia',
   async (n, t) => {
     const api =
-        'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=extracts|info|coordinates|pageprops&ppprop=disambiguation&exintro=1&explaintext=1&exsentences=3&exlimit=max&inprop=url&',
+        'https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=extracts|info|coordinates|pageprops&coprop=dim&ppprop=disambiguation&exintro=1&explaintext=1&exsentences=3&exlimit=max&inprop=url&',
       ask = async x => Object.values((await t.ask('Wikipedia', api + x)).query?.pages || {}),
       card = (p, c, rel) => ({
         kind: 'url',
@@ -1611,6 +1611,7 @@ def(
         facts: n.kind === 'person' ? {} : { 'Wikipedia article': own.title, 'In short': own.extract },
         items: [card(own, n.kind === 'person' ? 1 : 2, n.kind === 'person' ? 'same name as' : 'described in')],
         at: n.kind === 'place' && own.coordinates ? [own.coordinates[0].lat, own.coordinates[0].lon] : null,
+        zoomTo: across(own.coordinates?.[0].dim),
         note:
           norm(own.title) === norm(n.label)
             ? 'Matched by name. Check that it is the right one.'
@@ -1629,6 +1630,8 @@ def(
 );
 
 /* ---- places ---- */
+/** How near one has to come to see something that is so many metres across, as zoomTo in js/map/layers.js. Nothing when that is not said. */
+const across = m => (+m > 0 ? Math.max(0, Math.min(STREET, Math.log2(4e7 / m))) : undefined);
 /** Finds a place and says when the map search itself did not answer, which onePlace keeps to itself. */
 async function locate(n, t) {
   const from = Date.now(),
@@ -1647,6 +1650,7 @@ const spot = p => ({
   rel: 'may be',
   c: 1,
   at: [p.lat, p.lon],
+  zoomTo: nearTo(p),
   facts: { People: p.pop && num(p.pop) },
 });
 def('where', ['place'], 'Place', 'Find it on the map', 'OpenStreetMap', async (n, t) => {
@@ -1657,7 +1661,11 @@ def('where', ['place'], 'Place', 'Find it on the map', 'OpenStreetMap', async (n
       items: [p, ...p.others].map(spot),
       note: 'Several places fit. Join the right one to this item (select both, then Merge), or add the country or state to the name.',
     };
-  return { at: [p.lat, p.lon], facts: { 'Found as': [p.name, p.sub].filter(Boolean).join(', '), People: p.pop && num(p.pop) } };
+  return {
+    at: [p.lat, p.lon],
+    zoomTo: nearTo(p),
+    facts: { 'Found as': [p.name, p.sub].filter(Boolean).join(', '), People: p.pop && num(p.pop) },
+  };
 });
 def(
   'around',
@@ -1666,7 +1674,7 @@ def(
   'What is around it: cameras, crimes, hazards, airports and more',
   'The layers of the map and the Crime section',
   async (n, t) => {
-    let { lat, lon } = n;
+    let { lat, lon, zoomTo } = n;
     if (lat == null) {
       const p = await locate(n, t);
       if (!p) return { note: notAName(n.label) || 'No place with this name was found.' };
@@ -1674,6 +1682,7 @@ def(
       if (p.unsure)
         return { items: [p, ...p.others].map(spot), note: 'Several places fit. Choose one first: join it to this item.' };
       ({ lat, lon } = p);
+      zoomTo = nearTo(p);
     }
     const { look, found } = await import('./around.js'),
       rows = await look({ name: n.label, lat, lon }, { signal: t.signal }),
@@ -1682,6 +1691,7 @@ def(
     if (bad.length === rows.length) throw new Error('None of the lists could be read.');
     return {
       at: [lat, lon],
+      zoomTo,
       ...(await found(rows)),
       note: `${rows.filter(r => r.n).length} of ${rows.length} lists know something near by. The tab “Around a place” shows each with its distance and newest entry. Many lists are kept by volunteers or cover only some countries, so none listed does not mean there are none.`,
     };
@@ -2219,10 +2229,11 @@ export const outs = n => {
     );
   if (k === 'cve')
     o.push(['CVE record', `https://www.cve.org/CVERecord?id=${q}`], ['NVD', `https://nvd.nist.gov/vuln/detail/${q}`]);
+  const near = n.zoomTo < 14 ? Math.max(5, Math.round(n.zoomTo)) : 17; // a province is more than the field in its middle
   if (k === 'place' && n.lat != null)
     o.push(
-      ['Google Maps', `https://www.google.com/maps/@${n.lat},${n.lon},17z`],
-      ['OpenStreetMap', `https://www.openstreetmap.org/#map=17/${n.lat}/${n.lon}`],
+      ['Google Maps', `https://www.google.com/maps/@${n.lat},${n.lon},${near}z`],
+      ['OpenStreetMap', `https://www.openstreetmap.org/#map=${near}/${n.lat}/${n.lon}`],
       ['Copernicus Browser', `https://browser.dataspace.copernicus.eu/?zoom=14&lat=${n.lat}&lng=${n.lon}`],
     );
   if (k === 'username') o.push(...BYHAND.map(([site, at]) => [site, at(n.label)]));

@@ -255,6 +255,8 @@ for (const [name, ...some] of [
   ['Cerva, Italy', 'Cervia, Italy'],
   ['Lunestedt, Germany', 'Lennestadt, Germany'],
   ['Wilmer, United States', 'Willmar, Minnesota, United States'],
+  // the name that a town had in the list, and that a district elsewhere in the country has too
+  ['Xiongzhou, China', 'Nanxiong, China'],
 ]) {
   r = await use('items_near', { place: name });
   const l = (r.bad || '').split('\n').flatMap(x => (x.startsWith('- ') ? [x.slice(2)] : [])),

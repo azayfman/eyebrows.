@@ -1047,7 +1047,7 @@
     display: none;
   }
   /* it lies over the lower right corner: the end of a long answer can be scrolled up to where it is free */
-  .desk.graph:not(.full) .qa {
+  .desk.graph:not(.full) .qa.long {
     padding-bottom: calc(78px + env(safe-area-inset-bottom));
   }
   .howto {

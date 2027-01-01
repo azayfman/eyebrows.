@@ -753,6 +753,12 @@ export function graphTab() {
         { class: 'row tries' },
         examples().map(q => btn(q, () => answer(q), 'sm')),
       );
+  // an answer that has to be scrolled gets room at its end, where the round button lies over it on a phone
+  new MutationObserver(() => qa.classList.toggle('long', qa.scrollHeight > qa.clientHeight + 1)).observe(qa, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
   /* an empty field shows what can be asked; that goes away again by itself */
   let trying = false;
   const showTries = () => {

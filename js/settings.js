@@ -3,7 +3,7 @@ import { h, set, btn, modal, link, spinner, toast, when } from './core/dom.js';
 import { get as pref, put, secret, vault, room, persist } from './core/store.js';
 import { imperial, setUnits } from './core/units.js';
 import { saving, setSaving } from './core/saver.js';
-import { testKey } from './core/claude.js';
+import { choices, choose, mayLook, mostLooks, setLook, testKey } from './core/claude.js';
 import * as update from './core/update.js';
 
 const mb = n => (n < 1e6 ? 'less than 1 MB' : n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toFixed(1) + ' GB');
@@ -237,6 +237,30 @@ export function show(at) {
     ),
     field('Claude API key', key),
     h('div', { class: 'row' }, btn('Test the key', testClaude, 'sm', { disabled: locked }), keyMsg),
+    field(
+      'Which Claude answers',
+      h(
+        'select',
+        { onchange: e => choose(e.target.value) },
+        choices().map(c => h('option', { value: c.name, selected: c.on }, `${c.name}: ${c.price} for a briefing`)),
+      ),
+    ),
+    h(
+      'p',
+      { class: 'note' },
+      'A briefing of the Fusion Center is the longest question there is; most cost less. The cheaper ones read the same material, but they make more mistakes and miss more. Each button shows its price first. Counts from the next question on.',
+    ),
+    h(
+      'label',
+      { class: 'ck' },
+      h('input', { type: 'checkbox', checked: mayLook(), onchange: e => setLook(e.target.checked) }),
+      'Claude may look things up in this app',
+    ),
+    h(
+      'p',
+      { class: 'note' },
+      `Lists, layers of the map, reported crimes and a few public registers, at most ${mostLooks} times for one question. You see each step, and are asked before a name is sent to another website.`,
+    ),
     h('h3', 'Relay'),
     h(
       'p',

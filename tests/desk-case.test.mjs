@@ -119,6 +119,10 @@ await Promise.all([
     });
     await p.fill('.ask input', 'Is this a fraud?');
     await p.click('.ask button:text-is("Ask")');
+    const ask = p.getByRole('button', { name: /^Ask Claude, (about \$\d|less than)/ });
+    await ask.waitFor();
+    check('a question that costs something says what, and is not sent before that', !sent, sent.slice(0, 200));
+    await ask.click();
     await p.waitForTimeout(200);
     await p.evaluate(async () => {
       const G = await import('./js/inv/model.js');

@@ -1,13 +1,32 @@
 // The boards of the Crime section. "Near a place": type a place, and see what officials there have published around it. "Happening now": the
 // calls of the last day from every service that publishes them live.
-import { h, set, btn, link, table, num, plural, toast, ago, compact, COMPACT, whileShown } from '../core/dom.js';
+import {
+  h,
+  set,
+  btn,
+  link,
+  table,
+  num,
+  plural,
+  toast,
+  ago,
+  compact,
+  COMPACT,
+  debounce,
+  fold,
+  regionName,
+  whileShown,
+} from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { nearestCity } from '../core/geo.js';
 import { goHere, here, onHere } from '../core/here.js';
+import { keepBtn } from '../core/keep.js';
 import { placeBox } from '../core/placebox.js';
+import { dist, imperial } from '../core/units.js';
 import { drawer } from '../map/draw.js';
+import { forCase } from '../map/send.js';
 import { GROUPS, LIVE } from './groups.js';
-import { KIND, far, kindOf } from './layer.js';
+import { KIND, details, far, kindOf } from './layer.js';
 import { HOURS, LONG, again as askAgain, chosen, leave, look, missing, recent, wide } from './live.js';
 import {
   RADII,
@@ -18,6 +37,7 @@ import {
   hoursOf,
   isFull,
   isOf,
+  lateness,
   listen,
   nearest,
   placesOf,
@@ -35,11 +55,13 @@ import {
 import { SOURCES } from './sources.js';
 import { WHY } from './tidy.js';
 import { dated, there, write } from './time.js';
+import { compare, compared, daysSaid, hourSaid, pictures, saveTable } from './trend.js';
+import { translated } from './words.js';
 
 const EVERY = 12e4, // ms between looks at the live calls; the feeds themselves change every few minutes
   RING = 'crime-ring',
   live = p => p.s.kind === 'live',
-  round = n => (n < 1 ? `${n * 1000} m` : `${n} km`),
+  round = n => (imperial() ? `${+(n / 1.609344).toFixed(1)} mi` : n < 1 ? `${n * 1000} m` : `${n} km`),
   names = l => [...new Set(l.map(p => p.s.name))].join(', '),
   /* "a, b and c" */
   and = l => [l.slice(0, -1).join(', '), l.at(-1)].filter(Boolean).join(' and '),
@@ -51,6 +73,18 @@ const EVERY = 12e4, // ms between looks at the live calls; the feeds themselves 
   colour = r => GROUPS.find(g => g[0] === r.group)[2],
   GUNS = ['guns', 'Guns and weapons', '#f0413e'],
   FIRES = ['fires', 'Fires and smoke', '#ff9a3c'],
+  /* The kinds in a word, for the pills of a phone. */
+  SHORT = {
+    guns: 'Guns',
+    fires: 'Fires',
+    violence: 'Violence',
+    theft: 'Theft',
+    damage: 'Damage',
+    vehicles: 'Traffic',
+    drugs: 'Disorder',
+    other: 'Other',
+    live: 'Calls',
+  },
   /* The clock of the reader, with seconds, so that one sees it move on. */
   clock = t => new Date(t).toLocaleTimeString('en-GB');
 
@@ -130,10 +164,11 @@ async function ring(ctx) {
 
 /* ---- what both lists are made of ---- */
 const say = text => text && h('p', { class: 'note' }, text);
-/** One line. ring: a call. says: what stands under the title. */
-const line = (r, { ring, color, says, open }) =>
+/** One line. ring: a call. says: what stands under the title. near: the name of the place it was looked for around. */
+const line = (r, { ring, color, says, open, near }) =>
   h(
     'li',
+    { class: 'crimeline' },
     h(
       'button',
       { type: 'button', class: 'item crimeitem', 'data-id': r.id, onclick: () => open(r) },
@@ -141,7 +176,59 @@ const line = (r, { ring, color, says, open }) =>
       h('span', { class: 't' }, r.what, r.detail && h('span', { class: 'more', lang: r.s.lang }, ` ${r.detail}`)),
       h('span', { class: 's' }, says(r).filter(Boolean).join(', ')),
     ),
+    h(
+      'span',
+      { class: 'acts' },
+      r.s.lang && r.detail && link('Translate', translated(r), { class: 'btn sm ghost' }),
+      keepBtn(() => forCase({ ...details(r, near), by: r.s.name }, [r.lon, r.lat]), {
+        label: ['Save', h('span', { class: 'vh' }, ` to case: ${r.what}`)],
+        cls: 'sm ghost',
+      }),
+    ),
   );
+/**
+ * One line about everything that did not work, so that it does not push the calls off a phone; the rest stands in the list of publishers.
+ * ask(p): asks one again. name(p): what a publisher is called.
+ */
+function trouble(parts, ask, name = p => p.s.name) {
+  const bad = parts.filter(p => p.err),
+    half = parts.filter(p => p.partly && !p.err),
+    slow = parts.filter(p => p.rests && !p.err),
+    all = [...bad, ...half, ...slow];
+  if (!all.length) return null;
+  const [p] = all,
+    few = l => {
+      const n = [...new Set(l.map(name))];
+      return n.length > 4 ? `${n.slice(0, 3).join(', ')} and ${n.length - 3} more` : n.join(', ');
+    },
+    what = live(p) ? 'calls' : 'reports';
+  return h(
+    'p',
+    { class: bad.length + half.length ? 'err' : 'note' },
+    parts.length > 1 && all.length > 1
+      ? [
+          bad.length > 0 && `${num(bad.length)} of ${num(parts.length)} services did not answer (${few(bad)}). `,
+          half.length > 0 &&
+            `${num(half.length)} sent only a part of ${half.length === 1 ? 'its' : 'their'} answer (${few(half)}). `,
+          slow.length > 0 &&
+            `${num(slow.length)} ${slow.length === 1 ? 'was' : 'were'} slow twice and ${slow.length === 1 ? 'is' : 'are'} not asked again by itself (${few(slow)}). `,
+          'Something is missing here. ',
+        ]
+      : p.err
+        ? [
+            // on a phone only that something is missing; why it is stands in the list of publishers
+            `${p.s.name}${compact() ? '' : `: ${p.err}`}. ${p.at ? 'What it sent before may be out of date' : `Its ${what} are missing here`}. `,
+            p.rests && 'It was slow twice, so it is not asked again by itself. ',
+          ]
+        : p.partly
+          ? `${p.s.name}: a part of its answer did not arrive, so ${what} are missing here. `
+          : `${p.s.name} was slow twice, so it is not asked again by itself. `,
+    btn('Try again', () => all.forEach(ask), 'sm', {
+      'aria-label': `Try again: ${[...new Set(all.map(p => p.s.name))].join(', ')}`,
+      disabled: all.every(p => p.busy),
+    }),
+  );
+}
 /* The day of a report on the calendar of its place: "Today", "Yesterday", "Monday, 28 December". */
 function dayName(r) {
   if (r.only === 'month') return dated(r, r.s.tz);
@@ -185,7 +272,9 @@ function oneOf(label, l, value, on) {
 }
 /** The kinds: the colour key, the counts and the filter in one. l: [[id, name, colour, count, ringed]]. */
 function pills(el, l, only, choose) {
-  const had = el.contains(document.activeElement) && document.activeElement.dataset.id;
+  const had = el.contains(document.activeElement) && document.activeElement.dataset.id,
+    small = compact(),
+    at = el.scrollLeft;
   set(
     el,
     l.map(
@@ -197,19 +286,23 @@ function pills(el, l, only, choose) {
             type: 'button',
             class: 'pill' + (ringed ? ' ringed' : ''),
             'aria-pressed': only === id,
+            'aria-label': small && SHORT[id] ? `${name}, ${num(count)}` : null,
             style: { '--lc': color },
             'data-id': id,
             onclick: () => choose(only === id ? '' : id),
           },
           color && h('i'),
-          name,
+          (small && SHORT[id]) || name,
           h('span', { class: 'c' }, num(count)),
         ),
     ),
   );
-  // the buttons are made anew, and the keyboard keeps its place on them
-  if (had != null && had !== false) el.querySelector(`[data-id="${had}"]`)?.focus();
+  // the buttons are made anew; the row stays where it was pushed to, and the keyboard keeps its place on them
+  el.scrollLeft = at;
+  if (had != null && had !== false) el.querySelector(`[data-id="${had}"]`)?.focus({ preventScroll: true });
 }
+/** The short time under the heading of its day: "21:34", or nothing where only the day is published. */
+const timeOnly = r => !r.only && write(r.when, 'clock', r.s.tz);
 
 export function near(ctx, wish) {
   const { S } = ctx,
@@ -218,6 +311,7 @@ export function near(ctx, wish) {
     kinds = h('div', { class: 'row crimekinds', role: 'group', 'aria-label': 'Show only one kind' }),
     liveBox = h('section', { 'aria-label': KIND.live }),
     list = h('section', { 'aria-label': KIND.crime }),
+    charts = h('div', { class: 'col' }),
     from = h('section', { 'aria-label': 'Who publishes this' }),
     lists = h('div', { class: 'crimelists' }, liveBox, list),
     out = h('div', { class: 'col' });
@@ -227,7 +321,50 @@ export function near(ctx, wish) {
     const beside = !compact() && !S.el.classList.contains('sidehid');
     ctx.aside(`Near ${now.at.name}`, beside && reports().length + calls().length > 0 && lists);
     // moved only when it has to be, so that nobody loses the place in the list
-    if (where !== (where = beside ? 'beside' : 'here')) set(out, words, kinds, !beside && lists, from);
+    if (where !== (where = beside ? 'beside' : 'here')) set(out, kinds, words, sieve, !beside && lists, trend, from);
+  }
+  /* A word to look for in the list, what else is chosen, and the list as a file. */
+  const word = h('input', {
+      type: 'search',
+      placeholder: 'Only with this word',
+      'aria-label': 'Show only reports with this word',
+      oninput: debounce(() => pick('word', word.value.trim()), 250),
+    }),
+    picked = h('span', { class: 'row crimepicked', role: 'status' }),
+    sieve = h(
+      'div',
+      { class: 'row crimesieve' },
+      word,
+      btn(
+        'Save as a table',
+        () => {
+          const n = saveTable();
+          toast(`${plural(n, 'line')} saved as a file for a table program.`);
+        },
+        'sm',
+      ),
+      picked,
+    ),
+    /* the pictures of the days and hours; on a phone they wait behind their title, so that the reports come first */
+    trend = h(
+      'details',
+      {
+        class: 'crimetrend',
+        open: pref('crime.trend', !compact()),
+        ontoggle: () => {
+          if (trend.open !== pref('crime.trend', !compact())) put('crime.trend', trend.open);
+          drawTrend();
+        },
+      },
+      h('summary', 'How many, and when'),
+      charts,
+    );
+  function pick(what, v) {
+    if (now[what] === v) return;
+    now[what] = v;
+    most = { crime: 40, live: 6 };
+    dots(S, ['crime', 'crimelive']);
+    draw();
   }
   let most = { crime: 40, live: 6 }, // lines shown before "Show more"
     bring = false; // on a phone the search fills the sheet, so the results are brought into view once they are there
@@ -237,7 +374,7 @@ export function near(ctx, wish) {
     // a whole country has a middle, but nobody wants the crimes there
     if (at.country) return country(at);
     most = { crime: 40, live: 6 };
-    now.only = where = '';
+    now.only = now.word = now.day = now.hour = word.value = where = '';
     // the address holds the place, so that it can be kept or sent to somebody; never the reader's own position
     history.replaceState(
       null,
@@ -246,12 +383,12 @@ export function near(ctx, wish) {
     );
     start({ at: { name: at.name, lat: at.lat, lon: at.lon } });
     goHere({ ...at, own: keep === false }, 'crime');
-    ctx.circle([at.lon, at.lat], now.km);
     if (compact()) {
-      ctx.sheet('board');
+      ctx.sheet('board'); // first, because the circle is fitted into what the sheet leaves free
       box.input.blur();
       bring = true;
     }
+    ctx.circle([at.lon, at.lat], now.km);
   }
   /* where the reader is: the publishers are asked about a spot within some hundred metres, not about the reader's door */
   const goOwn = (lat, lon) => go({ name: 'your location', lat: +lat.toFixed(3), lon: +lon.toFixed(3) }, { keep: false });
@@ -290,11 +427,7 @@ export function near(ctx, wish) {
       'div',
       { class: 'row' },
       l.map(({ s, k }) =>
-        btn(
-          [s.area, k != null && h('small', `${num(Math.round(k))} km`)],
-          () => go({ name: s.area, lat: s.lat, lon: s.lon }),
-          'sm',
-        ),
+        btn([s.area, k != null && h('small', dist(k, 0))], () => go({ name: s.area, lat: s.lat, lon: s.lon }), 'sm'),
       ),
     );
 
@@ -342,6 +475,7 @@ export function near(ctx, wish) {
     /* another circle or another time */
     change = (key, v) => {
       put('crime.' + key, (now[key] = v));
+      now.day = ''; // the bar that was pressed may not be there any more
       if (!now.at) return;
       start({});
       if (key === 'km') ctx.circle([now.at.lon, now.at.lat], now.km);
@@ -398,24 +532,7 @@ export function near(ctx, wish) {
     set(
       words,
       bare && nobody(),
-      bad.map(p =>
-        h(
-          'p',
-          { class: 'err' },
-          `${p.s.name}: ${p.err}. ${p.at ? 'What it sent before may be out of date' : `Its ${live(p) ? 'calls' : 'reports'} are missing here`}. `,
-          retry(p),
-        ),
-      ),
-      now.parts
-        .filter(p => p.partly && !p.err)
-        .map(p =>
-          h(
-            'p',
-            { class: 'err' },
-            `${p.s.name}: a part of its answer did not arrive, so ${live(p) ? 'calls' : 'reports'} are missing here. `,
-            retry(p),
-          ),
-        ),
+      trouble(now.parts, again),
       say(oldCopies(now.parts)),
       kept.length > 0 &&
         h(
@@ -423,12 +540,19 @@ export function near(ctx, wish) {
           { class: 'note' },
           kept.map(p =>
             now.days <= p.s.lag || p.s.coarse === 'month'
-              ? `${p.s.name} publishes its reports ${p.s.late}. `
+              ? `${p.s.name} publishes its reports with a delay: ${lateness(p, '')}. `
               : `${p.s.name} has nothing from the last ${spanName()} inside this circle. `,
           ),
           btn('Show the newest there is', older, 'sm'),
         ),
       parts.filter(p => p.moved && p.rows.length).map(p => h('p', { class: 'note' }, moved(p))),
+      // a list that goes back less far than asked would look like a quiet place
+      say(
+        parts
+          .filter(p => p.s.holds < now.days && p.at)
+          .map(p => `The list of ${p.s.name} goes back only ${p.s.holds} days, so this is not all of the ${spanName()}.`)
+          .join(' '),
+      ),
       now.parts
         .filter(p => p.cut)
         .map(p =>
@@ -446,6 +570,8 @@ export function near(ctx, wish) {
     drawKinds(all, ringing);
     drawList(liveBox, 'live', ringing, feeds);
     drawList(list, 'crime', all, parts);
+    drawPicked(all.length + ringing.length);
+    drawTrend();
     drawFrom();
     if (bring && !now.busy && (!now.parts.length || wait.length < now.parts.length)) {
       bring = false;
@@ -465,13 +591,12 @@ export function near(ctx, wish) {
       only && ` about ${abouts(heard)}`,
       ` in the last ${top(heard, p => hoursOf(p.s))} hours`,
       heard.some(p => reachOf(p.s) > now.km)
-        ? ` within ${reach} km. `
+        ? ` within ${round(reach)}. `
         : short
           ? '. '
           : ` ${place}${n ? '' : ` in what ${names(heard)} published`}. `,
     ];
   }
-  const retry = p => btn('Try again', () => again(p), 'sm', { 'aria-label': `Try again: ${p.s.name}`, disabled: p.busy });
   /* A call is not a crime, so the two are not counted under the wrong name. */
   const counted = l => {
     const n = l.filter(r => r.s.calls).length;
@@ -492,7 +617,7 @@ export function near(ctx, wish) {
       ? `${p.s.name} has nothing from the last ${spanName()} inside this circle. Shown are its newest reports here, ${dates(p.rows)}.`
       : p.s.coarse === 'month'
         ? `${p.s.name} publishes once a month, about ${Math.round(p.s.lag / 30)} months late. Shown is the newest there is, ${dates(p.rows)}.`
-        : `Nothing from the last ${spanName()} is out yet, because ${p.s.name} publishes its reports ${p.s.late}. Shown is the newest there is, ${dates(p.rows)}.`;
+        : `Nothing from the last ${spanName()} is out yet, because ${p.s.name} publishes its reports with a delay. Shown is the newest there is, ${dates(p.rows)}.`;
   const nobody = () => [
     h(
       'p',
@@ -516,20 +641,86 @@ export function near(ctx, wish) {
       ],
       now.only,
       id => {
-        now.only = id;
-        most = { crime: 40, live: 6 };
-        dots(S, ['crime', 'crimelive']);
-        draw();
+        pick('only', id);
       },
     );
+  }
+  /* What is chosen besides the kind, each with a way to take it back, and how many are left. */
+  function drawPicked(all) {
+    sieve.hidden = trend.hidden = !all;
+    const left = shown('crime').length + shown('live').length,
+      off = (what, text) =>
+        btn([text, ' ', h('span', { 'aria-hidden': 'true' }, '×')], () => pick(what, ''), 'sm', {
+          'aria-label': `Show all again, not only ${text}`,
+        }),
+      l = [now.day && off('day', daysSaid(now.day)), now.hour && off('hour', hourSaid(now.hour))],
+      key = [now.day, now.hour, now.word, left, all].join();
+    if (picked.dataset.k === key) return;
+    picked.dataset.k = key;
+    set(picked, l, (now.day || now.hour || now.word) && h('span', { class: 'note' }, `${num(left)} of ${num(all)}`));
+  }
+  let shownTrend = [], // what the pictures show now
+    versus = null; // the comparison with the time before, and what it was made for
+  function drawTrend() {
+    const wait = waiting().length > 0,
+      looks = [
+        now.at,
+        now.km,
+        now.days,
+        now.only,
+        now.word,
+        now.day,
+        now.hour,
+        wait,
+        versus?.text,
+        ...now.parts.map(p => p.rows),
+      ];
+    if (!trend.open || (shownTrend.length === looks.length && looks.every((x, i) => x === shownTrend[i]))) return;
+    shownTrend = looks;
+    const key = looks.slice(0, 5).join() + now.hour,
+      el = document.activeElement,
+      was = charts.contains(el) &&
+        el.dataset.k && [[...charts.querySelectorAll('.crimebars')].indexOf(el.parentNode), el.dataset.k];
+    if (versus?.key !== key) versus = null;
+    const images = pictures(pick);
+    set(
+      charts,
+      images || h('p', { class: 'note' }, 'There are no reports with a date to draw.'),
+      images &&
+        h(
+          'p',
+          { class: 'note', role: 'status' },
+          versus?.text ||
+            btn(
+              `Compare with the ${spanName()} before`,
+              async e => {
+                const b = e.currentTarget,
+                  { signal } = ctx;
+                b.disabled = true;
+                b.textContent = 'Comparing…';
+                const text = await compare(signal).then(compared, () => null);
+                if (signal.aborted) return;
+                versus = { key, text: h('span', text || 'The time before could not be looked up.') };
+                drawTrend();
+              },
+              'sm',
+              { disabled: wait },
+            ),
+        ),
+    );
+    if (was) charts.querySelectorAll('.crimebars')[was[0]]?.querySelector(`[data-k="${was[1]}"]`)?.focus({ preventScroll: true });
   }
   const drawn = {}; // what the two lists show now
   function drawList(el, which, all, parts) {
     const rows = shown(which),
-      byDate = which === 'live' || order === 'new',
+      byDate = order === 'new',
       looks = [
         now.only,
+        now.word,
+        now.day,
+        now.hour,
         now.at,
+        imperial(),
         order,
         most[which],
         rows.length,
@@ -545,13 +736,29 @@ export function near(ctx, wish) {
     if (!rows.length)
       return set(
         el,
-        which === 'crime' && all.length > 0 && now.only !== 'live' && h('p', { class: 'note' }, 'None of this kind here.'),
+        which === 'crime' &&
+          all.length > 0 &&
+          now.only !== 'live' &&
+          h(
+            'p',
+            { class: 'note' },
+            now.word || now.day || now.hour ? 'Nothing here fits what you chose.' : 'None of this kind here.',
+          ),
       );
     const quick = parts.filter(p => !p.s.hours),
       slow = parts.filter(p => p.s.hours && p.rows.length);
     set(
       el,
-      h('h3', which === 'crime' ? KIND.crime : slow.length ? 'Calls of the last two days' : 'Latest emergency calls'),
+      h(
+        'h3',
+        which === 'crime'
+          ? KIND.crime
+          : slow.length
+            ? 'Calls of the last two days'
+            : byDate
+              ? 'Latest emergency calls'
+              : KIND.live,
+      ),
       which === 'live' &&
         h(
           'p',
@@ -563,12 +770,19 @@ export function near(ctx, wish) {
       h(
         'ul',
         { class: 'list' },
-        (which === 'crime' && byDate ? byDay : (l, f) => l.map(f))(rows.slice(0, most[which]), r =>
+        (byDate ? byDay : (l, f) => l.map(f))(rows.slice(0, most[which]), r =>
           line(r, {
             ring: which === 'live',
             color: which === 'live' ? LIVE : colour(r),
             open,
-            says: r => [dated(r, r.s.tz), `${far(r.k)} away`, r.where, r.n && `${r.n} offences`],
+            near: now.at.name,
+            says: r => [
+              byDate ? timeOnly(r) : dated(r, r.s.tz),
+              `${far(r.k)} away`,
+              r.where,
+              r.n && `${r.n} offences`,
+              r.calls && `${r.calls} calls`,
+            ],
           }),
         ),
       ),
@@ -599,7 +813,9 @@ export function near(ctx, wish) {
     // of a neighbouring town that had nothing to say, only the name is of interest
     const nothing = p => p.at && !p.busy && !p.err && !p.rows.length && !p.lost && !p.kept,
       heard = now.parts.some(p => p.rows.length) ? now.parts.filter(p => !nothing(p)) : now.parts,
-      others = now.parts.filter(p => !heard.includes(p));
+      others = now.parts.filter(p => !heard.includes(p)),
+      several = now.parts.filter(p => p.err).length > 1,
+      retry = p => btn('Try again', () => again(p), 'sm', { 'aria-label': `Try again: ${p.s.name}`, disabled: p.busy });
     set(
       from,
       now.parts.length > 0 && [
@@ -614,12 +830,13 @@ export function near(ctx, wish) {
               h(
                 'div',
                 { class: 's note' },
-                `${kindOf(p.s)} for ${p.s.area}, published ${p.s.late}. `,
+                `${kindOf(p.s)} for ${p.s.area}, ${lateness(p)}. `,
                 p.busy && !p.at
                   ? 'Still answering…'
                   : p.err
-                    ? 'Did not answer.'
-                    : `${plural(p.rows.length, 'report')} ${reachOf(p.s) > now.km ? `within ${reachOf(p.s)} km, because a smaller circle would seldom hold any` : 'in this circle'}. `,
+                    ? [`${p.err}. `, several && retry(p)]
+                    : `${plural(p.rows.length, 'report')} ${reachOf(p.s) > now.km ? `within ${round(reachOf(p.s))}, because a smaller circle would seldom hold any` : 'in this circle'}. `,
+                p.s.holds < 90 && `This list goes back only ${p.s.holds} days. `,
                 p.lost > 0 && `${are(p.lost)} missing for want of a usable position or date. `,
                 p.kept > 0 && `${are(p.kept)} left out here: ${reasons(p)}. `,
                 p.rows.some(r => r.n) &&
@@ -643,7 +860,7 @@ export function near(ctx, wish) {
           { class: 'fine' },
           'These are reports, not convictions, and many things are never reported. Places are rounded to a block or street. How many dots there are says how much is reported and published, not how safe a street is: no dots does not mean safe.',
           h('br'),
-          'This is no emergency service. In danger, call the emergency number of the place you are in.',
+          'Times are on the clock of the place. This is no emergency service. In danger, call the emergency number of the place you are in.',
           h('br'),
           'The place you look for is sent to the publishers named here. Large cities are found in a built-in list; to find anything else, small towns too, what you type is sent to photon.komoot.io, or to nominatim.openstreetmap.org if that fails.',
         ),
@@ -675,6 +892,21 @@ export function near(ctx, wish) {
     };
   // all through the visit, also while the map is out of the page: this board is still here when the reader comes back
   ctx.signal.addEventListener('abort', onHere(offer));
+  const around = choice(
+    'How far around',
+    RADII.map(r => [r, `Within ${round(r)}`]),
+    now.km,
+    v => change('km', +v),
+  );
+  // kilometres or miles, chosen anew in Settings
+  addEventListener(
+    'hb:units',
+    () => {
+      for (const o of around.options) o.textContent = `Within ${round(+o.value)}`;
+      if (now.at) draw();
+    },
+    { signal: ctx.signal },
+  );
   const el = h(
     'div',
     { class: 'crimeboard' },
@@ -683,12 +915,7 @@ export function near(ctx, wish) {
       'div',
       { class: 'row' },
       oneOf('How far back', SPANS, now.days, v => change('days', v)),
-      choice(
-        'How far around',
-        RADII.map(r => [r, `Within ${round(r)}`]),
-        now.km,
-        v => change('km', +v),
-      ),
+      around,
       choice(
         'Order of the list',
         [
@@ -733,7 +960,7 @@ export function near(ctx, wish) {
       h(
         'p',
         { class: 'note' },
-        `Type a place to see the crimes and emergency calls that its police or city has published. ${plural(placesOf(isFull).length, 'area')} have such data today; everywhere else this page says so instead of showing an empty map.`,
+        `Type a place to see the crimes and emergency calls that its police or city has published. ${plural(placesOf().length, 'place')} have such data today, see Covered places; everywhere else this page says so instead of showing an empty map.`,
       ),
       h(
         'div',
@@ -749,6 +976,7 @@ export function happening(ctx) {
     head = h('p', { class: 'crimesum', role: 'status' }),
     kinds = h('div', { class: 'row crimekinds', role: 'group', 'aria-label': 'Show only one kind' }),
     words = h('div', { class: 'col crimesay' }),
+    notes = h('div', { class: 'col' }), // what need not be read before the calls
     list = h('section', { 'aria-label': 'Happening now' }),
     from = h('section', { 'aria-label': 'Who publishes this' }),
     out = h('div', { class: 'col' });
@@ -757,12 +985,11 @@ export function happening(ctx) {
     drawn = [],
     due = 0,
     patience = 0;
-  const retry = p => btn('Try again', () => askAgain(p), 'sm', { 'aria-label': `Try again: ${p.s.name}`, disabled: p.busy }),
-    newest = p => p.rows[0].when;
+  const newest = p => p.rows[0].when;
   function arrange() {
     const beside = !compact() && !S.el.classList.contains('sidehid');
     ctx.aside('Happening now', beside && list);
-    if (where !== (where = beside ? 'beside' : 'here')) set(out, words, kinds, !beside && list, from);
+    if (where !== (where = beside ? 'beside' : 'here')) set(out, kinds, words, !beside && list, notes, from);
   }
   function draw() {
     arrange();
@@ -782,8 +1009,9 @@ export function happening(ctx) {
       l = [
         h('b', plural(all.length, 'emergency call')),
         ` in the last ${span} from ${plural(new Set(all.map(r => r.s.id)).size, 'service')}. `,
-        nightly > 0 && `${num(nightly)} of them come from lists that are renewed only once a day. `,
-        guns + fires > 0 && `${num(guns)} about guns or weapons, ${num(fires)} about fires or smoke. `,
+        // a phone has room for the calls only when this is short; the buttons below hold the same numbers
+        !compact() && nightly > 0 && `${num(nightly)} of them come from lists that are renewed only once a day. `,
+        !compact() && guns + fires > 0 && `${num(guns)} about guns or weapons, ${num(fires)} about fires or smoke. `,
         wait.length > 0 &&
           (late.length === wait.length && wait.length < 5
             ? `Complete except for ${areas(late)}, which ${late.length === 1 ? 'has' : 'have'} not answered yet.`
@@ -816,23 +1044,10 @@ export function happening(ctx) {
     );
     set(
       words,
-      bad.map(p =>
-        h(
-          'p',
-          { class: 'err' },
-          `${p.s.name}: ${p.err}. ${p.at ? 'What it sent before may be out of date. ' : 'Its calls are missing here. '}`,
-          p.rests && 'It was slow twice, so it is not asked again by itself. ',
-          retry(p),
-        ),
-      ),
-      parts
-        .filter(p => p.partly && !p.err)
-        .map(p =>
-          h('p', { class: 'err' }, `${p.s.name}: a part of its answer did not arrive, so calls are missing here. `, retry(p)),
-        ),
-      parts
-        .filter(p => p.rests && !p.err)
-        .map(p => h('p', { class: 'note' }, `${p.s.name} was slow twice, so it is not asked again by itself. `, retry(p))),
+      trouble(parts, askAgain, p => p.s.area),
+    );
+    set(
+      notes,
       daily.length > 0 &&
         h(
           'p',
@@ -855,7 +1070,10 @@ export function happening(ctx) {
             h(
               'div',
               { class: 's note' },
-              `${p.s.area}, published ${p.s.late}. ${p.busy && !p.at ? 'Still answering…' : p.err ? 'Did not answer.' : `${p.rows.length ? `${plural(p.rows.length, 'call')}, the newest ${ago(newest(p))}` : 'No calls in the last 24 hours'}. `}`,
+              `${p.s.area}, published ${p.s.late}. ${p.busy && !p.at ? 'Still answering…' : p.err ? `${p.err}. ` : `${p.rows.length ? `${plural(p.rows.length, 'call')}, the newest ${ago(newest(p))}` : 'No calls in the last 24 hours'}. `}`,
+              p.err &&
+                bad.length > 1 &&
+                btn('Try again', () => askAgain(p), 'sm', { 'aria-label': `Try again: ${p.s.name}`, disabled: p.busy }),
               p.s.note,
             ),
           ),
@@ -881,9 +1099,14 @@ export function happening(ctx) {
       h(
         'ul',
         { class: 'list' },
-        rows
-          .slice(0, most)
-          .map(r => line(r, { ring: true, color: colour(r), open, says: r => [ago(r.when), r.s.area, r.where] })),
+        rows.slice(0, most).map(r =>
+          line(r, {
+            ring: true,
+            color: colour(r),
+            open,
+            says: r => [ago(r.when), !r.only && `${timeOnly(r)} there`, r.s.area, r.where, r.calls && `${r.calls} calls`],
+          }),
+        ),
       ),
       rows.length > most &&
         btn(
@@ -951,24 +1174,94 @@ export function happening(ctx) {
 /** The tab with every place that has open data. */
 export function areas(ctx) {
   visit(ctx);
+  const open = s => ctx.S.openBoard('near', { name: s.area, lat: s.lat, lon: s.lon }),
+    terms = s => (s.terms[1] ? link(s.terms[0], s.terms[1]) : s.terms[0]),
+    land = s => regionName(s.land || s.cc),
+    sorted = [...SOURCES].sort((a, b) => a.area.localeCompare(b.area) || a.kind.localeCompare(b.kind)),
+    lands = [...new Set(sorted.map(land))].sort(),
+    places = placesOf().length,
+    words = new Map(sorted.map(s => [s, fold([s.area, land(s), kindOf(s), s.name].join(' '))])),
+    out = h('div', { class: 'col' }),
+    found = h('p', { class: 'note', role: 'status' }),
+    find = h('input', {
+      type: 'search',
+      placeholder: 'Find a place',
+      'aria-label': 'Find a covered place',
+      oninput: debounce(() => draw(), 150),
+    });
+  /* On a phone a table would cut off its last columns, so every list is a card there, under the name of its country. */
+  const cards = l =>
+      lands.map(c => {
+        const here = l.filter(s => land(s) === c);
+        return (
+          here.length > 0 &&
+          h(
+            'section',
+            { 'aria-label': c },
+            h('h3', `${c}, ${plural(here.length, 'list')}`),
+            h(
+              'ul',
+              { class: 'list crimeplaces' },
+              here.map(s =>
+                h(
+                  'li',
+                  h(
+                    'button',
+                    { type: 'button', class: 'item', onclick: () => open(s) },
+                    h('span', { class: 't' }, s.area),
+                    h('span', { class: 's' }, `${kindOf(s)}, published ${s.late}, by ${s.name}`),
+                  ),
+                  h(
+                    'div',
+                    { class: 'row' },
+                    link('Data', s.page, { class: 'btn sm', 'aria-label': `Data: ${s.name}` }),
+                    s.terms[1]
+                      ? link(['Terms: ', s.terms[0]], s.terms[1], { class: 'btn sm' })
+                      : h('span', { class: 'fine' }, `Terms: ${s.terms[0]}`),
+                  ),
+                ),
+              ),
+            ),
+          )
+        );
+      }),
+    rows = l =>
+      table(
+        [
+          { t: 'Place', f: s => s.area, sort: s => s.area },
+          { t: 'Country', f: land, sort: land },
+          { t: 'What', f: kindOf, sort: kindOf },
+          { t: 'Published by', f: s => s.name, sort: s => s.name },
+          { t: 'How late', f: s => s.late, sort: s => s.lag * 24 + (s.hours || 0) },
+          { t: 'Data and terms', f: s => [link('Data', s.page), ', ', terms(s)] },
+        ],
+        l,
+        { label: 'Places with open data', onpick: open },
+      );
+  function draw() {
+    const q = fold(find.value.trim()).split(/\s+/),
+      l = sorted.filter(s => q.every(w => words.get(s).includes(w)));
+    set(
+      found,
+      l.length === sorted.length
+        ? `${plural(places, 'place')} in ${plural(lands.length, 'country', 'countries')}, with ${num(sorted.length)} lists: some places publish both crimes and calls, and ${num(sorted.filter(s => s.reach > 3000).length)} lists are about a whole country.`
+        : l.length
+          ? `${plural(l.length, 'list')} found.`
+          : 'No covered place has this in its name. Most places publish nothing that this page can read.',
+    );
+    set(out, l.length > 0 && (compact() ? cards(l) : rows(l)));
+  }
+  matchMedia(COMPACT).addEventListener('change', draw, { signal: ctx.signal });
+  draw();
   return h(
     'div',
-    { class: 'col' },
+    { class: 'crimeboard' },
     h(
       'p',
       { class: 'note' },
       'Official open data that this page can read by itself. Many places publish only yearly totals, or a map that other pages may not read. Where it says “Only”, nothing about crimes is known, only that kind of emergency.',
     ),
-    table(
-      [
-        { t: 'Place', f: s => s.area, sort: s => s.area },
-        { t: 'What', f: kindOf, sort: kindOf },
-        { t: 'Published by', f: s => s.name, sort: s => s.name },
-        { t: 'How late', f: s => s.late, sort: s => s.lag * 24 + (s.hours || 0) },
-        { t: 'Data and terms', f: s => [link('Data', s.page), ', ', s.terms[1] ? link(s.terms[0], s.terms[1]) : s.terms[0]] },
-      ],
-      [...SOURCES].sort((a, b) => a.area.localeCompare(b.area) || a.kind.localeCompare(b.kind)),
-      { label: 'Places with open data', onpick: s => ctx.S.openBoard('near', { name: s.area, lat: s.lat, lon: s.lon }) },
-    ),
+    h('div', { class: 'row' }, find, found),
+    out,
   );
 }

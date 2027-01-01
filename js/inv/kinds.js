@@ -1,6 +1,7 @@
 import { fold } from '../core/dom.js';
 import { parseCoords } from '../core/coords.js';
 import { byCode } from './wmi.js';
+import { FIRST as GIVEN, FAMILY } from './names.js';
 import { STATES, km } from '../core/geo.js';
 import { snap } from '../core/net.js';
 // What kinds of item there are, how to tell them apart, and when two texts mean the same thing.
@@ -12,8 +13,8 @@ export const KINDS = {
     'M4 21V5l8-3v19zM13 9h7v12h-7zM6.5 7h2v2h-2zM6.5 11h2v2h-2zM6.5 15h2v2h-2zM15.5 12h2v2h-2zM15.5 16h2v2h-2z',
   ],
   domain: ['Website', '#57e0a5', 'M12 2a10 10 0 1 0 .01 0zM12 4c2 2 3 5 3 8s-1 6-3 8c-2-2-3-5-3-8s1-6 3-8zM4 11h16v2H4z'],
-  ip: ['Address', '#7fd4ff', 'M3 4h18v7H3zM3 13h18v7H3zM6 6.5h3v2H6zM6 15.5h3v2H6z'],
-  asn: ['Network', '#6fa8ff', 'M12 2l3 3-3 3-3-3zM5 14l3 3-3 3-3-3zM19 14l3 3-3 3-3-3zM11 8h2v5h5v2H6v-2h5z'],
+  ip: ['IP address', '#7fd4ff', 'M3 4h18v7H3zM3 13h18v7H3zM6 6.5h3v2H6zM6 15.5h3v2H6z'],
+  asn: ['Network (AS)', '#6fa8ff', 'M12 2l3 3-3 3-3-3zM5 14l3 3-3 3-3-3zM19 14l3 3-3 3-3-3zM11 8h2v5h5v2H6v-2h5z'],
   url: ['Page', '#9be8c6', 'M5 2h10l4 4v16H5zM8 9h8v2H8zM8 13h8v2H8zM8 17h5v2H8z'],
   email: ['Email', '#ffd873', 'M2 5h20l-10 8zM2 7.5l10 8 10-8V19H2z'],
   username: [
@@ -46,8 +47,9 @@ export const KINDS = {
     'M6 6h12l2 6v7h-3v-2H7v2H4v-7zM7.5 8l-1 4h11l-1-4zM7 14.5a1 1 0 1 0 .01 0zM17 14.5a1 1 0 1 0 .01 0z',
   ],
   crypto: ['Wallet', '#f0b541', 'M3 6h15v3h3v10H3zM15 12v4h6v-4z'],
-  hash: ['File', '#c4b3ff', 'M6 2h8l5 5v15H6zM13 3.5V8h4.5z'],
-  cve: ['Weakness', '#ff7a7a', 'M12 2l10 19H2zM11 9v6h2V9zM11 16.5v2h2v-2z'],
+  bank: ['Bank account', '#d9c27a', 'M12 2l10 6v2H2V8zM4 11h3v7H4zM10.5 11h3v7h-3zM17 11h3v7h-3zM2 19h20v3H2z'],
+  hash: ['File fingerprint (hash)', '#c4b3ff', 'M6 2h8l5 5v15H6zM13 3.5V8h4.5z'],
+  cve: ['Security flaw (CVE)', '#ff7a7a', 'M12 2l10 19H2zM11 9v6h2V9zM11 16.5v2h2v-2z'],
   malware: [
     'Malware',
     '#ff5d6e',
@@ -60,6 +62,10 @@ export const KINDS = {
   note: ['Note', '#f1eef6', 'M4 3h16v12l-6 6H4zM7 7h10v2H7zM7 11h7v2H7z'],
 };
 export const kindName = k => KINDS[k]?.[0] || 'Item';
+/** The name of a kind inside a sentence: “website”, but “IP address”. */
+export const kindWord = k => kindName(k).replace(/^[A-Z](?![A-Z])/, x => x.toLowerCase());
+/** The same with its article: “a website”, “an IP address”. */
+export const aKind = k => `${/^[aeiou]/i.test(kindName(k)) ? 'an' : 'a'} ${kindWord(k)}`;
 
 /* ---- internet names ---- */
 // the endings in use, from IANA (29 Dec 2026); two-letter ones are the country codes
@@ -272,6 +278,7 @@ export function guess(text) {
   if (!s) return 'topic';
   const no = numberOf(s);
   if (no) return no.kind;
+  if (dated(s)) return 'event';
   if (/^https?:\/\/[^\s/]+/i.test(s)) return 'url';
   if (/^[^\s@]+@[^\s@]+$/.test(s) && isHost(s.split('@')[1])) return 'email';
   if (/^@[\w.-]+@[^\s@]+$/.test(s) && isHost(s.split('@')[2])) return 'account';
@@ -289,6 +296,7 @@ export function guess(text) {
   if (/^\d{1,2}[C-X]\s?[A-Z]{2}(?:\s?\d{2,5}){2}$/.test(s) && parseCoords(s)) return 'place';
   if (isPhone(s)) return 'phone';
   if (/^(?:N[1-9]\d{0,4}[A-HJ-NP-Z]{0,2}|[A-Z]{1,2}-[A-Z0-9]{3,5})$/.test(s) && !/^N\d{1,2}$/.test(s)) return 'aircraft';
+  if (TAIL.test(s)) return 'aircraft';
   // "node.js" is the name of a thing more often than that of a file
   if (FILES.test(s) && !/\s/.test(s)) return /\.(?:js|ts|jsx|tsx|css|php|asp|jsp)$/i.test(s) ? 'topic' : 'document';
   const slash = s.search(/[/?#]/);
@@ -298,14 +306,26 @@ export function guess(text) {
   if (countryOf(s)) return 'country';
   if (TOWNS.has(fold(s))) return 'place';
   if (STREET.test(s)) return 'place';
+  if (SHIP.test(s)) return 'vessel';
   const parts = s.split(',');
   if (parts.length === 2 && /\S\s+\d{1,4}\s?[a-z]?$/i.test(parts[0]) && TOWNS.has(fold(parts[1]))) return 'place';
   if (parts.length > 1 && parts.length < 4 && (TOWNS.has(fold(parts[0])) || countryOf(parts.at(-1)))) return 'place';
   if (FORM.test(s) || FORM_CASED.test(s)) return 'org';
   if (/^[A-Za-z0-9_.-]{3,30}$/.test(s) && /[\d_]|[a-z]\.[a-z]/.test(s) && /[a-z]/i.test(s)) return 'username';
-  if (NAME.test(s)) return s.split(/\s+/).some(w => WORDS.has(w.toLowerCase())) ? 'topic' : 'person';
+  const known = s.split(/[\s-]+/).some(w => GIVEN.has(fold(w)) || FAMILY.has(fold(w)));
+  if (NAME.test(s)) {
+    if (s.split(/\s+/).some(w => WORDS.has(w.toLowerCase()))) return 'topic';
+    // in capitals only, as lists of ships have them: a person when one of the words is a name that people have
+    return known || s !== s.toUpperCase() || !/[A-Z]/.test(s) ? 'person' : 'vessel';
+  }
+  if (/^\p{Lu}\p{L}+$/u.test(s) && GIVEN.has(fold(s))) return 'person';
   return /^\p{Lu}[\p{L}\p{N}&'’-]+$/u.test(s) && !WORDS.has(s.toLowerCase()) ? 'org' : 'topic';
 }
+/* Registrations that begin with a digit or have one in front, as in 9V-SMF, 9M-MRO, 4X-EKA and T7-ABC. */
+const TAIL =
+    /^(?:2|3[ABCDX]|4[KLORWX]|5[ABHNRTUVWXY]|6[OVWY]|7[OPQT]|8[PQR]|9[AGHJKLMNQSTUVY]|9XR|A[2-9]C?|C[2359]|D[246]|E[3-7]|H4|J[2-8]|P[24]|S[2579]|T[378]|V[2-8]|Z[36])-[A-Z]{3,4}$/i,
+  /* What stands before the name of a ship: MV Example, HMS Victory, MSC Oscar. */
+  SHIP = /^(?:M\/?V|M\/?T|M\/?Y|S\/?Y|F\/?V|MSC|CMA CGM|COSCO|HMS|HMAS|HMCS|INS|RMS|RRS|USS|USNS|USCGC)\s+\p{Lu}[\p{L}\d .'-]+$/u;
 /* A house number with a street, as it is written in English, and in German, French, Spanish and Italian. */
 const STREET =
   /^\d{1,5}[a-z]?(?:\s?[-–/]\s?\d{1,5}[a-z]?)?,?\s+(?:\S+\s+){1,5}?(?:street|st|road|rd|avenue|ave|av|lane|ln|drive|dr|way|square|sq|place|pl|court|ct|boulevard|blvd|highway|hwy|terrace|parkway|pkwy|row|close|crescent|quay|plaza|gardens|mews|hill|circle|embankment|broadway)\b\.?(?:\s*$|\s*,|\s+\p{Lu})|^(?:\p{L}[\p{L}.-]*\s?){0,4}(?:stra(?:ß|ss)e|str\.|platz|allee|weg|gasse|damm|ufer|laan|straat|gade|gatan)\s+\d{1,4}\s?[a-z]?(?:\s*$|\s*,)|^(?:\d{1,4}(?:\s?bis)?,?\s+)?(?:rue|avenue|boulevard|quai|place|via|viale|piazza|corso|calle|carrer|paseo|plaza|avenida|rua|praça)\s+(?:\p{L}[\p{L}'’.-]*\s*){1,6},?\s*\d{1,4}(?:\s*$|\s*,)|^\d{1,4}(?:\s?bis)?,?\s+(?:rue|avenue|boulevard|quai|place|impasse|allée)\s+\p{L}/iu;
@@ -320,6 +340,16 @@ const TICKET = new Set(
       ' ',
     ),
   );
+/* The check digits of a bank account number: its first four signs are read last. */
+const ibanOf = s => {
+  const x = s
+    .replace(/^IBAN[\s:]*/i, '')
+    .replace(/[\s-]/g, '')
+    .toUpperCase();
+  return /^[A-Z]{2}\d\d[A-Z\d]{11,30}$/.test(x) && codeName(x.slice(0, 2)) && ownCheck(x.slice(4) + x.slice(0, 4)) ? x : '';
+};
+/* Where the number of the bank stands in it. */
+const BANK = { AE: [4, 7], AT: [4, 9], BE: [4, 7], CH: [4, 9], DE: [4, 12], DK: [4, 8], ES: [4, 8], FI: [4, 7], FR: [4, 9], GB: [4, 8], IE: [4, 8], IT: [5, 10], LI: [4, 9], LU: [4, 7], NL: [4, 8], NO: [4, 8], PL: [4, 12], PT: [4, 8], SA: [4, 6], SE: [4, 7], TR: [4, 9] }; // prettier-ignore
 const ownDigits = s => [...s.slice(0, 6)].reduce((a, d, i) => a + d * (7 - i), 0) % 10 === +s[6], // of a ship's number
   ownCheck = s => [...s].reduce((a, c) => (a * (c > '9' ? 100 : 10) + parseInt(c, 36)) % 97, 0) === 1; // of a legal entity number
 /**
@@ -352,6 +382,15 @@ export function numberOf(text) {
     const no = `CHE-${x[1]}.${x[2]}.${x[3]}`;
     return { kind: 'org', label: no, facts: { 'Company number': 'CH ' + no }, what: 'a Swiss company number' };
   }
+  if ((x = ibanOf(s))) {
+    const at = BANK[x.slice(0, 2)];
+    return {
+      kind: 'bank',
+      label: x.replace(/(.{4})(?=.)/g, '$1 '),
+      facts: { Country: codeName(x.slice(0, 2)), ...(at && { 'Number of the bank': x.slice(...at) }) },
+      what: 'a bank account number (IBAN)',
+    };
+  }
   // ships have numbers from five million on
   if (/^[5-9]\d{6}$/.test(s) && ownDigits(s))
     return { kind: 'vessel', label: 'IMO ' + s, facts: {}, what: 'the number of a ship' };
@@ -376,10 +415,47 @@ export function numberOf(text) {
 /** What a typed text is put on the graph as: { kind, label, facts }. kind: when the person chose it. */
 export const read = (text, kind = guess(text)) => {
   const no = numberOf(refang(String(text))) || (kind === 'vehicle' && vinOf(text, true) ? numberOf('VIN ' + text) : null);
-  return no?.kind === kind ? { kind, label: no.label, facts: no.facts } : { kind, label: text };
+  if (no?.kind === kind) return { kind, label: no.label, facts: no.facts };
+  const d = kind === 'event' && dated(text);
+  return d ? { kind, label: d.what || String(text).trim(), facts: { Date: d.iso.replace('T', ' ') } } : { kind, label: text };
 };
+/* A date, alone or in front of what happened then: “5 March 2020”, “2020-03-05 Meeting in Bern”. A year alone could be anything. */
+const DAY =
+  /^(\d{4}-\d\d?-\d\d?(?:[T ]\d\d?:\d\d)?|\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,9}\.?,?\s+\d{4}|[a-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}\.\d{1,2}\.\d{4}|\d{1,2}\/\d{1,2}\/\d{4})(?:\s*[:,–-]?\s+(\S.*))?$/i;
+function dated(text) {
+  const s = String(text).trim(),
+    x = DAY.exec(s),
+    d = x ? readDate(x[1]) : /^(?:[a-z]{3,9}\.?,?\s+\d{4}|\d{4}-\d\d)$/i.test(s) && readDate(s);
+  return d ? { iso: d.iso, what: x?.[2] || '' } : null;
+}
+/* Kinds of which a list may be written in one line. A town or a firm with a comma in its name is no list. */
+const LISTED = new Set(
+  'domain url ip asn email phone vehicle crypto bank cve hash vessel flight account aircraft country'.split(' '),
+);
+/**
+ * The things in one line: “example.org, example.com; 8.8.8.8” are three. A line stays whole unless every part of it is a clear thing
+ * of its own, or the parts are names with semicolons between them.
+ */
+export function pieces(line) {
+  const s = String(line).trim(),
+    cut = by =>
+      s
+        .split(by)
+        .map(x => x.trim())
+        .filter(Boolean);
+  if (!/[,;\t]/.test(s) || (/^\S+$/.test(s) && /^https?:/i.test(s) && !/[,;]https?:/i.test(s))) return s ? [s] : [];
+  const all = cut(/[,;\t]+/);
+  if (all.length < 2) return [s];
+  const clear = x => {
+    const k = guess(x);
+    return LISTED.has(k) && !(k === 'vessel' && !numberOf(x) && !/^(?:IMO|MMSI)/i.test(x));
+  };
+  if (all.every(clear)) return all;
+  const names = cut(/[;\t]+/);
+  return names.length > 1 && names.every(x => guess(x) !== 'topic') ? names : [s];
+}
 /* Kinds that a text shows by its form alone. */
-const CERTAIN = new Set('domain url ip asn email phone vehicle crypto cve hash vessel flight account'.split(' '));
+const CERTAIN = new Set('domain url ip asn email phone vehicle crypto bank cve hash flight account'.split(' '));
 /**
  * What a text can be looked up as, the likeliest first: { sure, kinds, label, note }. Every search box of the app that takes more than
  * one kind of thing asks here. sure: its form leaves no doubt. note: a sentence about what was read into it.
@@ -388,9 +464,12 @@ export function ways(text) {
   const s = refang(String(text).trim()),
     kind = guess(s),
     { label } = read(s, kind);
-  if (CERTAIN.has(kind) || numberOf(s)) return { sure: true, kinds: [kind], label, note: numberOf(s)?.note };
+  if (CERTAIN.has(kind) || numberOf(s) || /^MMSI[\s:]*\d{9}$/i.test(s))
+    return { sure: true, kinds: [kind], label, note: numberOf(s)?.note };
   const one = !/\s/.test(s),
-    able = [...(kind === 'topic' ? [] : [kind]), 'org', one ? 'username' : 'person', 'place'].filter(k => valid(k, clean(k, s)));
+    able = [...(kind === 'topic' || kind === 'event' ? [] : [kind]), 'org', one ? 'username' : 'person', 'place'].filter(k =>
+      valid(k, clean(k, s)),
+    );
   return { sure: false, kinds: [...new Set(able)], label };
 }
 function isPhone(s) {
@@ -450,6 +529,7 @@ export const valid = (kind, label) =>
     crypto: () => /^[A-Za-z0-9:]{20,120}$|^[^\s/]+\.eth$/i.test(label.trim()),
     hash: () => HEX.test(label),
     vehicle: () => /^[A-HJ-NPR-Z\d]{17}$/i.test(label),
+    bank: () => !!ibanOf(label) || /\d{5}/.test(label.replace(/[\s-]/g, '')),
     flight: () => /^(?:[A-Z]{3}|[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d{1,4}[A-Z]{0,2}$/i.test(label.trim()),
   })[kind]?.() ?? !!String(label).trim();
 /** What a text of this kind should look like, for messages. */
@@ -466,6 +546,7 @@ export const SAMPLE = {
   hash: 'an MD5, SHA-1 or SHA-256 code',
   vehicle: 'the 17 characters of a VIN, such as 1HGCM82633A004352',
   flight: 'BA117 or BAW117',
+  bank: 'an IBAN such as DE89 3704 0044 0532 0130 00',
 };
 
 /** The label an item of this kind gets. */
@@ -499,6 +580,8 @@ export const clean = (k, text) => {
     case 'cve':
     case 'aircraft':
       return s.toUpperCase();
+    case 'bank':
+      return ibanOf(s).replace(/(.{4})(?=.)/g, '$1 ') || s;
     case 'vehicle':
       return vinOf(s, true)?.vin ?? s;
     default:
@@ -807,7 +890,10 @@ export function doubles(nodes, apart = []) {
   return out;
 }
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
-/** Reads a date, also when only the year or the month is known. at: its first moment (UTC), iso: 2020, 2020-03, 2020-03-05 or 2020-03-05T14:30. */
+/**
+ * Reads a date, also when only the year or the month is known. at: its first moment (UTC), iso: 2020, 2020-03, 2020-03-05 or
+ * 2020-03-05T14:30. zone: true when the text says that its time is UTC or how far from it, so that at is the very moment.
+ */
 export function readDate(text) {
   const s = String(text ?? '').trim();
   let y,
@@ -819,7 +905,7 @@ export function readDate(text) {
     [, y, m, d, t = ''] = x;
     if (/[+-]\d/.test(x[5] || '')) {
       const at = Date.parse(s.replace(' ', 'T'));
-      return Number.isFinite(at) ? { at, iso: new Date(at).toISOString().slice(0, 16) } : null;
+      return Number.isFinite(at) ? { at, iso: new Date(at).toISOString().slice(0, 16), zone: true } : null;
     }
   } else if ((x = /^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s+(\d{4})(?:,?\s+(\d\d?:\d\d))?/i.exec(s)))
     [, d, m, y, t = ''] = x;
@@ -838,7 +924,13 @@ export function readDate(text) {
       (m ? (d ? iso.slice(0, 10) : iso + '-01') : y + '-01-01') + 'T' + (t ? t.padStart(5, '0') : '00:00') + ':00Z',
     );
   if (!Number.isFinite(at) || (d && new Date(at).getUTCDate() !== +d)) return null;
-  return { at, iso };
+  return t && /\d\s?(?:Z|UTC|GMT)$/i.test(s) ? { at, iso, zone: true } : { at, iso };
+}
+/** The same date on the viewer's own clock, where the text says which clock it is from: { at, iso }. Others stay as they are. */
+export function onOwnClock(d) {
+  if (!d?.zone) return d;
+  const at = d.at - new Date(d.at).getTimezoneOffset() * 60e3;
+  return { at, iso: new Date(at).toISOString().slice(0, 16) };
 }
 /**
  * The time of something as an item keeps it: 2026-12-31 or 2026-12-31 10:05 UTC. at: a Date, a number of milliseconds or a text.

@@ -354,7 +354,7 @@ const jobs = [
     );
 
     await board.getByRole('tab', { name: 'Devices' }).click();
-    await board.getByRole('tab', { name: 'Weaknesses' }).click();
+    await board.getByRole('tab', { name: 'Security flaws' }).click();
     check(
       'a list that fails says so, with a way to try again',
       await says(p, /fault right now[\s\S]*Try again/),
@@ -389,7 +389,7 @@ const jobs = [
       mark,
     );
     await board.getByRole('button', { name: 'Full size' }).click();
-    await board.locator('tbody tr').first().click();
+    await board.locator('tbody tr td').first().click();
     check(
       'a row chosen on a full-size board brings the map back',
       !(await p.evaluate(() => document.querySelector('.board').classList.contains('full'))),

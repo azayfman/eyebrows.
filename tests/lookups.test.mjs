@@ -89,7 +89,15 @@ const run = (id, kind, label, answers = {}, more = {}, how = {}) => {
       async ([id, n, how]) => {
         const { byId } = await import('./js/inv/lookups.js');
         try {
-          const r = await byId(id).run(n, how);
+          const L = byId(id),
+            r = await L.run(n, how);
+          // of several sources each detail and each item names its own
+          if (/, /.test(L.src))
+            for (const x of [
+              ...Object.entries(r.facts || {}).filter(([k, v]) => v != null && v !== '' && !r.from?.[k] && !r.by),
+              ...(r.items || []).filter(i => !i.by && !r.by).map(i => [i.label]),
+            ])
+              (window.unsaid ||= []).push(`${id}: ${x[0]}`);
           return { facts: {}, items: [], note: '', ...r };
         } catch (e) {
           return { error: e.message, items: [], facts: {}, note: '' };
@@ -137,7 +145,7 @@ check(
 r = await run('cve', 'cve', 'CVE-2024-0002', { cveawg: { status: 404, body: '{}' }, 'first.org': { data: [] }, [kev]: bad });
 check(
   'an unpublished number is told apart from a fault',
-  r.note.startsWith('No weakness with this number') && r.failed.length === 1,
+  r.note.startsWith('No security flaw with this number') && r.failed.length === 1,
   r,
 );
 r = await run('cve', 'cve', 'CVE-2024-0007', {
@@ -2161,6 +2169,8 @@ const stop = await p.evaluate(async () => {
     );
 });
 check('a lookup can be stopped', stop === 'AbortError', stop);
+const unsaid = await p.evaluate(() => [...new Set(window.unsaid || [])]);
+check('a lookup with several sources says who said what', !unsaid.length, unsaid.slice(0, 8));
 const real = errs.filter(e => !/^missing https/.test(e)); // the made-up answers above contain a few 404s on purpose
 check('no page errors', !real.length, real.join(' | '));
 await br.close();

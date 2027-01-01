@@ -24,7 +24,8 @@ import {
   numberOf,
   countryOf,
   SAMPLE,
-  kindName,
+  aKind,
+  kindWord,
 } from './kinds.js';
 import { wallet, holder, extorted, isBitcoin, isName } from './wallets.js';
 export { oneOff } from './kinds.js';
@@ -36,6 +37,7 @@ export { SITES, posts, postCounts, newsAbout, hashtag, TONGUES } from './account
      about  details of the link itself, such as the years
      on     { kind, label, rel }: the item this one hangs on, when that is not the item that was looked up
      by     the source, when it differs from the lookup's
+   from   the source of a detail, { name of the detail: source }, and by the source of all of it, where a lookup asks several
    failed: [{ site, error }] sources that did not answer, so that the gap is told and not taken for "nothing found". */
 const dnsAsk = async (t, name, type) => {
   const r = await t.ask('Google Public DNS', `https://dns.google/resolve?name=${Q(name)}&type=${type}`);
@@ -75,9 +77,9 @@ const L = [];
 const def = (id, kinds, group, name, src, run, { fits = () => true, why = () => 'This lookup does not fit this item.' } = {}) => {
   const reason = n =>
     !kinds.includes(n.kind)
-      ? `This lookup is not for items of the kind “${kindName(n.kind).toLowerCase()}”.`
+      ? `This lookup is not for items of the kind “${kindWord(n.kind)}”.`
       : !valid(n.kind, n.label)
-        ? `“${n.label.slice(0, 60)}” is not written like ${/^[aeiou]/i.test(kindName(n.kind)) ? 'an' : 'a'} ${kindName(n.kind).toLowerCase()}${SAMPLE[n.kind] ? `, such as ${SAMPLE[n.kind]}` : ''}. Nothing was asked.`
+        ? `“${n.label.slice(0, 60)}” is not written like ${aKind(n.kind)}${SAMPLE[n.kind] ? `, such as ${SAMPLE[n.kind]}` : ''}. Nothing was asked.`
         : fits(n)
           ? ''
           : why(n);
@@ -284,9 +286,10 @@ def('behind', ['domain'], 'Website', 'Who is behind it, and where it runs', 'Wik
         org &&
         `${org}${FRONT.test(org) ? ', which stands in front of many websites and hides where this one really is' : area && `, about ${area}`}`,
     },
+    from: { 'Behind it': 'Wikidata', 'Runs at': 'ipwho.is' },
     items: [
-      ...(who?.items || []),
-      org && { kind: 'org', label: org, rel: 'runs on computers of', c: 2, about: { Area: area } },
+      ...(who?.items || []).map(i => ({ by: 'Wikidata', ...i })),
+      org && { kind: 'org', label: org, rel: 'runs on computers of', c: 2, by: 'ipwho.is', about: { Area: area } },
     ].filter(Boolean),
     note: who
       ? `Wikidata, which anybody can edit, names this as its official website${who.more ? `; ${plural(who.more, 'other entry', 'other entries')} there name it as well` : ''}.`
@@ -867,6 +870,7 @@ def('mentions', ['domain'], 'News and posts', 'Who links to it', 'Hacker News, B
   });
   return {
     facts: { 'Newest Bluesky posts linking to it': b && (b.posts.length > 24 ? '25 or more' : b.posts.length) },
+    from: { 'Newest Bluesky posts linking to it': 'Bluesky' },
     items: here.slice(0, 6).map(h => ({
       kind: 'url',
       label: h.url,
@@ -936,8 +940,8 @@ const single = {
 def(
   'internetdb',
   ['ip'],
-  'Address',
-  'Open ports and known weaknesses',
+  'IP address',
+  'Open ports and known security flaws',
   'Shodan InternetDB',
   async (n, t) => {
     const r = await t.or404(t.ask('Shodan InternetDB', 'https://internetdb.shodan.io/' + Q(ipOf(n.label))));
@@ -963,7 +967,7 @@ def(
         ...r.vulns.slice(0, 12).map(x => ({ kind: 'cve', label: x, rel: 'may have', c: 1 })),
       ],
       note: [
-        r.vulns.length ? 'Weaknesses are guessed from version numbers.' : 'No known weaknesses listed.',
+        r.vulns.length ? 'Security flaws are guessed from version numbers.' : 'No known security flaws listed.',
         r.vulns.length > 12 ? `${r.vulns.length} are listed, 12 added.` : '',
         r.hostnames.length > 8 ? `It answers to ${r.hostnames.length} names, 8 added.` : '',
       ]
@@ -976,7 +980,7 @@ def(
 def(
   'ipwho',
   ['ip'],
-  'Address',
+  'IP address',
   'Network and rough area',
   'ipwho.is',
   async (n, t) => {
@@ -1004,7 +1008,7 @@ def(
 def(
   'iprdap',
   ['ip'],
-  'Address',
+  'IP address',
   'Who the block belongs to',
   'RDAP registry',
   async (n, t) => {
@@ -1033,7 +1037,7 @@ const reverse = ip => {
 def(
   'ptr',
   ['ip'],
-  'Address',
+  'IP address',
   'Its own name',
   'Google Public DNS',
   async (n, t) => {
@@ -1048,7 +1052,7 @@ def(
 def(
   'tor',
   ['ip'],
-  'Address',
+  'IP address',
   'Tor relay?',
   'Tor Metrics',
   async (n, t) => {
@@ -1104,7 +1108,7 @@ def(
 def(
   'shodan',
   ['ip'],
-  'Address',
+  'IP address',
   'Full Shodan record (your key)',
   'Shodan',
   async (n, t) => {
@@ -1128,7 +1132,7 @@ def(
   },
   single,
 );
-def('asn', ['asn'], 'Address', 'Owner, size and neighbours', 'RIPEstat', async (n, t) => {
+def('asn', ['asn'], 'IP address', 'Owner, size and neighbours', 'RIPEstat', async (n, t) => {
   const ask = x => t.ask('RIPEstat', `https://stat.ripe.net/data/${x}/data.json?resource=${Q(n.label)}`),
     [a, p, b] = await Promise.all([
       ask('as-overview'),
@@ -1784,6 +1788,7 @@ def('state', ['country'], 'Public record', 'Censorship and network size', 'OONI,
       'Secure web servers': servers && `${num(Math.round(servers.value))} (${servers.date})`,
       'Censorship incidents (OONI)': s && num(r.length),
     },
+    from: { 'People online': 'World Bank', 'Secure web servers': 'World Bank', 'Censorship incidents (OONI)': 'OONI' },
     items: r.slice(0, 6).map(x => ({
       kind: 'event',
       label: x.t,
@@ -1809,18 +1814,13 @@ def('state', ['country'], 'Public record', 'Censorship and network size', 'OONI,
 });
 
 /* ---- weaknesses, money, transport ---- */
+const KEV = 'CISA known exploited list';
 def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRST, CISA', async (n, t) => {
   const id = n.label.toUpperCase(),
     [a, e, k] = await Promise.all([
       t.or404(t.ask('CVE list (MITRE)', 'https://cveawg.mitre.org/api/cve/' + Q(id))),
       t.soft('EPSS (FIRST)', t.ask('EPSS (FIRST)', 'https://api.first.org/data/v1/epss?cve=' + Q(id))),
-      t.soft(
-        'CISA known exploited list',
-        t.ask(
-          'CISA known exploited list',
-          'https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json',
-        ),
-      ),
+      t.soft(KEV, t.ask(KEV, 'https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json')),
     ]),
     x = k?.vulnerabilities.find(v => v.cveID === id),
     used = !k ? 'Not known: the CISA list did not answer' : x ? `Yes, listed ${day(x.dateAdded)}` : 'Not on the CISA list',
@@ -1830,7 +1830,8 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
   if (!a)
     return {
       facts: x ? { 'Used in real attacks': used } : {},
-      note: 'No weakness with this number has been published. The number may be reserved, or have a typing slip.',
+      from: { 'Used in real attacks': KEV },
+      note: 'No security flaw with this number has been published. The number may be reserved, or have a typing slip.',
     };
   const c = a.containers.cna,
     dead = a.cveMetadata?.state === 'REJECTED',
@@ -1856,6 +1857,8 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
       'Not affected': list(hit.safe, 8),
       'In short': short((c.descriptions?.find(q => /^en/.test(q.lang)) || c.descriptions?.[0])?.value, 400),
     },
+    by: 'CVE list (MITRE)',
+    from: { 'Chance of attack, 30 days': 'EPSS (FIRST)', 'Used in real attacks': KEV },
     items: makers.slice(0, 6).map(m => ({
       kind: 'org',
       label: m.name,
@@ -2342,7 +2345,7 @@ export const RECIPES = [
   },
   {
     id: 'behind',
-    name: 'Who is behind this address?',
+    name: 'Who is behind this IP address?',
     kind: 'ip',
     ask: 'IP address',
     about: 'Network, owner of the block, open ports, sites on it, lists.',

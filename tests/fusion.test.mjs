@@ -1034,7 +1034,7 @@ const sent = [],
 const parts = [];
 parts.push(
   (async () => {
-    const ctx = await context(br, { answers }),
+    const ctx = await context(br, { answers, kept: true }), // a source that fails later is stood in for by its last answer
       { p, errs } = await open(ctx, srv.base, '#/fusion'),
       mid = p.locator('.stack.first');
     await p.waitForFunction(() => /No answer from: Disaster alerts/.test(document.querySelector('.gaps')?.innerText), null, {
@@ -1151,7 +1151,13 @@ parts.push(
     };
     t = await fresh();
     check('only the new item is new', /^[\s\S]*1 new item since/.test(t) && /Second visit story/.test(t), t.slice(0, 300));
-    check('a failed source is named there', /Not compared.*Earthquakes/.test(t), t.slice(0, 400));
+    check(
+      'a failed source is named there, with the age of what stands in for it',
+      /Compared only up to an older copy, because there is no newer one: Earthquakes, M 4\.5 and up \(([^)]* ago|just now)\)/.test(
+        t,
+      ),
+      t.slice(0, 400),
+    );
     await p.reload();
     t = await fresh();
     check('a reload is not a new visit', /1 new item since/.test(t), t.slice(0, 300));
@@ -1178,7 +1184,7 @@ parts.push(
       /Last try failed[\s\S]*Time-out[\s\S]*Failing since/.test(await row('Gangs')),
       await row('Gangs'),
     );
-    check('the rhythm is the real one', /Every 6 hours/.test(await row('Events')) && /Every week/.test(await row('Volcanoes')));
+    check('the rhythm is the real one', /every 6 hours/.test(await row('Events')) && /every week/.test(await row('Volcanoes')));
     check('no page errors', !errs.length, errs);
     await ctx.close();
   })(),
@@ -1234,6 +1240,14 @@ await Promise.all(parts);
   await p.getByRole('tab', { name: 'Overview' }).click();
   check('it still says so after a redraw', /Not complete/.test(await mid.innerText()));
   await p.reload();
+  check(
+    'the free question of before is still there',
+    await p
+      .locator('.chat .msg.me', { hasText: 'second question' })
+      .waitFor()
+      .then(() => true),
+  );
+  await p.getByRole('button', { name: 'New conversation' }).click();
   await p.getByRole('button', { name: /^Claude’s of/ }).click({ timeout: 20000 });
   check('and after a reload', /Not complete/.test(await mid.locator('.brief').innerText()));
   answer = () => stream(sse(['Nothing failed.']));
@@ -1256,6 +1270,7 @@ await Promise.all(parts);
   // a question about one thing sends that thing, and the next one about it the same text again
   await p.reload();
   await p.waitForFunction(() => /Ask Claude instead/.test(document.body.innerText) && /Checked/.test(document.body.innerText));
+  await p.getByRole('button', { name: 'New conversation' }).click();
   const askClaude = async q => {
     const n = (await p.locator('.chat .bill').count()) + 1;
     await p.getByLabel('Ask the analyst').fill(q);

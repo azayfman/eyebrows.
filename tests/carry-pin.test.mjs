@@ -93,6 +93,15 @@ const jobs = [
   );
   await p.click('[aria-label="More about this place"] button:text-is("Cameras")');
   await ok('the card leads on with it', x => document.querySelector('.camhead')?.textContent === x, `Near ${next}`);
+
+  // opened from Media: a photo with its time and direction. Its file name is no name of a place.
+  await go('#/investigate/geoint/48.858300,2.294500/t=2026-05-01T13%3A04%3A05&dir=90&name=IMG_7.jpg');
+  await ok('the place of a photo is shared like any other pin', () => {
+    const x = JSON.parse(localStorage.getItem('hb.here'));
+    return x.lat === 48.8583 && /^your pin .* from \S/.test(x.name);
+  });
+  await go('#/map/world');
+  await ok('and offered', button, ['.strip', `Show ${(await shared()).name}`]);
   check(`${on}: without errors`, !errs.length, errs.join(' | '));
   await c.close();
 });

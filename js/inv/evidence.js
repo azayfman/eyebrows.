@@ -226,6 +226,11 @@ export async function unzip(blob, most = Infinity) {
   return out;
 }
 
+/** How much room something takes, as 12 kB or 3.4 MB. */
+export const bytes = n =>
+  n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' kB';
+/** The file that the Evidence room shows next, by its fingerprint. */
+export const wanted = { sha: '' };
 /** Evidence of one case, newest first. */
 export const evidenceOf = async id => (await idb.all('files')).filter(f => f.case === id).sort((a, b) => b.at - a.at);
 

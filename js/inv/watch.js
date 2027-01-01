@@ -12,6 +12,24 @@ export const due = c => !!c.auto && c.targets?.length > 0 && Date.now() - (c.che
 const checking = new Set();
 export const isChecking = c => checking.has(c.id);
 const cutText = s => (String(s).length > 60 ? String(s).slice(0, 58) + '…' : String(s));
+/** The words for what a case from a file wants to do by itself. */
+export const wants = c =>
+  `This case comes from a file and wants to check ${plural(c.targets.length, 'item')} by itself, ${EVERY[c.every]}. Their names then go to outside sources each time.`;
+/** The answer to that: yes or no. Until then nothing is asked. */
+export function allow(c, yes) {
+  if (G.isGone(c) || !c.asks) return;
+  c.asks = false;
+  c.auto = yes;
+  G.within(c, () => {
+    G.log(
+      yes
+        ? `You allowed this case to check its watched items by itself, ${EVERY[c.every]}`
+        : 'You did not allow this case to check its watched items by itself',
+    );
+    G.touch();
+  });
+  if (yes) G.flush().then(checkDue); // it goes by what is stored
+}
 /** What a round of lookups changed about one item, in words. */
 function compare(n, results, first) {
   const names = l => l.slice(0, 6).join(', ') + (l.length > 6 ? ` and ${l.length - 6} more` : ''),

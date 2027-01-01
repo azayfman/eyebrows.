@@ -102,7 +102,8 @@ export function kindOf(abs, teff, sp = '') {
   if (/^W/.test(sp)) return 'wind';
   if (/^[LTY]\d/.test(sp) || teff < 2300) return 'brown';
   const above = ordinary(teff) - abs;
-  if (above < -3.2 && teff > 3600) return 'white';
+  // (none gives more light than that: a hot star that looks fainter than it should but brighter than they are stands behind dust)
+  if (above < -3.2 && teff > 3600 && abs > 2.9) return 'white';
   if (power(abs, teff) > 12000 && above > 2) return 'super';
   if (above > (teff > 9000 ? 2.6 : teff > 5600 ? 2.3 : 1.9)) return 'giant';
   return 'dwarf';
@@ -146,8 +147,8 @@ export const explain = (kind, teff) =>
       ? 'An ordinary star that burns hydrogen in its core, as the Sun does.'
       : 'A heavy, hot star that burns its hydrogen fast and lives only a short time.');
 /** How long an ordinary star shines, in years; null for the others. */
-export const life = (abs, teff) => {
-  const m = mass(abs, teff);
+export const life = (abs, teff, kind) => {
+  const m = mass(abs, teff, kind);
   return m && 1e10 * (m / power(abs, teff));
 };
 /** Absolute brightness from size (the Sun's being 1) and temperature. */

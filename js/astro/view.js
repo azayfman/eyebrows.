@@ -797,7 +797,8 @@ export function view(S, { onpick, onend }) {
       onend?.();
     }
   }
-  const visible = () => onScreen && !document.hidden && cv.isConnected && S.mode !== 'deep' && S.mode !== 'universe' && W > 0;
+  const visible = () =>
+    onScreen && !document.hidden && cv.isConnected && S.mode !== 'deep' && S.mode !== 'universe' && W > 0 && H > 0;
   function frame() {
     raf = 0; // first, so that a mistake in one picture cannot stop the next
     if (!visible()) return;
@@ -841,7 +842,8 @@ export function view(S, { onpick, onend }) {
     W = r.width;
     H = r.height;
     dpr = clamp(devicePixelRatio || 1, 1, 3);
-    if (S.zoom === fitted) S.zoom = fitted = fit(); // also when a phone is turned
+    // also when a phone is turned. Without any height there is nothing to fit, and the zoom would be lost for good
+    if (S.zoom === fitted && W > 0 && H > 0) S.zoom = fitted = fit();
     cv.width = Math.round(W * dpr);
     cv.height = Math.round(H * dpr);
     redraw();

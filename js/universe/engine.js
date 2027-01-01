@@ -406,8 +406,9 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
       due = !pace.counting && (full || (few && now - last > 1000 / few - (few > 24 ? 6 : 18)));
     if (U.q.auto) {
       pace.tick(now, due, full, U.whole && !U.files.hurry);
-      if (pace.poor) lighter();
-      else if (!full && !tried && now > awake + 1500 && U.whole && !U.files.hurry) time();
+      if (!calm(now)) pace.excuse();
+      else if (pace.poor) lighter();
+      else if (!full && !tried && now > awake + 1500 && !U.files.hurry) time();
     }
     if (due) U.draw(now);
     else if (!few) U.emit('still');
@@ -420,6 +421,14 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
   const { signal } = U.life;
   document.addEventListener('visibilitychange', () => (pace.rest(), U.wake()), { signal });
   addEventListener('resize', () => U.wake(), { signal });
+  /** The first moments, when everything is unpacked and drawn for the first time, say nothing about the device. */
+  let calmAt = 0;
+  function calm(now) {
+    if (!U.whole) return false;
+    calmAt ||= now + 20e3; // on a slow line not all files are waited for
+    if (U.files.due === U.files.done) calmAt = Math.min(calmAt, now + 3000);
+    return now > calmAt;
+  }
   // a phone stays at medium: more would cost its owner data and power
   const higher = name !== 'high' && !(U.q.phone && name === 'medium') && mayRise(chip);
   let tried = !higher && name === 'low', // nothing to find out
@@ -463,7 +472,7 @@ export function engine(S, { say = () => {}, tick: clock } = {}) {
       from = to;
     }
     if (hopeless(ms, pace.sharp)) lighter();
-    else if (higher && pace.sharp === 1 && enoughRoom(ms, name, beside(name, 1))) settle(1);
+    else if (higher && enoughRoom(ms / pace.sharp ** 2, name, beside(name, 1))) settle(1);
   }
   /** Whether the picture is on screen. */
   U.play = yes => {

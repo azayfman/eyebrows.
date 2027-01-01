@@ -1,19 +1,25 @@
 // What each data job makes of its source's answer. The answers are small made-up ones in the real shape; nothing is downloaded.
+import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { jobs } from '../scripts/build-data.mjs';
+import { NAMES } from '../js/fusion/copies.js';
 import { oneEach } from '../scripts/jobs/reference.mjs';
 import { lawless } from '../scripts/calls.mjs';
 import { eventRows, kindOf } from '../scripts/events.mjs';
 import { hotSpots, mergeSpots } from '../scripts/fires.mjs';
 import { csvObjects, pace } from '../scripts/helpers.mjs';
+import { kept, packed, quarter, yearRows } from '../scripts/lastyear.mjs';
 import { FEEDS, newsItems, newsList, since } from '../scripts/news.mjs';
 import { tagged } from '../scripts/osm.mjs';
 import { countryFinder, fromOSM, fromWRI, fuelName, megawatts, mergePlants } from '../scripts/plants.mjs';
 import { details, directions, lifeRow, plateGrid, plateRow, speller } from '../scripts/plates.mjs';
 import { townFinder } from '../scripts/towns.mjs';
+import { unpacked } from '../js/crime/more.js';
 import { findClaims } from '../js/inv/claims.js';
+import { unpack } from '../js/map/packed.js';
 import { areasOf, byLand, outline, simpler } from '../scripts/warnings.mjs';
 import { checks } from './lib.mjs';
 const { check, done } = checks('data jobs');
@@ -609,43 +615,77 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   same('readers: after a long break nobody knows the day', await noted(past(240, was('8', '2026-02-03'))), undefined);
 }
 
-/* cameras seen from far */
+/* cameras and other devices: how many from far, and each of them in small files */
 {
   const sql = [],
-    squares = [
-      { a: 105, o: -900, n: 7 },
-      { a: -1, o: -1, n: 2 },
+    world = [
+      { i: 1, a: 1055001, o: -8999002, t: { 'surveillance:type': 'camera', operator: 'City' } },
+      { i: 2, a: 1055001, o: -8999002, t: { 'surveillance:type': 'camera', 'camera:direction': '90' } },
+      { i: 4, a: 1020000, o: -8999002, t: null },
+      { i: 3, a: -1000, o: -1000, t: { 'surveillance:type': 'guard' } },
+      { i: 9, a: 0, o: 0, t: {} }, // nowhere
     ],
-    half = await run('surv', [['postpass.geofabrik.de', '{"result" : [ {"a":105,"o":-900,"n":7}, {"a":10']]),
-    whole = await run('surv', [
-      [
-        'postpass.geofabrik.de',
-        (u, o) => {
-          sql.push(o.body.get('data'));
-          return postpass([['GROUP BY', squares]])[1](u, o);
-        },
-      ],
-    ]);
-  check('cameras seen from far: an answer that breaks off is a failure', !half.data && /other than data/.test(half.error), half);
-  same('cameras seen from far: counted in squares, without plate readers', whole.data, {
-    total: 9,
-    noalpr: true,
-    rows: [
-      [-0.05, -0.05, 2],
-      [10.55, -89.95, 7],
-    ],
-  });
+    answer = (u, o) => {
+      const q = o.body.get('data'),
+        k = +/osm_id % 4 = (\d)/.exec(q)?.[1];
+      sql.push(q);
+      return postpass([['osm_id', world.filter(x => x.i % 4 === k)]])[1](u, o);
+    },
+    out = await fs.mkdtemp(path.join(os.tmpdir(), 'surv-')),
+    half = await run('surv', [['postpass.geofabrik.de', '{"result" : [ {"i":105,"a":-900,"o":7}, {"i":10']], { out }),
+    whole = await run('surv', [['postpass.geofabrik.de', answer]], { out }),
+    read = f => JSON.parse(gunzipSync(readFileSync(path.join(out, 'surv', f))));
+  check('cameras: an answer that breaks off is a failure', !half.data && /other than data/.test(half.error), half);
+  check('cameras: a part that is empty is a failure', /a part of the cameras is missing/.test((await run('surv', [postpass([['osm_id', []]])], { out })).error || '')); // prettier-ignore
+  const from = sql.length; // all questions so far
   check(
-    'cameras seen from far: the question leaves plate readers out',
-    /AND NOT tags @> '\{"surveillance:type":"ALPR"\}'/.test(sql[0]),
+    'cameras: asked in four parts, without plate readers',
+    from === 4 && sql.every((q, i) => q.includes('% 4 = ' + i) && /AND NOT tags @> '\{"surveillance:type":"ALPR"\}'/.test(q)),
     sql,
   );
+  check(
+    'cameras: counted in squares, and the count says which files belong to it',
+    whole.data.rows.some(x => x.join() === '10.55,-89.95,2') && whole.data.tiles === JSON.parse(readFileSync(path.join(out, 'surv/made.json'))).at, // prettier-ignore
+    whole.data,
+  );
+  const l = unpack(read('10_-90.json.gz'));
+  same('cameras: one file for a whole degree holds each of them with what is known', l.map(x => [x.id, x.lat, x.lon, x.tags]), [
+    [4, 10.2, -89.99002, {}],
+    [1, 10.55001, -89.99002, { 'surveillance:type': 'camera', operator: 'City' }],
+    [2, 10.55001, -89.99002, { 'surveillance:type': 'camera', 'camera:direction': '90' }],
+  ]); // prettier-ignore
+  await fs.writeFile(path.join(out, 'surv.json'), JSON.stringify({ data: whole.data }));
+  check('cameras: with count and files of one moment nothing is missing', !(await jobs.surv.missing(out)));
+  await fs.writeFile(path.join(out, 'surv.json'), JSON.stringify({ data: { ...whole.data, tiles: 'older' } }));
+  check('cameras: files that belong to another count are made again', await jobs.surv.missing(out));
+  await fs.rm(out, { recursive: true, force: true });
   // the other way to write it reads the whole world instead of an index
   check(
     'questions about the whole world use the index',
     tagged('name', "O'Hare") === `tags @> '{"name":"O''Hare"}'::jsonb`,
     tagged('name', "O'Hare"),
   );
+
+  const kit = [
+      { i: 1, a: 4000000, o: -9000000, t: { manufacturer: 'Flock Safety', name: 'Corner of 1st', 'surveillance:type': 'camera' } },
+      { i: 2, a: 4100000, o: -9000000, t: { name: 'Flock Condor' } },
+      { i: 3, a: 4200000, o: -9000000, t: { brand: 'Flock Safety', 'surveillance:type': 'ALPR' } },
+    ],
+    marked = [
+      { i: 4, a: 5000000, o: 800000, t: { 'removed:man_made': 'surveillance', 'surveillance:type': 'camera' } },
+      { i: 5, a: 5100000, o: 800000, t: { 'removed:man_made': 'surveillance', 'surveillance:type': 'ALPR' } },
+    ],
+    lists = await run('devices', [postpass([['flock', kit], ['removed:man_made', marked]])]); // prettier-ignore
+  same('devices: Flock equipment without its plate readers, and no names that say something else', unpack(lists.data.flock).map(x => [x.id, x.tags]), [
+    [1, { manufacturer: 'Flock Safety', 'surveillance:type': 'camera' }],
+    [2, { name: 'Flock Condor' }],
+  ]); // prettier-ignore
+  same(
+    'devices: of what is gone, plate readers have their own list',
+    unpack(lists.data.marked).map(x => x.id),
+    [4],
+  );
+  check('devices: without one of the lists the older copy stays', !!(await run('devices', [postpass([['flock', kit], ['removed:', []]])])).error); // prettier-ignore
 }
 
 /* towns for police technology */
@@ -1365,6 +1405,87 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     );
   }
 
+  {
+    /* two lists that the police empty on 1 January */
+    const tz = 'America/Toronto',
+      at = s => Date.parse(s),
+      is = (now, from, running) => {
+        const q = quarter(tz, at(now));
+        return new Date(q.from).toISOString() === from && q.running === running;
+      };
+    check(
+      'the last quarter: that of the running year from October on, and that of the year before until then',
+      is('2026-10-02T00:00Z', '2026-10-01T04:00:00.000Z', true) &&
+        is('2027-01-01T04:30Z', '2026-10-01T04:00:00.000Z', true) && // still New Year's Eve there
+        is('2027-01-01T05:30Z', '2026-10-01T04:00:00.000Z', false) &&
+        is('2027-08-01T00:00Z', '2026-10-01T04:00:00.000Z', false),
+    );
+    const day = s => Date.parse(s + 'T05:00Z'),
+      row = (GO_Number, Offence_Category, date, more) => ({
+        attributes: {
+          GO_Number,
+          Offence_Category,
+          Offence_Summary: 'Crime Against Property',
+          Reported_Date: day(date),
+          Reported_Hour: 1500,
+          Intersection: 'BANK ST, GLADSTONE AVE',
+        },
+        geometry: { x: -75.69312, y: 45.40912 },
+        ...more,
+      }),
+      answers = (...rows) => [['CrimeMap_YTD', { features: rows }]],
+      read = async (older, now, ...rows) => {
+        const real = globalThis.fetch;
+        globalThis.fetch = async () => new Response(JSON.stringify(answers(...rows)[0][1]));
+        try {
+          return await yearRows('ottawa', older, at(now));
+        } finally {
+          globalThis.fetch = real;
+        }
+      },
+      short = l => l.map(x => [x.case, x.what, new Date(x.when).toISOString().slice(0, 16)].join(' ')),
+      autumn = await read(
+        [],
+        '2026-12-20T12:00Z',
+        row('20261', 'Mischief', '2026-12-18'),
+        row('20261', 'Arson', '2026-12-18'),
+        row('20262', 'Robbery', '2026-09-30'),
+        row('20263', 'Robbery', '2026-12-18', { geometry: undefined }),
+        row('20264', 'Mental health crisis', '2026-12-18'),
+      );
+    same('the last quarter: what is older, has no place or may not be shown is not kept', short(autumn), [
+      '20261 Mischief 2026-12-18T20:00',
+      '20261 Arson 2026-12-18T20:00',
+    ]);
+    const file = packed(autumn, quarter(tz, at('2026-12-20T12:00Z')).from);
+    same(
+      'the last quarter: the small file gives back what went in',
+      short(unpacked(JSON.parse(JSON.stringify(file)))),
+      short(autumn),
+    );
+    check(
+      'the last quarter: with the place, in words and as a point',
+      unpacked(file)[0].where === 'BANK ST / GLADSTONE AVE' && unpacked(file)[0].lat === 45.4091,
+      unpacked(file)[0],
+    );
+    const prev = { data: { ottawa: file } };
+    same(
+      'the last quarter: it stays when the publisher has emptied its list',
+      short(
+        await read(kept('ottawa', prev, at('2027-01-03T12:00Z')), '2027-01-03T12:00Z', row('20271', 'Mischief', '2027-01-02')),
+      ),
+      short(autumn),
+    );
+    check('the last quarter: a year later it starts anew', !kept('ottawa', prev, at('2027-10-03T12:00Z')).length);
+    same(
+      'the last quarter: as long as the year runs, what the publisher takes back is gone here as well',
+      short(await read(unpacked(file), '2026-12-21T12:00Z', row('20261', 'Arson', '2026-12-18'))),
+      ['20261 Arson 2026-12-18T20:00'],
+    );
+    const down = await run('lastyear', [], { prev: { updated: hoursAgo(12), data: prev.data } });
+    check('the last quarter: a job without any answer fails, and the older file stays', !!down.error, down);
+  }
+
   const airport = (type, name, la, lo) => `${type},"${name}",${la},${lo},yes,AAA,AAAA,US,Town\n`,
     air = await run('airports', [
       [
@@ -1757,9 +1878,18 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       ],
       [
         'trafficcams.vancouver.ca/c12.htm',
-        ['north', 'east']
-          .map(s => `<img src="cameraimages/c12${s}.jpg" alt="Cambie and 12th - ${s[0].toUpperCase() + s.slice(1)}">`)
-          .join('<br>'),
+        // the words for the blind in the second picture are those of the first, as at Main St and Terminal Av
+        [
+          ['North', 'c12north'],
+          ['East', 'c12east'],
+          ['West Exit', 'c12WestExit'],
+          ['', 'c12south'],
+        ]
+          .map(
+            ([over, file]) =>
+              `${over && `<p><strong>${over}</strong></p>`}<img src="cameraimages/${file}.jpg" alt="Cambie and 12th - North" />`,
+          )
+          .join('\n<br>'),
       ],
     ]),
     by = name => data?.rows.filter(x => data.by[x[4]] === name).map(x => [x[0], x[3], x[5]]);
@@ -1788,6 +1918,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   same('cameras: Vancouver, one for each direction', by('City of Vancouver'), [
     ['Cambie and 12th, looking north', 'https://trafficcams.vancouver.ca/cameraimages/c12north.jpg', null],
     ['Cambie and 12th, looking east', 'https://trafficcams.vancouver.ca/cameraimages/c12east.jpg', null],
+    ['Cambie and 12th, west exit', 'https://trafficcams.vancouver.ca/cameraimages/c12WestExit.jpg', null],
+    ['Cambie and 12th, looking south', 'https://trafficcams.vancouver.ca/cameraimages/c12south.jpg', null],
   ]);
 }
 {
@@ -1822,6 +1954,9 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
           // the same one again, without its place
           cam('player2', { title: 'Cam player', latitude: '', longitude: '' }),
           cam('asks'),
+          // their pages are empty, but the cameras are shown on another one, which for the first of them is gone by now
+          cam('3E1AF082-BA97-587E-D15A79CF33A7F938', { title: 'Turntable' }),
+          cam('4B50339E-FB5C-4549-8130-94C84466395A', { title: '24/7 Live Stream of the U.S.S. Arizona Memorial' }),
           // three of different names at one spot
           ...['Lake', 'Peak', 'Gate'].map(n => cam('spot' + n, { title: n, latitude: '44.1', longitude: '-110.1' })),
         ],
@@ -1833,7 +1968,12 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     ['id=closed', '<iframe src="https://www.youtube.com/embed/notallowed1"></iframe>'],
     ['watch?v=notallowed1', new Response('', { status: 401 })],
     ['id=over', '<iframe src="https://www.youtube.com/embed/nolonger901"></iframe>'],
-    ['id=empty', '<title>Webcam (U.S. National Park Service)</title><div class="Multimedia__Webcam"></div>'],
+    ...['empty', '3E1AF082', '4B50339E'].map(id => [
+      'id=' + id,
+      '<title>Webcam (U.S. National Park Service)</title><div class="Multimedia__Webcam"></div>',
+    ]),
+    ['nps.gov/stea/', new Response('', { status: 404 })],
+    ['earthcam.com/usa/hawaii', '<title>Pearl Harbor Cam</title>'],
     [
       'id=player',
       '<div class="Multimedia__WebcamContainer"><script src=\'https://share.earthcam.net/embed/Yell/\'></script></div><div class="Multimedia__Content">',
@@ -1898,6 +2038,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     // one that can only be watched on its page, once, and one whose owner wants to be asked first
     ['Cam player', 44.6, -110.8, '', 0, '', page + 'player', yell, 0],
     ['Cam asks', 44.62, -110.8, '', 0, '', page + 'asks', yell, 0],
+    ['USS Arizona Memorial', 44.64, -110.8, '', 0, '', 'https://www.earthcam.com/usa/hawaii/oahu/pearlharbor/', yell, 0],
     // without a place of its own: somewhere in this park
     ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0, '', 1],
     // the park gives one spot to cameras that stand apart
@@ -1940,7 +2081,9 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   ]);
   check(
     'parks: pages that show nothing are left out, and a pace is there for every owner of pictures',
-    !rows.some(x => /empty|over/.test(x[6])) && data.pace.length === data.by.length && data.pace.slice(0, 4).every(n => n >= 60),
+    !rows.some(x => /empty|over/.test(x[6]) || x[0] === 'Turntable') &&
+      data.pace.length === data.by.length &&
+      data.pace.slice(0, 4).every(n => n >= 60),
     data.pace,
   );
   same(
@@ -2091,6 +2234,73 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   await fs.rm(dir, { recursive: true });
 }
 
+/* ---- undersea cables, each with its own page ---- */
+{
+  const line = (id, x) => ({ properties: { id, name: id.toUpperCase(), color: '#123456' }, geometry: { coordinates: [[[x, 1], [x + 1, 2]]] } }), // prettier-ignore
+    spot = id => ({ properties: { id, name: id + ', Land' }, geometry: { coordinates: [5, 6] } }),
+    page = (id, at) => ({ id, length: '6,605 km', rfs_year: 2018, is_planned: id === 'c', owners: 'One, Two', suppliers: 'Maker', landing_points: at.map(id => ({ id })) }), // prettier-ignore
+    world = (spots, down) => [
+      ['cable-geo.json', { features: ['a', 'b', 'c', 'd'].map(line) }],
+      ['landing-point-geo.json', { features: spots.map(spot) }],
+      ['cable/', u => (down ? new Response('', { status: 404 }) : page(/cable\/(\w)/.exec(u)[1], ['east', 'west', 'nowhere']))],
+    ],
+    first = await run('cables', world(['west', 'mid', 'east']));
+  same('cables: length, year, owners and the places where it comes ashore', first.data.cables[0], {
+    id: 'a',
+    n: 'A',
+    c: '#123456',
+    g: [[[0, 1], [1, 2]]], // prettier-ignore
+    km: 6605,
+    y: 2018,
+    o: 'One, Two',
+    m: 'Maker',
+    at: [2, 0],
+    t: Math.floor(Date.now() / 864e5),
+  });
+  check('cables: one that is only planned says so', first.data.cables[2].p === 1 && !('p' in first.data.cables[0]));
+  check(
+    'cables: a landing point keeps its address',
+    first.data.landings[1].join() === 'mid, Land,6,5,mid',
+    first.data.landings[1],
+  );
+  const again = await run('cables', world(['new', 'east', 'west']), { prev: { data: first.data } });
+  check('cables: the next time only a quarter of them is read again', again.asked.length === 3, again.asked);
+  check('cables: what was read before still points at the right places', again.data.cables[3].at.join() === '1,2', again.data.cables[3]); // prettier-ignore
+  const dark = await run('cables', world(['west', 'east'], true));
+  check('cables: without those pages the lines are still there', dark.data.cables.length === 4 && !dark.data.cables[0].at, dark);
+}
+
+/* ---- rocket launches for the calendar ---- */
+{
+  const l = (name, net, id, place) => ({
+    name,
+    net,
+    net_precision: id == null ? null : { id },
+    pad: place && { location: { name: place } },
+  });
+  const { data, asked } = await run('launches', [
+    [
+      'll.thespacedevs.com',
+      {
+        results: [
+          l('Falcon 9 | Cargo', '2027-01-07T23:59:00Z', 1, 'Cape Canaveral'),
+          l('Long March | Moon', '2027-01-16T14:00:00Z', 2, 'Wenchang'),
+          l('Electron | Aspera', '2027-01-29T00:00:00Z', 5, null),
+          l('Ariane | Some month', '2027-02-28T00:00:00Z', 7, 'Kourou'),
+          l('Nobody knows when', '2027-02-28T00:00:00Z', null, 'Kourou'),
+          l('Broken', 'soon', 1, 'Kourou'),
+        ],
+      },
+    ],
+  ]);
+  same('launches: those with a known day, and how sure the time is', data, [
+    ['Falcon 9: Cargo', '2027-01-07T23:59Z', 'minute', 'Cape Canaveral'],
+    ['Long March: Moon', '2027-01-16T14:00Z', 'hour', 'Wenchang'],
+    ['Electron: Aspera', '2027-01-29T00:00Z', 'day', ''],
+  ]);
+  check('launches: one question is enough', asked.length === 1, asked);
+}
+
 /* the copies in the repository */
 {
   const read = async f => JSON.parse(await fs.readFile(new URL('../data/' + f, import.meta.url), 'utf8')),
@@ -2102,8 +2312,10 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
       f && (f.v || manifest[id]?.v || 1) === (j.v || 1) && manifest[id]?.updated === f.updated,
       [f?.updated, manifest[id]?.updated, manifest[id]?.v],
     );
+    check(`${id}: the list of sources has a plain name for it (NAMES in js/fusion/copies.js)`, !!NAMES[id]);
   }
-  const bad = [];
+  const bad = [],
+    last = (await read('lastyear.json')).data;
   for (const [id, i, rows] of [
     ['fires', 0],
     ['cityair', 2, 'rows'],
@@ -2128,6 +2340,8 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     for (const x of rows ? d[rows] : d)
       if (!(Math.abs(x[i]) <= 90 && Math.abs(x[i + 1]) <= 180) || (!x[i] && !x[i + 1])) bad.push([id, x]);
   }
+  for (const x of ['toronto', 'ottawa'].flatMap(k => unpacked(last[k])))
+    if (!(Math.abs(x.lat - 44.5) < 2 && Math.abs(x.lon + 77.5) < 3 && x.what && x.when > 0)) bad.push(['lastyear', x]);
   const sky = (await read('orbiting.json')).data.rows,
     silent = sky.filter(q => !q[11] && !/DEB|R\/B/.test(q[1])),
     missing =

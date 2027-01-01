@@ -1,5 +1,5 @@
 // Jobs about the internet: cables, blocking, ransomware, control servers, and the directory of other tools.
-import { DAY, HOUR, get, plain, r } from '../helpers.mjs';
+import { DAY, HOUR, get, plain, r, sleep, stopSign } from '../helpers.mjs';
 import { packClaims } from '../../js/inv/claims.js';
 import { MARKS, toolbox } from '../toolbox.mjs';
 import { checkTools } from '../toolcheck.mjs';
@@ -15,21 +15,72 @@ export const internet = {
     url: 'https://www.submarinecablemap.com/',
     min: 500,
     keep: 0.85,
-    async run({ extra }) {
+    v: 2,
+    limit: 15 * 60e3,
+    async run({ prev, extra }) {
       extra.note = 'Routes are drawn for looks: they show which places a cable joins, not where it lies on the sea floor.';
       const [c, l] = await Promise.all([
-        get('https://www.submarinecablemap.com/api/v3/cable/cable-geo.json'),
-        get('https://www.submarinecablemap.com/api/v3/landing-point/landing-point-geo.json'),
-      ]);
-      const by = new Map();
+          get('https://www.submarinecablemap.com/api/v3/cable/cable-geo.json'),
+          get('https://www.submarinecablemap.com/api/v3/landing-point/landing-point-geo.json'),
+        ]),
+        had = new Map((prev?.data.cables || []).map(x => [x.id, x])),
+        places = l.features.map(f => f.properties.id),
+        by = new Map();
       for (const f of c.features) {
         const k = f.properties.id;
         if (!by.has(k)) by.set(k, { id: k, n: f.properties.name, c: f.properties.color, g: [] });
         by.get(k).g.push(...f.geometry.coordinates.map(a => a.map(p => [r(p[0], 2), r(p[1], 2)])));
       }
+      // Each cable has a page of its own with its length, owners and places. All of them are read once, and after that a quarter
+      // of them every week, those read longest ago first. The others keep what was read before. t: the day, in days since 1970
+      const today = Math.floor(Date.now() / DAY),
+        list = [...by.values()],
+        seen = x => had.get(x.id)?.t || 0,
+        ask = new Set(list.toSorted((a, b) => seen(a) - seen(b)).slice(0, Math.max(list.filter(x => !seen(x)).length, Math.ceil(list.length / 4)))); // prettier-ignore
+      let lost = 0;
+      const more = async x => {
+        const old = had.get(x.id);
+        if (ask.has(x) && lost < 20)
+          try {
+            const d = await get(`https://www.submarinecablemap.com/api/v3/cable/${x.id}.json`, { tries: 2, timeout: 20e3 });
+            await sleep(250);
+            return {
+              km: +String(d.length || '').replace(/[^\d.]/g, '') || 0,
+              y: +d.rfs_year || 0,
+              ...(d.is_planned && { p: 1 }),
+              o: plain(d.owners || ''),
+              m: plain(d.suppliers || ''),
+              at: (d.landing_points || []).map(p => places.indexOf(p.id)).filter(i => i >= 0),
+              t: today,
+            };
+          } catch (e) {
+            if (stopSign()?.aborted) throw e;
+            lost++;
+          }
+        if (!old?.t) return {};
+        // the places are numbers in the list of this copy, and the older copy had its own list
+        const { km, y, p, o, m, at, t } = old;
+        return {
+          km,
+          y,
+          ...(p && { p }),
+          o,
+          m,
+          at: at.map(i => places.indexOf(prev.data.landings[i]?.[3])).filter(i => i >= 0),
+          t,
+        };
+      };
+      const cables = [];
+      for (const x of list) cables.push({ ...x, ...(await more(x)) });
+      if (lost) console.warn(`   cables: ${lost} did not say more`);
       return {
-        cables: [...by.values()],
-        landings: l.features.map(f => [f.properties.name, r(f.geometry.coordinates[1]), r(f.geometry.coordinates[0])]),
+        cables,
+        landings: l.features.map(f => [
+          f.properties.name,
+          r(f.geometry.coordinates[1]),
+          r(f.geometry.coordinates[0]),
+          f.properties.id,
+        ]),
       };
     },
   },

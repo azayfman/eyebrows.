@@ -154,7 +154,7 @@ const universe = {
         large(id),
         id === 'sun' ? 'Our star' : id === 'moon' ? 'Moon of the Earth' : id === 'pluto' ? 'Dwarf planet' : 'Planet',
       );
-    for (const m of moons?.moons || []) put(m[0], m[0], 'Moon of ' + large(m[1]));
+    for (const m of moons?.moons || []) put(m[0], names.moonName(m[0]), 'Moon of ' + large(m[1]), [m[0]]);
     for (const c of sky?.names || []) put('con:' + c[0], c[5] || c[1], 'Constellation', [c[1]]);
     for (const s of sky?.stars || []) if (s[4] && s[6]) put('star:' + s[6], s[4], 'Star', [s[7]]);
     for (const m of sky?.messier || [])
@@ -200,7 +200,7 @@ const DESK = {
   vehicle: ['identity', 'vehicle number'],
   org: ['corporate', 'company'],
   crypto: ['corporate', 'crypto wallet'],
-  cve: ['threat', 'weakness in software'],
+  cve: ['threat', 'security flaw (CVE)'],
   hash: ['threat', 'file by its fingerprint'],
   vessel: ['marint', 'ship'],
   aircraft: ['airint', 'aircraft'],

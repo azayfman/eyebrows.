@@ -374,6 +374,7 @@ async function sky() {
   });
   await p.click('.skytools >> text="Go to date"');
   await p.waitForSelector('.dates :text("Their orbit is only known"), .dates :text("Its orbit is only known")');
+  await shows(p, '.dates', /only known from/); // the list is drawn once more when it is complete
   check(
     'far from the day of the orbits the page says so',
     /only known from 15 Dec 2026 to 12 Jan 2027/.test(await text(p, '.dates')),

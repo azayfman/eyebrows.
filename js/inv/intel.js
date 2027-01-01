@@ -257,7 +257,11 @@ export function intelTab(id) {
           return numberOf(to.text) ? numbered(to.text, ids, why) : res.run(to.kind, to.text, ids, { why });
         }
         if (!ck.some(c => c[1].checked)) return toast('Tick at least one source.');
-        tell('');
+        const also = cur[0] !== 'vehicle' && ways(text).maybe;
+        tell(
+          also && `This can also be a vehicle number. ${also.note}`,
+          also && btn('Search it as: vehicle number', () => elsewhereAsk('identity', also.kind, text), 'sm'),
+        );
         const ids = ck.filter(c => c[1].checked).map(c => c[0]);
         const no = numberOf(text) || (cur[0] === 'vehicle' ? numberOf('VIN ' + text) : null);
         if (no?.kind === cur[0]) return numbered(text, ids, '', no);

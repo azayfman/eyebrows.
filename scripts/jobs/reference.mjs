@@ -82,11 +82,11 @@ export const reference = {
     min: 25000,
     keep: 0.9,
     // the four parts of Macau that GeoNames files under China stand under Macau, like the rest of it. Towns that it has under the name
-    // of one of their quarters, as in Japan and China, have their own, and parts of cities are where they are (geonames.json, by number,
-    // see districts.mjs)
-    v: 4,
+    // of one of their quarters, as in Japan and China, have their own, those that it has in the wrong place are where they are, a few have
+    // the right number of people, and none is there twice (geonames.json, by number, see districts.mjs)
+    v: 5,
     async run() {
-      const { names, places } = JSON.parse(await fs.readFile(new URL('./geonames.json', import.meta.url), 'utf8'));
+      const { names, places, people, twice } = JSON.parse(await fs.readFile(new URL('./geonames.json', import.meta.url), 'utf8'));
       const t = unzipFirst(await get('https://download.geonames.org/export/dump/cities15000.zip', { as: 'buffer' })).toString(
         'utf8',
       );
@@ -94,12 +94,13 @@ export const reference = {
         .split('\n')
         .filter(Boolean)
         .map(l => l.split('\t'))
+        .filter(c => !twice.includes(c[0]))
         .map(c => [
           names[c[0]] || c[1],
           c[8] === 'CN' && /^(HK|MO)$/.test(c[9]) ? c[9] : c[8],
           c[8] === 'US' ? c[10] : '',
           ...(places[c[0]] || [r(c[4], 3), r(c[5], 3)]),
-          r(c[14], 0) || 0,
+          people[c[0]] || r(c[14], 0) || 0,
         ])
         .filter(c => placed(c[3], c[4]))
         .sort((a, b) => b[5] - a[5]);

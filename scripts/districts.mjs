@@ -3,11 +3,12 @@
 // OpenStreetMap (ODbL) and Wikidata (CC0) help with the rest: what kind of place a name is, and the area of which town it lies in. They
 // hardly ever change, so they are part of the code and not of the hourly data.
 // It also writes scripts/jobs/geonames.json for the job that makes the list of cities: better names for towns that it has under the name of
-// one of their quarters, most of them in Japan and China, and where parts are that it has in the wrong place.
+// one of their quarters, most of them in Japan and China, where those are that it has in the wrong place, numbers of people that belong to
+// another town, and the towns that it has twice.
 // Run it by hand: node scripts/districts.mjs [cities15000.txt [answers.json]]
-// It asks about twelve thousand places, which takes an hour. The answers are kept in the second file, and the next run goes on from there.
+// It asks about forty thousand places, which takes two hours. The answers are kept in the second file, and the next run goes on from there.
 import fs from 'node:fs/promises';
-import { km } from '../js/core/geo.js';
+import { km, patch } from '../js/core/geo.js';
 import { get, unzipFirst } from './helpers.mjs';
 import { askOSM } from './osm.mjs';
 
@@ -95,6 +96,7 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     BE Leuven: Kessel-Lo/Heverlee/Blauwput
     BE Namur: Jambes
     BR Brasília: Taguatinga
+    BR Guarulhos: Jardim_Presidente_Dutra
     BR Tauá: São_João_dos_Inhamuns
     BY Minsk: Kamiennaja_Horka
     CA Gatineau: Aylmer
@@ -116,6 +118,7 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     CN Tangxiang: Longgang
     CN Wanzhou: Pailou/Bai’anba/Shuanghekou/Taibai/Zhoujiaba/Zhonggulou/Chenjiaba/Jiuchi/Wanxian
     CN Yongchuan: Shenglilu/Nandajie/Zhuhai
+    CN Xuzhou: Yunlong
     CN Yongzhou: Lengshuitan
     CZ Bohumín: Starý_Bohumín
     DE Dresden: Löbtau
@@ -128,6 +131,7 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     GB Basildon: Pitsea
     GB Birmingham: Bartley_Green
     GB Blantyre: High_Blantyre
+    GB Hamilton: Meikle_Earnock
     GB Reading: Lower_Earley
     GB Rochester: Strood
     GH Accra: Teshi_Old_Town/Nungua
@@ -138,7 +142,7 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     HR Zagreb: Sesvete
     HT Port-de-Paix: Ti_Port-de-Paix
     IE Dublin: South_Dublin
-    IN Bengaluru: Electronic_City_Phase_I/Yelahanka
+    IN Bengaluru: Electronic_City_Phase_I/Yelahanka/koppana_Agrahara
     IN Bhātpāra: Shyamnagar
     IN Bhopal: Kolar
     IN Chandigarh: Mani_Mājra
@@ -179,6 +183,7 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     IT Taranto: Paolo_VI
     JM Kingston: Half_Way_Tree
     JO Amman: Wādī_as_Sīr/Marj_Al_Hamam/Khuraybat_as_Sūq/Umm_as_Summāq/Al_Jubayhah/Ṣuwayliḥ
+    JP Amakusa: Ushibukamachi
     JP Chiba: Makuhari
     JP Hiroshima: Gion
     JP Ishioka: Suginami
@@ -207,7 +212,7 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     MX Metepec: San_Salvador_Tizatlalli
     MX Tijuana: Villa_del_Prado_2da_Sección
     MY George_Town: Jelutong/Glugor/Kampung_Sungai_Glugur/Ayer_Itam/Relau/Paya_Terubong
-    MY Johor_Bahru: Taman_Scientex
+    MY Johor_Bahru: Kampung_Kangkar_Teberau/Taman_Scientex
     MY Kuala_Lumpur: Setapak
     MY Malacca: Klebang_Besar/Kampung_Kerubong/Kampung_Tanjung_Minyak/Bukit_Rambai/Kampung_Bukit_Baharu
     MY Pasir_Gudang: Kampung_Pasir_Gudang_Baru/Masai
@@ -256,7 +261,7 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     US Honolulu: Aliamanu_/_Salt_Lakes_/_Foster_Village/Manoa/Kalihi_Valley/Waikīkī/Makiki_/_Lower_Punchbowl_/_Tantalus/Diamond_Head_/_Kapahulu_/_Saint_Louis_Heights
     US Jurupa_Valley: Rubidoux
     US Metairie: Metairie_Terrace
-    US Miami: Allapattah
+    US Miami: Allapattah/Flagami
     US Millcreek: East_Millcreek
     US Minneapolis: Longfellow_Community
     US San_Francisco: Bayview-Hunters_Point
@@ -270,12 +275,19 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
   /* Towns of their own that one of the lists or the rules below take for a part. */
   TOWNS = lines(`
     DK Solrød_Strand
+    ES Playa_del_Ingles
     GM Bakau
     IL East_Jerusalem
+    IN Anakapalle
+    IN Rānīganj
     IT Eppan
     JP Kamirenjaku
+    MY Padang_Rengas
     PS East_Jerusalem
+    TW Beidou
+    US Bostonia
     US Cantonment
+    US Old_Bridge
     ZA Springs`).map(words),
   /* The level of the areas that are one town each, where OpenStreetMap does not use 8 for them. Those above hold several. In Australia the
      areas are parts of the large cities, and in Vietnam whole provinces. */
@@ -301,6 +313,102 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
   ),
   /* Countries in which such an area hardly holds more than the town itself: what OpenStreetMap does not know as a place is a part too. */
   ONLY = ['CH', 'CZ', 'ES', 'FR', 'MK', 'PL'],
+  /* Towns that the list has far from their middle. OpenStreetMap and Wikidata both have them here. */
+  AT = lines(`
+    AE Dubai 25.265 55.292
+    AU Hervey Bay -25.299 152.853
+    BD Gopālganj 23.005 89.83
+    BR Brasília -15.794 -47.883
+    CA Abbotsford 49.052 -122.329
+    CA Burlington 43.325 -79.797
+    CA Saanich 48.459 -123.376
+    CA Surrey 49.191 -122.849
+    CF Bimbo 4.323 18.525
+    CN Bei’an 48.24 126.508
+    CN Caidian 30.538 114.081
+    CN Chongming 31.625 121.393
+    CN Ezhou 30.403 114.886
+    CN Feicheng 36.184 116.765
+    CN Huangmei 30.076 115.934
+    CN Huangshi 30.203 115.033
+    CN Huazhou 21.667 110.635
+    CN Huinan 42.682 126.039
+    CN Hulan 45.973 126.601
+    CN Maguan 23.016 104.392
+    CN Nantong 31.983 120.891
+    CN Pizhou 34.34 118.007
+    CN Shenqiu 33.396 115.09
+    CN Tianfu 37.195 122.083
+    CN Wujiang 31.142 120.641
+    CN Xilin Hot 43.931 116.079
+    CN Xuzhou 34.267 117.181
+    DZ Algiers 36.773 3.059
+    EG 6th of October City 29.972 30.941
+    ID Palembang -2.989 104.757
+    ID Subulussalam 2.64 98.005
+    ID Timika -4.548 136.89
+    IN Bhilai 21.212 81.373
+    IN Haldia 22.028 88.063
+    IN Mangaluru 12.87 74.843
+    IN Secunderabad 17.434 78.501
+    IN Visakhapatnam 17.694 83.292
+    JP Ebina 35.446 139.391
+    JP Imizu 36.73 137.075
+    JP Kanazawa 36.562 136.657
+    JP Maizuru 35.475 135.386
+    JP Makinohara 34.74 138.225
+    JP Midori 36.395 139.281
+    JP Sagamihara 35.572 139.373
+    JP Takizawa 39.735 141.077
+    JP Yame 33.212 130.558
+    KR Busan 35.18 129.075
+    KR Geoje 34.88 128.621
+    KR Kwangyang 34.941 127.696
+    KR Sejong 36.48 127.289
+    KR Yangju 37.785 127.046
+    KZ Astana 51.128 71.43
+    KZ Oral 51.204 51.371
+    MX Manzanillo 19.051 -104.316
+    MX Tampico 22.216 -97.858
+    NP Pokhara 28.209 83.991
+    OM Muscat 23.612 58.594
+    PH Antipolo 14.587 121.176
+    PH Iligan City 8.229 124.237
+    PH Sagay 10.896 123.415
+    RU Petropavlovsk-Kamchatsky 53.02 158.647
+    RU Tolyatti 53.51 49.419
+    RW Kigali -1.953 30.114
+    SA Riyadh 24.639 46.716
+    TZ Kibaha -6.786 38.992
+    US Fort Wayne 41.08 -85.139
+    US Menifee 33.686 -117.178
+    US Sunrise 26.167 -80.279
+    UZ Angren 41.021 70.079
+    UZ Tashkent 41.312 69.279
+    VE Ciudad Guayana 8.322 -62.69
+    VN Chí Linh 21.107 106.387
+    VN Ho Chi Minh City 10.774 106.717
+    VN Kỳ Anh 18.047 106.376`).map(l => {
+    const [, cc, name, lat, lon] = l.match(/^(..) (.+) (\S+) (\S+)$/);
+    return [cc, words(name), +lat, +lon];
+  }),
+  /* Towns that it has twice, by number: the second time in the wrong place, as Komárno 40 km further north, or a few streets on. */
+  TWICE = `
+    110059 129664 142496 144794 193627 1332083 1335232 1679136 2241372 3059435 3403941 3428068 3456483 3621505 3688452 3896924 5406421
+    6861211 7521348 8134081 8556321 10303650 11003038 12640357 12718630`
+    .trim()
+    .split(/\s+/),
+  /* Numbers of people that belong to another town, or to all of the country around: Kumakogen with those of Shinagawa. From Wikidata
+     and OpenStreetMap. */
+  COUNT = {
+    195272: 91778, // Kakamega
+    1183460: 62191, // Bannu
+    1790842: 1382713, // Wuzhong
+    1798425: 460726, // Pujiang
+    1849733: 3308, // Ogimi
+    1852139: 7302, // Kumakogen
+    9188982: 10714, // Meiwa
+  },
   OUT = new URL('../js/core/districts.js', import.meta.url),
   BETTER = new URL('./jobs/geonames.json', import.meta.url);
 
@@ -338,11 +446,12 @@ const KIND =
       numbered: NUMBERED.test(c[1]),
       lat: +c[4],
       lon: +c[5],
-      pop: +c[14],
+      pop: COUNT[c[0]] || +c[14],
       code: c[7],
       han: c[3].split(',').filter(n => /^\p{Script=Han}+$/u.test(n) && n !== '城关镇'),
       area: c.slice(10, 13).join('.') + '.',
-    })),
+    }))
+    .filter(c => !TWICE.includes(c.id)),
   land = Map.groupBy(all, c => c.cc),
   far = (a, b) => km(a.lat, a.lon, b.lat, b.lon),
   largest = (cc, name) => {
@@ -367,8 +476,10 @@ const keep = process.argv[3],
   },
   short = n => n.replace(/^(?:(?:ciudad|cidade|villa|vila|pueblo|puerto|san|santa|santo|sao) )+(?=.{3})/, '');
 /** Those that can be parts: the marked ones, and towns close to one that is much larger. In Japan and China all, for their names (see below). */
-const beside = t => land.get(t.cc).some(c => c.pop >= 5e4 && c.pop >= t.pop * 1.5 && c !== t && far(t, c) < reach(c)),
-  asked = all.filter(t => t.part || /^(JP|CN)$/.test(t.cc) || beside(t)),
+const beside = (t, more = 1.5, km = 0) =>
+    land.get(t.cc).some(c => c.pop >= 5e4 && c.pop >= t.pop * more && c !== t && far(t, c) < (km || reach(c))),
+  // those further out that are no seat of anything are asked about too: Osowa is 14 km from the middle of Gdańsk, and in it
+  asked = all.filter(t => t.part || /^(JP|CN)$/.test(t.cc) || beside(t) || (!/^PPL[AC]/.test(t.code) && beside(t, 3, 25))),
   /** Asks about those that have no answer of this kind yet, n at a time. */
   ask = async (k, n, f, of = asked) => {
     const open = of.filter(t => !known[t.id]?.[k]);
@@ -383,7 +494,7 @@ const beside = t => land.get(t.cc).some(c => c.pop >= 5e4 && c.pop >= t.pop * 1.
   box = t => [t.lon - 0.03, t.lat - 0.025, t.lon + 0.03, t.lat + 0.025].map(x => x.toFixed(4)).join(),
   each = async (l, f) =>
     (
-      await askOSM(l.map(t => `SELECT ${t.id} AS id, tags->>'name' AS n, tags->>'name:en' AS e, ${f(t)}`).join(' UNION ALL '))
+      await askOSM(l.map(t => `SELECT '${t.id}' AS id, tags->>'name' AS n, tags->>'name:en' AS e, ${f(t)}`).join(' UNION ALL '))
     ).rows.filter(x => x.n);
 // one question with a small box for each is answered from the index, in a second or two
 await ask('p', 60, async l =>
@@ -444,11 +555,11 @@ function inData(t) {
     b = k.some(x => !PARTS.test(x) && TOWNS_TOO.test(x));
   return a === b ? 0 : a ? 1 : k.some(x => /^(?:municipality|commune) of/.test(x)) ? -2 : -1; // a municipality has a council of its own
 }
+/** The names of an area: "Solna" for "Solna kommun", and "Stockholm" for "Stockholms kommun". */
+const has = ([, ...n]) => n.flatMap(x => [plain(x), plain(x?.replace(/s (?:kommun|stad)$/i, ''))]).filter(Boolean);
 /** The areas around it that bear its own name, and the cities in whose area it lies, the smallest first, both with the level. */
 function areas(t) {
   const l = (known[t.id]?.a || []).filter(x => x[0] > 3).sort((a, b) => b[0] - a[0]),
-    // "Solna kommun" and "Stockholms kommun"
-    has = ([, ...n]) => n.flatMap(x => [plain(x), plain(x?.replace(/s (?:kommun|stad)$/i, ''))]).filter(Boolean),
     // "Шевченківський район" in the cities of Ukraine is a district
     mine = l.filter(x => !/район/i.test(x[1]) && has(x).some(n => t.names.has(n))).map(x => x[0]),
     cities = l.flatMap(x => {
@@ -502,7 +613,9 @@ for (const [k, l] of counties) {
 }
 const seat = t => seats.get(county(t)?.k);
 /** The town or city in Japan in whose area a place is. */
-const shi = t => known[t.id].a.find(x => x[0] === 7)?.[2];
+const shi = t => known[t.id].a.find(x => x[0] === 7)?.[2],
+  /** Whether two places lie in the same one. By the Japanese name: 葛城市 and かつらぎ町 are both Katsuragi. */
+  together = (a, b) => known[a.id].a.some(x => x[0] === 7 && known[b.id].a.some(y => y[0] === 7 && y[1] === x[1]));
 /** The city in a district (区) of which a place is, unless it is one of the towns (镇) there or far out. */
 function quarter(t, map) {
   const l = known[t.id]?.a || [];
@@ -542,6 +655,16 @@ for (const t of asked) {
     street = quarter(t, map),
     // in Kerala the area of a village, and not the block around it that is called after a town
     local = t.cc === 'IN' && l.some(x => x[0] === 8) ? 8 : 0,
+    /* In the United States a place in the area of a city that has none of its own has been taken in by it, as Okolona by Louisville.
+       OpenStreetMap still has many of them as hamlets and towns. */
+    taken =
+      t.cc === 'US' &&
+      !/^PPL[AC]/.test(t.code) &&
+      cities[0]?.[0] === 8 &&
+      cities[0][1].pop > t.pop &&
+      !mine.includes(8) &&
+      !l.some(x => x[0] === 8 && /township/i.test(x[1])) &&
+      !(known[t.id].w || []).some(x => /(?:^|; )(?:city|town|village|borough|township)\b/.test(x[0])),
     within = own
       ? far(t, seat(t) || t) < reach(seat(t) || t) && seat(t)
       : street ||
@@ -550,7 +673,7 @@ for (const t of asked) {
             levels.includes(l) &&
             (t.part || l >= local) &&
             (c.pop >= t.pop || (t.cc === 'JP' && c.pop >= t.pop / 2 && shi(c) === shi(t))) &&
-            (t.part || far(t, c) < Math.max(map > 0 ? 25 : 0, reach(c, 55))),
+            (t.part || far(t, c) < Math.max(map > 0 || taken ? 27 : 0, reach(c, 55))),
         )?.[1],
     there = within
       ? street || (!map && (ONLY.includes(t.cc) || (t.cc === 'JP' && t.code === 'PPL')))
@@ -566,7 +689,7 @@ for (const t of asked) {
             : -1 // in that of another
           : 0;
   t.why = [t.part ? 1 : -1.5, map * 1.5, inData(t), there];
-  t.part = t.why.reduce((a, b) => a + b) > 0;
+  t.part = t.why.reduce((a, b) => a + b) > 0 || (taken && !!within);
   if (!t.part) continue;
   t.sure = map > 0 && inData(t) > 0;
   t.in =
@@ -594,7 +717,9 @@ for (const t of asked) {
     .find(x => x[0] === 7 && x[2] && x.slice(1).some(n => t.names.has(plain(n))))?.[2]
     .replace(/ (City|Town|Village)$/, '');
   if (!en || bare(en) === bare(t.name) || t.name === 'Aisai') continue;
-  const same = land.get('JP').find(c => c !== t && !c.part && bare(c.name) === bare(en) && far(t, c) < 15);
+  const same = land
+    .get('JP')
+    .find(c => c !== t && !c.part && bare(c.name) === bare(en) && far(t, c) < (together(t, c) ? 60 : 15));
   if (same) Object.assign(t, { part: true, of: same });
   else called.push([t, en]);
 }
@@ -702,9 +827,121 @@ await ask(
 );
 const moved = astray.filter(p => inCity(p, 'a') && !inCity(p, 'b'));
 for (const p of moved) [p.lat, p.lon] = spot(p).slice(5);
-// the city itself stands ten kilometres away from its middle
-for (const [cc, name, lat, lon] of [['IN', 'Visakhapatnam', 17.694, 83.292]])
-  moved.push(Object.assign(largest(cc, name), { lat, lon }));
+for (const [cc, name, lat, lon] of AT) moved.push(Object.assign(largest(cc, name), { lat, lon }));
+/* A row in Japan that got the name of its town stands for all of it now: it belongs where OpenStreetMap has the town, which is at its hall. */
+const named = called.map(([t]) => t).filter(t => t.cc === 'JP' && !moved.includes(t));
+await ask(
+  'h',
+  30,
+  async l =>
+    (
+      await each(
+        l,
+        t => `ST_Y(geom) AS y, ST_X(geom) AS x FROM postpass_point WHERE geom && ST_MakeEnvelope(${t.lon - 0.25},${t.lat - 0.2},${t.lon + 0.25},${t.lat + 0.2},4326)
+          AND tags->>'place' IN ('city','town','village') AND tags->>'name' ~ '[市町村]$'`,
+      )
+    ).map(r => ({ id: r.id, is: [r.n, r.e, +(+r.y).toFixed(4), +(+r.x).toFixed(4)] })),
+  named,
+);
+for (const t of named) {
+  const [, , lat, lon] =
+    known[t.id].h
+      .filter(x => bare(x[1]) === bare(t.name))
+      .sort((a, b) => km(t.lat, t.lon, a[2], a[3]) - km(t.lat, t.lon, b[2], b[3]))[0] || [];
+  if (lat && km(t.lat, t.lon, lat, lon) > 2.5) moved.push(Object.assign(t, { lat, lon }));
+}
+
+/* ---- where the city of a part is not the right one ---- */
+/* Rubidoux is a part of Jurupa Valley, and it is the closest row to the city hall of Riverside too. So the land around a part is looked at
+   in squares of two kilometres, wherever another town is closer than its city: in which of them does the middle of the square lie? */
+const three = x => +x.toFixed(3), // as in data/cities.json
+  usual = cc => (cc === 'CN' ? [5, 6] : LEVELS[cc] || [8]),
+  /* The levels of the areas that are this city: that of its country, or 4 for Berlin and Bangkok. None when OpenStreetMap does not have
+     its parts in an area of its name. */
+  levels = c => {
+    if (!c.levels) {
+      const n = land.get(c.cc).flatMap(p =>
+          p.of === c && p.part
+            ? [
+                new Set(
+                  areas(p)
+                    .cities.filter(x => x[1] === c)
+                    .map(x => x[0]),
+                ),
+              ]
+            : [],
+        ),
+        all = new Set(n.flatMap(x => [...x])),
+        some = [...all].filter(l => usual(c.cc).includes(l));
+      c.levels = some.length
+        ? some
+        : [...all]
+            .filter(l => n.filter(x => x.has(l)).length * 2 > n.length)
+            .sort((a, b) => b - a)
+            .slice(0, 1);
+    }
+    return c.levels;
+  },
+  towns = Map.groupBy(
+    all.filter(t => !t.part || !t.of),
+    t => t.cc,
+  ),
+  squares = [];
+for (const p of all) {
+  if (!p.part || !p.of || p.of.name === p.name) continue;
+  const row = [0, 0, 0, three(p.lat), three(p.lon)],
+    near = t => Math.abs(t.lat - p.lat) < 0.4 && far(t, p) < 40,
+    close = all.filter(near),
+    real = towns.get(p.cc).filter(t => t.name !== p.of.name && near(t)),
+    cities = towns.get(p.cc).filter(t => t.name === p.of.name),
+    side = 0.018;
+  for (let i = -7; i <= 7; i++) {
+    const lat = (Math.round(row[3] / side) + i) * side,
+      wide = side / Math.max(0.2, Math.cos((Math.round(lat) * Math.PI) / 180));
+    for (let j = -7; j <= 7; j++) {
+      const lon = (Math.round(row[4] / wide) + j) * wide,
+        to = t => km(lat, lon, t.lat, t.lon),
+        d = to(p);
+      // not where another row is closer in all of the square
+      if (d > 12 || close.some(t => to(t) < d - 1.5)) continue;
+      const city = Math.min(...cities.map(to)),
+        next = Math.min(...real.map(to));
+      if (next < city)
+        squares.push({ id: `${lat.toFixed(3)},${lon.toFixed(3)}`, lat, lon, p, city, next, at: patch(lat, lon, row) });
+    }
+  }
+}
+console.log(`${squares.length} squares`);
+await ask(
+  'c',
+  90,
+  around(t => [t.lat, t.lon]),
+  [...new Map(squares.map(x => [x.id, x])).values()],
+);
+for (const x of squares) {
+  const { of: city, cc } = x.p,
+    mine = levels(city),
+    may = [...usual(cc), ...mine],
+    l = known[x.id].c
+      .filter(a => a[0] > 3 && (may.includes(a[0]) || (!usual(cc).length && a[0] > 4)))
+      .sort((a, b) => b[0] - a[0]),
+    found = l
+      .map(has)
+      .map(n =>
+        n.some(y => city.names.has(y))
+          ? city
+          : land
+              .get(cc)
+              .filter(c => n.some(y => c.names.has(y)) && km(x.lat, x.lon, c.lat, c.lon) < 50)
+              .sort((a, b) => km(x.lat, x.lon, a.lat, a.lon) - km(x.lat, x.lon, b.lat, b.lon))[0],
+      )
+      .find(Boolean),
+    town = found?.part ? found.of : found;
+  /* in a town that is not in the list, and in none, the closest one is right when the city is much further away. But the middle of the
+     part is in the city, whatever the map says: Electronic City in Bengaluru has an office of its own there */
+  x.not = town ? town !== city : mine.length > 0 && (l.length > 0 || cc === 'US') && x.city > 2 * x.next && far(x, x.p) > 2.5;
+  if (x.not) (x.p.not ??= []).push(x.at);
+}
 const parts = new Map(),
   names = Map.groupBy(all, c => `${c.name}|${c.cc}`);
 let n = 0;
@@ -717,17 +954,20 @@ for (const p of all.filter(c => c.part)) {
     level = twins.some(c => Math.abs(c.lat - p.lat) < 0.03),
     at = twins.length ? '@' + p.lat.toFixed(2) + (level ? '/' + p.lon.toFixed(2) : '') : '',
     k = `${city.name}|${p.cc}`;
-  parts.set(k, [...(parts.get(k) || []), p.name + at]);
+  parts.set(k, [...(parts.get(k) || []), p.name + at + (p.not ? '~' + p.not.join('') : '')]);
   n++;
 }
-if (n < 2500 || !parts.get('Berlin|DE')?.includes('Kreuzberg') || !parts.get('Paris|FR')?.includes('Gare'))
+if (
+  n < 2500 ||
+  ['Berlin|DE|Kreuzberg', 'Paris|FR|Gare'].some(x => !all.some(p => p.part && `${p.of?.name}|${p.cc}|${p.name}` === x))
+)
   throw new Error('This does not look like the lists of GeoNames and OpenStreetMap.');
 await fs.writeFile(
   OUT,
   `// Made by scripts/districts.mjs from GeoNames (CC BY 4.0), OpenStreetMap (© OpenStreetMap contributors, ODbL) and Wikidata (CC0). Names in
 // the list of cities that are parts of one: city|country|its parts.
 // "@52.52" behind a name: only the one at this latitude, because there is another of this name in the country. "@40.71/-73.79": the other
-// one is as far north.
+// one is as far north. "~hghh": the squares around it, see patch() in geo.js, that lie in another town and not in this city.
 export const DISTRICTS = \`
 ${[...parts]
   .map(([k, l]) => `${k}|${l.join(';')}`)
@@ -741,6 +981,6 @@ ${[...parts]
 const list = l => `{\n${l.map(([id, x]) => `    "${id}": ${JSON.stringify(x).replace(',', ', ')}`).join(',\n')}\n  }`;
 await fs.writeFile(
   BETTER,
-  `{\n  "names": ${list(called.map(([t, name]) => [t.id, name]))},\n  "places": ${list(moved.map(p => [p.id, [+p.lat.toFixed(3), +p.lon.toFixed(3)]]))}\n}\n`,
+  `{\n  "names": ${list(called.map(([t, name]) => [t.id, name]))},\n  "places": ${list(moved.map(p => [p.id, [three(p.lat), three(p.lon)]]))},\n  "people": ${list(Object.entries(COUNT))},\n  "twice": ${JSON.stringify(TWICE)}\n}\n`,
 );
 console.log(`${called.length} new names, ${moved.length} new places, ${n} parts of ${parts.size} cities`);

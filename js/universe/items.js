@@ -224,12 +224,12 @@ export function registry() {
       // "asteroid 50001" is a rock, and not the satellite with that number, also while its part of the catalogue is still on its way
       const rock = /^asteroid (\d+)$/.exec(words)?.[1],
         q = query(rock || words),
-        full = rock && query(words),
-        best = (names, rank, begin) => {
-          const a = fit(q, names, rank, begin),
-            b = rock && fit(full, names, rank, begin);
-          return b && !(a?.[0] >= b[0]) ? b : a;
-        };
+        ways = [q, rock && query(words), q.long].filter(Boolean),
+        best = (names, rank, begin) =>
+          ways.reduce((a, w) => {
+            const b = fit(w, names, rank, begin);
+            return b && !(a?.[0] >= b[0]) ? b : a;
+          }, null);
       if (!q.key) return [];
       const got = new Map(), // id -> [points, by, points of the name alone, item]
         put = (x, f) => {
@@ -281,7 +281,9 @@ export function registry() {
           // why it is here: a sentence, or the other name that fitted. An id such as "moon-tycho" says nothing to anybody
           by:
             WHY[item.id]?.[by] ||
-            (by && by !== item.name && !rate(q, asNumber(item.name)) && !(by === item.id && /-/.test(by)) ? by : undefined),
+            (by && by !== item.name && !ways.some(w => rate(w, asNumber(item.name))) && !(by === item.id && /-/.test(by))
+              ? by
+              : undefined),
           whole: own >= 60,
           rank: all - own,
         }));

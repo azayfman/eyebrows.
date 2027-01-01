@@ -188,8 +188,24 @@ async function shadows() {
       /archive-api.*start_date=2016-06-20&end_date=2016-06-21/.test(weather.at(-1)),
     weather.at(-1),
   );
-  await go('48.9, 2.6');
   await tab('Spot');
+  // Point Roberts, a piece of the United States that can only be reached through Canada
+  await go('48.985, -123.06');
+  check(
+    'a city across the border is said to be there',
+    await sees(
+      side,
+      /Nearest city\s*Delta, Canada\. Its middle is 1[12](\.\d)? km away, across the border: this spot is in the United States/,
+    ),
+    await words(side),
+  );
+  await go('31.739, -106.487');
+  check(
+    'and the closest one of the same country is named, where that is close too',
+    await sees(side, /Nearest city\s*Ciudad Juárez, Mexico\. Its middle is \d(\.\d)? km away(?!,)/),
+    await words(side),
+  );
+  await go('48.9, 2.6');
   check(
     'the nearest city is given with its distance',
     await sees(side, /Nearest city\s*[^\n]*\. Its middle is \d+(\.\d)? km away/),

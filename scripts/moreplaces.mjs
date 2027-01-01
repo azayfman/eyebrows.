@@ -145,6 +145,8 @@ Rafah crossing|Border crossing|PS|31.25|34.26
 Kerem Shalom|Border crossing|IL|31.23|34.28
 Metula|Town|IL|33.28|35.58
 Duqm|Town|OM|19.66|57.7
+Mihama in Fukui/Mihama|Town|JP|35.6|135.94
+Port of Shimizu/Shimizu/Shimizu Port|Port|JP|35.02|138.5
 Grindavík/Grindavik|Town|IS|63.84|-22.44
 Lahaina|Town|US|20.88|-156.68
 Merowe|Town|SD|18.47|31.81

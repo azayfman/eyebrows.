@@ -2,6 +2,7 @@
 import { dice } from '../glsl.js';
 import { LY, PC, SOL, length, place, say } from '../space.js';
 import { starfield, codeOfKelvin } from '../look/starfield.js';
+import { numbers } from './stars-numbers.js';
 import { RSUN, SOOT, SWINGS, UNSURE, explain, foundOf, judge, kindOf, life, power, words } from '../look/starkind.js';
 
 const TIERS = { low: 1, medium: 2, high: 3 }, // how many of the three parts of the catalogue are loaded
@@ -510,6 +511,24 @@ export default {
       },
       list: (kind, from, n) => wellKnown.slice(1 + from, 1 + from + n).map(w => w.item()),
     });
+    // the numbers that most stars have in two older catalogues are only fetched when somebody opens the search
+    U.items.later(async () => {
+      const no = numbers(await U.load('core/stars-numbers.bin.gz'));
+      return {
+        search(q) {
+          const [, of, n] = /^(hd|hr)e? ?(\d+)$/.exec(q) || [];
+          return (of ? no[of](+n) : [])
+            .map(h => rowOf(h))
+            .filter(i => i >= 0)
+            .map(i => {
+              const x = hipStar(i),
+                name = `${of.toUpperCase()} ${+n}`;
+              if (x.name !== name && !x.also.includes(name)) x.also.push(name);
+              return x;
+            });
+        },
+      };
+    }, ['HD and HR numbers of stars']);
 
     // the planets layer had a Sun of its own at first
     const alone = () => {

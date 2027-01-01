@@ -121,7 +121,11 @@ const { check, done } = checks('universe-worlds'),
 }
 
 /* ---- the data ---- */
-const json = f => JSON.parse(gunzipSync(readFileSync(new URL('../data/universe/core/' + f, import.meta.url))));
+const json = f => JSON.parse(gunzipSync(readFileSync(new URL('../data/universe/core/' + f, import.meta.url)))),
+  // planets of which the archive has neither a year nor a distance from their star. SR 12 c has one from a paper (WIDE in worlds.js)
+  LOST = json('worlds-planets.json.gz')
+    .systems.flatMap(s => s[5].filter(p => !p[2] && !p[3]).map(p => nameOf(s[1], p[0])))
+    .filter(n => n !== 'SR 12 AB c');
 {
   const { systems } = json('worlds-planets.json.gz'),
     planets = new Map(systems.flatMap(s => s[5].map(p => [nameOf(s[1], p[0]), p]))),
@@ -423,11 +427,11 @@ check('no row of any planet has a gap in it', !odd.all.length && / Gaia /.test(o
       const out = {};
       for (const n of l) {
         const x = U.items.find('planet:' + n);
-        out[n] = x ? { ...Object.fromEntries(await x.facts(U.days())), text: x.text } : null;
+        out[n] = x ? { ...Object.fromEntries(await x.facts(U.days())), text: x.text, made: x.made } : null;
       }
       return out;
     },
-    [...OLD, ...EGGS, 'Beta Pictoris c', 'MWC 758 c', 'WASP-12 b', 'HD 40307 b'],
+    [...OLD, ...EGGS, ...LOST, 'SR 12 AB c', 'Beta Pictoris c', 'MWC 758 c', 'WASP-12 b', 'HD 40307 b'],
   );
   const warm = OLD.filter(n => !/°C$/.test(rows[n]?.['Temperature without air']) || rows[n].Temperature);
   check(
@@ -452,6 +456,28 @@ check('no row of any planet has a gap in it', !odd.all.length && / Gaia /.test(o
     'WASP-12 b is dark and glows: the text goes with the bright ball beside it',
     /reflects almost no light/.test(rows['WASP-12 b'].text) && /glows orange by itself/.test(rows['WASP-12 b'].text),
     rows['WASP-12 b'].text,
+  );
+  // Of these the catalogue has neither a year nor a distance. An orbit was made up by dice so that they can be drawn, and told as a fact
+  const nowhere = LOST.filter(n => {
+    const r = rows[n];
+    return !(
+      r?.['A year there'] === 'not known' &&
+      r['Distance from its star'] === 'not known' &&
+      !r.Light &&
+      !/A year there/.test(r.text) &&
+      /orbit here is made up/.test(r.made)
+    );
+  });
+  check(
+    'an orbit that nobody knows is called not known',
+    LOST.length > 4 && !nowhere.length,
+    nowhere.map(n => [n, rows[n]]),
+  );
+  check(
+    'SR 12 c stands as far from its two suns as it was photographed',
+    /^980 × the way/.test(rows['SR 12 AB c']['Distance from its star']) &&
+      /^\d\d,\d{3} years/.test(rows['SR 12 AB c']['A year there']),
+    rows['SR 12 AB c'],
   );
   check('HD 40307 b is no giant', /^at least 4/.test(rows['HD 40307 b'].Mass), rows['HD 40307 b']);
   check('a doubt is about what it is, not whether it is there', /whether it is a planet/.test(told.doubt), told);

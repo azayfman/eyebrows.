@@ -758,6 +758,20 @@ export const NOTES = [
     { r: 1350, m: 12, t: 3150, d: 1560, rank: 72 },
     'One of the largest stars known, wrapped in dust. Its light changes a hundredfold within two years.',
   ],
+  // its type in the catalogue, M4III:, is that of an ordinary giant. Size, heat and distance: Arroyo-Torres and others 2013
+  [
+    84071,
+    'AH Scorpii',
+    { r: 1411, t: 3682, d: 2260, rank: 62 },
+    'One of the widest stars ever measured: in the place of the Sun it would reach past Jupiter. Its light rises and falls within about two years.',
+  ],
+  // nobody has measured its colour there, so the dust cannot be told. Size and heat: Levesque and others 2005; distance: Asaki and others 2010
+  [
+    11093,
+    'S Persei',
+    { r: 1230, t: 3500, d: 2420, rank: 60 },
+    'A red supergiant not far from the Double Cluster, so wide that it would reach past Jupiter in the place of the Sun. Its light rises and falls within a little more than two years.',
+  ],
   [
     1475,
     'Groombridge 34',

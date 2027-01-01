@@ -15,7 +15,7 @@ const list = s => new Set(s.split(' ')),
     7: list('IL CL JP'),
     '3 2': list('SE CZ SK GR'),
     NL: list('NL'),
-    GB: list('GB JE GG IM'),
+    GB: list('GB JE GG IM GI'),
     CA: list('CA'),
     PL: list('PL'),
     PT: list('PT'),
@@ -28,7 +28,12 @@ const list = s => new Set(s.split(' ')),
   /* The forms that only one country has, with the town behind or in front of them. Where a number of a house can look the same, the town
      has to be one of that country. */
   ONLY = [
-    ['GB', /(?:^|[ ,])(?:GIR ?0AA|(?!JE|GY|IM)[A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2})(?=$|,)/],
+    // the islands and Gibraltar have British postcodes, and are not in the United Kingdom
+    ...Object.entries({ JE: 'JE', GG: 'GY', IM: 'IM', GI: 'GX' }).map(([cc, x]) => [
+      cc,
+      new RegExp(`(?:^|[ ,])${x}\\d[A-Z\\d]? ?\\d[A-Z]{2}(?=$|,)`),
+    ]),
+    ['GB', /(?:^|[ ,])(?:GIR ?0AA|(?!JE|GY|IM|GX)[A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2})(?=$|,)/],
     ['NL', /(?:^|, |\bNL[- ])\d{4} ?(?!N[EW]|S[EW])[A-Z]{2} (?=\p{Lu})/u, true],
     ['PL', /(?:^|, |\bPL[- ])\d{2}-\d{3} (?=\p{Lu})/u, true],
     ['PT', /(?:^|, |\bPT?[- ])\d{4}-\d{3} (?=\p{Lu})/u],
@@ -82,8 +87,11 @@ const FRENCH =
   PORTUGUESE = 'BR PT AO MZ CV GW ST TL',
   ROADS = [
     [/ (?:via|viale|piazza|piazzale|corso|vicolo|lungomare|localita) \S/, 'IT SM VA CH'],
-    [/ (?:rue|quai|impasse|chemin) | (?:avenue|boulevard|place|allee|route|cours|square) (?:de|du|des|d|l|la|le) /, FRENCH],
-    [/ (?:rua|travessa|rodovia|alameda|praca|largo|avenida (?:da|do|dos|das)) /, PORTUGUESE, 'MO IT'],
+    [
+      / (?:rue|quai|impasse|chemin) |^ \d+ (?:avenue|boulevard|allee) (?!\S{1,2} |road )\S+ | (?:avenue|boulevard|place|allee|route|cours|square) (?:de|du|des|d|l|la|le) /,
+      FRENCH,
+    ],
+    [/ (?:rua|travessa|rodovia|alameda|praca|largo|avenida (?:da|do|dos|das)) /, PORTUGUESE, 'MO IT ES'],
     [/ (?:calle|carrera|carretera|avenida|paseo) /, SPANISH, 'US PH ' + PORTUGUESE],
     [/ (?:strada|calea|bulevardul|str \p{L}+) /u, 'RO MD', 'IT'],
     [/(?:strasse|gasse|platz|allee) |str \d|(?:damm|ufer) \d/, 'DE AT CH LI LU', 'IT BE'],
@@ -217,6 +225,8 @@ export function townsMeant(name, text, cell, zip = '') {
   let l = [...all.values()];
   // in the United States the first digits say the state too
   if (form) l = l.filter(c => hasForm(form, c[1]) !== false && (c[1] !== 'US' || zipState(post) === c[2]));
+  // “Dublin 2” and “Kingston 6” are districts of a town, and those in North America and Australia are not written like that
+  if (/^\D*\p{L} \d{1,2}$/u.test(cell)) l = l.filter(c => !/US|CA|AU/.test(c[1]));
   const roads = roadsOf(text),
     fit = roads ? l.filter(c => roads.all.has(c[1])) : [];
   return { l: fit.length ? fit : l, form, odd: !!roads && !fit.length };
@@ -227,23 +237,39 @@ export const ruledOut = (text, cell, land, zip = '') => {
     form = zipForm(zip) || zipForm(zipIn(cell));
   return (!!form && hasForm(form, cc) === false) || roadsOf(text)?.all.has(cc) === false;
 };
-/* The first letters of the postcodes of Scotland, Wales and Northern Ireland, and of those that lie on both sides of a border. */
-const PART_OF = new Map(
-  Object.entries({
-    scotland: 'AB DD EH FK G HS IV KA KW KY ML PA PH ZE',
-    wales: 'CF LD LL NP SA',
-    'northern ireland': 'BT',
-    '': 'TD DG SY CH HR JE GY IM',
-  }).flatMap(([part, l]) => l.split(' ').map(x => [x, part])),
-);
-/** The part of the United Kingdom that an address is in, by its name or its postcode: “scotland”, “england” and so on, or ''. */
-export function partOfBritain(text) {
+/* The parts of the United Kingdom by the first half of a postcode. The first of these districts lie on both sides of a border, and BF1 is
+   that of the army. */
+const PART_ZIPS = [
+    [[], /^BF/],
+    [['england', 'scotland'], /^TD1[25]$/],
+    [['england', 'wales'], /^(?:CH4|SY1[035]|HR[35]|LD[78]|NP(?:16|25))$/],
+    [['scotland'], /^(?:AB|DD|DG|EH|FK|G|HS|IV|KA|KW|KY|ML|PA|PH|TD|ZE)\d/],
+    [['wales'], /^(?:(?:CF|LD|LL|NP|SA)\d|CH[5-8]$|SY(?:1[6-9]|2[0-5])$)/],
+    [['northern ireland'], /^BT\d/],
+    [['england'], /^/],
+  ],
+  /* The border of Wales from the south to the north, as latitude and longitude: what lies west of it is in Wales. */
+  WELSH = [51.38,-3, 51.56,-3, 51.57,-2.67, 51.85,-2.65, 51.95,-2.97, 52.07,-3.1, 52.2,-3.06, 52.28,-2.98, 52.36,-3.03, 52.5,-3.1, 52.65,-3.04, 52.85,-3.12, 52.92,-3.08, 52.95,-2.96, 53.15,-2.93, 53.22,-2.98, 53.27,-3.1, 53.4,-3.25, 53.45,-3.3]; // prettier-ignore
+/** The part of the United Kingdom in which a town of the list lies. */
+export function partOfTown([, , , lat, lon]) {
+  if (lon < -5.4 && lat > 54 && lat < 55.3) return 'northern ireland';
+  // the border of Scotland goes up from the Solway Firth to Berwick
+  if (lat > 54.97 + (lon + 3.06) * (lon < -3.06 ? 0.35 : 0.8155)) return 'scotland';
+  for (let i = 0; i < WELSH.length - 2; i += 2) {
+    const [a, x, b, y] = WELSH.slice(i, i + 4);
+    if (lat >= a && lat < b) return lon < x + ((y - x) * (lat - a)) / (b - a) ? 'wales' : 'england';
+  }
+  return 'england';
+}
+/** The parts of the United Kingdom that an address can be in, by a name or the postcode in it: [“scotland”], or [] when it says none. */
+export function partsOfBritain(text) {
   const named = text
       .split(/[,;/()]/)
-      .map(x => words(x))
-      .findLast(x => /^(?:england|scotland|wales|northern ireland)$/.test(x)),
-    [, area] = / ([A-Z]{1,2})\d[A-Z\d]? ?\d[A-Z]{2}(?=$|,)/.exec(` ${text}`) || [];
-  return named || (area ? (PART_OF.get(area) ?? 'england') : '');
+      .map(x => words(x).match(/^(england|scotland|wales|northern ireland)(?: and (wales))?$/))
+      .findLast(Boolean),
+    [, zip] = / ([A-Z]{1,2}\d[A-Z\d]?) ?\d[A-Z]{2}(?=$|,)/.exec(` ${text}`) || [];
+  if (named) return named.slice(1).filter(Boolean);
+  return zip && !/^(?:JE|GY|IM|GX)/.test(zip) ? [...PART_ZIPS.find(([, re]) => re.test(zip))[0]] : [];
 }
 /* Large towns as addresses in East Asia begin with them, where nothing stands between the words: “東京都千代田区丸の内1-9-2”. */
 const EAST = [

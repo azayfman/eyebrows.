@@ -4,6 +4,7 @@ import { EVEN, evenSin, way } from '../core/earth.js';
 import * as U from '../core/units.js';
 import { unzip } from './evidence.js';
 import { EDGE } from './shadows.js';
+import { listShapes } from './table.js';
 const R = Math.PI / 180;
 
 /** A length in km and an area in km², in the reader's units and exact enough for measuring. */
@@ -206,11 +207,12 @@ export function trackFacts(lines) {
   if (out.seconds) out.speed = (way / out.seconds) * 3600;
   return out.from === null && out.low === null ? null : out;
 }
+const UNKNOWN = 'This file is damaged or is not a GPX, KML, GeoJSON or CSV file.';
 /** A description in KML is often a piece of a web page: only its words count. */
 const plainText = t => t && new DOMParser().parseFromString(t, 'text/html').body.textContent.trim().replace(/\s+/g, ' ');
 function xmlShapes(text) {
   const x = new DOMParser().parseFromString(text, 'text/xml');
-  if (x.querySelector('parsererror')) throw new Error('This file is damaged or is not a GPX, KML or GeoJSON file.');
+  if (x.querySelector('parsererror')) throw new Error(UNKNOWN);
   const all = (e, t) => [...e.getElementsByTagNameNS('*', t)],
     named = e => [...e.children].find(c => c.localName === 'name')?.textContent.trim(),
     child = (e, n) => [...e.children].find(c => c.localName === n)?.textContent.trim(),
@@ -252,9 +254,20 @@ function xmlShapes(text) {
   return { type: 'FeatureCollection', features: out };
 }
 const MOST = 40e6;
+/** The words of a file. Spreadsheets on Windows still write lists in the letters of old (1252), or with two bytes for each sign. */
+async function wordsOf(f) {
+  const b = new Uint8Array(await f.arrayBuffer()),
+    wide = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : '';
+  if (wide) return new TextDecoder(wide).decode(b);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(b);
+  } catch {
+    return new TextDecoder('windows-1252').decode(b);
+  }
+}
 /**
- * Reads a GPX, KML, KMZ or GeoJSON file: { features, points, lost, box: [[w, s], [e, n]], length, area, track }.
- * track: what trackFacts() says about its lines.
+ * Reads a GPX, KML, KMZ or GeoJSON file or a list: { features, points, lost, without, box: [[w, s], [e, n]], length, area, track }.
+ * track: what trackFacts() says about its lines. without: lines of a list that hold no position.
  * lost: positions that are not on Earth. Throws a sentence for the reader when nothing can be shown.
  */
 export async function readShapes(f) {
@@ -264,11 +277,15 @@ export async function readShapes(f) {
     data = f;
   if ((await f.slice(0, 2).text()) === 'PK') {
     // pictures and other files beside it do not matter
-    const [kml] = (await unzip(f, { only: /\.kml$/i, most: MOST })).values();
+    const inside = await unzip(f, { only: /\.kml$|^xl\/workbook\.xml$|^mimetype$/i, most: MOST }),
+      kml = [...inside].find(([path]) => /\.kml$/i.test(path))?.[1];
+    if (!kml && (inside.has('xl/workbook.xml') || /spreadsheet/.test(await inside.get('mimetype')?.text())))
+      throw new Error('This is a spreadsheet. Save it there as CSV and choose that file, or copy its rows and paste them here.');
     if (!kml) throw new Error('There is no KML file inside this ZIP file.');
     data = kml;
   }
-  text = (await data.text()).replace(/^\ufeff/, '');
+  text = await wordsOf(data);
+  if (text.includes('\0')) throw new Error(UNKNOWN);
   let g;
   if (/^\s*[{[]/.test(text))
     try {
@@ -276,15 +293,17 @@ export async function readShapes(f) {
     } catch {
       throw new Error('This file is damaged: it is not complete GeoJSON.');
     }
-  else g = xmlShapes(text);
+  else g = /^\s*</.test(text) ? xmlShapes(text) : listShapes(text);
   const lost = { n: 0 },
     features = flat(Array.isArray(g) ? { type: 'FeatureCollection', features: g } : g, {}, lost),
-    out = { features, points: 0, lost: lost.n, box: null, length: 0, area: 0 };
+    out = { features, points: 0, lost: lost.n, without: g.without || 0, box: null, length: 0, area: 0 };
   if (!features.length)
     throw new Error(
       lost.n
         ? 'The positions in this file are not latitude and longitude in degrees, so they cannot be shown.'
-        : 'There are no positions in this file.',
+        : g.lines
+          ? 'There is no position in this list. It needs columns called lat and lon, or a position in each line, such as 48.8583, 2.2945.'
+          : 'There are no positions in this file.',
     );
   let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
   const walk = (c, deep) => {

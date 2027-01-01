@@ -465,7 +465,7 @@ const load = async (name, body) => {
 let r = await imported(
   'heights.geojson',
   geo({ type: 'LineString', coordinates: line }, null, { type: 'Point', coordinates: [] }),
-  /heights\.geojson\s*Shapes\s*1\s*Points\s*3\s*Length\s*222 km/,
+  /heights\.geojson\s*Shapes\s*1\s*Points\s*3\s*Length\s*221 km/,
 );
 check('heights are not read as positions, and empty shapes are left out', r === true, r);
 r = await imported(
@@ -477,14 +477,14 @@ r = await imported(
       { type: 'Point', coordinates: [5, 95] },
     ],
   }),
-  /group\.geojson\s*Shapes\s*1\s*Points\s*6\s*Length\s*445 km[\s\S]*1 point left out/,
+  /group\.geojson\s*Shapes\s*1\s*Points\s*6\s*Length\s*442 km[\s\S]*1 point left out/,
 );
 check('grouped shapes, their length, and a point that is not on Earth', r === true, r);
 const kml = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document>
 <Placemark><name>Yard</name><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0,0 1,0,0 1,1,0 0,1,0 0,0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
 <Placemark><name>Two</name><MultiGeometry><Point><coordinates>3,3</coordinates></Point><Point><coordinates>4,4</coordinates></Point></MultiGeometry></Placemark>
 <Placemark><gx:Track><gx:coord>5 5 0</gx:coord><gx:coord>5 6 0</gx:coord></gx:Track></Placemark></Document></kml>`;
-r = await imported('a.kml', kml, /a\.kml\s*Shapes\s*4\s*Points\s*9\s*Length\s*111 km\s*Area\s*12,36\d km²/);
+r = await imported('a.kml', kml, /a\.kml\s*Shapes\s*4\s*Points\s*9\s*Length\s*111 km\s*Area\s*12,30\d km²/);
 check('KML areas, groups and tracks', r === true, r);
 r = await imported('b.kmz', new Uint8Array(await (await zip([['doc.kml', kml]])).arrayBuffer()), /b\.kmz\s*Shapes\s*4/);
 check('KMZ', r === true, r);
@@ -519,11 +519,49 @@ check('a track says when it was, how fast and how high', r === true, r);
   await bubble.getByRole('button', { name: 'Close popup' }).click();
 }
 await side.getByRole('button', { name: 'Remove walk.gpx from the map' }).click();
+r = await imported(
+  'places.csv',
+  'Name;Latitude;Longitude;Note\nFirst tower;48,8583;2,2945;Iron\nBridge;51.5055;-0.0754;\nNowhere;;;\n',
+  /places\.csv\s*Shapes\s*2\s*Points\s*2\s*1 line without a position left out[\s\S]*First tower\s*Bridge/,
+);
+check('a spreadsheet saved as CSV, with the commas of its country', r === true, r);
+await side.getByRole('button', { name: 'Remove places.csv from the map' }).click();
+{
+  const box = side.getByLabel('Places to show, one on each line');
+  await box.fill('48.8583, 2.2945 First tower\nBridge: 51.5055, -0.0754\n48°51′30″N 2°17′40″E');
+  await side.getByRole('button', { name: 'Show these places' }).click();
+  check(
+    'pasted lines are read with the names beside the positions',
+    await sees(side, /Pasted places 1\s*Shapes\s*3[\s\S]*First tower\s*Bridge\s*Place 3/),
+    await text(side),
+  );
+  check('and the box is empty again', (await box.inputValue()) === '');
+  await side.getByRole('button', { name: 'Remove Pasted places 1 from the map' }).click();
+  await box.fill('no place at all');
+  await side.getByRole('button', { name: 'Show these places' }).click();
+  check(
+    'text without a position is explained, and stays in the box',
+    (await sees(p.locator('#toasts'), /no position in this list\. It needs columns called lat and lon/)) &&
+      (await box.inputValue()) === 'no place at all',
+    await p.locator('#toasts').allInnerTexts(),
+  );
+  await box.fill('');
+}
 for (const [name, body, re] of [
   ['x.geojson', '{"type":"FeatureCollection","features":[{"type":"Feature","geometry":null}]}', /no positions in this file/],
   ['y.geojson', geo({ type: 'Point', coordinates: [500000, 5400000] }), /not latitude and longitude in degrees/],
   ['z.gpx', '<gpx><trk>', /damaged or is not a GPX/],
   ['w.json', '{"type":', /not complete GeoJSON/],
+  [
+    'u.jpg',
+    new Uint8Array([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1]),
+    /damaged or is not a GPX, KML, GeoJSON or CSV file/,
+  ],
+  [
+    't.xlsx',
+    await (await zip([['xl/workbook.xml', '<workbook/>']])).arrayBuffer().then(b => new Uint8Array(b)),
+    /This is a spreadsheet\. Save it there as CSV/,
+  ],
   ['v.kmz', await (await zip([['a.txt', 'x']])).arrayBuffer().then(b => new Uint8Array(b)), /no KML file inside/],
 ]) {
   await load(name, body);

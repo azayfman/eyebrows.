@@ -2,6 +2,7 @@
 import { checks } from './lib.mjs';
 import { dms, lineLength, mapLinks, ringArea, sunDay, trackFacts } from '../js/inv/geotools.js';
 import { mgrs, plus, utm } from '../js/inv/grids.js';
+import { listShapes } from '../js/inv/table.js';
 import { daysFit, placesFit, seen, shadow, timesFit } from '../js/inv/shadows.js';
 import { declination } from '../js/inv/magnetic.js';
 import { cameraWords, clocks, farZone, placeWords, pointedWords, shotAt, shotTime } from '../js/inv/shot.js';
@@ -465,6 +466,53 @@ check('beside the magnetic pole a compass says nothing', declination(82, -110, D
     'a maker is not named twice',
     cameraWords({ Make: 'Canon', Model: 'Canon EOS R5' }) === 'Canon EOS R5' && cameraWords(PHOTO) === 'Apple iPhone 15 Pro',
   );
+}
+
+/* ---- places from a list ---- */
+{
+  const said = t => {
+    const r = listShapes(t);
+    return r.features
+      .map(({ geometry: { coordinates: c }, properties: p }) =>
+        [+c[1].toFixed(4), +c[0].toFixed(4), p.name, p.desc, p.time].filter(Boolean).join(' '),
+      )
+      .concat(r.without ? `without ${r.without}` : [])
+      .join('; ');
+  };
+  for (const [what, list, want] of [
+    [
+      'commas, with a cell in quotation marks',
+      'lat,lon,name\r\n48.8583,2.2945,Tower\r\n51.5,-0.12,"Example, ""The"" Bridge"\r\n',
+      '48.8583 2.2945 Tower; 51.5 -0.12 Example, "The" Bridge',
+    ],
+    ['semicolons and decimal commas', 'sep=;\nName;Breitengrad;Längengrad\nTurm;48,8583;2,2945', '48.8583 2.2945 Turm'],
+    [
+      'copied from a spreadsheet, with a time and an empty row',
+      'Place\tLatitude\tLongitude\tTime\nA hut\t1.5\t2.5\t2026-05-01T10:00:00Z\n\t\t\t\nA farm\t3\t4\t01/05/2026',
+      '1.5 2.5 A hut 2026-05-01T10:00:00Z; 3 4 A farm Time: 01/05/2026',
+    ],
+    ['one column for both', 'Title,Coordinates\nA,"48.8583, 2.2945"\nB,"51.5,-0.12"', '48.8583 2.2945 A; 51.5 -0.12 B'],
+    ['WKT, longitude first', 'WKT,name\n"POINT (2.2945 48.8583)",Tower', '48.8583 2.2945 Tower'],
+    ['degrees and minutes', 'lat,lon\n"48°51\'30""N","2°17\'40""E"\n48.85 N,2.29 W', '48.8583 2.2944; 48.85 -2.29'],
+    ['no names of columns', 'Tower,48.8583,2.2945\nBridge,51.5055,-0.0754', '48.8583 2.2945 Tower; 51.5055 -0.0754 Bridge'],
+    [
+      'the longitude first, as numbers above 90 show',
+      '151.2153,-33.8568,Opera\n2.2945,48.8583,Tower',
+      '-33.8568 151.2153 Opera; 48.8583 2.2945 Tower',
+    ],
+    [
+      'any lines',
+      '48.8583, 2.2945 Eiffel Tower\nTower Bridge: 51.5055, -0.0754\n31U DQ 48251 11943 (spot)\nhello there',
+      '48.8583 2.2945 Eiffel Tower; 51.5055 -0.0754 Tower Bridge; 48.8583 2.2945 spot; without 1',
+    ],
+    ['a letter is no list', 'Dear reader,\nthis is a letter, with commas, and more.\nIt has no places.', 'without 3'],
+    [
+      'the items of a case, as this app writes them',
+      '"ID","Kind","Name","Latitude","Longitude","Note"\n"1","Place","Tower","48.8583","2.2945",""\n"2","Website","example.com","","","\'-"',
+      '48.8583 2.2945 Tower; without 1',
+    ],
+  ])
+    check(`a list: ${what}`, said(list) === want, said(list));
 }
 
 /* ---- the address ---- */

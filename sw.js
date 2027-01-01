@@ -118,6 +118,7 @@ const FILES = [
   'js/inv/geosat.js',
   'js/inv/geosun.js',
   'js/inv/geotools.js',
+  'js/inv/table.js',
   'js/inv/magnetic.js',
   'js/inv/nearby.js',
   'js/inv/pastweather.js',

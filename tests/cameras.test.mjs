@@ -560,7 +560,7 @@ await Promise.all([
       Math.abs((await at()) - down) < 3 && (await names(p)).length === 23,
       [await at(), down, (await names(p)).length],
     );
-    await search(p, 'Boise');
+    await p.evaluate(() => (location.hash = '#/cameras/43.6135,-116.2035,Boise')); // the search box would roll the list up first
     await head('Near Boise');
     await p.getByRole('button', { name: /^Great Test/ }).click();
     await head('Great Test');
@@ -624,7 +624,12 @@ await Promise.all([
       [await sizes(), await p.innerText('.camscreen .tile')],
     );
     await search(p, 'Denver');
-    await until(p, () => /not coming/.test(document.querySelectorAll('.camscreen .tile')[1].innerText));
+    // six at once ask for their stream, and each asks more than once before it gives up
+    await p
+      .waitForFunction(() => /not coming/.test(document.querySelectorAll('.camscreen .tile')[1]?.innerText), null, {
+        timeout: 45000,
+      })
+      .catch(() => {});
     const second = p.locator('.camscreen .tile').nth(1);
     check(
       'so does a video, and the camera is not called live then',

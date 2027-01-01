@@ -465,8 +465,8 @@ const jobs = [
     await first.getByRole('button', { name: 'Save to case' }).click();
     await until(p, () => /Saved/.test(document.querySelector('.wall .tile').innerText));
     const saved = await p.evaluate(async () => {
-      const { M } = await import(new URL('js/inv/model.js', document.baseURI).href);
-      return M.c.nodes.map(n => [n.label, n.from, n.lat, n.lon]).join();
+      const { M, sources } = await import(new URL('js/inv/model.js', document.baseURI).href);
+      return M.c.nodes.map(n => [n.label, sources(n), n.lat, n.lon]).join();
     });
     check('cameras: and a camera can be saved to the case from there', saved === 'Corner 0,City,40,-100', saved);
     await board.getByRole('button', { name: 'Show more' }).click();

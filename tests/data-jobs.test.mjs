@@ -1878,13 +1878,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   );
   same('parks: the picture or the video of each camera is found on its page, and its place in the list of parks', rows, [
     ['Cam still', 44.5, -110.8, 'https://www.nps.gov/webcams-yell/a.jpg', 0, '', page + 'still', yell, 0],
-    // without a place of its own: somewhere in this park
-    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0, '', 1],
     ['Cam closed', 44.52, -110.8, '', 0, '', page + 'closed', yell, 0],
     ['Cam gone', 44.53, -110.8, '', 0, '', 'https://explore.org/livecams', yell, 0],
     // one that can only be watched on its page, once, and one whose owner wants to be asked first
     ['Cam player', 44.6, -110.8, '', 0, '', page + 'player', yell, 0],
     ['Cam asks', 44.62, -110.8, '', 0, '', page + 'asks', yell, 0],
+    // without a place of its own: somewhere in this park
+    ['Cam live', 44.6, -110.5, '', 0, 'abcdefghijk', page + 'live', yell, 0, '', 1],
     // the park gives one spot to cameras that stand apart
     ...['Lake', 'Peak', 'Gate'].map(n => [
       n,

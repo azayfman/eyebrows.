@@ -416,6 +416,8 @@ for (const [w, yes, no] of [
   ['economy', 'economic economies', ''],
   ['war', 'wars wartime', 'warns warm'],
   ['news', 'news', 'new'],
+  ['democracy', 'democracies democratic', 'democrats demography'],
+  ['democrats', 'democrat', 'democracy'],
 ]) {
   const wrong = [
     ...yes.split(' ').filter(t => t && !hasWord(item('news', `The ${t} today`, { src: 'A' }), w)),
@@ -423,6 +425,68 @@ for (const [w, yes, no] of [
   ];
   check(`"${w}" finds its own forms and no other word`, !wrong.length, wrong);
 }
+
+/* names made of everyday words: what somebody asks for is not the country, the party or the paper that is called so */
+{
+  const l = named([
+      item('news', 'A new alternative for democracy: a Serbian story', { src: 'A' }),
+      item('news', 'Thousands march for democratic reforms in Georgia', { src: 'B' }),
+      item('who', 'Ebola disease in the Democratic Republic of the Congo', { kind: 'Outbreak' }),
+      item('news', 'Drought grips Democratic Republic of Congo', { src: 'B' }),
+      item('news', "Democratic People's Republic of Korea fires a missile", { src: 'B' }),
+      item('news', 'Democrats question the strikes', { src: 'C' }),
+      item('news', 'The incoming Democratic majority wants a vote', { src: 'C' }),
+      item('news', 'Islamic Revolutionary Guard Corps seizes a tanker', { src: 'B' }),
+      item('news', 'Islamist fighters attack a village', { src: 'B' }),
+      item('news', 'United States sends ships', { src: 'B' }),
+      item('news', 'Turkish state media name a new minister', { src: 'B' }),
+      item('news', 'A book on birds', { src: 'Global Voices' }),
+      item('news', 'The oldest map of the globe', { src: 'D' }),
+    ]),
+    at = (...n) => n.map(i => l[i].title).join('\n'),
+    have = r => r.map(x => x.title).join('\n');
+  for (const [q, ...n] of [
+    ['democracy', 0, 1],
+    ['democrats', 5, 6],
+    ['islamist', 8],
+    ['state', 10],
+    ['globe', 12],
+    // the word itself is still found in a name
+    ['democratic', 0, 1, 2, 3, 4, 6],
+    ['"democratic republic"', 2, 3],
+    ['islamic', 7, 8],
+    ['united', 9],
+  ]) {
+    const r = have(l.filter(x => searchTerms(q, land).every(t => t.test(x))));
+    check(`"${q}" finds what is meant and no name that holds the word`, r === at(...n), r);
+  }
+  const a = analyst('Any news on democracy?', {
+    items: l,
+    back: [],
+    state: all(),
+    off: new Set(),
+    fresh: [],
+    first: true,
+    countries: land,
+  });
+  check('so does the analyst', a.items.length === 2 && a.items.every(x => /for democra/.test(x.title)), a);
+}
+/* a state by its full name is that state and nothing more */
+for (const [q, want] of [
+  ['Democratic Republic of Congo', 'DR Congo'],
+  ['Dem. Rep. Congo', 'DR Congo'],
+  ['Republic of Congo', 'Republic of the Congo'],
+  ['Congo-Brazzaville', 'Republic of the Congo'],
+  ['DPRK', 'North Korea'],
+  ['Federal Republic of Germany', 'Germany'],
+  ['Kingdom of Saudi Arabia', 'Saudi Arabia'],
+  ['Islamic Republic of Pakistan', 'Pakistan'],
+  ['Republic of the Philippines', 'Philippines'],
+])
+  check(`"${q}" is ${want}`, String(land.named(q).map(x => x.land)) === want && !land.without(q).trim(), [
+    land.named(q),
+    land.without(q),
+  ]);
 
 /* the subject of a headline */
 for (const [t, want] of [

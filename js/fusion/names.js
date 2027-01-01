@@ -48,7 +48,7 @@ JO|jordanian|amman
 EG|egyptian|egyptians|cairo
 TR|turkish|turkiye|ankara
 KR|south korea|south korean|south koreans|seoul
-KP|north korea|north korean|north koreans|pyongyang|democratic people's republic of korea
+KP|north korea|north korean|north koreans|pyongyang|dprk|democratic people's republic of korea
 JP|japanese|tokyo
 IN|indian|indians|new delhi|kashmir
 PK|pakistani|pakistanis|islamabad
@@ -126,8 +126,8 @@ ER|eritrean
 SO|somali|somalis|mogadishu
 SD|sudanese|khartoum|darfur
 SS|south sudanese|juba
-CD|dr congo|drc|d.r. congo|congo|congolese|kinshasa|goma
-CG|congo brazzaville
+CD|dr congo|drc|d.r. congo|democratic republic of congo|dem. rep. congo|dem rep congo|congo-kinshasa|congo|congolese|kinshasa|goma
+CG|congo brazzaville|congo-brazzaville|republic of congo
 ML|malian|bamako
 NE|niamey
 BF|burkinabe|ouagadougou
@@ -167,6 +167,9 @@ const OTHER = { kyiv: 'kiev', kiev: 'kyiv' }; // two spellings of one place
 const US_GEORGIA =
   /\b(atlanta|savannah|augusta|fulton|kemp|governor|gov\.|gop|republicans?|democrats?|county|sheriff|bulldogs|ossoff|warnock|state lawmakers|u\.?s\.?)\b/i;
 
+/* What stands before the name of a state when it is called in full: the Kingdom of Denmark, the Federal Republic of Germany. */
+const TITLE =
+  "(?:(?:federal|federative|democratic|people's|islamic|arab|bolivarian|plurinational|hashemite|united|independent|co-?operative|oriental|socialist) )*(?:republic|kingdom|state|sultanate|emirate|commonwealth|principality|grand duchy) of (?:the )?";
 const strip = s =>
   String(s ?? '')
     .normalize('NFD')
@@ -198,13 +201,12 @@ export function countryFinder(list) {
         map.set(s.toLowerCase(), us);
         state.set(s.toLowerCase(), k);
       }
-  const re = new RegExp(
-    `(?<![\\p{L}\\p{N}])(${[...map.keys(), 'u.s.', 'us', 'usa', 'uk']
+  const all = `(${[...map.keys(), 'u.s.', 'us', 'usa', 'uk']
       .sort((a, b) => b.length - a.length)
       .map(esc)
       .join('|')})(?![\\p{L}\\p{N}])`,
-    'giu',
-  );
+    re = new RegExp(`(?<![\\p{L}\\p{N}])${all}`, 'giu'),
+    full = new RegExp(`(?<![\\p{L}\\p{N}])(?:${TITLE})?${all}`, 'giu');
   /** Every country name in a text, as { said, key, land }. */
   const scan = (text, loose) => {
     const t = strip(text),
@@ -237,7 +239,7 @@ export function countryFinder(list) {
     /** Names that hold a country's name and are none, as the question writes them: Latin America, the Indian Ocean. */
     regions: text => [...strip(text).matchAll(re)].map(m => m[0]).filter(w => map.get(w.toLowerCase()) === null),
     /** The text without country names, for looking at the other words. */
-    without: text => strip(text).replace(re, ' '),
+    without: text => strip(text).replace(full, ' '),
     /** Display name for a country as the map file writes it, or for a two-letter code. */
     name: c => show.get(c) || map.get(strip(c).toLowerCase()) || c,
     /** The country this word stands for as a whole, by its name, its people or US, UK and the like in capitals. */

@@ -1,7 +1,7 @@
 import { ago, h, link, num, when } from '../core/dom.js';
 // The copies that GitHub makes of the sources: what each one is for, how often it is made and whether it is as new as it should be.
 
-/* file in data/ -> what it holds, in plain words. Each job in scripts/jobs/ has its line here; tests/fusion-kept.test.mjs checks it. */
+/* file in data/ -> what it holds, in plain words. Each job in scripts/jobs/ has its line here; tests/data-jobs.test.mjs checks it. */
 export const NAMES = {
   countries: 'Countries and borders',
   states: 'Borders of the US states',

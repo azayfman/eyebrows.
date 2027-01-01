@@ -277,7 +277,7 @@ export function show(at) {
     h(
       'p',
       { class: 'note' },
-      'Some free sources refuse web pages from other sites: live aircraft and three months of world news. A small relay you run yourself fixes that. The file ',
+      'Some free sources refuse web pages from other sites: live aircraft, three months of world news and the roads of California. A small relay you run yourself fixes that. The file ',
       link('relay/worker.js', 'https://github.com/azayfman/eyebrows./blob/main/relay/worker.js', { class: 'mono' }),
       ' explains how to set one up on a free Cloudflare account.',
     ),

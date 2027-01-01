@@ -14,6 +14,7 @@
 //   holds   how many days its list goes back, where that is less than the 90 that can be asked for. It is said beside the number
 //   exact   true: it gives exact addresses, which are rounded here
 //   spot    'area': only an area is named, and the dot stands in its middle. slack: km that this dot may stand outside the circle
+//   within  within({ lat, lon }): whether a place is in its area, where the box holds too much of the neighbours
 //   wide    km around the place that are always asked for, where little happens within a smaller circle
 //   whole   true: ask() can also be asked for all of its area at once, from its middle with its reach, in one small answer. Then it is
 //           part of the list "Happening now"

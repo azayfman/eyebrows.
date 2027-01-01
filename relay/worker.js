@@ -15,6 +15,8 @@ const ALLOW = {
     /^\/v2\/(mil|ladd|pia|hex\/[0-9a-f~,]+|callsign\/\w+|reg\/[\w-]+|type\/\w+|(lat\/-?[\d.]+\/lon\/-?[\d.]+\/dist\/\d+)|point\/-?[\d.]+\/-?[\d.]+\/\d+)$/i,
   // asked while adsb.lol gives no answer
   'opendata.adsb.fi': /^\/api\/(v2\/mil|v3\/lat\/-?[\d.]+\/lon\/-?[\d.]+\/dist\/\d+)$/,
+  // what the California Highway Patrol is busy with right now
+  'media.chp.ca.gov': /^\/sa_xml\/sa\.xml$/,
   'api.gdeltproject.org': /^\/api\/v2\/(doc|geo)\/(doc|geo)$/,
 };
 const MAX = 8e6; // bytes

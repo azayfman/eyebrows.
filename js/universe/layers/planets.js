@@ -323,6 +323,17 @@ export default {
           else if (b.h) f.push(['One turn', `${nice(b.h)} hours`]);
           if (p?.mass) f.push(['Mass', p.mass]);
           if (p?.temp) f.push(['Temperature', p.temp]);
+          if (b.id === 'earth' && b.surface?.day) {
+            const seen = b.surface.day.day(),
+              month = new Date(Date.UTC(2004, b.surface.day.month() - 1, 15)).toLocaleString('en-US', {
+                month: 'long',
+                timeZone: 'UTC',
+              });
+            f.push(
+              ['Clouds', seen ? `As photographed on ${day(seen)} (NASA)` : 'A picture that is the same on every date'],
+              ['Snow and green', `As in a usual ${month} (NASA, 2004)`],
+            );
+          }
           if (b.id === 'moon') {
             const now = E.moonPhase(d),
               on = a => when(E.time(E.nextPhase(d, a)));

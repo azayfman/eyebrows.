@@ -5,6 +5,7 @@ import { AIR, airShell, airSteps, airUniforms } from './air.js';
 import { DETAIL, madeUp, makeGround } from './ground.js';
 import { heightAt, flat, loadRelief, mapSet } from './maps.js';
 import { TILED, tileWindow } from './tiles.js';
+import { today } from './today.js';
 import { lasting } from '../kept.js';
 
 const VERT = `#include <common>
@@ -113,6 +114,7 @@ ${ECLIPSE}
 #endif
 #ifdef EARTH
   uniform sampler2D uSea0, uSea1, uCity0, uCity1, uCloud0, uCloud1; uniform float uSeaMix, uCityMix, uCloudMix, uCloudTurn, uCloudHigh, uLamps;
+  uniform sampler2D uMonth0, uMonth1, uCloudDay; uniform float uMonthMix, uCloudDayMix; // see today.js
   ${BARE}${SNOW}
 #endif
 #ifdef RUSTY
@@ -168,6 +170,8 @@ void main(){
   vec3 N = n;
   #ifdef EARTH
     float sea = BOTH(uSea0, uSea1, uSeaMix).r; sea = smoothstep(.3, .7, sea + (smoothstep(.0, .05, c.b - c.r * 1.25) - .5) * .7);
+    vec3 season = BOTH(uMonth0, uMonth1, uMonthMix).rgb - .50196; season *= smoothstep(.004, .02, max(abs(season.r), max(abs(season.g), abs(season.b))));
+    c = clamp(c + season * 2. * (1. - sea), 0., 1.);
   #endif
   #ifdef RELIEF
     vec2 slope = onMap(uRelief, uv, gx, gy).rg * 2. - 1.; slope *= abs(slope) * uReach.x;
@@ -175,6 +179,8 @@ void main(){
   #endif
   #ifdef EARTH
     vec3 albedo = ground(c, uGain);
+    // fresh snow has no colour, also where it is thin
+    albedo = mix(albedo, pow(c, vec3(2.2)) * dot(uGain, vec3(.3333)), smoothstep(.02, .14, min(season.r, min(season.g, season.b))) * (1. - sea));
   #elif defined(RUSTY)
     vec3 albedo = rust(c, uGain, n);
   #else
@@ -207,7 +213,8 @@ void main(){
   #ifdef EARTH
     // clouds hold back the light for the ground below them
     vec3 cs = n + (uSun - n * flat_) * uCloudHigh / max(flat_, .15); vec2 cu = vec2(atan(cs.y, cs.x) * .15915494 + .5 - uCloudTurn, .5 - atan(cs.z, length(cs.xy)) * .31830989);
-    float cloud = textureLod(uCloud1, cu, 1.5).r * bare(n); light *= 1. - .72 * cloud;
+    float cloud = textureLod(uCloud1, cu, 1.5).r; if (uCloudDayMix > 0.) cloud = mix(cloud, textureLod(uCloudDay, cu + vec2(uCloudTurn, 0.), 1.).r, uCloudDayMix);
+    cloud *= bare(n); light *= 1. - .72 * cloud;
     vec3 water = vec3(.0015, .0075, .028) + vec3(.0, .016, .018) * smoothstep(.03, .2, c.b);
     albedo = mix(albedo, water, sea);
   #endif
@@ -307,6 +314,7 @@ export function makeSurface(U, o) {
     };
   let shell = null,
     relief = null,
+    day = null,
     asked = false,
     tiles = null,
     ok = false,
@@ -362,6 +370,7 @@ export function makeSurface(U, o) {
     );
     extra.forEach(e => Object.assign(uniforms, e.uniforms));
     uniforms.uCloudTurn = { value: 0 };
+    day = today(U, uniforms);
     uniforms.uCloudHigh = { value: 7 / a };
     uniforms.uClear = { value: new THREE.Vector4() };
     uniforms.uClearR = { value: 0.05 };
@@ -451,6 +460,8 @@ export function makeSurface(U, o) {
     spot: ground.spot,
     /** Height of the ground in km over the smooth ball, in a direction on the map. */
     height: (n, cell = 0.01) => (height ? height(n, cell) : 0),
+    /** The Earth's clouds and month, see today.js. */
+    day,
     /** Something is there to look at. */
     ready: () => shown > 0,
     /** The real surface is there. */
@@ -489,6 +500,7 @@ export function makeSurface(U, o) {
       const around = (2 * Math.PI * a * f.px) / Math.max(s.km, a * 0.002);
       map.update(around, f);
       for (const e of extra) e.update(around, f);
+      day?.update(around, f, map.ready() && extra[2].ready());
       uniforms.uTexel.value = 1 / map.width();
       const close = s.px > 150;
       if (close) leaving = 0;
@@ -553,6 +565,7 @@ export function makeSurface(U, o) {
     dispose() {
       map.dispose();
       extra.forEach(e => e.dispose());
+      day?.dispose();
       tiles?.dispose();
       uniforms.uRelief?.value.dispose();
       ground.dispose();

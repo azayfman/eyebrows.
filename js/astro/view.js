@@ -3,6 +3,7 @@ import { brightComets, shortName, seen, where, find, D } from './objects.js';
 import { cometWay, lapOf } from './comets.js';
 import { after, how, round } from './craft.js';
 import * as E from './ephem.js';
+import { milkyWay, moonPicture } from './night.js';
 
 const R = E.RAD,
   HOT = '#c99bff',
@@ -565,6 +566,8 @@ export function view(S, { onpick, onend }) {
     gr.addColorStop(1, `rgb(${10 + glow * 110},${14 + glow * 120},${28 + glow * 150})`);
     g.fillStyle = gr;
     g.fillRect(0, 0, W, H);
+    // it comes out when the Sun is about 9 degrees down, and is all there from 14
+    if (S.sky.way) milkyWay(g, W, H, eye, K.turn, clamp(1 - glow * 4, 0, 1), redraw);
     if (S.sky.grid) {
       for (let a = 0; a <= 80; a += 20)
         stroke(
@@ -618,29 +621,40 @@ export function view(S, { onpick, onend }) {
           q = onSky(v);
         if (inView(q) && v[2] > 0) label((n[5] || n[1]).toUpperCase(), q[0], q[1], '#b3a0d6', { mid: true, rank: 1 });
       }
-    const spot = (id, v, name) => {
+    const spot = (id, v, name, faint) => {
       const q = onSky(v);
       if (!inView(q)) return;
-      g.strokeStyle = '#57e0a5bb';
+      const a = faint ? 2.5 : 4;
+      g.strokeStyle = faint ? '#57e0a577' : '#57e0a5bb';
       g.lineWidth = 1.2;
-      g.strokeRect(q[0] - 4, q[1] - 4, 8, 8);
+      g.strokeRect(q[0] - a, q[1] - a, 2 * a, 2 * a);
       hits.push([q[0], q[1], 9, id, !!name]);
-      if (name) label(name, q[0], q[1], '#8fe8c4', { id, r: 4, rank: 2 });
+      if (name) label(name, q[0], q[1], '#8fe8c4', { id, r: 4, rank: 2 - (faint ? 1 : 0) });
     };
     if (S.sky.deep)
       for (const m of D.sky.messier) {
         const v = star(E.dir(m[6], m[7]));
-        if (v[2] > 0 || S.sel === m[0]) spot(m[0], v, S.fov < 45 && (m[2] || m[0]));
+        // in the wide view only those that one can find without a telescope have room for a name
+        const easy = m[4] < 4.8 && m[2],
+          near = S.fov < 45;
+        if (v[2] > 0 || S.sel === m[0]) spot(m[0], v, near ? m[2] || m[0] : S.sky.names && easy, !near && !easy);
       }
     for (const id of ['pluto', 'neptune', 'uranus', 'saturn', 'jupiter', 'mars', 'venus', 'mercury', 'sun', 'moon']) {
       const v = body(id),
         q = onSky(v);
       if (!inView(q)) continue;
       const b = E.byId(id);
-      if (id === 'moon') moonFace(d, v, q, sunAt);
+      if (id === 'moon') moonFace(d, v, q, sunAt, K, glow);
       else {
-        const r =
-          id === 'sun' ? Math.max(9, 0.2666 * R * eye.s) : id === 'venus' || id === 'jupiter' ? 5 : id === 'pluto' ? 2 : 3.6;
+        // a planet is drawn like a star of the same brightness, so Venus is large and Mars changes from year to year
+        const mag = id === 'sun' ? 0 : E.bright(id, d),
+          r = id === 'sun' ? Math.max(9, 0.2666 * R * eye.s) : clamp((6.3 - mag) * 0.55 * grow, 1.4, 9);
+        if (id !== 'sun' && mag < 1.5) {
+          const light = g.createRadialGradient(q[0], q[1], r * 0.8, q[0], q[1], r * 3);
+          light.addColorStop(0, b.c + '66');
+          light.addColorStop(1, b.c + '00');
+          disc(q[0], q[1], r * 3, light);
+        }
         ball(q[0], q[1], r, b.c);
         hits.push([q[0], q[1], r + 6, id, true]);
         solid(q[0], q[1], r);
@@ -728,10 +742,35 @@ export function view(S, { onpick, onend }) {
       n = Math.hypot(next[0] - q[0], next[1] - q[1]) || 1;
     return [(q[0] - next[0]) / n, (q[1] - next[1]) / n];
   }
-  /** The Moon with its lit part turned towards the Sun, along the shortest way across the sky. */
-  function moonFace(d, v, q, sun) {
-    const r = Math.max(8, 0.26 * R * eye.s),
-      lit = E.moonPhase(d).lit,
+  /** The Moon as it stands in the sky, a little larger than it is while one sees much of the sky. */
+  function moonFace(d, v, q, sun, K, glow) {
+    const r = Math.max(11, 0.26 * R * eye.s),
+      // what is right and up of it in the picture
+      [o, x, y] = [q, [q[0] + 1, q[1]], [q[0], q[1] - 1]].map(p => vec(...under(...p))),
+      px = Math.min(480, 2 * Math.round(r * dpr) + 2),
+      R1 = (r * px) / (px - 2),
+      pic =
+        r < 4 * (W + H) &&
+        moonPicture(
+          d,
+          px,
+          K,
+          x.map((c, i) => c - o[i]),
+          y.map((c, i) => c - o[i]),
+          glow,
+          redraw,
+        );
+    if (pic) {
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(pic, q[0] - R1, q[1] - R1, 2 * R1, 2 * R1);
+    } else plainMoon(d, v, q, sun, r);
+    hits.push([q[0], q[1], r + 4, 'moon', true]);
+    solid(q[0], q[1], r);
+    label('Moon', q[0], q[1], S.sel === 'moon' ? '#e3d0ff' : '#fff', { id: 'moon', r, rank: 7, big: true, must: true });
+  }
+  /** While there is no map: a disc with its lit part turned towards the Sun, along the shortest way across the sky. */
+  function plainMoon(d, v, q, sun, r) {
+    const lit = E.moonPhase(d).lit,
       back = away(v, q, sun),
       k = 1 - 2 * lit;
     disc(q[0], q[1], r, '#2b2d30');
@@ -744,9 +783,6 @@ export function view(S, { onpick, onend }) {
     g.ellipse(0, 0, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, k > 0);
     g.fill();
     g.restore();
-    hits.push([q[0], q[1], r + 4, 'moon', true]);
-    solid(q[0], q[1], r);
-    label('Moon', q[0], q[1], S.sel === 'moon' ? '#e3d0ff' : '#fff', { id: 'moon', r, rank: 7, big: true, must: true });
   }
   /** The horizon is a circle in this picture. The ground lies outside it, or inside when looking down. */
   function ground() {

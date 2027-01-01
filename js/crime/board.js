@@ -133,9 +133,20 @@ function visit(ctx) {
     if (map.getSource(RING)) drawer(map).drop(RING);
   });
 }
+let address = '#/map/crime'; // of the place that was looked for last, never of the reader's own position
+/* Away from "Happening now": its calls leave the map, and the address names the place again. */
+function narrow({ S, aside }) {
+  if (!wide.on) return;
+  leave();
+  wide.on = false;
+  aside();
+  dots(S, ['crime', 'crimelive', 'crimeareas']);
+  history.replaceState(null, '', address);
+}
 /* Forgets the search, for when there is nothing to look for. */
 function clear({ S, map }) {
   halt();
+  address = '#/map/crime';
   Object.assign(now, { at: null, parts: [], busy: false });
   dots(S, ['crime', 'crimelive']);
   if (map.getSource(RING)) drawer(map).drop(RING);
@@ -376,11 +387,8 @@ export function near(ctx, wish) {
     most = { crime: 40, live: 6 };
     now.only = now.word = now.day = now.hour = word.value = where = '';
     // the address holds the place, so that it can be kept or sent to somebody; never the reader's own position
-    history.replaceState(
-      null,
-      '',
-      '#/map/crime' + (keep === false ? '' : `/${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`),
-    );
+    address = '#/map/crime' + (keep === false ? '' : `/${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`);
+    history.replaceState(null, '', address);
     start({ at: { name: at.name, lat: at.lat, lon: at.lon } });
     goHere({ ...at, own: keep === false }, 'crime');
     if (compact()) {
@@ -580,21 +588,23 @@ export function near(ctx, wish) {
   }
   /*
    * How many calls there were. Lists that know only of wildfires or crashes are called what they are: when they have nothing, that does not
-   * mean that nobody has called for help.
+   * mean that nobody has called for help. Lists that are asked about a larger circle get a sentence of their own, or their circle would
+   * seem to hold for all.
    */
-  function rung(heard, ringing, place, short) {
-    const only = !heard.some(p => isFull(p.s)),
-      n = ringing.length,
-      reach = top(heard, p => reachOf(p.s));
+  const rung = (heard, ringing, place, short) =>
+    [...new Set(heard.map(p => reachOf(p.s)))]
+      .sort((a, b) => a - b)
+      .map(reach => {
+        const l = heard.filter(p => reachOf(p.s) === reach);
+        return within(reach, l, ringing.filter(r => l.some(p => p.s === r.s)).length, place, short);
+      });
+  function within(reach, heard, n, place, short) {
+    const only = !heard.some(p => isFull(p.s));
     return [
       n ? h('b', plural(n, only ? 'report' : 'emergency call')) : only ? 'Nothing' : 'No emergency calls',
       only && ` about ${abouts(heard)}`,
       ` in the last ${top(heard, p => hoursOf(p.s))} hours`,
-      heard.some(p => reachOf(p.s) > now.km)
-        ? ` within ${round(reach)}. `
-        : short
-          ? '. '
-          : ` ${place}${n ? '' : ` in what ${names(heard)} published`}. `,
+      reach > now.km ? ` within ${round(reach)}. ` : short ? '. ' : ` ${place}${n ? '' : ` in what ${names(heard)} published`}. `,
     ];
   }
   /* A call is not a crime, so the two are not counted under the wrong name. */
@@ -869,13 +879,7 @@ export function near(ctx, wish) {
 
   /* ---- put together ---- */
   visit(ctx);
-  if (wide.on) {
-    leave();
-    wide.on = false;
-    ctx.aside();
-    dots(S, ['crime', 'crimelive', 'crimeareas']);
-    if (!now.at) history.replaceState(null, '', '#/map/crime');
-  }
+  narrow(ctx);
   listen(p => {
     dots(S, p ? [live(p) ? 'crimelive' : 'crime'] : ['crime', 'crimelive']);
     draw();
@@ -1174,6 +1178,7 @@ export function happening(ctx) {
 /** The tab with every place that has open data. */
 export function areas(ctx) {
   visit(ctx);
+  narrow(ctx); // its dots are what the list is about
   const open = s => ctx.S.openBoard('near', { name: s.area, lat: s.lat, lon: s.lon }),
     terms = s => (s.terms[1] ? link(s.terms[0], s.terms[1]) : s.terms[0]),
     land = s => regionName(s.land || s.cc),

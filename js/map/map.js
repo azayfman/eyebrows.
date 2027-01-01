@@ -27,11 +27,11 @@ import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3, swatch } from './layers.js';
 import { borders, countries, countryAt, dest, nearestCity, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
-import { speed, temp } from '../core/units.js';
+import { dist, speed, temp } from '../core/units.js';
 import { get, snap } from '../core/net.js';
 import { feed, hasFeed } from './feed.js';
 import { BOARDS } from './boards.js';
-import { baseStyle, photo } from './style.js';
+import { baseStyle, photo, scaleBar } from './style.js';
 import { drawer, collect, groupWords } from './draw.js';
 import { areaPanel } from './area.js';
 import { measurer } from './measure.js';
@@ -49,7 +49,7 @@ maplibregl.setWorkerCount(Math.max(2, Math.min(4, (navigator.hardwareConcurrency
 maplibregl.setMaxParallelImageRequests(24);
 maplibregl.addProtocol('photo', photo);
 export { maplibregl };
-export { baseStyle, DEM, SATELLITE } from './style.js';
+export { baseStyle, DEM, SATELLITE, scaleBar } from './style.js';
 
 const LOOKS = [
   ['sat', 'Satellite photo', true],
@@ -222,7 +222,7 @@ function build() {
     { onAdd: () => h('div', { class: 'maplibregl-ctrl maplibregl-ctrl-group' }, tiltBtn, measureBtn), onRemove: () => {} },
     'top-right',
   );
-  map.addControl(new maplibregl.ScaleControl({ maxWidth: 110 }), 'bottom-left');
+  scaleBar(map, new maplibregl.ScaleControl({ maxWidth: 110 }));
 
   /* ---- pictures that do not arrive ---- */
   const lost = {},
@@ -1305,6 +1305,17 @@ function build() {
     location.hash = '#/investigate/graph';
   }
   S.select = select;
+  // kilometres or miles, chosen anew in Settings: what is on the screen is written again, where it stands
+  addEventListener('hb:units', () => {
+    const { layer, i } = S.from || {},
+      d = layer && shown(layer);
+    layerPanel();
+    paintCountries(S.measure);
+    area.now();
+    if (!feedP.hidden) showFeed();
+    if (S.sel?.placeName) place(...S.at);
+    else if (S.sel && d && i < d.n) select(described(layer, d, i), S.at, { quiet: true });
+  });
   /** Chooses the item of a layer that was made from this row, as if its dot had been pressed. */
   S.choose = async (id, row) => {
     let d;
@@ -1362,7 +1373,7 @@ function build() {
     if (near) {
       // one across the border says so
       const over = c && c.a2 !== '-99' && near.cc !== c.a2 ? ` (${regionName(near.cc)})` : '';
-      d.facts.unshift(['Nearest city', `${near.name}${over}, ${near.d.toFixed(0)} km`]);
+      d.facts.unshift(['Nearest city', `${near.name}${over}, ${dist(near.d, 0)}`]);
       if (near.d < 30) {
         const land = near.cc === 'US' ? STATES[near.st] : regionName(near.cc);
         d.here = near.name;

@@ -42,7 +42,7 @@ import { before } from './play.js';
 import { get, snap, manifest, hasRelay, oldAt } from '../core/net.js';
 import { byCode, km, compass } from '../core/geo.js';
 import { num, big, usd, ago, when, day, regionName, utc, plural, toDate } from '../core/dom.js';
-import { area, dist, speed, temp } from '../core/units.js';
+import { area, dense, dist, rain, speed, spot, temp } from '../core/units.js';
 import { get as pref } from '../core/store.js';
 import { square, unpack } from './packed.js';
 import { OTHER, SEVERAL, countriesIn, knownMaker, lower, maker } from './names.js';
@@ -696,7 +696,7 @@ export async function satellites() {
           sub: q.x.kind,
           kind: q.x.kind,
           facts: [
-            ['Height', num(Math.round(q.p[2])) + ' km'],
+            ['Height', dist(q.p[2], 0)],
             ['One orbit takes', (1440 / m).toFixed(0) + ' min'],
             ['Tilt of orbit', q.x.o.INCLINATION.toFixed(1) + '°'],
             ['Catalogue number', q.x.o.NORAD_CAT_ID],
@@ -997,7 +997,7 @@ async function planesInView(b, z, { signal }) {
       live(f.name, f.url),
     ),
     ...(wide <= REACH && { box: [south, west, north, east] }),
-    note: [wide > REACH && 'Only within 460 km of the middle of the map', f.note].filter(Boolean).join('. '),
+    note: [wide > REACH && `Only within ${dist(460)} of the middle of the map`, f.note].filter(Boolean).join('. '),
   };
 }
 
@@ -2333,13 +2333,13 @@ export const GROUPS = [
               return {
                 id: f.id,
                 mag: p.mag,
-                title: `M ${p.mag?.toFixed(1) ?? '?'}, ${p.place}`,
+                title: `M ${p.mag?.toFixed(1) ?? '?'}, ${spot(p.place)}`,
                 sub: ago(p.time),
                 kind: 'Earthquake',
                 at: p.time,
                 facts: [
                   ['Magnitude', p.mag?.toFixed(1) ?? 'Not measured yet'],
-                  ['Depth', f.geometry.coordinates[2] == null ? null : f.geometry.coordinates[2].toFixed(0) + ' km'],
+                  ['Depth', f.geometry.coordinates[2] == null ? null : dist(f.geometry.coordinates[2])],
                   ['When', when(p.time)],
                   ['Felt reports', p.felt],
                   ['Tsunami notice', p.tsunami ? 'Yes' : null],
@@ -2479,11 +2479,11 @@ export const GROUPS = [
       color: '#0ea5e1',
       note: 'Where radars reach. A new picture about every 10 minutes. The figures are the usual estimate for each colour',
       key: [
-        ['#88ddee', 'Drizzle, under 0.5 mm an hour'],
-        ['#0077aa', 'Light to moderate rain, up to 5 mm'],
-        ['#ffc400', 'Heavy rain, 5 to 20 mm'],
-        ['#ff4400', 'Very heavy rain, 20 to 50 mm'],
-        ['#c10000', 'More than 50 mm'],
+        ['#88ddee', () => `Drizzle, under ${rain(0.5)} an hour`],
+        ['#0077aa', () => `Light to moderate rain, up to ${rain(5)}`],
+        ['#ffc400', () => `Heavy rain, ${rain(5)} to ${rain(20)}`],
+        ['#ff4400', () => `Very heavy rain, ${rain(20)} to ${rain(50)}`],
+        ['#c10000', () => `More than ${rain(50)}`],
         ['#ffaaff', 'Pink and white: extreme, often hail'],
         ['#7fbfff', 'Pale blue: snow'],
       ],
@@ -2989,7 +2989,7 @@ export const MEASURES = [
   WB('IT.NET.USER.ZS', 'People online', v => v.toFixed(0) + '%'),
   WB('MS.MIL.XPND.GD.ZS', 'Military spending, share of GDP', v => v.toFixed(1) + '%'),
   WB('FP.CPI.TOTL.ZG', 'Inflation', v => v.toFixed(1) + '%', { warm: true }),
-  WB('EN.POP.DNST', 'People per km²', v => num(Math.round(v))),
+  WB('EN.POP.DNST', 'Population density', dense),
   WB('VC.IHR.PSRC.P5', 'Murders per 100,000 people', v => v.toFixed(1), { warm: true }),
   WB('EG.ELC.ACCS.ZS', 'People with electricity', v => v.toFixed(0) + '%'),
   {

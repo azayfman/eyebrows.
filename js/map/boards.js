@@ -25,7 +25,7 @@ import { keepBtn } from '../core/keep.js';
 import { get, snap } from '../core/net.js';
 import { get as pref, put } from '../core/store.js';
 import { lineChart, bars, tiles, countBy } from '../core/charts.js';
-import { dist } from '../core/units.js';
+import { dist, spot } from '../core/units.js';
 import { borders, countries, countryAt, byCode, STATES } from '../core/geo.js';
 import {
   FLED,
@@ -138,8 +138,9 @@ function board(title, list) {
   return ctx => {
     const body = slot(),
       first = list.find(t => t[0] === ctx.tab)?.[0] || pref('tab.' + title, list[0][0]);
+    let now;
     const open = (id, arg) => {
-      put('tab.' + title, id);
+      put('tab.' + title, (now = id));
       ctx.tall(!list.find(t => t[0] === id)?.[3]);
       body.fill(() => (list.find(t => t[0] === id) || list[0])[2](ctx, arg));
     };
@@ -159,6 +160,7 @@ function board(title, list) {
     );
     p.insertBefore(t, p.body);
     open(first, ctx.arg);
+    addEventListener('hb:units', () => now === 'quakes' && open(now), { signal: ctx.signal });
     return p;
   };
 }
@@ -1224,7 +1226,7 @@ async function quakes(ctx) {
         list(
           [
             { t: 'M', n: 1, f: r => r.m?.toFixed(1) ?? '?', sort: r => r.m },
-            { t: 'Where', head: true, f: r => r.raw.properties.place },
+            { t: 'Where', head: true, f: r => spot(r.raw.properties.place) },
             { t: 'Depth', n: 1, f: r => (r.z == null ? '' : dist(r.z)), sort: r => r.z },
             { t: 'When', f: r => ago(r.at), sort: r => r.at },
           ],

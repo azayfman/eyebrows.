@@ -48,7 +48,7 @@ export function drawnShadow(X, changed) {
       X.movable(
         movable(
           ours,
-          () => shown && pts,
+          () => shown && !X.measuring() && pts, // or nobody could measure from the foot of the object
           () => {
             paint();
             if (done()) tell();

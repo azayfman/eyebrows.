@@ -58,7 +58,7 @@ const NO_PLURAL = new Set('news mars less us this his was has its always perhaps
 const KIN = new Map();
 for (const l of `quake earthquake|woman women|man men|child children|foot feet|life lives|thief thieves|crypto cryptocurrency|globe global
 |tribe tribal|crime criminal|volcano volcanic|violence violent|independence independent|terror terrorist terrorism|islam islamic islamist
-|diplomat diplomacy diplomatic|democrat democracy democratic|migrant migration|immigrant immigration|critic criticism criticize criticise
+|diplomat diplomacy diplomatic|democracy democratic democratise democratize|migrant migration|immigrant immigration|critic criticism criticize criticise
 |tourist tourism|vaccine vaccinate|evacuate evacuee|apply application|destroy destruction|fail failure|injure injury|depart departure
 |die dying dead death|bury burial|strike struck|shoot shot|fight fought|steal stole stolen|sink sank sunk|win won winner|bid bidder|run ran runner|flee fled|build built
 |send sent|sell sold|buy bought|hold held|lose lost|speak spoke spoken|break broke broken|choose chose chosen|drive drove driven
@@ -76,7 +76,7 @@ const OTHER =
   partial(?:ly)? general(?:s|ly)? passports? transport(?:s|ed|ing)? pressures? creatures? pleasures? director(?:y|ies) inventor(?:y|ies)
   accessor(?:y|ies) committees? victorians? freeman confidential(?:ly|ity)? colonial(?:s|ism|ist|ists)? brokers? brokerage republicans?
   responsib(?:le|ly|ility|ilities) positives? positively
-  (?:spring|mans|west|wake|green|fair|bloom)field tribunals? starships?`
+  democratic(?:ally)? (?:spring|mans|west|wake|green|fair|bloom)field tribunals? starships?`
     .split(/\s+/)
     .map(x => [x, new RegExp(`^(?:${x})$`)]);
 /** The words that this one can be a form of: "planned" -> planned, plan. "European" -> european, europe. */
@@ -119,6 +119,12 @@ const HALVES =
 const IN_TWO = new RegExp(`^(.{3,})(${HALVES})$`),
   // first halves: whatever follows belongs to them, cyberattack, cryptocurrency, cryptographic
   OPEN = /^(cyber|crypto|narco|petro|nano)$/;
+/* Names that are made of everyday words. Who asks for democracy does not mean the Democratic Republic of Congo, and not the Democrats
+   either, whose majority and candidates are called democratic. */
+const NAMED =
+    / (?:(?:people s |arab )?democratic (?:people s )?republic(?: of(?: the)? (?:congo|korea))?|islamic (?:republic|emirate)(?: of \p{L}+)?|islamic revolution(?:ary)? guards?(?: corps)?|united (?:states|nations|kingdom|arab emirates)|global voices)(?= )/gu,
+  PARTY =
+    / democratic(?= (?:party|majorit\p{L}+|minorit\p{L}+|candidates?|nominees?|nomination|primar\p{L}+|presidential|senat\p{L}+|congress\p{L}+|house|governors?|mayors?|leaders?|lawmakers?|representatives?|sen|rep|gov|caucus|national|convention|socialists?|voters?|donors?|strategists?|rivals?|opponents?|challengers?|front ?runners?|strongholds?|controlled|led|run) )/gu;
 /** All forms of a word as the inside of a pattern. more: also with the endings that make other words of the same meaning. */
 function formsOf(w, more) {
   const out = [];
@@ -179,7 +185,8 @@ function patternOf(w, more) {
     if (patterns.size > 2000) patterns.clear();
     // a number, or a word of two letters, has no forms
     const forms = /^\p{L}{3,}$/u.test(w) ? formsOf(w, more) : w,
-      other = OTHER.filter(o => !o[1].test(w))
+      roots = rootsOf(w),
+      other = OTHER.filter(o => !roots.some(r => o[1].test(r)))
         .map(o => o[0])
         .join('|'); // unless it is the word asked for
     patterns.set(k, (re = new RegExp(` (?!(?:${other}) )(?:${forms}) `, 'u')));
@@ -197,7 +204,8 @@ function inCapitals(s) {
   return l.length > 3 && caps.length > l.length * 0.6 ? [] : caps.map(w => w.replace(/s$/, ''));
 }
 const read = new WeakMap();
-/** What can be searched in an item: { text: all its words between spaces, said: those of the item itself, caps: words in capitals }. */
+/** What can be searched in an item: { text: all its words between spaces, bare: the same without names made of everyday words, such as
+    "Democratic Republic of Congo" and "Global Voices", said: those of the item itself, caps: words in capitals }. */
 export function wordsIn(x) {
   let o = read.get(x);
   if (!o || o.cc !== x.cc) {
@@ -206,6 +214,7 @@ export function wordsIn(x) {
     o = {
       cc: x.cc,
       text,
+      bare: text.replace(NAMED, '').replace(PARTY, ' democrats'),
       said: plainText(said),
       caps: new Set([x.title, x.text || ''].flatMap(inCapitals)),
     };
@@ -220,7 +229,8 @@ export function hasWord(x, w, whole = false) {
   if (!k) return false;
   if (noSpaces.test(k)) return o.text.replaceAll(' ', '').includes(k.replaceAll(' ', ''));
   if (k.includes(' ')) return o.text.includes(` ${k}`);
-  return patternOf(k, !whole).test(o.text);
+  // in a name only the word itself counts, and none of its other forms
+  return patternOf(k, !whole).test(o.bare) || o.text.includes(` ${k} `);
 }
 
 /* How ransomware.live files the victims, by the words people use for them: the words, and how the line of business begins. */

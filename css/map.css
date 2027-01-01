@@ -333,7 +333,7 @@
   .side .panel .btn.sm,
   .board .btn.sm,
   .measurebox .btn.sm {
-    min-height: 34px;
+    min-height: 40px;
   }
   .lay {
     padding: 7px 0 5px;
@@ -492,6 +492,25 @@
 .aslink:hover {
   color: var(--bright);
 }
+/* What a finger presses often is large enough for it. The name of a company reaches over the lines above and below, which stay where they are. */
+@media (pointer: coarse) {
+  .strip .pill,
+  .board .btn,
+  .board .btn.sm,
+  .board .tabs button {
+    min-height: 40px;
+  }
+  .aslink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    margin-block: -9px;
+  }
+  /* several of them, one line under the other */
+  .row > .aslink {
+    margin-block: 0;
+  }
+}
 /* On a phone each row of a table becomes a small card: its title, then the rest in short lines with their headings. */
 @media (max-width: 600px) {
   .tbl.cards,
@@ -534,7 +553,8 @@
     border-radius: 12px;
     background: #b9a2e80f;
   }
-  .tbl.cards td {
+  .tbl.cards td,
+  .tbl.cards tbody tr:hover td {
     padding: 0;
     border: 0;
     background: none;

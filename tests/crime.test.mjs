@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { checks, serve, browser, context, open, together, phone, SLOW } from './lib.mjs';
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
-import { copied, fireName, highway, portugal, seattle } from '../js/crime/more.js';
+import { both, copied, fireName, highway, portugal, seattle } from '../js/crime/more.js';
 import { covers, lateness, oldCopies } from '../js/crime/search.js';
 import { SOURCES } from '../js/crime/sources.js';
 import { WHY, block, tally, tidy } from '../js/crime/tidy.js';
@@ -617,6 +617,25 @@ for (const [from, to] of [
     failed = e.message;
   }
   check('a page in place of the list is a fault', /other than the list/.test(failed));
+  const good = async () => [{ id: 1 }],
+    bad = async () => {
+      throw new Error('no');
+    },
+    ask = async (now, old) => {
+      const q = { made: 5 },
+        l = await both(q, now(), old()).catch(() => 'none');
+      return [l.length, !!q.partly, q.made];
+    };
+  check(
+    'it is called a copy only when the list itself did not come, and incomplete when one of the two is missing',
+    JSON.stringify([await ask(good, good), await ask(good, bad), await ask(bad, good)]) ===
+      JSON.stringify([
+        [2, false, undefined],
+        [1, true, undefined],
+        [1, true, 5],
+      ]),
+    [await ask(good, good), await ask(good, bad), await ask(bad, good)],
+  );
 }
 /* What two of them make of a real answer, shortened. */
 {
@@ -1044,6 +1063,7 @@ export const SOURCES = [
   S('torn', { lat: 7, kind: 'live', lag: 0, late: 'minutes later', whole: true, land: 'US',
     ask: q => all(q, ['left', 'right'].map(h => line(h + '.test')(q))) }),
   S('wood', { lat: 20, kind: 'live', lag: 0, late: 'minutes later', wide: 40, about: 'wildfires', land: 'PT' }),
+  S('roads', { lat: -45, kind: 'live', lag: 0, late: 'minutes later', wide: 40, about: 'crashes' }),
   S('halves', { lat: -50, ask: async q => {
     q.cut = true;
     return all(q, ['one', 'two'].map(h => line(h + '.test')(q)));
@@ -1436,7 +1456,7 @@ const jobs = [
     await t.says(/25 reported crimes within 1 km/);
     check(
       'two calls about one thing are one line',
-      (await t.list('Emergency calls')).join() === 'Alarm,Crash',
+      await until(async () => (await t.list('Emergency calls')).join() === 'Alarm,Crash'),
       await t.list('Emergency calls'),
     );
     check(
@@ -1646,6 +1666,7 @@ const jobs = [
         'police.test': [crime(1, 'NOISE COMPLAINT', 6, { lat: -40 }), crime(2, 'FIGHT', 7, { lat: -40 })],
         'slow.test': [crime(3, 'Alarm', 0.4, { lat: -40 }), crime(4, 'Crash', 1.5, { lat: -40 })],
         'forest.test': [crime(5, 'Grass fire', 0.1, { lat: -45.1 })],
+        'roads.test': [crime(6, 'Crash', 0.2, { lat: -45.3 }), crime(7, 'Crash', 0.3, { lat: -45.3 })],
         'one.test': [crime(6, 'THEFT', 6, { lat: -50 })],
         'two.test': () => ({ status: 503, body: '' }),
         'acts.test': [crime(7, 'THEFT', 6, { lat: -62 }), crime(8, 'THEFT', 7, { lat: -62 })],
@@ -1677,8 +1698,10 @@ const jobs = [
     await go('-45.0, -100.0');
     check(
       'where little happens, a wider circle is asked for and named',
-      (await t.says(/1 emergency call in the last 24 hours within 25 km/)) &&
-        /No list of reported crimes is known for this place, only emergency calls/.test(await board.innerText()),
+      (await t.says(
+        // and another circle has a sentence of its own, or 3 calls would seem to lie within 40 km, with most of the 40 km never asked about
+        /1 emergency call in the last 24 hours within 25 km\. 2 reports about crashes in the last 24 hours within 40 km/,
+      )) && /No list of reported crimes is known for this place, only emergency calls/.test(await board.innerText()),
       await board.innerText(),
     );
     await p.getByRole('region', { name: 'Emergency calls', exact: true }).locator('.item').first().click();
@@ -1740,8 +1763,8 @@ const jobs = [
     /* the list of them all */
     await p.getByRole('tab', { name: 'Covered places' }).click();
     await p.getByRole('table', { name: 'Places with open data' }).waitFor();
-    check('there is a list of every place with data', (await p.locator('.board tbody tr').count()) === 13);
-    const many = /(\d+) places in 3 countries, with 13 lists/.exec(await board.innerText());
+    check('there is a list of every place with data', (await p.locator('.board tbody tr').count()) === 14);
+    const many = /(\d+) places in 3 countries, with 14 lists/.exec(await board.innerText());
     check(
       'the number of places is the one on the map, and that of the lists stands beside it',
       !!many && (await t.until(n => S.data.crimeareas?.n === n, +many[1])),
@@ -1967,8 +1990,16 @@ const jobs = [
       await t.says(/torn office: a part of its answer did not arrive, so calls are missing here/),
       await board.innerText(),
     );
+    // pressing "All" draws the board again with nothing new: the button is still the one that a finger may be on
+    const stays = await p.evaluate(() => {
+      const pill = () => document.querySelector('.crimekinds button'),
+        was = [document.querySelector('.crimeboard .err .btn'), pill()];
+      pill().click();
+      return [was[0].isConnected, was[1] !== pill()];
+    });
+    check('a button stays while nothing about it changes', stays[0] && stays[1], stays);
     half = 200;
-    await board.getByRole('button', { name: 'Try again: torn office' }).click();
+    await board.getByRole('button', { name: /^Try again: .*torn office/ }).click();
     check(
       'and can be asked for again',
       (await t.until(() => !/did not arrive/.test(document.querySelector('.crimeboard').innerText))) &&
@@ -2226,7 +2257,7 @@ const jobs = [
     ]);
     check('it fits a narrow phone', wide[0] <= wide[1] && wide[2] <= 1, wide);
     const small = await p.evaluate(() =>
-      [...document.querySelectorAll('.crimeboard button, .crimeboard select, .crimeboard input')]
+      [...document.querySelectorAll('.crimeboard button, .crimeboard select, .crimeboard input, .board [role=tab]')]
         .map(b => [b.innerText || b.ariaLabel, b.getBoundingClientRect()])
         .filter(([, r]) => r.width && (r.width < 32 || r.height < 39.5))
         .map(([n]) => n),
@@ -2237,7 +2268,11 @@ const jobs = [
         m = document.querySelector('.mobtabs').getBoundingClientRect();
       return b.bottom - m.top;
     };
-    check('the board ends above the tabs and scrolls inside', await t.until(`(${low})() <= 1`), await p.evaluate(low));
+    check(
+      'the board ends above the tabs and scrolls inside',
+      await until(async () => (await p.evaluate(low)) <= 1),
+      await p.evaluate(low),
+    );
     await board.getByRole('region', { name: 'Reported crimes', exact: true }).locator('.item').first().tap();
     check(
       'a report opens as a small card over the map',

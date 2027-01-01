@@ -344,6 +344,7 @@ export default {
         r,
         view: r * 2.9,
         parent: 'earth',
+        lost: 'The orbits of satellites are only known for a few weeks.',
         colour: kind[3],
         i,
         model,

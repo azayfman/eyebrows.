@@ -372,7 +372,7 @@
 .ubody .tabs {
   margin: 8px -10px 2px;
 }
-.ubody h4 {
+.ubody h3 {
   font: 600 13px/1.2 var(--head);
   letter-spacing: 0.05em;
   color: var(--faint);
@@ -766,8 +766,12 @@
   .uhud .wideonly {
     display: none;
   }
+  /* the universe's own button here, which also works where a phone does not let a page fill the screen */
   .ufull {
     display: inline-flex;
+  }
+  .astro.whole .viewtabs .fullb {
+    display: none;
   }
   /* pictures instead of words */
   .uhud .ubtn {

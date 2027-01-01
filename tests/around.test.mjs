@@ -202,6 +202,78 @@ for (const [on, opts] of [
     .click();
   c = await until(q, c => c.title && c.on.includes('nofly'));
   check('a list opens on the map at the place, with its layer switched on', /^41\.88/.test(c.title) && c.on.includes('nofly'), c);
+  const seen = await q.evaluate(async () => {
+    const { map } = (await import(new URL('js/map/map.js', document.baseURI))).worldView();
+    if (map.isMoving()) await map.once('moveend');
+    const at = map.getCenter();
+    return [map.getZoom(), at.lat, at.lng];
+  });
+  check(
+    'and the map that was built just now shows that place, not the whole globe',
+    seen[0] > 6 && Math.abs(seen[1] - 41.88) < 1 && Math.abs(seen[2] + 87.63) < 1,
+    seen,
+  );
+
+  /* ---- what is right here, and what is on the other side of the earth ---- */
+  const odd = await q.evaluate(async () => {
+    const { gap } = await import(new URL('js/inv/around.js', document.baseURI)),
+      area = (...rings) => ({ type: 'Polygon', coordinates: rings }),
+      box = (w, s, e, n) => [[w, s], [e, s], [e, n], [w, n], [w, s]], // prettier-ignore
+      AREAS = {
+        // as the US weather service draws the sea around the western Aleutians
+        'over the date line': area([[-176, 50], [178, 50], [178, 53], [-176, 53], [-176, 50]]), // prettier-ignore
+        Arizona: area(box(-112, 33, -110, 35)),
+        'with a hole': area(box(0, 0, 10, 10), box(4, 4, 6, 6)),
+        Antarctica: area([[-180, -70], [-90, -72], [0, -69], [90, -66], [180, -70], [180, -90], [-180, -90], [-180, -70]]), // prettier-ignore
+        'around the north pole': area([[0, 80], [90, 80], [180, 80], [-90, 80], [0, 80]]), // prettier-ignore
+        'the whole earth': area(box(-180, -90, 180, 90)),
+      },
+      PLACES = {
+        London: [51.5, -0.13],
+        Berlin: [52.5, 13.4],
+        Oslo: [59.9, 10.7],
+        Kabul: [34.5, 69.2],
+        Tashkent: [41.3, 69.2],
+        Adak: [51.9, -176.6],
+        'Buldir Island': [52.35, 178.9], // on the other side of the date line
+        Phoenix: [34, -111],
+        'in the hole': [5, 5],
+        'next to it': [2, 2],
+        'South Pole Station': [-89, 30],
+        'on the ice': [85, 30],
+      },
+      out = {};
+    for (const [a, g] of Object.entries(AREAS))
+      out[a] = Object.entries(PLACES)
+        .filter(([, at]) => gap(g, ...at) === 0)
+        .map(x => x[0])
+        .join();
+    return out;
+  });
+  check(
+    'only what lies in an area is “right here”, also when the area is over the date line or around a pole',
+    odd['over the date line'] === 'Adak,Buldir Island' &&
+      odd.Arizona === 'Phoenix' &&
+      odd['with a hole'] === 'next to it' &&
+      odd.Antarctica === 'South Pole Station' &&
+      odd['around the north pole'] === 'on the ice' &&
+      odd['the whole earth'].split(',').length === 12,
+    odd,
+  );
+
+  /* ---- what the nearest ones say when they go into a case ---- */
+  const kept = await q.evaluate(async () => {
+    const { look, found } = await import(new URL('js/inv/around.js', document.baseURI)),
+      r = await look({ name: 'Here', lat: 41.88, lon: -87.63 }, { ids: ['nofly'] });
+    return (await found(r, () => 3)).items;
+  });
+  check(
+    'the time of a no-fly zone goes into the case in words, and in world time',
+    kept.length === 1 &&
+      /^20\d\d-\d\d-\d\d(?: \d\d:\d\d UTC)? to 20\d\d-/.test(kept[0].facts.Time) &&
+      !/object|<div/.test(JSON.stringify(kept)),
+    kept,
+  );
   await ctx.close();
 }
 await br.close();

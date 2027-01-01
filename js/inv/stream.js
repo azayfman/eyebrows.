@@ -29,19 +29,51 @@ const linkOf = u => {
     return '';
   }
 };
+/* The same thing has one number on several sites: an earthquake is /eventpage/aka2027aajmlp on one and /quakes/aka2027aajmlp on another. */
+const numberOf = l => /\/(?=[a-z]*\d)(?=\d*[a-z])([a-z\d]{10,})(?=\/|\?|$)/i.exec(l)?.[1].toLowerCase();
+/** The addresses a post names in its text, as linkOf() writes them. */
+const inText = r => [
+  ...new Set([...(r.links || []), ...(String(r.text || r.t || '').match(/https?:\/\/[^\s<>"“”]+/g) || [])].map(u => linkOf(u.replace(/[.,;:!?)\]…]+$/, '')))),
+].filter(Boolean); // prettier-ignore
 /** One row for everything that says the same or points to the same page: [{ ...first, same: [the others] }], in the given order. */
 export function folded(rows) {
-  const by = new Map(),
-    out = [];
+  // what an account writes under everything it posts, such as the map of its robot, says nothing about one post
+  const under = new Map(),
+    named = new Map(
+      rows.map(r => {
+        const l = inText(r),
+          main = linkOf(r.link);
+        for (const a of l) {
+          const k = `${r.site || ''} ${r.who || r.s || ''} ${a}`;
+          (under.get(k) || under.set(k, new Set()).get(k)).add(bare(r.text || r.t));
+        }
+        return [r, [main, ...l.filter(a => a !== main)]];
+      }),
+    ),
+    own = (r, a) => under.get(`${r.site || ''} ${r.who || r.s || ''} ${a}`)?.size > 1,
+    by = new Map(), // text, address or number -> row
+    out = new Set();
   for (const r of rows) {
     const text = bare(r.text || r.t),
-      keys = [text.length > 11 && 't' + text, linkOf(r.link) && 'l' + linkOf(r.link)].filter(Boolean);
-    let x = keys.map(k => by.get(k)).find(Boolean);
-    if (x) x.same.push(r);
-    else out.push((x = { ...r, same: [] }));
+      [main, ...rest] = named.get(r),
+      // a list of many things is none of them
+      links = [main, ...(rest.length < 3 ? rest.filter(a => !own(r, a)) : [])].filter(Boolean),
+      keys = [...(text.length > 11 ? ['t' + text] : []), ...links.map(a => 'l' + a), ...links.map(numberOf).filter(Boolean).map(n => 'n' + n)], // prettier-ignore
+      found = [...new Set(keys.map(k => by.get(k)).filter(Boolean))];
+    let x = found[0];
+    if (!x) out.add((x = { ...r, same: [] }));
+    else {
+      x.same.push(r);
+      // this one has the text of one row and the address of another: they are about the same
+      for (const y of found.slice(1)) {
+        x.same.push(y, ...y.same);
+        out.delete(y);
+        for (const [k, z] of by) if (z === y) by.set(k, x);
+      }
+    }
     for (const k of keys) if (!by.has(k)) by.set(k, x);
   }
-  return out;
+  return [...out];
 }
 const nameOf = r => `${r.site || r.src}|${r.who}`;
 /**

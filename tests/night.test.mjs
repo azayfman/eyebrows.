@@ -396,8 +396,81 @@ async function solar() {
   check('no page errors on the phone', !errs.length, errs);
   await ctx.close();
 }
+/** The Milky Way, the face of the Moon and the planets, on a summer night. */
+async function look() {
+  const ctx = await context(br, { clock: '2026-08-20T22:00:00Z', timezoneId: 'UTC' });
+  await ctx.addInitScript(() => localStorage.setItem('hb.home', '{"name":"Madrid","lat":40.4,"lon":-3.7}'));
+  const { p, errs } = await open(ctx, site.base, '#/astro/sky'),
+    there = part =>
+      p.waitForFunction(async k => (await import(new URL('js/astro/night.js', document.baseURI).href)).painted()[k], part, {
+        timeout: 8000 * SLOW,
+      }),
+    /** Mean light of the left and of the right half of the sky above the ground. */
+    light = () =>
+      p.evaluate(() => {
+        const c = [...document.querySelectorAll('.stage canvas')].find(c => c.names),
+          g = c.getContext('2d'),
+          half = x => {
+            const a = g.getImageData(x, c.height * 0.1, c.width / 3, c.height * 0.5).data;
+            let s = 0;
+            for (let i = 0; i < a.length; i += 4) s += a[i] + a[i + 1] + a[i + 2];
+            return s / (a.length / 4);
+          };
+        return { left: half(0), right: half(Math.floor((c.width * 2) / 3) - 1) };
+      }),
+    frames = () => p.evaluate(() => +[...document.querySelectorAll('.stage canvas')].find(c => c.names).dataset.frames);
+  await drawn(p, 'Altair');
+  await there('band');
+  await there('moon');
+  check(
+    'the famous star clusters have their names in the wide view',
+    (await names(p)).includes('Butterfly Cluster'),
+    await names(p),
+  );
+  const on = await light(),
+    n = await frames();
+  await p.click('label:has-text("Milky Way")');
+  await p.waitForFunction(n => +[...document.querySelectorAll('.stage canvas')].find(c => c.names).dataset.frames > n, n);
+  const off = await light();
+  check('the Milky Way shines on the right, where Sagittarius is, and can be switched off', on.right > off.right * 1.15, [
+    on,
+    off,
+  ]);
+  await p.click('label:has-text("Milky Way")');
+  // the Moon in the middle of the picture, close up: the lit side is on the right, and it has dark seas
+  await p.locator('.picklist .item', { hasText: 'Moon' }).first().click();
+  for (let i = 0; i < 12; i++) await p.click('[aria-label="Closer"]');
+  await shows(p, '.chosen', /Moon/);
+  const face = await p.evaluate(async () => {
+    await new Promise(r => setTimeout(r, 300));
+    const c = [...document.querySelectorAll('.stage canvas')].find(c => c.names),
+      g = c.getContext('2d'),
+      row = [],
+      r = 0.13 * Math.min(c.width, c.height); // half of the Moon, as the picture shows two degrees now
+    for (let x = -8; x <= 8; x++) {
+      const a = g.getImageData(c.width / 2 + (x / 10) * r, c.height / 2, 1, 1).data;
+      row.push(Math.round((a[0] + a[1] + a[2]) / 3));
+    }
+    return row;
+  });
+  check(
+    'the Moon is lit from the side where the Sun went down',
+    Math.min(...face.slice(11)) > 60 && Math.max(...face.slice(0, 5)) < 40,
+    face,
+  );
+  check('and has dark seas', Math.min(...face.slice(11)) < 0.8 * Math.max(...face.slice(11)), face);
+  await tab(p, 'Planets');
+  await p.locator('.picklist .item', { hasText: 'Venus' }).first().click();
+  check(
+    'Venus says how bright it is',
+    /Magnitude −4\.\d, brighter than every star/.test(await fact(p, 'Brightness')),
+    await text(p, '.chosen'),
+  );
+  check('no page errors with the Milky Way', !errs.length, errs);
+  await ctx.close();
+}
 try {
-  await Promise.all([sky(), solar()]);
+  await Promise.all([sky(), solar(), look()]);
 } catch (e) {
   check('the test ran to its end', false, e.stack);
 }

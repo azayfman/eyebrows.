@@ -25,7 +25,7 @@ import { keyOf, onOwnClock, readDate } from './kinds.js';
 import { evidenceOf } from './evidence.js';
 import { brief, briefCut } from './questions.js';
 import { events } from './timeline.js';
-import { caseList } from './caselist.js';
+import { anew, caseList } from './caselist.js';
 import { showCase } from './onmap.js';
 import { PARTS, pictures, report, reportPage } from './report.js';
 import { check, checksFor, isChecking, EVERY } from './watch.js';
@@ -165,7 +165,7 @@ export function caseTab() {
             ),
         );
     const watchB = h('div'),
-      drawWatch = () => watchB.contains(document.activeElement) || set(watchB, watched());
+      drawWatch = () => anew(watchB, () => set(watchB, watched()));
     drawCount();
     drawWatch();
     live = [name.fresh, aim.fresh, sum.fresh, grp.fresh, drawCount, drawWatch, () => (st.value = c.status)];
@@ -429,7 +429,7 @@ export function caseTab() {
       list();
     };
     list();
-    live = [() => tb.contains(document.activeElement) || list()];
+    live = [() => anew(tb, list)];
     return h(
       'div',
       { class: 'cols2', style: { alignItems: 'start' } },

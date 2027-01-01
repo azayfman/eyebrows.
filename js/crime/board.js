@@ -175,6 +175,18 @@ async function ring(ctx) {
 
 /* ---- what both lists are made of ---- */
 const say = text => text && h('p', { class: 'note' }, text);
+/*
+ * Like set(), but leaves everything alone when it would look the same. The board is drawn with every answer that comes in, and a button
+ * that is made anew under a finger loses the press. about: what the buttons act on; with other things they are made anew all the same.
+ */
+const acts = new WeakMap();
+function renew(box, about, ...kids) {
+  const next = h('div', kids),
+    was = acts.get(box);
+  acts.set(box, about);
+  if (was?.length === about.length && about.every((x, i) => x === was[i]) && box.innerHTML === next.innerHTML) return;
+  box.replaceChildren(...next.childNodes);
+}
 /** One line. ring: a call. says: what stands under the title. near: the name of the place it was looked for around. */
 const line = (r, { ring, color, says, open, near }) =>
   h(
@@ -537,8 +549,9 @@ export function near(ctx, wish) {
           ];
     const text = h('p', l).textContent;
     if (text !== head.textContent) set(head, l);
-    set(
+    renew(
       words,
+      [now.at, ...now.parts],
       bare && nobody(),
       trouble(now.parts, again),
       say(oldCopies(now.parts)),
@@ -588,21 +601,23 @@ export function near(ctx, wish) {
   }
   /*
    * How many calls there were. Lists that know only of wildfires or crashes are called what they are: when they have nothing, that does not
-   * mean that nobody has called for help.
+   * mean that nobody has called for help. Lists that are asked about a larger circle get a sentence of their own, or their circle would
+   * seem to hold for all.
    */
-  function rung(heard, ringing, place, short) {
-    const only = !heard.some(p => isFull(p.s)),
-      n = ringing.length,
-      reach = top(heard, p => reachOf(p.s));
+  const rung = (heard, ringing, place, short) =>
+    [...new Set(heard.map(p => reachOf(p.s)))]
+      .sort((a, b) => a - b)
+      .map(reach => {
+        const l = heard.filter(p => reachOf(p.s) === reach);
+        return within(reach, l, ringing.filter(r => l.some(p => p.s === r.s)).length, place, short);
+      });
+  function within(reach, heard, n, place, short) {
+    const only = !heard.some(p => isFull(p.s));
     return [
       n ? h('b', plural(n, only ? 'report' : 'emergency call')) : only ? 'Nothing' : 'No emergency calls',
       only && ` about ${abouts(heard)}`,
       ` in the last ${top(heard, p => hoursOf(p.s))} hours`,
-      heard.some(p => reachOf(p.s) > now.km)
-        ? ` within ${round(reach)}. `
-        : short
-          ? '. '
-          : ` ${place}${n ? '' : ` in what ${names(heard)} published`}. `,
+      reach > now.km ? ` within ${round(reach)}. ` : short ? '. ' : ` ${place}${n ? '' : ` in what ${names(heard)} published`}. `,
     ];
   }
   /* A call is not a crime, so the two are not counted under the wrong name. */
@@ -1044,8 +1059,9 @@ export function happening(ctx) {
         draw();
       },
     );
-    set(
+    renew(
       words,
+      parts,
       trouble(parts, askAgain, p => p.s.area),
     );
     set(
@@ -1059,8 +1075,9 @@ export function happening(ctx) {
       say(oldCopies(parts)),
     );
     drawRows(rows);
-    set(
+    renew(
       from,
+      parts,
       h('h3', 'Who publishes this'),
       h(
         'ul',

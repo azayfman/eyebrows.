@@ -8,6 +8,7 @@
 //  4. Deploy. Then paste the worker's address (https://....workers.dev) into Highbrow > Settings > Relay and press "Test".
 //  5. Recommended: in the worker's Settings > Variables, add a secret named RELAY_KEY with a long password, and enter the same
 //     password in Highbrow. Without it, anyone who learns the address can use up your free allowance with a small script.
+//     "Test the relay" in Settings says whether a password is set.
 
 const ALLOW_ORIGIN = ['https://YOUR-NAME.github.io', 'http://localhost:8123'];
 const ALLOW = {
@@ -21,6 +22,7 @@ const ALLOW = {
 };
 const MAX = 8e6; // bytes
 const PER_MINUTE = 60; // requests from one visitor
+const WRONG = 10; // wrong passwords from one visitor in a minute; then none is looked at any more until the minute is over
 // what a source says about its allowance, so that Highbrow can show how much is left today
 const TOLD = ['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'];
 
@@ -32,16 +34,32 @@ const originOf = a => {
     return '';
   }
 };
-// A simple count in memory. Cloudflare may run several copies, so this slows a flood down rather than stopping it: use RELAY_KEY too.
-const seen = new Map();
-function tooMany(who, now = Date.now()) {
-  if (seen.size > 5000) seen.clear();
-  const s = seen.get(who);
+/* One visitor. Somebody with an IPv6 line can use any of billions of addresses with the same first half, so only that half counts. */
+const visitor = req => {
+  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+  if (!ip.includes(':')) return ip;
+  const [a, b] = ip.split('::'),
+    from = a.split(':').filter(Boolean),
+    to = b ? b.split(':') : [],
+    all = b == null ? from : [...from, ...Array(Math.max(0, 8 - from.length - to.length)).fill('0'), ...to];
+  return all
+    .slice(0, 4)
+    .map(x => parseInt(x, 16).toString(16))
+    .join(':');
+};
+// Simple counts in memory. Cloudflare may run several copies, so this slows a flood down rather than stopping it: use RELAY_KEY too.
+const asked = new Map(),
+  guessed = new Map();
+/** How often this visitor is in the list within the running minute. add: counts this time too. */
+function times(list, who, add, now = Date.now()) {
+  let s = list.get(who);
   if (!s || now - s.t > 60000) {
-    seen.set(who, { t: now, n: 1 });
-    return false;
+    if (!add) return 0;
+    if (list.size > 5000) for (const [k, v] of list) if (now - v.t > 60000 || list.size > 5000) list.delete(k); // the oldest first
+    list.delete(who);
+    list.set(who, (s = { t: now, n: 0 }));
   }
-  return ++s.n > PER_MINUTE;
+  return add ? ++s.n : s.n;
 }
 const same = (a, b) => {
   // takes as long for a near miss as for a wild guess
@@ -98,13 +116,21 @@ export default {
         `it does not answer ${origin || 'requests without a site'}. Add that address to ALLOW_ORIGIN in the worker.`,
       );
     if (req.method !== 'GET') return no(405, 'only reading is allowed.');
-    if (env.RELAY_KEY && !same(req.headers.get('X-Relay-Key') || '', env.RELAY_KEY))
-      return no(401, 'the relay password is missing or wrong. Enter it in Settings.');
-    if (tooMany(req.headers.get('CF-Connecting-IP') || 'unknown')) return no(429, 'too many requests, wait a minute.');
+    const who = visitor(req);
+    if (env.RELAY_KEY) {
+      const key = req.headers.get('X-Relay-Key') || '';
+      // after too many wrong ones not even the right one is taken, or guessing could go on
+      if (times(guessed, who) >= WRONG) return no(429, 'too many wrong passwords, wait a minute.');
+      if (!same(key, env.RELAY_KEY)) {
+        if (key) times(guessed, who, true); // none at all is no guess
+        return no(401, 'the relay password is missing or wrong. Enter it in Settings.');
+      }
+    }
+    if (times(asked, who, true) > PER_MINUTE) return no(429, 'too many requests, wait a minute.');
     const ask = new URL(req.url).searchParams;
     if (ask.has('ping'))
-      return new Response(JSON.stringify({ ok: true, knows: Object.keys(ALLOW) }), {
-        headers: { ...head, 'Content-Type': 'application/json' },
+      return new Response(JSON.stringify({ ok: true, password: !!env.RELAY_KEY, knows: Object.keys(ALLOW) }), {
+        headers: { ...head, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
       });
     let u;
     try {
@@ -124,7 +150,8 @@ export default {
       // redirects are not followed, so an allowed host cannot send the relay elsewhere
       const r = await fetch(u, {
         redirect: 'manual',
-        headers: { 'User-Agent': 'public-data-relay/1.0', Accept: 'application/json' },
+        // anything will do as well: the Highway Patrol has only XML, and answers 406 to who wants nothing but JSON
+        headers: { 'User-Agent': 'public-data-relay/1.0', Accept: 'application/json, */*;q=0.5' },
         cf: { cacheTtlByStatus: { '200-299': 15, '300-599': 0 }, cacheEverything: true },
         signal: AbortSignal.timeout(45000),
       });

@@ -1,7 +1,7 @@
 // The search at the top: one box for places, screens, map layers, things in the Universe and lookups. While somebody types, nothing
 // is sent anywhere: everything comes from lists that belong to the app. Only "Go" and the last lines of the list ask outside.
 import { h, set, fold, spinner, toast, debounce, plural } from './core/dom.js';
-import { findPlaces, localPlaces, notAName, parseCoords } from './core/geo.js';
+import { ASKED, findPlaces, localPlaces, notAName, parseCoords } from './core/geo.js';
 import { snap } from './core/net.js';
 import { BOARDTABS, LAYERNAMES, SCREENS, SETTINGS, UNNAMED } from './find-names.js';
 import { GROUPS, MEASURES, MODULES } from './map/layers.js';
@@ -419,11 +419,7 @@ export function finder(form, input, box, open) {
               'button',
               { type: 'button', onclick: () => enter(true) },
               'Streets, buildings and small places',
-              h(
-                'span',
-                { class: 'fine' },
-                '  Asks OpenStreetMap: your words go to photon.komoot.io or nominatim.openstreetmap.org',
-              ),
+              h('span', { class: 'fine' }, `  Your words go to ${ASKED}`),
             ),
           row({ name: 'Stars, galaxies, asteroids and more', sub: 'In the search of the Universe', pick: () => go.sky(q.text) }),
         ]),
@@ -465,14 +461,14 @@ export function finder(form, input, box, open) {
       if (meant && !meant.small) return take(meant);
     }
     // a small town that the list knows may share its name with a better known place, which OpenStreetMap can tell
-    const found = await findPlaces(text, meant ? {} : { n: 0 }).catch(() => Object.assign([], { silent: true })),
-      had = new Set(l.find(g => g.id === 'places')?.rows.map(p => p.name + p.sub)),
+    const found = await findPlaces(text, { ask: true, n: 8 }).catch(() => Object.assign([], { silent: true })),
+      had = new Set((await localPlaces(text, 8).catch(() => [])).map(p => p.name + p.sub)),
       more = found
         .filter(p => !had.has(p.name + p.sub))
-        .map(p => ({ ...p, others: found.filter(o => o !== p && fold(o.name) === fold(p.name)) }))
-        .map((p, i) => ({
+        .map(p => ({
           ...p,
-          score: meant && !i && p === found[0] ? 5 : Math.max(2.5, fits(q, p.name)),
+          others: found.filter(o => o !== p && fold(o.name) === fold(p.name)),
+          score: meant && p === found[0] ? 5 : Math.max(2.5, fits(q, p.name)), // the better known one of the name first
           sure: false,
           pick: () => go.place(p),
         }));

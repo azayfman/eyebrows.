@@ -274,16 +274,8 @@ async function camerasHere(b, signal) {
       return pieces.get(k);
     }),
   );
-  return {
-    ...devicePoints(
-      l.flat().filter(x => x.lat >= b[0] && x.lat <= b[2] && x.lon >= b[1] && x.lon <= b[3]),
-      fromSnap(s),
-    ),
-    get(i) {
-      return copied(s)(this.rows[i]);
-    },
-    box: b,
-  };
+  const here = l.flat().filter(x => x.lat >= b[0] && x.lat <= b[2] && x.lon >= b[1] && x.lon <= b[3]);
+  return { ...devicePoints(here, fromSnap(s)), get: i => copied(s)(here[i]), box: b };
 }
 /* One of the two lists of devices for the whole world. */
 const deviceList = async k => {
@@ -1473,7 +1465,7 @@ export const GROUPS = [
       ['bwc', 'Body cameras', '#7fdbca'],
       ['gun', 'Gunshot detection', '#b98063'],
       ['rtcc', 'Real-time crime centers', '#ff5874'],
-      ['fusionc', 'Fusion centers', '#ffffcc'],
+      ['fusionc', 'Police fusion centers', '#ffffcc'],
       ['reg', 'Private camera sign-ups', '#3ddc5a'],
       ['predict', 'Predictive policing', '#bd75ae'],
       ['video', 'Video analysis software', '#9eaf5a'],

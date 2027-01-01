@@ -5,7 +5,7 @@
 // each with its own thickness, and a ray is followed through it. Generated stars (look/swarm.js) stand in it wherever one goes. On the way from one to the other the volume is corrected in every
 // direction from the Sun so that it looks exactly like the photograph there; the correction fades as one gets further away.
 import { JOINED, RAY, fog, noiseBox, paint, picture, split } from '../look/cloud.js';
-import { PARTS, linesOf } from '../look/parts.js';
+import { FACTS, PARTS, linesOf } from '../look/parts.js';
 import { strokes } from '../look/stroke.js';
 import { swarm } from '../look/swarm.js';
 import { CENTRE, PC, fromGal, place, toGal } from '../space.js';
@@ -486,6 +486,7 @@ export default {
           up: item.up,
           colour: '#d8c8ff',
           text,
+          facts: FACTS[id],
           // it has no edge that one could see: it keeps its outline and its name while it is chosen
           area: lines ? 'line' : 'ball',
           get lines() {

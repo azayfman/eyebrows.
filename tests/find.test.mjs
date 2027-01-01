@@ -42,6 +42,14 @@ const asked = [],
         properties: { name, state, country, countrycode, type: 'city' },
       });
       // one small town that is the best known place of its name, and one that is not
+      if (/Norfolk/.test(u))
+        return {
+          features: [
+            at('Norfolk', 'England', 'United Kingdom', 'GB', 52.67, 0.95),
+            at('Norfolk', 'Virginia', 'United States', 'US', 36.85, -76.29),
+            at('Norfolk', 'New York', 'United States', 'US', 44.8, -74.99),
+          ],
+        };
       if (/Kalispell/.test(u)) return { features: [at('Kalispell', 'Montana', 'United States', 'US', 48.197, -114.316)] };
       if (/Olympia/.test(u))
         return {
@@ -182,7 +190,7 @@ for (const [on, opts] of [
       .then(t => /Ontario\s+California, United States/.test(t)),
     await p.locator('.side.r').innerText(),
   );
-  await p.evaluate(() => [...document.querySelectorAll('.side.r button')].find(b => b.textContent === 'Deselect').click());
+  await p.evaluate(() => [...document.querySelectorAll('.side.r button')].find(b => b.textContent === 'Close').click());
   await to(
     'Bali',
     '',
@@ -200,6 +208,18 @@ for (const [on, opts] of [
       return /^Olympia\s*Western Greece, Greece/.test(b[0]) && /^Olympia\s*Washington, United States/.test(b[1]);
     },
     'a small town of the list that shares its name with a better known place is not taken for it',
+  );
+  await to(
+    'Norfolk',
+    '',
+    () => {
+      const b = [...document.querySelectorAll('.goto.top .sugg:not([hidden]) button')].map(x => x.textContent),
+        of = t => b.filter(x => x.startsWith('Norfolk') && x.includes(t)).length;
+      return (
+        /^Norfolk\s*County, United Kingdom/.test(b[0]) && of('Virginia') === 1 && of('New York') === 1 && of('Kingdom') === 1
+      );
+    },
+    'with Norfolk it asks which one, each of them once',
   );
   await to(
     'Kalispell',

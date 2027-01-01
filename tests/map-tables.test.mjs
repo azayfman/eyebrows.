@@ -66,6 +66,7 @@ const jobs = [
     const { ctx, p, errs, board } = await start('#/map/government', contracts, phone);
     await p.locator('.mobtabs button', { hasText: 'Board' }).click();
     await until(p, () => document.querySelectorAll('.board tbody tr').length === 2);
+    await until(p, () => !document.querySelector('.board').getAnimations().length); // it slides up
     const look = await p.evaluate(() => {
       const b = document.querySelector('.board').getBoundingClientRect(),
         m = document.querySelector('.mapview').getBoundingClientRect(),

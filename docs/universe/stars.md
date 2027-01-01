@@ -36,7 +36,13 @@ node scripts/universe/stars.mjs <folder> figures                           # onl
 
 The Gaia archive gives 50,000 rows in one answer and cuts off the rest without a word, so the script asks for narrow ranges of brightness and halves a range whose answer is full. When the archive is busy it answers 503; then the script waits and asks again.
 
-`stars-text.mjs` (single stars), `stars-clusters.mjs` and `stars-figures.mjs` hold everything that was written by hand.
+`stars-text.mjs` (single stars), `stars-clusters.mjs` and `stars-figures.mjs` hold everything that was written by hand:
+
+- **English names of the constellations** (`ENGLISH` in `stars-figures.mjs`): the list that the lines come from calls the Great Bear "Big Dipper" and two others both "Compass". A name behind a `|` is for the search only.
+- **Names of clusters**: a Caldwell number is never in front, it is hardly used. Old links with such a name still work.
+- **Numbers in texts** (stars of a cluster, planets of a star, light) must fit the facts; the tests compare them.
+- **Planets of a star** are counted from the table of the NASA archive, star by star. Where two stars of a pair have planets of their own, the second one is a star of its own (`PAIRS`: HD 41004 B, HD 133131 B). Pulsars with planets are not in these files, they are in the list of pulsars.
+- **`EXTRA` and `LATE`**: stars that are missing in the sample of Gaia but are known for something. When such a star also stands in the published Gaia files, its number goes into `LATE`, and `stars-index.json` says with `out` ([cube, which star of it]) that it is skipped there. So the large files need not change.
 
 ## Files
 
@@ -44,7 +50,7 @@ Numbers lie in planes: first the lowest byte of every number, then the second on
 
 - `core/stars-hip.bin.gz`: how many (32 bits), then for all stars x, y, z (32-bit floats, parsecs from the Sun, axes of `space.js`; first all x), brightness × 100 (16 bits), temperature in K (16 bits), step to the next Hipparcos number (16 bits).
 - `core/stars-names.json.gz`: `names` [HIP, name, other names, type]; `more` [id, name, other names, x, y, z, brightness, temperature, type]; `facts` id → [size, mass, age in billions of years, temperature, planets, stars in the system]; `notes` id → [text, how notable, { kind, flat, days, axis }]; `pairs`: companions beside well-known stars.
-- `core/stars-index.json`: `files` [level, stars] and `cubes` [level, file, first star, how many, corner x, y, z, side, absolute brightness of the brightest].
+- `core/stars-index.json`: `files` [level, stars] and `cubes` [level, file, first star, how many, corner x, y, z, side, absolute brightness of the brightest], `out` [cube, which star] for those that are drawn from `stars-names.json.gz` instead.
 - `stars/stars/<n>.bin.gz`: x, y, z as shares of the cube (16 bits each), absolute brightness as (M + 11) × 8 and temperature as log2(T / 1000) × 43 (one byte each). The stars of a cube are sorted by absolute brightness, so the graphics chip gets only the first ones of it: those that can be seen from here.
 - `stars/ids/<n>.bin.gz`: their numbers in the Gaia catalogue, loaded only when somebody asks for the facts of one.
 - `core/stars-figures.json.gz`: for each constellation its names, text, lines (Hipparcos numbers), `bright` (its own brightest star), `foreign` (stars on its lines that belong to a neighbour), borders (right ascension and declination of 2000), area and the declinations it reaches.
@@ -53,6 +59,8 @@ Numbers lie in planes: first the lowest byte of every number, then the second on
 The three levels of detail load 0.18, 0.85 and 3.4 million Gaia stars: one, two or three thirds of the list of files.
 
 ## How it is drawn
+
+The lines of the constellations belong to our sky. They fade between 0.5 and 1.6 parsecs from the Sun (`FADE` in `constellations.js`): from other suns they would only be a web across the picture.
 
 `look/starfield.js` holds sets of stars (the catalogues, the clusters, what the Milky Way part generates). Far sets are drawn from the packed numbers. The up to 1,500 stars around the camera are drawn from exact numbers, which is needed because a 32-bit float cannot hold a place inside another star system. The five brightest of them get a body from `look/star.js`, which fades in as its point fades out, with the same light. `LAMP` and `SPOT` in `glsl.js` turn a magnitude into the size and light of a point; everything that is a point uses them.
 

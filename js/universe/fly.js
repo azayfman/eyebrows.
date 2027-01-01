@@ -161,8 +161,25 @@ export function makeFly(U) {
     return { item, at, c, D, r, gap: solid(item) ? D - r : Math.max(D - r, 0) + Math.min(D, r) * 0.4 };
   }
   const reach = item => 25 * Math.max(U.viewing(item), item.r || 0, 1e-3);
+  /** What one follows has no place any more, because time ran on: one stays with what it went around and is told why. */
+  function alone(f) {
+    const { item, a, p, d } = ride,
+      here = { a, p },
+      near = x => solid(x) && x.r > 20 * item.r && x.at(d) && length(between(here, x.at(d))) < reach(x),
+      host = [item.parent && U.items.find(item.parent), f.room.item].find(x => x && x !== item && near(x));
+    ride = null;
+    if (host) board(host, { d }, true);
+    if (!trip) {
+      U.say(
+        `${item.lost || `Nobody knows where ${the(item.name)} is on this date.`}${host ? ` You are beside ${the(host.name)} now.` : ''}`,
+      );
+      // and far enough away from it to see what it is
+      if (host && (!U.chosen || U.chosen === item)) queueMicrotask(() => active && !trip && F.to(host));
+    }
+  }
   /** Stays beside something that moves. Beside a satellite or a low moon the ground stays below. */
   function carry(f) {
+    if (ride && !ride.item.at(f.d)) alone(f);
     if (ride) {
       const pl = ride.item.at(f.d);
       if (!pl) ride = null;
@@ -638,7 +655,10 @@ export function makeFly(U) {
       t.coast = t.coast.map(v => (Math.abs(v * k) > 1e-6 ? v * k : 0));
     }
     t.t += f.dt;
-    if (t.item && !t.item.at(f.d)) return finish(false);
+    if (t.item && !t.item.at(f.d)) {
+      U.say(t.item.lost || `Nobody knows where ${the(t.item.name)} is on this date.`);
+      return finish(false);
+    }
     const T = t.route.T,
       g = t.route.at(t.t, f.d),
       was = t.now;

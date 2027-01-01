@@ -48,6 +48,30 @@ const many = (p, k = 21) =>
     k,
   );
 const jobs = [
+  /* the same, faster than the screen can show them: nobody is stopped halfway */
+  async () => {
+    const { ctx, p } = await start();
+    await G(p, async G => {
+      const m = G.add('org', 'Example Holding AG');
+      G.changed();
+      for (let w = 0, k = 0; w < 6; w++) {
+        for (let i = 0; i < 9; i++, k++) G.connect(m, G.add('person', `Jane Roe ${k}`), 'directed by');
+        G.changed();
+        await new Promise(r => setTimeout(r));
+      }
+    });
+    const close = () =>
+      G(p, G => {
+        const l = G.M.c.nodes;
+        return l.flatMap((a, i) => l.slice(0, i).filter(b => Math.hypot(a.x - b.x, a.y - b.y) < 34)).length;
+      });
+    check(
+      'results that come at once do not lie on each other either',
+      await until(p, async () => !(await close())),
+      await close(),
+    );
+    await ctx.close();
+  },
   /* many results in quick succession, and the picture of them */
   async () => {
     const { ctx, p, errs } = await start({ acceptDownloads: true });

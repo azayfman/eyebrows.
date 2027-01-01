@@ -529,7 +529,7 @@ function build() {
     }
     if (M) l.push({ id: 'choro', name: M.name, color: rampOf(M)[3], on: !!S.measure });
     line.update(l, away && [...away.on, away.measure ? 'choro' : '']);
-    if (offBtn) offBtn.textContent = away ? 'Show again' : 'Turn all off';
+    if (offBtn) offBtn.textContent = away ? 'Show again' : 'Hide all';
   }
   function hideAll() {
     away = { on: [...S.on], measure: S.measure || '' };
@@ -948,7 +948,7 @@ function build() {
         {
           id: 'layers',
           cls: 'fill',
-          actions: (offBtn = btn(away ? 'Show again' : 'Turn all off', () => (away ? bringBack() : hideAll()), 'sm ghost', {
+          actions: (offBtn = btn(away ? 'Show again' : 'Hide all', () => (away ? bringBack() : hideAll()), 'sm ghost', {
             title: 'Every layer and the country colours',
           })),
         },
@@ -956,7 +956,7 @@ function build() {
     );
   }
 
-  /* ---- right: selected, happening now, in this area ---- */
+  /* ---- right: selected, news and alerts, in this area ---- */
   const selB = h('div'),
     feedB = h('div'),
     area = areaPanel(
@@ -974,10 +974,12 @@ function build() {
       showKind,
     );
   const selP = panel('Selected', selB, {
-      actions: btn('Deselect', () => select(null), 'sm ghost', { title: 'Let go of it. Escape does the same.' }),
+      actions: btn('Close', () => select(null), 'sm ghost', {
+        title: 'Closes this and lets go of what was chosen. Escape does the same.',
+      }),
       hide: false,
     }),
-    feedP = panel('Happening now', feedB, { id: 'feed', cls: 'grow2' }),
+    feedP = panel('News and alerts', feedB, { id: 'feed', cls: 'grow2' }),
     areaP = panel('In this area', area.el, { id: 'area' }),
     asideB = h('div'),
     asideP = panel('Reports', asideB, { id: 'aside', cls: 'grow2' }); // a board may put a list of its own here
@@ -1543,7 +1545,7 @@ function build() {
     if ([...S.on].some(id => shown(id)?.type === 'lines')) area.draw();
   });
 
-  /* ---- happening now ---- */
+  /* ---- news and alerts ---- */
   let feedFor, feedKey;
   async function showFeed() {
     const id = S.module;
@@ -1854,6 +1856,9 @@ function build() {
       held = !box.clientWidth;
       if (held) return;
       starting = true;
+      // shown again just now, the map still has the size it had while it was hidden, and would find no way to fit anything in
+      const { clientWidth: w, clientHeight: t } = map.getCanvas();
+      if (w !== box.clientWidth || t !== box.clientHeight) map.resize();
       run();
       starting = false;
       if (!map.isMoving()) trip = null; // it was there already, or the reader asked for less movement

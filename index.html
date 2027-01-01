@@ -2,16 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <!-- Only this site's own code may run. Data may come from any https address, because the list of sources is long and the relay's address is the visitor's own. -->
+    <!-- Only this site's own code may run. Data may come from any https address, because the list of sources is long and the relay's address is the visitor's own. Only YouTube's player is ever shown in a frame. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self' https: blob: data:; frame-src https:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self' https: blob: data:; frame-src https://www.youtube-nocookie.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Highbrow</title>
     <meta name="description" content="A world monitor and investigation desk built on public sources. Runs in the browser." />
     <meta name="theme-color" content="#0b0910" />
     <meta name="referrer" content="no-referrer" />
+    <!-- A tool for one person: search engines leave it out. A link preview still works. -->
+    <meta name="robots" content="noindex, nofollow" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Highbrow" />
     <meta property="og:description" content="A world monitor and investigation desk built on public sources." />
@@ -60,8 +62,10 @@
       <p class="vh" role="status"></p>
     </div>
     <header id="top"></header>
-    <h1 id="where" class="vh">Highbrow</h1>
-    <main id="view" tabindex="-1" aria-labelledby="where"><p class="boot">Loading Highbrow…</p></main>
+    <main aria-labelledby="where">
+      <h1 id="where" class="vh">Highbrow</h1>
+      <div id="view" tabindex="-1" role="group" aria-labelledby="where"><p class="boot">Loading Highbrow…</p></div>
+    </main>
     <div id="toasts" role="status" aria-live="polite" popover="manual"></div>
     <noscript>Highbrow needs JavaScript. Turn it on in the browser's settings and reload the page.</noscript>
     <script src="js/check.js"></script>

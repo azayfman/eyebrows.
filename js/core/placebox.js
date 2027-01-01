@@ -1,6 +1,7 @@
-// A box to type a place in, with suggestions. While typing, nothing is sent anywhere; that only happens after pressing the button.
+// A box to type a place in, with suggestions. While typing, nothing is sent anywhere; that only happens after pressing the button,
+// and the list says so.
 import { h, set, btn, debounce } from './dom.js';
-import { findPlaces, localPlaces } from './geo.js';
+import { ASKED, findPlaces, localPlaces, notAName } from './geo.js';
 
 /**
  * pick(place): called with the chosen place. more(text): further choices for the list, [{ name, sub, pick, sure, last }]; pick then
@@ -9,7 +10,13 @@ import { findPlaces, localPlaces } from './geo.js';
  * Gives the form, with .input on it.
  */
 export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = '', more = () => [] }) {
-  const input = h('input', { type: 'search', placeholder, 'aria-label': label, autocomplete: 'off' }),
+  const input = h('input', {
+      type: 'search',
+      placeholder,
+      'aria-label': label,
+      autocomplete: 'off',
+      title: `What is not in the list of this app goes to ${ASKED} when you press ${go}.`,
+    }),
     box = h('div', { class: 'sugg', hidden: true }),
     also = h('div', { class: 'sugg also', hidden: true });
   let n = 0,
@@ -34,6 +41,16 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
         box,
         l.map(p => line(p, l)),
         (silent || why || !l.length) && h('p', { class: 'note', role: 'status', style: { padding: '6px' } }, none),
+      );
+      box.hidden = false;
+    },
+    /** While somebody types: what the app knows itself, and where the words would go for more. */
+    offer = (q, l) => {
+      if (notAName(q)) return l.length ? list(l) : void (box.hidden = true); // that would go to nobody
+      set(
+        box,
+        l.map(p => line(p, l)),
+        h('p', { class: 'note' }, `${l.length ? 'Something else?' : 'Not in the list of this app.'} ${go} asks ${ASKED}.`),
       );
       box.hidden = false;
     },
@@ -70,7 +87,7 @@ export function placeBox(pick, { label, placeholder = label, go = 'Go', cls = ''
     }
     const others = more(q),
       l = [...others.filter(o => !o.last), ...(await localPlaces(q).catch(() => [])), ...others.filter(o => o.last)];
-    if (me === n) l.length ? list(l) : (box.hidden = true);
+    if (me === n) offer(q, l);
   }, 180);
   input.addEventListener('input', () => {
     done = '';

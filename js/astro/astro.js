@@ -162,7 +162,7 @@ export async function astro() {
     fov: 95,
     // one's own place, or what one looks at on the map, until a place has been chosen here
     place: pref('home', null) || elsewhere() || GREENWICH,
-    sky: { lines: true, names: true, deep: true, comets: true, stations: true, grid: false, ...pref('astro.sky', {}) },
+    sky: { way: true, lines: true, names: true, deep: true, comets: true, stations: true, grid: false, ...pref('astro.sky', {}) },
   };
   if (!LISTS[S.mode]) S.mode = 'solar';
   const pic = view(S, {
@@ -389,7 +389,7 @@ export async function astro() {
     ],
     fullB =
       document.fullscreenEnabled &&
-      btn('Full screen', () => (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen()), 'sm');
+      btn('Full screen', () => (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen()), 'sm fullb');
   if (fullB)
     document.addEventListener('fullscreenchange', () => {
       fullB.textContent = document.fullscreenElement === box ? 'Leave full screen' : 'Full screen';
@@ -840,6 +840,7 @@ export async function astro() {
           'Your place is kept in this browser. Large cities and countries are found in a built-in list. Anything else you type here, small towns too, is sent to photon.komoot.io, or to nominatim.openstreetmap.org if that fails, to look it up.',
         ),
         [
+          ['way', 'Milky Way'],
           ['lines', 'Constellation lines'],
           ['names', 'Names'],
           ['deep', 'Deep-sky objects'],
@@ -1009,6 +1010,7 @@ export async function astro() {
         type === 'planet' && ['Axis leans by', `${x.tilt.toFixed(1)}°${x.tilt > 90 ? ', so it turns backwards' : ''}`],
         x.y && ['Goes round in', x.y < 800 ? x.y.toFixed(0) + ' days' : (x.y / 365.25).toFixed(1) + ' years'],
         x.moons != null && ['Known moons', O.moonCount(x)],
+        type === 'planet' && id !== 'earth' && ['Brightness', O.planetLight(id, d)],
       );
     if (id === 'saturn') {
       const a = E.ringTilt(d);

@@ -95,7 +95,7 @@ function baking(U, material, size, type) {
 
 const VERTEX = /* glsl */ `#include <common>
   #include <logdepthbuf_pars_vertex>
-  uniform vec3 uUp, uE1, uE2, oUp, oE1, oE2; uniform float uAlt, uR, uSink, uPx; uniform samplerCube uMap;
+  uniform vec3 uUp, uE1, uE2, oUp, oE1, oE2; uniform float uAlt, uR, uSink, uPx; uniform vec4 uLong; uniform samplerCube uMap;
   varying vec3 vN, vD;
   void main(){
     float far = position.x, D = 1. + uAlt, b = far * asin(1. / D), s = sin(b), t = asin(min(1., D * s)) - b;
@@ -108,6 +108,7 @@ const VERTEX = /* glsl */ `#include <common>
     float wide = sin(t); if (far > .999) { float out_ = .8 * sqrt(uAlt * (2. + uAlt)) / uPx; down -= out_; wide *= 1. + out_; }
     vec3 v = -uUp * down + (uE1 * e.x + uE2 * e.y) * wide;
     vD = -oUp * down + (oE1 * e.x + oE2 * e.y) * wide;
+    v += uLong.xyz * dot(v, uLong.xyz) * uLong.w; // longer towards its star
     gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * (v * uR), 1.);
     #include <logdepthbuf_vertex>
   }`;
@@ -207,7 +208,8 @@ const FRAGMENT = /* glsl */ `#include <common>
 const ringNet = lasting(new THREE.RingGeometry(1, 2, 256, 1));
 
 /**
- * o: { id, r (km), type, teq (kelvin), seed, g: what guess() said, note, pole: axis of its orbit, days: its year, star }.
+ * o: { id, r (km), long: how much longer than high, type, teq (kelvin), seed, g: what guess() said, note, pole: axis of its orbit,
+ * days: its year, star }.
  * Gives { group, ready, update(f, place, sun, sun2) }: put group into the near picture and call update before every picture.
  * sun: { place, colour, lum, teff } of the star that lights it, U.sun without it. sun2: a second one.
  */
@@ -226,7 +228,11 @@ export function worldBody(U, o) {
     storms = Array.from({ length: 8 }, () => new THREE.Vector4()),
     twist = new Array(8).fill(0),
     locked = !!o.g?.locked,
-    wideAir = S.air && { ...S.air, r, height: S.air.height * r, hazeHeight: S.air.hazeHeight ? S.air.hazeHeight * r : undefined };
+    long = (o.long || 1) - 1, // the air is worked out for a ball: one that is pulled long goes without it
+    wideAir =
+      S.air && !long
+        ? { ...S.air, r, height: S.air.height * r, hazeHeight: S.air.hazeHeight ? S.air.hazeHeight * r : undefined }
+        : null;
   if (wideAir?.layers) wideAir.layers = [wideAir.layers[0], wideAir.layers[1] * r, wideAir.layers[2] * r];
   for (let i = 0; i < S.storms; i++) {
     const lat = (rnd() < 0.5 ? -1 : 1) * (0.18 + rnd() * 0.75),
@@ -279,6 +285,7 @@ export function worldBody(U, o) {
       uSink: { value: 0 },
       uAlt: { value: 1 },
       uR: { value: r },
+      uLong: { value: new THREE.Vector4() },
       uPx: U.u.uPx,
       uFlow: { value: 0 },
       uClouds: { value: 1 },
@@ -391,9 +398,9 @@ export function worldBody(U, o) {
     rings.renderOrder = 6;
     group.add(rings);
   }
-  let tail = null;
-  if (S.tail) {
-    tail = new THREE.Mesh(
+  /** Gas that leaves the planet. to: 0 what the star blows away from it, 1 what falls to the star from the end that it pulls out. */
+  const plume = (k, to) => {
+    const tail = new THREE.Mesh(
       ballNet(),
       new THREE.ShaderMaterial({
         uniforms: {
@@ -402,27 +409,29 @@ export function worldBody(U, o) {
           rel: { value: new THREE.Vector3() },
           D: { value: new THREE.Vector3() },
           B: { value: new THREE.Vector3() },
-          k: { value: S.tail },
+          k: { value: k },
+          to: { value: to },
+          uLong: uniforms.uLong,
           uNoise: shape.uNoise,
           uS: shape.uS,
         },
-        // gas that the star blows off the planet: a long cone away from the star, bent back along the orbit
+        // a long cone away from the star, bent back along the orbit; or a thin one towards it, bent ahead
         vertexShader: `#include <common>
           #include <logdepthbuf_pars_vertex>
-          uniform vec3 rel, D, B; uniform float uR; varying vec3 v, n; varying vec2 w; 
-          void main(){ float x = position.x, z = 26. * x * x; vec3 T = cross(D, B), o = B * cos(position.y) + T * sin(position.y); w = vec2(x, position.y);
-            float wide = 1.02 + 3.4 * pow(x, 1.2); vec3 mid = D * z - B * z * z * .012; v = rel + (mid + o * wide * smoothstep(-.02, .06, x + .02)) * uR; n = o;
+          uniform vec3 rel, D, B; uniform vec4 uLong; uniform float uR, to; varying vec3 v, n; varying vec2 w;
+          void main(){ float x = position.x, z = mix(26. * x * x, .55 * (1. + uLong.w) + 15. * pow(x, 1.4), to); vec3 T = cross(D, B), o = B * cos(position.y) + T * sin(position.y); w = vec2(x, position.y);
+            float wide = mix(1.02 + 3.4 * pow(x, 1.2), .1 + .5 * exp(-x * 7.), to); vec3 mid = D * z - B * z * z * .012; v = rel + (mid + o * wide * max(to, smoothstep(-.02, .06, x + .02))) * uR; n = o;
             gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.);
             #include <logdepthbuf_vertex>
           }`,
         fragmentShader: `#include <common>
           #include <logdepthbuf_pars_fragment>
           ${SOFT} float gn(vec3 x){ return soft(x).x; }
-          uniform float uTime, k; uniform vec3 uS; varying vec3 v, n; varying vec2 w;
+          uniform float uTime, k, to; uniform vec3 uS; varying vec3 v, n; varying vec2 w;
           void main(){
             #include <logdepthbuf_fragment>
             float face = pow(abs(dot(normalize(v), normalize(n))), 2.2), s = .6 + .8 * gn(vec3(cos(w.y) * 1.6, sin(w.y) * 1.6, w.x * 9. - uTime * .12) + uS) + .5 * gn(vec3(cos(w.y) * 4., sin(w.y) * 4., w.x * 26. - uTime * .3) + uS);
-            gl_FragColor = vec4(mix(vec3(1., .72, .52), vec3(.55, .62, 1.), smoothstep(0., .7, w.x)) * face * max(s, 0.) * pow(1. - w.x, 2.4) * smoothstep(0., .1, w.x) * k * .13, 1.);
+            gl_FragColor = vec4(mix(mix(vec3(1., .72, .52), vec3(.55, .62, 1.), smoothstep(0., .7, w.x)) * pow(1. - w.x, 2.4) * .13, vec3(1., .58, .34) * pow(1. - w.x, 1.2) * .5, to) * face * max(s, 0.) * smoothstep(0., mix(.1, .3, to), w.x) * k, 1.);
           }`,
         blending: THREE.AdditiveBlending,
         transparent: true,
@@ -434,7 +443,9 @@ export function worldBody(U, o) {
     tail.frustumCulled = false;
     tail.renderOrder = 7;
     group.add(tail);
-  }
+    return tail;
+  };
+  const tails = [S.tail && plume(S.tail, 0), S.stream && plume(S.stream, 1)].filter(Boolean);
 
   /* ---- working out the ground, coarse first ---- */
   const most = U.q.bake || (U.q.name === 'high' ? 1024 : U.q.name === 'medium' ? 512 : 256);
@@ -509,17 +520,22 @@ export function worldBody(U, o) {
       if (!ball.visible) {
         if (shell) shell.mesh.visible = false;
         if (rings) rings.visible = false;
-        if (tail) tail.visible = false;
+        for (const t of tails) t.visible = false;
         return;
       }
-      up.set(-rel[0] / far, -rel[1] / far, -rel[2] / far);
+      between(place, sun.place, to);
+      let n = length(to) || 1;
+      L.set(to[0] / n, to[1] / n, to[2] / n);
+      up.set(-rel[0], -rel[1], -rel[2]);
+      // one that is pulled long is worked out as a ball in a space that is pulled with it
+      if (long) up.addScaledVector(L, -up.dot(L) * (long / (1 + long)));
+      const off = up.length();
+      up.divideScalar(off);
+      uniforms.uLong.value.set(L.x, L.y, L.z, long);
       E1.set(0, 0, 1);
       if (Math.abs(up.z) > 0.9) E1.set(1, 0, 0);
       E1.cross(up).normalize();
       E2.crossVectors(up, E1);
-      between(place, sun.place, to);
-      let n = length(to) || 1;
-      L.set(to[0] / n, to[1] / n, to[2] / n);
       // which way it is turned: the same side to the star for ever, or once round in its day
       if (locked) {
         X.copy(L).addScaledVector(Z, -L.dot(Z)).normalize();
@@ -534,7 +550,7 @@ export function worldBody(U, o) {
       into(E1, uniforms.oE1.value);
       into(E2, uniforms.oE2.value);
       into(L, uniforms.oSun.value);
-      const alt = Math.max(far / r - 1, 1e-6),
+      const alt = Math.max(off / r - 1, 1e-6),
         c = daylight(sun.teff || 5772).map(v => v * 0.85); // as bright as the planets of the Sun
       uniforms.uLight.value.set(c[0], c[1], c[2]);
       uniforms.uStar?.value.copy(uniforms.uLight.value);
@@ -559,13 +575,14 @@ export function worldBody(U, o) {
         rings.material.uniforms.rel.value.set(rel[0], rel[1], rel[2]);
         rings.material.uniforms.sun.value.copy(L);
       }
-      if (tail) {
-        tail.visible = px > 3;
-        tail.material.uniforms.rel.value.set(rel[0], rel[1], rel[2]);
-        tail.material.uniforms.D.value.copy(L).negate();
-        tail.material.uniforms.B.value.crossVectors(Z, L).normalize();
+      for (const t of tails) {
+        const u = t.material.uniforms;
+        t.visible = px > 3;
+        u.rel.value.set(rel[0], rel[1], rel[2]);
+        u.D.value.copy(L).multiplyScalar(u.to.value ? 1 : -1);
+        u.B.value.crossVectors(Z, L).normalize();
       }
-      if (px > 30 && (S.gas || S.aurora || S.type === 'lava' || S.tail)) U.stir(12);
+      if (px > 30 && (S.gas || S.aurora || S.type === 'lava' || tails.length)) U.stir(12);
     },
     dispose() {
       for (const c of [...now, ...(job || [])]) c?.target.dispose();
@@ -574,7 +591,7 @@ export function worldBody(U, o) {
       if (makers[1]) keep(U, 'sky ' + JSON.stringify(makers[1].defines), makers[1]);
       shell?.dispose();
       if (rings) keep(U, 'rings', rings.material);
-      if (tail) keep(U, 'tail', tail.material);
+      for (const t of tails) keep(U, 'tail', t.material);
     },
   };
 }

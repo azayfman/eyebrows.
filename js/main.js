@@ -111,7 +111,8 @@ addEventListener('keydown', e => {
 });
 addEventListener('keydown', e => {
   if (e.key !== '?' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
-  if (!e.target.closest?.('input, select, textarea, [contenteditable]')) help();
+  // the Universe has a card of its own for this key, and hears of it after this
+  if (!e.target.closest?.('input, select, textarea, [contenteditable]')) setTimeout(() => e.defaultPrevented || help());
 });
 const sideBtn = btn(
     'Hide panels',

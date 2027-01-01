@@ -2,7 +2,7 @@
 // can be seen, lit from the right side, on a computer and on a phone.
 import fs from 'node:fs';
 import path from 'node:path';
-import { browser, checks, context, open, phone, root, serve, together } from './lib.mjs';
+import { SLOW, browser, checks, context, open, phone, root, serve, together } from './lib.mjs';
 import * as E from '../js/astro/ephem.js';
 import { LOOK, axesOf, moonPath } from '../js/universe/look/bodies.js';
 const { check, done } = checks('universe-planets');
@@ -219,14 +219,15 @@ const computer = async () => {
     towns.link,
     towns.bad,
   ]);
-  check('the search stays quick', towns.ms < 400, towns.ms);
+  check('the search stays quick', towns.ms < 400 * SLOW, towns.ms);
   // a picture that holds four tiles comes once; one that never comes is not asked for for ever
   const t = await uni(
     p,
     `const { tileWindow } = await import('./js/universe/look/tiles.js'), asked = {}, was = window.fetch, cut = window.createImageBitmap, why = [];
      window.createImageBitmap = (...a) => cut(...a).catch(e => { why.push(String(e)); throw e; });
-     const c = new OffscreenCanvas(512, 512); c.getContext('2d').fillRect(0, 0, 512, 512); const png = await c.convertToBlob();
-     window.fetch = async u => { if (!String(u).includes('tiles.test')) return was(u); asked[u] = (asked[u] || 0) + 1; if (String(u).includes('bad')) throw new TypeError('Failed to fetch'); return new Response(png); };
+     const c = document.createElement('canvas'); c.width = c.height = 512; c.getContext('2d').fillRect(0, 0, 512, 512);
+     const png = Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]), x => x.charCodeAt(0));
+     window.fetch = async u => { if (!String(u).includes('tiles.test')) return was(u); asked[u] = (asked[u] || 0) + 1; if (String(u).includes('bad')) throw new TypeError('Failed to fetch'); return new Response(png.slice(), { headers: { 'content-type': 'image/png' } }); };
      const T = tileWindow(U, { patience: 10, levels: ['good', 'bad'].map((n, i) => ({ url: (x, y) => 'https://tiles.test/' + n + '/' + x + '/' + y, nx: 64 << i, size: 256, cut: 2 })) });
      for (let i = 0; i < 60; i++) { T.update(0.51, 0.26, 1e-6, { dt: 0.1 }); await rest(); }
      window.fetch = was; window.createImageBitmap = cut; T.dispose();

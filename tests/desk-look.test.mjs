@@ -269,6 +269,9 @@ const jobs = [
           'Which companies are in the UK?',
           'Which companies are in India?',
           'Which companies are in Mexico?',
+          'Which companies are in New Mexico?',
+          'Which companies are in Delaware?',
+          'Which companies are in insurance?',
           'Show all women',
           'How many men are there?',
           'How many people are there?',
@@ -292,6 +295,9 @@ const jobs = [
     is('Which companies are in the UK?', /^1 of 10 [^]*UK LIMITED/, true);
     is('Which companies are in India?', /^1 of 10 [^]*INDIA LIMITED/, true, 'Indiana is not India');
     is('Which companies are in Mexico?', /not answered/, false, 'New Mexico is not Mexico');
+    is('Which companies are in New Mexico?', /^1 of 10 [^]*“New Mexico”[^]*Supply/, true);
+    is('Which companies are in Delaware?', /^1 of 10 [^]*HOLDINGS/, true);
+    is('Which companies are in insurance?', /^1 of 10 /, true, '“in” is about the company, not about one it is linked to');
     is('Show all women', /not answered/, false, 'all people are not the answer to a question for women');
     is('How many men are there?', /not answered/, false);
     is('How many people are there?', /^2 items/, true);

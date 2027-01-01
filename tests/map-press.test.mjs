@@ -90,7 +90,11 @@ const ready = async p => {
     window.S = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView();
     await S.ready;
   });
-  await until(p, () => !document.querySelector('#loading') && S.map.getContainer().clientWidth && !S.map.isMoving());
+  // until the map has taken the size it got on the page, a place stands somewhere else on it
+  await until(p, () => {
+    const wide = S.map.getContainer().clientWidth;
+    return !document.querySelector('#loading') && wide && S.map.getCanvas().clientWidth === wide && !S.map.isMoving();
+  });
 };
 const still = p => until(p, () => !S.map.isMoving()),
   zoom = p => p.evaluate(() => S.map.getZoom()),
@@ -105,7 +109,12 @@ const still = p => until(p, () => !S.map.isMoving()),
       return [left + x, top + y];
     }, center);
   },
-  closer = p => p.getByRole('button', { name: 'Go closer' }).click();
+  closer = p => p.getByRole('button', { name: 'Go closer' }).click(),
+  /* The button of a message, held on to: a slow machine can need longer for the next checks than the message stays. */
+  hold = async (p, name) => {
+    const b = await p.locator('#toasts').getByRole('button', { name }).elementHandle();
+    return () => b.evaluate(b => b.click());
+  };
 
 const jobs = [
   /* two presses at once, with a mouse and with a finger */
@@ -244,8 +253,9 @@ const jobs = [
     // the same on two earlier days
     await p.evaluate(l => localStorage.setItem('hb.hills.slow', JSON.stringify(l)), [days(9), days(4)]);
     await tired();
+    const keep = await hold(p, 'Keep them on');
     check('after three days they stay off', /stay off from now on/.test(await told(p)) && (await kept()) === false, [await told(p), await kept()]); // prettier-ignore
-    await p.getByRole('button', { name: 'Keep them on' }).click();
+    await keep();
     check('unless the reader wants them anyway', (await p.evaluate(() => S.looks.hills)) && (await kept()) === true && (await until(p, () => S.map.getTerrain()))); // prettier-ignore
     await p.evaluate(() => {
       localStorage['hb.looks'] = '{"hills":false}';
@@ -273,6 +283,7 @@ const jobs = [
     check('what was hidden is hidden after a reload', !(await on()) && !(await panels()), await on());
     await p.evaluate(() => S.map.jumpTo({ center: [139, 52], zoom: 9 }));
     await top('Reset map').click();
+    const undo = await hold(p, 'Undo');
     check('“Reset map” brings the usual layers back', await until(p, () => [...S.on].sort().join() === 'gdacs,quakes,volc'), await on()); // prettier-ignore
     check(
       'and the panels, and the button for them says so',
@@ -280,7 +291,7 @@ const jobs = [
       await p.locator('#top').innerText(),
     );
     check('and the whole globe', (await until(p, () => S.map.getZoom() < 4 && !S.map.isMoving())) && (await p.evaluate(() => Math.abs(S.map.getCenter().wrap().lng + 32) < 1)), await zoom(p)); // prettier-ignore
-    await p.locator('#toasts').getByRole('button', { name: 'Undo' }).click();
+    await undo();
     check('there is a way back to what one had', (await until(p, () => !S.on.size && S.map.getZoom() > 8.9)) && !(await panels()) && (await pill('Show again').isVisible()), await on()); // prettier-ignore
     await top('Show panels').click();
     await pill('Show again').click();

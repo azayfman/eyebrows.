@@ -27,12 +27,33 @@ export function mildZone(teff = 5772, lum = 1) {
  */
 export const goes = (days, au, mass) =>
   !(days && au && mass) || Math.abs(Math.log(au / Math.cbrt(mass * (days / 365.25) ** 2))) < Math.log(3);
+/** A star's light in suns, from its size in suns and its heat in kelvin. */
+export const starlight = (r, teff) => r * r * (teff / 5772) ** 4;
+/**
+ * What falls on a planet, in Earths, and how warm it is without air, in kelvin. sum: that light worked out from the star and the orbit that are shown.
+ * The archive joins the numbers of many papers in one row, and some of them took the star for another one: Kepler-1025 b is as hot as beside a
+ * giant there. So a number counts only when it goes with the sum. sure: whether the light of the star is known at all, otherwise the numbers of
+ * the archive are all there is. own: the planet itself has been seen. Then teq is the heat of its own light, when it is far more than its star
+ * can give, and comes back as heat.
+ */
+export function warmth(sum, { light, teq, own, sure = true } = {}) {
+  const even = 278.5 * sum ** 0.25,
+    goes = (a, b, times) => !sure || Math.abs(Math.log(a / b)) < Math.log(times),
+    heat = own && teq > 1.5 * even ? teq : null;
+  return {
+    light: light && goes(light, sum, 3) ? light : !sure && teq && !own ? (teq / 278.5) ** 4 : sum,
+    teq: heat || (teq && goes(teq, even, 1.4) ? teq : null),
+    heat,
+  };
+}
 /** Radius in Earths from the mass, and the other way round (Chen and Kipping 2017, their middle line). */
 export const sizeOf = m => (m < 2.04 ? 1.008 * m ** 0.279 : m < 132 ? 0.808 * m ** 0.589 : 17.7 * m ** -0.044);
 export const massOf = r => (r < 1.23 ? (r / 1.008) ** (1 / 0.279) : r < 14.3 ? (r / 0.808) ** (1 / 0.589) : 318);
 /** The mass in Earths of a ball of pure iron of this size: nothing made of ordinary matter is heavier (Zeng and others 2016, a line through their table). */
 export const heaviest = r => (r / 0.77) ** 3.9;
 
+/** No planet is drawn longer than this: it would be torn apart. */
+export const TORN = 1.45;
 /**
  * How much longer than high the pull of its star makes a planet that always shows it the same side: 1 for a ball. Its surface is the one
  * on which its own weight, the pull of the star and the swing of the orbit balance (Roche). share: its mass against that of its star,
@@ -44,25 +65,27 @@ export function stretched(share, r) {
     level = share / r + 1 / Math.sqrt(1 + r * r);
   let a = r,
     b = edge;
-  if (!(r > 0) || r * 1.45 > edge) return r > 0 && share > 0 ? 1.45 : 1;
+  if (!(r > 0) || r * TORN > edge) return r > 0 && share > 0 ? TORN : 1;
   for (let i = 0; i < 40; i++) {
     const x = (a + b) / 2;
     if (along(x) > level) a = x;
     else b = x;
   }
-  return Math.min(1.45, a / r);
+  return Math.min(TORN, a / r);
 }
 /**
  * w: { r and m in Earths, most (the mass is only known to be no more than m), teq (kelvin, without air), light (Earth 1), teff and mass of
- * the star, a (AU), age (thousand million years) }.
+ * the star, a (AU), age (thousand million years), young (it glows from its birth) }.
  * Gives { kind, type, locked, m, told, wrong, ... }: kind for the lists, type for worldBody, m the mass that fits, told the one that was published,
  * wrong when nothing can be so dense. The same name gives the same answer every time.
  */
 export function guess(name, w) {
   const rnd = dice('kind ' + name),
     pick = rnd(),
-    r = w.r || (w.m ? sizeOf(w.m) : 1),
-    told = w.m || massOf(r),
+    // where nothing was measured: as large as the Earth. Only giants can be photographed so far, those weigh some Jupiters
+    sure = w.m || (w.young && !w.r ? 1000 : 0),
+    r = w.r || (sure ? sizeOf(sure) : 1),
+    told = sure || massOf(r),
     // where size and mass do not fit together the size counts: it is measured far better than the mass of small planets
     wrong = !w.most && !!w.r && r < 6 && told > heaviest(r),
     m = wrong || (w.most && w.r) ? Math.min(told, massOf(r)) : told,
@@ -111,7 +134,8 @@ export function guess(name, w) {
               : 'neptune';
   } else {
     const small = r < 0.55;
-    kind = teq > 1250 ? 'lava' : light <= hot * 1.12 && light >= cold && !small ? 'mild' : 'rock';
+    // of one without any measurement nobody can say that it may be mild
+    kind = teq > 1250 ? 'lava' : light <= hot * 1.12 && light >= cold && !small && (w.r || w.m) ? 'mild' : 'rock';
     type =
       kind === 'lava'
         ? 'lava'
@@ -197,10 +221,12 @@ export function span(d) {
   if (d < 800) return `${n3(d)} days`;
   return `${n3(d / 365.25)} years`;
 }
-/** One or two sentences about a planet that has no text of its own. */
+/** One or two sentences about a planet that has no text of its own. w: { days, known: { r, m } }, known is empty for what was not measured. */
 export function describe(g, w) {
   const one = KINDS[g.kind][1],
+    what =
+      w.known && !w.known.r && !w.known.m ? `Nobody knows how large or heavy it is. Here it is taken for a${one.slice(1)}` : one,
     year = w.days ? ` A year there takes ${span(w.days)}.` : '';
-  return `${one}.${year} ${LIKE[g.type]}`;
+  return `${what}.${year} ${LIKE[g.type]}`;
 }
 export { n3 };

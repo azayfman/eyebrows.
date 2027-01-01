@@ -15,7 +15,7 @@ export const KNOWN = {
     pa: 38,
     near: 'N',
     rank: 97,
-    text: 'The nearest large galaxy, about twice as wide as our own disc and the farthest thing most people can see without a telescope. It comes towards us and may meet the Milky Way in some billion years.',
+    text: 'The nearest large galaxy, about one and a half times as wide as our own disc and the farthest thing most people can see without a telescope. It comes towards us and may meet the Milky Way in some billion years.',
   },
   M32: {
     name: 'M32',
@@ -268,7 +268,7 @@ export const KNOWN = {
     how: 'z',
     r: 45,
     rank: 78,
-    text: 'Four galaxies in a tight dance that pull each other apart. The fifth in the famous picture, NGC 7320, only happens to stand in front of them: it is seven times closer to us.',
+    text: 'Four galaxies in a tight dance that pull each other apart. The fifth in the famous picture, NGC 7320, only happens to stand in front of them: it is about six times closer to us.',
   },
   IC1101: {
     name: 'IC 1101',

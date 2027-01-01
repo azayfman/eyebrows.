@@ -62,7 +62,9 @@ export const FAMOUS = {
   CosmicHorseshoe: ['potw1151a'],
   Earendel: ['heic2203a'],
   'GN-z11': ['weic2406a'],
+  HDF: ['opo9601c', 'opo9601a'],
   HUDF: ['heic1214a', 'heic0406a'],
+  COSMOSField: ['weic2603c'],
   SMACS0723: ['weic2209a'],
   A2744: ['weic2305a', 'heic1401a'],
   A370: ['heic1711a'],
@@ -159,9 +161,12 @@ export const CREDITS = {
   heic2203a: 'NASA, ESA, B. Welch (JHU), D. Coe (STScI), A. Pagan (STScI)',
   weic2406a:
     'NASA, ESA, CSA, B. Robertson (UC Santa Cruz), B. Johnson (CfA), S. Tacchella (Cambridge), M. Rieke (University of Arizona), D. Eisenstein (CfA)',
+  opo9601c: 'R. Williams (STScI), the Hubble Deep Field Team and NASA/ESA',
+  opo9601a: 'Robert Williams and the Hubble Deep Field Team (STScI) and NASA/ESA',
   heic1214a:
     'NASA, ESA, G. Illingworth, D. Magee, and P. Oesch (University of California, Santa Cruz), R. Bouwens (Leiden University), and the HUDF09 Team',
   heic0406a: 'NASA, ESA, and S. Beckwith (STScI) and the HUDF Team',
+  weic2603c: 'NASA, ESA, CSA, STScI, R. Naidu (MIT), Image Processing: J. DePasquale (STScI)',
   weic2209a: 'NASA, ESA, CSA, and STScI',
   weic2305a:
     'NASA, ESA, CSA, I. Labbe (Swinburne University of Technology), R. Bezanson (University of Pittsburgh), A. Pagan (STScI)',

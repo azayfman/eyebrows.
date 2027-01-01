@@ -2,7 +2,21 @@
 // Around stars where nobody has found a planet yet, a believable system is made up, and says so.
 import { COMMON, LAMP, SPOT, dice, heat } from '../glsl.js';
 import { AU, PC, fromEq, length, place, say } from '../space.js';
-import { EARTH_KM, KINDS, describe, goes, guess, mildZone, n3, sizeOf, span, stretched } from '../look/world-kind.js';
+import {
+  EARTH_KM,
+  KINDS,
+  TORN,
+  describe,
+  goes,
+  guess,
+  mildZone,
+  n3,
+  sizeOf,
+  span,
+  starlight,
+  stretched,
+  warmth,
+} from '../look/world-kind.js';
 import { orbitLine } from '../look/orbit.js';
 import { starBody } from '../look/star.js';
 import { warmNoise } from '../look/noise-block.js';
@@ -127,7 +141,9 @@ export default {
         mass: mass || (rad ? rad ** 1.15 : 0.6),
         age,
       };
-      s.star_.lum = lum != null ? 10 ** lum : s.star_.r ** 2 * (s.star_.teff / 5772) ** 4;
+      // its light from the size and the heat that are shown: what the archive says about it may come from a paper that took it for another star
+      s.star_.lum = lum != null && !(rad && teff) ? 10 ** lum : starlight(s.star_.r, s.star_.teff);
+      s.star_.sure = lum != null || !!(rad && teff);
       if (/^PSR/.test(s.id)) Object.assign(s.star_, { r: 1.6e-5, teff: 40000, lum: 1e-3, dead: true });
       s.sight = unit(s.at);
       s.node = rnd() * 360;
@@ -179,7 +195,7 @@ export default {
           a: ax,
           days: P || 365.25 * Math.sqrt(ax ** 3 / sun.mass),
           e: Math.min(0.97, e || 0),
-          // how well size and mass are known, as numbers for the sentences in facts()
+          // how well size and mass are known, for the sentences in facts()
           known: {
             P: !!P,
             a: !!a && !slip,
@@ -206,23 +222,23 @@ export default {
       Object.assign(x, axes(s.sight, ax * AU, x.e, x.inc, x.w, s.node + (rnd() - 0.5) * 2));
       x.n = (2 * Math.PI) / x.days;
       x.M0 = transit != null ? before(x.e, x.w) - x.n * transit : close != null ? -x.n * close : rnd() * 2 * Math.PI;
-      const L = (slip ? null : light) ?? sun.lum / ax ** 2;
-      // what was measured is far more than its star can give: the heat of its birth
-      x.glows = !!teq && !slip && teq > 400 && teq > 1.5 * 278.5 * (sun.lum / ax ** 2) ** 0.25;
+      x.glows = !!(least & 4); // it was seen itself, by the heat that is left from its birth
+      const got = warmth(sun.lum / ax ** 2, { light: slip ? null : light, teq: slip ? null : teq, own: x.glows, sure: sun.sure });
+      x.heat = got.heat;
       x.g = guess(name, {
         // of a size that is only a lower limit the mass tells more
         r: rGuess === 2 && m ? Math.max(r, sizeOf(m)) : r,
         m,
         most: x.known.m === 'most',
-        teq: slip ? null : teq,
-        light: L,
+        teq: got.teq,
+        light: got.light,
         teff: sun.teff,
         mass: sun.mass,
         a: ax,
         P: x.days,
         e: x.e,
         age: sun.age,
-        young: x.how === 'Imaging' && (teq > 420 || sun.age < 0.2) && (m || 999) > 100,
+        young: x.glows && (!x.heat || x.heat > 420) && (m || 999) > 100,
       });
       x.note = s.notes[name] || {};
       if (x.note.type) x.g.type = x.note.type;
@@ -233,6 +249,8 @@ export default {
       // the pull of its star makes it longer towards the star
       x.long = x.g.locked ? stretched(x.g.m / EARTHS / sun.mass, x.r / (ax * AU)) : 1;
       if (x.long < 1.03) x.long = 1;
+      // by how much can only be told where size and mass were both measured, and where the sum has an end
+      x.far = x.known.r === 'yes' && x.known.m === 'yes' && x.long < TORN;
       return x;
     }
     /** Where a planet is, in km from the anchor of its star. */
@@ -417,7 +435,8 @@ export default {
       const limit = { least: 'at least ', most: 'at most ' };
       add(
         'Size',
-        `${limit[x.known.r] || ''}${n3(x.size || g.r)} × the Earth${s.made || x.known.r ? '' : x.known.m ? ' (worked out from its mass)' : ' (not known, assumed)'}`,
+        // the size of a light planet follows its mass, so that a limit of the one is a limit of the other
+        `${limit[x.known.r] || (!x.known.r && x.known.m === 'most' && g.m < 130 && limit.most) || ''}${n3(x.size || g.r)} × the Earth${s.made || x.known.r ? '' : x.known.m ? ' (worked out from its mass)' : ' (not known, assumed)'}`,
       );
       add(
         'Mass',
@@ -429,11 +448,22 @@ export default {
       add('Distance from its star', (x.least & 2 ? limit.least : '') + way(x.a * AU));
       if (x.e > 0.15) add('Its orbit', `stretched: from ${way(x.a * (1 - x.e) * AU)} to ${way(x.a * (1 + x.e) * AU)}`);
       if (!s.star_.dead) add('Light', g.light < 0.001 ? 'almost none' : `${n3(g.light)} × what the Earth gets`);
-      if (x.glows) add('Temperature', `${n3(Math.round(g.teq - 273))} °C, still hot from its birth`);
+      if (x.glows)
+        add(
+          'Temperature',
+          x.heat
+            ? `${n3(Math.round(x.heat - 273))} °C, ${x.heat > 600 ? 'still hot from its birth' : 'most of it left from its birth'}`
+            : 'not measured. It can be seen because it still glows from its birth',
+        );
       else if (!s.star_.dead) add('Temperature without air', `${n3(Math.round(g.teq - 273))} °C`);
       if (g.locked) add('Day and night', 'one side probably always faces the star');
       if (x.long > 1)
-        add('Shape', `the pull of its star makes it about ${Math.round((x.long - 1) * 100)} percent longer than high`);
+        add(
+          'Shape',
+          x.far
+            ? `the pull of its star makes it about ${Math.round((x.long - 1) * 100)} percent longer than high`
+            : 'probably drawn long by the pull of its star. Nobody knows how far, since its size or mass is not well known',
+        );
       if (x.year) add('Found', `${x.year}, ${x.who}`);
       if (x.how) add('How', HOW[x.how]);
       if (x.doubt) add('Doubt', x.note.doubt || 'some astronomers question whether it is a planet');

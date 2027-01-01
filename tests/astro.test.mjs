@@ -189,6 +189,10 @@ async function time() {
   await p.locator('.chosen .btn[aria-pressed]').focus();
   await p.waitForTimeout(2600);
   check('facts follow the time', phase && (await fact(p, 'Phase')) !== phase, [phase, await fact(p, 'Phase')]);
+  await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));
+  const warm = await fact(p, 'Temperature');
+  await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(false));
+  check('temperatures follow the choice of units', warm === '−279 to 261 °F' && /°C$/.test(await fact(p, 'Temperature')), warm);
   check('and the keyboard stays on its button', await p.evaluate(() => document.activeElement.closest('.chosen') !== null));
   await p.keyboard.press('Enter');
   check(

@@ -1,4 +1,5 @@
 import { plural, toast } from '../core/dom.js';
+import { middleOf } from '../core/geo.js';
 import { bestSide, boxOf } from '../map/side.js';
 import * as G from './model.js';
 import { M, KINDS, kindName } from './model.js';
@@ -43,6 +44,24 @@ export function placesOf(c = M.c) {
   }
   return { places, lines };
 }
+/* How near one has to come to see what the position of an item means, as zoomTo in js/map/layers.js, or nothing when it is a spot like any
+   other. What was saved from the map says it itself. Of what came from elsewhere, or was saved before that was kept, it is told by what it is:
+   wide, see middleOf(), or a kind that is seldom known to the house. */
+const ROUGH = /^(event|topic|ip|vessel|aircraft)$/;
+const nearness = (n, wide) =>
+  n.kind === 'country' || wide ? 0 : (n.zoomTo ?? (ROUGH.test(n.kind) || n.facts.Population || n.facts.People ? 11 : undefined));
+/* The country or area that an item stands in the middle of. Nobody has to look for it when something closer is known. */
+const wideOf = async n => (n.zoomTo && n.kind !== 'country' ? null : middleOf(n).catch(() => null));
+/** How to show one item on the map, as S.go() in js/map/map.js takes it: all of a country, and the town around an address. */
+export async function viewOf(n) {
+  const wide = await wideOf(n),
+    zoomTo = nearness(n, wide);
+  return {
+    zoomTo,
+    zoom: Math.max(5, Math.min(12, zoomTo ?? 12)),
+    ...(wide && { box: wide.box, [n.kind === 'country' ? 'country' : 'area']: true }),
+  };
+}
 /** The ends of a line for the map, the short way round the Earth. */
 const way = ({ a, b }) => {
   const d = b.lon - a.lon;
@@ -58,6 +77,7 @@ export async function caseLayer() {
     { places, lines } = placesOf(c),
     feature = (type, coordinates, properties) => ({ type: 'Feature', geometry: { type, coordinates }, properties }),
     name = c.name || 'your open case',
+    near = await Promise.all(places.map(async n => nearness(n, n.zoomTo == null && n.kind !== 'country' && (await wideOf(n))))),
     middle = places.length ? bestSide(places).at.lon : 0,
     east = n => (n.lon - middle + 540) % 360 > 180;
   return {
@@ -77,7 +97,7 @@ export async function caseLayer() {
     frame: JSON.stringify([
       c.id,
       c.name,
-      places.map(n => [n.id, n.label, n.kind, n.color, n.lat, n.lon, n.note, G.linked(n.id).size]),
+      places.map(n => [n.id, n.label, n.kind, n.color, n.lat, n.lon, n.zoomTo, n.note, G.linked(n.id).size]),
       lines.map(l => [l.a.id, l.b.id, l.text, l.sure]),
     ]),
     note: places.length
@@ -104,6 +124,7 @@ export async function caseLayer() {
           links.length > 8 && ['More links', String(links.length - 8)],
         ].filter(Boolean),
         text: n.note || '',
+        zoomTo: near[i],
         source: G.sources(n).join(', '),
         inCase: n.id, // it is there already, so the card offers the graph and not to save it again
         links: risky(c)(n.url) ? [] : [['Source page', n.url]],
@@ -122,12 +143,14 @@ function look(S, l) {
     { t: 'Turn it there', run: () => show(S, rest) },
   );
 }
-const show = (S, l) => {
+async function show(S, l) {
   const [w, s, e, n] = boxOf(l);
-  // one place, or several in one street, from a height that shows the town
-  if (e - w < 0.02 && n - s < 0.02) S.fly([(w + e) / 2, (s + n) / 2], 12);
-  else look(S, l);
-};
+  if (e - w > 0.02 || n - s > 0.02) return look(S, l);
+  // one place, or several in one street: as near as the one that is known best
+  const { box, zoom } = (await Promise.all(l.map(viewOf))).reduce((a, b) => (b.zoom > a.zoom ? b : a));
+  if (box && box[2] - box[0] < 170) S.fit(box);
+  else S.fly([(w + e) / 2, (s + n) / 2], box ? 2.2 : zoom);
+}
 /** Shows the case on the world map. ids: only as far as these items reach. Gives how many places there are. */
 export async function showCase(ids) {
   const { places } = placesOf(),
@@ -139,7 +162,7 @@ export async function showCase(ids) {
   S.setModule('world'); // its other layers may take their time
   S.select(null);
   await S.redraw('mycase');
-  show(S, l);
+  await show(S, l);
   return l.length;
 }
 

@@ -2,6 +2,7 @@
 import { h, set, panel, btn, facts, link, copy, toast, ago, compact, spinner } from '../core/dom.js';
 import { frugal } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
+import { STREET } from '../core/geo.js';
 import { goHere } from '../core/here.js';
 import { lineChart } from '../core/charts.js';
 import { keep, keepBtn } from '../core/keep.js';
@@ -208,7 +209,7 @@ export function cardOf(S, P) {
         at &&
           btn(
             'Go closer',
-            () => P.travel.leave(() => P.travel.fly(S.at, Math.min(19, Math.max(map.getZoom() + 2, d.zoomTo ?? 15)))),
+            () => P.travel.leave(() => P.travel.fly(S.at, Math.min(19, Math.max(map.getZoom() + 2, d.zoomTo ?? STREET)))),
             'sm',
           ),
         d.board && btn(d.board[2] || 'Show readings', () => S.openBoard(d.board[0], d.board[1]), 'sm'),
@@ -363,7 +364,7 @@ export function cardOf(S, P) {
       home: d.url,
       moves: d.moves,
       moment: x.seen || (d.moves && ((d.mode === 'copy' && d.asOf) || d.updated)),
-      zoomTo: x.zoomTo ?? LAYERS[id].zoomTo ?? (d.type === 'points' ? undefined : 0),
+      zoomTo: x.zoomTo ?? LAYERS[id].zoomTo ?? (d.type === 'points' ? STREET : 0),
       layer: x.layer || `${d.source || LAYERS[id].name}${d.updated && d.mode === 'copy' ? ', copy from ' + ago(d.updated) : ''}`,
     };
   };

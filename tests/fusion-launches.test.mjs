@@ -822,6 +822,7 @@ for (const [q, says] of [
   ['why has Starship not launched', /^The last launch with “Starship”/],
   ['which rockets have not launched', /^The next launch: /],
   ['which missions have not flown yet', /^The next launch: /],
+  ['what is not launching this month', /launches? .*in January 2027/],
   ['launches no later than January 15', /^3 launches planned until 15 Jan 2027/],
   ['launches not before February', /^4 launches planned from 1 Feb 2027 on/],
 ]) {
@@ -843,6 +844,79 @@ for (const [q, says] of [
     check(`the headline “${title}” is found as it stands`, a?.items?.[0]?.title === title && !/^Left out/.test(a.t), [a?.t, a?.items?.map(i => i.title)]); // prettier-ignore
   }
 }
+/* ---- more ways of saying it, and two words that belong together ---- */
+for (const [q, left, never] of [
+  ['launches bar Starlink', 'Starlink', /Starlink/],
+  ['launches barring Starlink', 'Starlink', /Starlink/],
+  ['launches save for Starlink', 'Starlink', /Starlink/],
+  ['launches with the exception of Starlink', 'Starlink', /Starlink/],
+  ['no launches from China', 'from China', /Long March/],
+  ['except for SpaceX, which launches are in January', 'SpaceX', /Falcon|Starship/],
+  ['news without the sanctions on Iran', 'the sanctions on Iran', /Sanctions on Iran/],
+  ['tell me everything except the sanctions on Iran', 'the sanctions on Iran', /Sanctions on Iran/],
+  ['give us the news without Cuba', 'Cuba', /Cuba/],
+  [
+    'everything except the sanctions on Russia and the strikes on Cuba',
+    'the strikes on Cuba',
+    /sanctions on Russia|strikes? .*Cuba/i,
+  ],
+]) {
+  const a = askMany(q);
+  check(
+    `"${q}" leaves it out and names it`,
+    a.t.startsWith('Left out, as you asked: ') && a.t.split('\n')[0].includes(`“${left}”`),
+    a.t,
+  );
+  check(`"${q}": none of it is in the answer`, !names(a).some(t => never.test(t)), names(a));
+}
+for (const q of [
+  'US without allies',
+  'how to save for retirement',
+  'Barring surprises, parliament votes today',
+  'news bar fight',
+])
+  check(`"${q}" leaves nothing out`, !/Left out, as you asked/.test(askMany(q).t), askMany(q).t);
+check(
+  'what is not on the list that the answer is about is not said to be left out of it',
+  askMany('ransomware without Akira and Conti').t.startsWith(
+    'Left out, as you asked: “Akira”. Nothing on this list fits “Conti”, so there was nothing to leave out for that.',
+  ),
+  askMany('ransomware without Akira and Conti').t,
+);
+check(
+  'an ocean that no entry names is not said to have nothing in it',
+  /^No entry names “in the Pacific”, so I could not leave that out\./.test(askMany('earthquakes except in the Pacific').t),
+  askMany('earthquakes except in the Pacific').t,
+);
+/* ---- a capital at the beginning, as phones write it ---- */
+for (const q of ['us launches', 'us launches vs china launches', 'us news'])
+  check(`"Us ..." is answered like "${q}"`, askMany('U' + q.slice(1)).t === askMany(q).t && /United States/.test(askMany(q).t), [askMany('U' + q.slice(1)).t, askMany(q).t]); // prettier-ignore
+for (const q of [
+  'launches without a fixed date',
+  'launches with no fixed date',
+  'launches bar Starlink',
+  'launches this month except on the 7th',
+]) {
+  const big = q[0].toUpperCase() + q.slice(1);
+  check(`"${big}" is answered like "${q}"`, askMany(big).t === askMany(q).t && /^Left out/.test(askMany(q).t), [
+    askMany(big).t,
+    askMany(q).t,
+  ]);
+}
+/* ---- a launch for the armed forces is a military one, whatever words it is described with ---- */
+{
+  const plane = (title, text, run = 'SpaceX') => item('launches', title, d(1, 20), { text, run, cc: [US] }),
+    arms = { ...many, items: [...many.items, plane('Falcon 9 | USSF-9', 'A classified mission for the United States Space Force.'), plane('Falcon 9 | Weather 7', 'Lifts off next to Cape Canaveral Space Force Station.')] }, // prettier-ignore
+    only = analyst('military launches', arms),
+    none = analyst('launches without military', arms);
+  check('a mission for the Space Force is military', names(only).includes('Falcon 9 | USSF-9'), [only.t, names(only)]);
+  check('and one that only starts at its base is not', !names(only).includes('Falcon 9 | Weather 7') && names(none).includes('Falcon 9 | Weather 7'), names(none)); // prettier-ignore
+  check(
+    '"without military" leaves it out',
+    !names(none).includes('Falcon 9 | USSF-9') && /^Left out, as you asked: “military”/.test(none.t),
+    none.t,
+  );
+}
 /* ---- an answer says nothing that its own list, or what was left out, contradicts ---- */
 for (const [q, says, never] of [
   [
@@ -855,7 +929,17 @@ for (const [q, says, never] of [
     /No other earthquake of M 6 or more .*The strongest of the others: M 5\.5\./,
     /strongest on the list/,
   ],
-  ['earthquakes in Iceland except today', /No other earthquake of M 4\.5 or more in Iceland .* other entr/, /in all/],
+  // none of the earthquakes on the made-up list is from today, they are all from 31 December
+  [
+    'earthquakes in Iceland except today',
+    /^Nothing on this list fits “today”, so there was nothing to leave out\.\nNo earthquake /,
+    /other entr|Left out/,
+  ],
+  [
+    'earthquakes in Iceland except Greece',
+    /^Left out, as you asked: “Greece”\.\nNo other earthquake of M 4\.5 or more in Iceland .* other entr/,
+    /in all/,
+  ],
   ['launches not in 2027', /No other planned launch is on the list\./, /^No planned/m],
   ['cyber attacks not ransomware', /^Left out, as you asked: “ransomware”\./, /“Ransomware claims”/],
 ]) {

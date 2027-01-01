@@ -5801,6 +5801,7 @@ Tirat Karmel|IL|Tirat Hakarmel/Tirat Carmel
 Tirmiz|UZ|Termez
 Tiruchirappalli|IN|Tiruchi
 Tirupati|IN|Tirumala - Tirupati
+Toda|JP|Shimotoda
 Tokat|TR|Evdokia/Eudoxia
 Tongshan|CN|Xuzhou
 Toretsk|UA|Dzerzhyns'k/Dzerzhinsk

@@ -570,9 +570,8 @@ export async function partOf() {
     const close = (a, b) => !a || Math.abs(a - b) < 0.011;
     parts = (c, lat, lon) => {
       const x = of.get(`${c[0]}|${c[1]}`)?.find(x => close(x.lat, c[3]) && close(x.lon, c[4])),
-        at = x && lat !== undefined && patch(lat, lon, c);
-      // and where it is further away than any part reaches
-      return !x || at === '' || (at && x.not?.match(/../g).includes(at)) ? '' : x.city;
+        at = x?.not && lat !== undefined && patch(lat, lon, c);
+      return !x || (at && x.not.match(/../g).includes(at)) ? '' : x.city;
     };
   }
   return parts;
@@ -611,8 +610,11 @@ export async function nearestCity(lat, lon) {
     },
     cityOf = near => {
       if (!near || !part(near.row)) return near;
-      const whole = part(near.row, lat, lon);
-      return closest(c => c[1] === near.cc && (!whole || c[0] === whole) && !part(c)) || near;
+      const whole = part(near.row, lat, lon),
+        city = whole && closest(c => c[0] === whole && c[1] === near.cc && !part(c)),
+        // far outside of the part nobody noted where the city ends: it is still likely, unless another town is much closer
+        next = (!city || near.d > 14) && closest(c => c[1] === near.cc && !part(c));
+      return (next && !(city?.d < 1.5 * next.d) ? next : city) || near;
     },
     near = closest();
   let city = cityOf(near);
@@ -621,7 +623,7 @@ export async function nearestCity(lat, lon) {
     () => '',
   );
   if (near && land && land !== '-99' && land !== codeOf(near.row)) {
-    const own = cityOf(closest(c => codeOf(c) === land, near.d * 2 + 10));
+    const own = cityOf(closest(c => codeOf(c) === land, Math.min(near.d * 2 + 10, near.d + 20)));
     if (own) city = own;
     else city.over = land;
   }
@@ -775,8 +777,14 @@ let others;
 /** Other names of large cities, such as Bombay and München, and of some small towns: Map of "name|country" -> [{ name, f }]. */
 async function otherNames() {
   if (!others) {
-    const { OTHERNAMES } = await import('./othernames.js');
+    const { OTHERNAMES, OLDNAMES } = await import('./othernames.js');
     others = new Map(readNames(OTHERNAMES));
+    // "Bonan@25.46" is only the Yongping that lies there, and "Yongfeng?" is a place elsewhere in that country as well
+    for (const l of OLDNAMES.trim().split('\n')) {
+      const [, k, name, open, , at] = l.match(/^(.+\|..)\|([^?@]+)(\?)?(@(.+))?$/),
+        f = plain(name);
+      others.set(k, [...(others.get(k) || []).filter(x => x.f !== f), { name, f, open: !!open, at }]);
+    }
   }
   return others;
 }
@@ -831,6 +839,21 @@ async function areas() {
     regions = l;
   }
   return regions;
+}
+/**
+ * The country, or the state, sea or other area of the list, that somebody put a thing into the middle of because nothing closer was
+ * known: { box, country }, or null. An area has to be in the name of the thing as well, because its middle is only good to some kilometres.
+ * A thing that is a country itself can also stand elsewhere in it.
+ */
+export async function middleOf({ kind, label, lat, lon }) {
+  const ctry = await countries(),
+    there = (y, x) => Math.abs(y - lat) < 1e-5 && Math.abs(x - lon) < 1e-5,
+    code = kind === 'country' && landOf(label, ctry),
+    c = ctry.find(c => there(c.y, c.x)) || (code && ctry.find(c => c.a2 === code || c.n === code));
+  if (c) return { box: c.main, country: true };
+  const called = plain(label),
+    a = (await areas()).find(a => there(a.lat, a.lon) && a.names.some(n => called.includes(plain(n))));
+  return a ? { box: a.box } : null;
 }
 let deeper;
 /* For look-ups that should ask nobody: lesser known places, and the English names of the smaller cities too. */
@@ -988,7 +1011,15 @@ const likest = l => l.reduce((a, b) => (b && (!a || b.n > a.n) ? b : a), null),
       ...(like.english && { english: true }),
       ...(like.named && { named: true }),
     };
-const zoomOf = b => Math.max(2, Math.min(12, Math.log2(360 / Math.max(b[2] - b[0], (b[3] - b[1]) * 1.6, 0.01))));
+const fitting = b => Math.log2(360 / Math.max(b[2] - b[0], (b[3] - b[1]) * 1.6, 0.01)),
+  zoomOf = b => Math.max(2, Math.min(12, fitting(b)));
+/** The zoom that shows a street and its houses, for what stands at an address. */
+export const STREET = 15;
+/**
+ * How near one has to come to see what a place from findPlaces() is, as zoomTo in js/map/layers.js: 0 for a country or an area, whose
+ * position is only somewhere in its middle, and less than STREET for a town or a park, which is more than its middle.
+ */
+export const nearTo = p => (p.country || p.area ? 0 : p.box ? Math.min(STREET, fitting(p.box)) : p.pop ? 11 : STREET);
 // a box over the date line ends in the east at more than 180
 const within = (b, lat, lon) =>
   (lon < b[0] ? lon + 360 : lon) >= b[0] && (lon < b[0] ? lon + 360 : lon) <= b[2] && lat >= b[1] && lat <= b[3];
@@ -1142,14 +1173,15 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     only = deep && nations.findLast(x => x?.length === 2); // the country that was named: only its cities have to be compared
   all.forEach((c, i) => {
     const same = folded[i] === nm || (!!nick && folded[i] === nick && c[5] > 5e5),
-      names = (!only || c[1] === only) && !same && more.get(`${c[0]}|${c[1]}`),
+      names =
+        (!only || c[1] === only) && !same && more.get(`${c[0]}|${c[1]}`)?.filter(x => !x.at || Math.abs(x.at - c[3]) < 0.011),
       called =
         names && // "Marawi" is another name of Marawi City
         (folded[i].startsWith(begins) ? deep && names.find(x => x.f === nm) : byOther(names));
     if (only && c[1] !== only) return;
     let like = null;
     if (deep && !same) {
-      like = called?.f === nm ? { n: 6, english: called.english } : near(c[0], 'Town');
+      like = called?.f === nm ? { n: called.open ? 3 : 6, english: called.english } : near(c[0], 'Town');
       if (!like && names) {
         like = likest(names.map(x => near(x.name, 'Town'))); // "Hodeidah", where the list has "Hodeida"
         if (like) like = { ...like, n: Math.min(3, like.n) };
@@ -1169,7 +1201,11 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
       rank: same ? 1e10 + c[5] * asTyped([c[0]]) : (called ? c[5] / 2 : c[5]) + (like?.n || 0) * 1e9,
       same,
       ...asClose(like),
-      ...(called && { also: called.f === nm ? q.split(',')[0].trim() : called.name, whole: called.f === nm }),
+      ...(called && {
+        also: called.f === nm ? q.split(',')[0].trim() : called.name,
+        whole: called.f === nm && !called.open,
+        open: called.open,
+      }),
     });
   });
   /* "Bombay" is Mumbai and "Calcutta" is Kolkata, though a town in South Africa is called that too. But Bienne, which is also what some

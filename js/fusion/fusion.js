@@ -480,6 +480,7 @@ export async function fusion() {
       {
         ...x,
         source: x.src,
+        zoomTo: 0,
         facts: [['How sure', SURE[x.c][0]], x.via && ['Passed on by', x.via], ...(x.facts || [])].filter(Boolean),
       },
       x.lat != null && [x.lon, x.lat],

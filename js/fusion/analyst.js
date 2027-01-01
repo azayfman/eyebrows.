@@ -5,7 +5,7 @@ import { stories } from './stories.js';
 import { COMING, IDLE, LAUNCH, PAST, byRocket, canBe, launches, namesIn } from './launches.js';
 import { strength } from './parts.js';
 import { timeIn } from './when.js';
-import { atPlace, inArea, leftOut } from './without.js';
+import { broad, atPlace, inArea, leftOut } from './without.js';
 import { SUBJECTS, capitals, inFull, inOrder, searchItems, searchTerms, spoken, subjectsOf, tradeOf, wordsIn } from './words.js';
 // The built-in analyst: answers by matching and counting what was collected. It costs nothing and sends nothing.
 
@@ -120,12 +120,15 @@ const NOTHING = new Set(IDLE),
   plain = w => !capitals(w) && (ASKING.has(fold(w)) || NOTHING.has(fold(w))),
   /** The topic a few words stand for, when they say nothing else: "earthquakes", "rocket launches". */
   topicOf = text => TOPICS.find(([, , re]) => fold(text).match(re) && !/[a-z]/.test(fold(text).replace(re, '')));
+const SEA = /\b(?:oceans?|seas?|gulf|pacific|atlantic|arctic|antarctic|caribbean|mediterranean|baltic)\b/i;
 /* ---- "us" and "usa" as they are typed on a phone ---- */
 const ABOUT_US =
   '(?:rockets?|space|satellites?|launch\\w*|(?:earth)?quakes?|volcano\\w*|outages?|outbreaks?|ransomware|victims?|hospitals?|compan(?:y|ies)|firms?|banks?|sanctions|tariffs|strikes?|troops|army|military|navy|president|government|election\\w*|economy|politics|news|citizens|dollar|senate|congress|supreme court)';
 /** Writes the United States in capitals where small letters mean them: in "usa" always, in "us" by the words next to it. */
 function america(q, countries) {
   const land = s => countries.named(s).length > 0;
+  // a phone writes the first letter as a capital
+  q = q.replace(/^Us(?= )/, 'us');
   return q
     .replace(/(?<![\p{L}\p{N}.])(?:usa|u\.s\.a\.?|u\.s\.)(?![\p{L}\p{N}])/giu, s => s.toUpperCase())
     .replace(/(?<![\p{L}\p{N}'.])us(?![\p{L}\p{N}'])/gu, (us, at) => {
@@ -167,33 +170,29 @@ export function analyst(q, x, no = '') {
   if (far) q = q.replace(far, ' ');
   // "above 6.5" is read first and taken out, so that the number is no word to look for and no date
   const asked = q,
-    power = x.power || (q.match(LAUNCH) ? null : strength(q)),
+    power = x.power || (fold(q).match(LAUNCH) ? null : strength(q)),
     now = Date.now();
   if (power && !x.power) q = power.left;
   /* ---- what the question wants to leave out is taken away first, and then the rest of it is asked ---- */
   if (!x.cut) {
     const whole = [...x.items, ...(x.back || [])];
     for (const flights of !no &&
-    (q.match(LAUNCH) || namesIn(q).all.length || /\b(fl(y|ies|ying|ights?|own)|missions?)\b/i.test(q))
+    (fold(q).match(LAUNCH) || namesIn(q).all.length || /\b(fl(y|ies|ying|ights?|own)|missions?)\b/i.test(q))
       ? [true, false]
       : [false]) {
       const o = leftOut(q, x, { all: whole, flights, plain, topicOf, now });
       if (!o) continue;
       const keep = l => (l || []).filter(i => !o.out.some(p => p.test(i))),
         less = { ...x, items: keep(x.items), back: keep(x.back), fresh: keep(x.fresh), told: null, whole, cut: true, power },
-        r =
-          analyst(o.q, less, no) ||
-          (/^(?:(?:the|all|any|every|today'?s|show|me|give|other) ?)*(?:news|headlines|stories|items|reports|everything|anything|all)?$/i.test(
-            o.q,
-          ) &&
-            analyst('What is in the news?', less, no));
+        r = analyst(o.q, less, no) || ((!o.q || broad(o.q)) && analyst('What is in the news?', less, no));
       // "without water" only counts for launches, and this is a question about something else
       if (!r || (flights && o.loose && r.of !== 'launches')) {
         // and when the rest of it is no launch to space, all of it is none
-        if (r && o.q.match(LAUNCH)) no = 'launches';
+        if (r && fold(o.q).match(LAUNCH)) no = 'launches';
         continue;
       }
-      const own = whole.filter(i => r.of !== 'launches' || i.feed === 'launches'),
+      // only what stands on the list that the answer is about can be left out of it
+      const own = whole.filter(i => (r.of === 'launches' ? i.feed === 'launches' : !r.feeds || r.feeds.includes(i.feed))),
         said = (l, and = 'and') =>
           l
             .map(p => `“${p.said}”`)
@@ -201,16 +200,21 @@ export function analyst(q, x, no = '') {
             .replace(/, (?=“[^”]*”$)/, ` ${and} `),
         flew = r.of === 'launches',
         hits = o.out.filter(p => own.some(p.test)),
-        none = o.out.filter(p => !hits.includes(p)),
+        // an ocean is on no list, so an entry only counts for it when it has the word
+        sea = o.out.filter(p => p.kind === 'region' || SEA.test(p.said)),
+        none = o.out.filter(p => !hits.includes(p) && !sea.includes(p)),
+        unnamed = sea.filter(p => !hits.includes(p)),
+        gone = flew || r.feeds ? hits : o.out.filter(p => !unnamed.includes(p)),
         n = own.filter(i => hits.some(p => p.test(i))).length,
         note = [
-          (hits.length || (!flew && o.out.length > 0)) &&
-            `Left out, as you asked: ${said(flew ? hits : o.out)}${flew ? `, ${plural(n, 'launch', 'launches')}` : ''}.`,
+          gone.length && `Left out, as you asked: ${said(gone)}${flew ? `, ${plural(n, 'launch', 'launches')}` : ''}.`,
           none.length &&
-            (flew
-              ? `No launch on the list fits ${said(none, 'or')}, so there was nothing to leave out${hits.length ? ' for that' : ''}.`
+            (flew || r.feeds
+              ? `${flew ? 'No launch' : 'Nothing'} on ${flew ? 'the' : 'this'} list fits ${said(none, 'or')}, so there was nothing to leave out${hits.length ? ' for that' : ''}.`
               : `Nothing collected here fits ${said(none, 'or')} anyway.`),
           o.lost.length && `I could not use ${said(o.lost)}.`,
+          unnamed.length && `No entry names ${said(unnamed, 'or')}, so I could not leave that out.`,
+          sea.length > unnamed.length && `For ${said(sea.filter(p => hits.includes(p)))} I can only go by the words in an entry.`,
         ].filter(Boolean);
       return { ...r, t: `${unused}${note.join(' ')}\n${hits.length ? others(r.t) : r.t}` };
     }
@@ -537,7 +541,13 @@ export function analyst(q, x, no = '') {
     }),
     /* A date in figures can mean two days, so it is said how it was read. */
     read = (time?.read || []).map(([typed, as]) => `I read “${typed}” as ${as}, with the day first.\n`).join(''),
-    done = r => r && { ...r, t: unused + read + first_ + goes + r.t, gap: lack(topic ? topic[1] : null) };
+    done = r =>
+      r && {
+        ...r,
+        t: unused + read + first_ + goes + r.t,
+        gap: lack(topic ? topic[1] : null),
+        ...(topic && { feeds: topic[1] }),
+      };
 
   const inTime = i => i.at <= now && within(i, past),
     all = pool.filter(i => inTime(i) || (!topic && !past && i.feed === 'launches')),

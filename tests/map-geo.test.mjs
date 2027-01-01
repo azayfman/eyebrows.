@@ -804,6 +804,7 @@ const STANDS = [
   ['Airport, Gdansk', 54.3776, 18.4662, 'Gdańsk'],
   ['Airport, Guarulhos', -23.4356, -46.4731, 'Guarulhos'],
   ['Airport, Louisville', 38.1744, -85.736, 'Louisville'],
+  ['Airport, Nanjing, 33 km from the closest part of it', 31.735, 118.866, 'Nanjing'],
   // and not in the larger one across the border
   ['Ciudad Juárez', 31.739, -106.487, 'Ciudad Juárez'],
   ['Windsor, Ontario', 42.3149, -83.0364, 'Windsor'],

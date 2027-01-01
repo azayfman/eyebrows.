@@ -15,7 +15,8 @@ export { toMap, wayToMap } from './graphtab.js';
 export { brief } from './questions.js';
 /**
  * Puts something from another part of the site into the open case, with everything that is known about it. kind: see kinds.js.
- * o: { facts: { name: value }, url, lat, lon, note, from: who published it, at: when it happened (not when it was looked at) }.
+ * o: { facts: { name: value }, url, lat, lon, zoomTo: how exact that is, see js/map/layers.js, note, from: who published it, at: when it
+ * happened (not when it was looked at) }.
  * What is there already is recognised by its name together with its place, time and numbers.
  */
 export async function sendToGraph(kind, label, o = {}) {
@@ -28,6 +29,7 @@ export async function sendToGraph(kind, label, o = {}) {
     note: o.note,
     lat: o.lat,
     lon: o.lon,
+    zoomTo: o.zoomTo,
     by,
     facts: { ...o.facts, ...(date && { Date: date }) },
     url: safeUrl(o.url) && /^https?:/i.test(o.url) ? o.url : '',

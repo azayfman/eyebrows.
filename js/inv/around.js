@@ -1,7 +1,7 @@
 // Everything around a place: what the app itself holds near it, layer by layer, with how many, how far the nearest one is and what is
 // newest. The layers are those of the map, the crimes and calls come from the sources of the Crime section.
 import { h, set, panel, btn, num, ago, day, plural, toDate, toast } from '../core/dom.js';
-import { borders, km as away } from '../core/geo.js';
+import { borders, km as away, nearTo, STREET } from '../core/geo.js';
 import { dist } from '../core/units.js';
 import { fleeting, goHere, here } from '../core/here.js';
 import { keepBtn } from '../core/keep.js';
@@ -271,6 +271,7 @@ async function item(r, x) {
     url: o.url,
     facts: o.facts,
     at: o.lat != null ? [o.lat, o.lon] : undefined,
+    zoomTo: o.zoomTo,
     about: { Distance: x.k ? dist(x.k) : 'Right here' },
   };
 }
@@ -291,7 +292,11 @@ async function show(r, at) {
   const { worldView } = await import('../map/map.js');
   await open;
   const S = worldView();
-  S.go({ ...at, box: square(at, Math.max(1, Math.min(r.km || 25, r.near.at(-1)?.k * 1.2 || r.km))) });
+  S.go({
+    ...at,
+    zoomTo: at.zoomTo ?? STREET,
+    box: square(at, Math.max(1, Math.min(r.km || 25, r.near.at(-1)?.k * 1.2 || r.km))),
+  });
   S.show(r.id);
 }
 /** The tab "Around a place". */
@@ -322,7 +327,7 @@ export function aroundTab() {
     const { signal } = (stop = new AbortController());
     // the publishers are asked about a spot within some hundred metres of the reader, not about the door, as in Crime
     const near = x => (p.own ? +x.toFixed(3) : x);
-    at = { name: p.name, sub: p.sub, lat: near(p.lat), lon: near(p.lon), own: p.own };
+    at = { name: p.name, sub: p.sub, lat: near(p.lat), lon: near(p.lon), own: p.own, ...(p.zoom && { zoomTo: nearTo(p) }) };
     goHere(at, 'around');
     offer();
     rows = [];
@@ -354,7 +359,7 @@ export function aroundTab() {
     let label = [at.name, at.sub].filter(Boolean).join(', ');
     if (/^-?\d/.test(at.name)) label = at.name;
     if (fleeting(at.name)) label = `${at.lat.toFixed(5)}, ${at.lon.toFixed(5)}`;
-    return G.add('place', label, { lat: at.lat, lon: at.lon, by: 'You', ...o });
+    return G.add('place', label, { lat: at.lat, lon: at.lon, zoomTo: at.zoomTo, by: 'You', ...o });
   };
   /** Puts the place into the case with what these rows say about it. */
   async function save(l, each) {

@@ -81,7 +81,7 @@ export function specks(U, extra) {
       ...extra,
     },
     vertexShader: `${COMMON}${LAMP}${TINT}
-      uniform float uHalf, uMore, uOpen, uReach; uniform vec2 uHide[8];
+      uniform float uHalf, uMore, uOpen, uReach; uniform vec2 uHide[8]; uniform vec4 uSpot; uniform vec2 uOnly;
       attribute vec4 p, a, b; varying vec3 vC; varying vec4 vN; varying vec3 vK;
       vec3 axis(vec2 e){ e = (e - 128.) / 127.; vec3 n = vec3(e, 1. - abs(e.x) - abs(e.y)); if (n.z < 0.) n.xy = (1. - abs(n.yx)) * vec2(n.x < 0. ? -1. : 1., n.y < 0. ? -1. : 1.); return normalize(n); }
       void main(){
@@ -92,6 +92,8 @@ export function specks(U, extra) {
         // smaller than a pixel it loses light with distance, more slowly than in truth, so that the far ones still show as a fine dust
         float gain = pow(uReach / 150., .75), x = D / (1.1 * uDpr), y = x * gain, k = sb * mix(1.6 * y / (1. + y), 1., smoothstep(.5, 1.6, x)) / (1. + pow(d / uReach, 1.7) * step(x, 1.));
         k *= uOpen * uMore;
+        // a wall or a void is chosen: what does not belong to it steps back
+        if (uOnly.x > 0.) { float e = distance(at.xyz, (viewMatrix * vec4(uSpot.xyz, 1.)).xyz) / uSpot.w; k *= mix(1., mix(.05, 1.25, smoothstep(mix(1.3, 1.75, uOnly.y), 1., e)), uOnly.x); }
         for (int i = 0; i < 8; i++) if (uHide[i].x == float(gl_VertexID)) k *= uHide[i].y;
         k *= steady(d * 1e6);
         if (k < 2e-4) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; }

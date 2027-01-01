@@ -1,8 +1,8 @@
 // Written by scripts/universe/offline.mjs: the files under data/universe/core/, each with a mark of what is in it and its size in bytes.
 export const CORE = {
-  'galaxies-great.json.gz': ['029373e3', 81254],
+  'galaxies-great.json.gz': ['c47d4cc5', 81752],
   'galaxies-near.bin.gz': ['183debbf', 762959],
-  'galaxies.json.gz': ['3601d2a1', 401975],
+  'galaxies.json.gz': ['35dae16c', 403897],
   'milkyway-band.webp': ['98201e81', 92442],
   'milkyway-looks.json': ['cb083717', 377],
   'milkyway-nebulae.json.gz': ['d97b76f9', 118978],
@@ -42,9 +42,9 @@ export const CORE = {
   'small-rocks.bin.gz': ['8a9fc310', 950575],
   'stars-clusters.json.gz': ['af20127d', 86020],
   'stars-figures.json.gz': ['f6e7b06e', 50478],
-  'stars-hip.bin.gz': ['a33fc8fe', 1229007],
+  'stars-hip.bin.gz': ['34f5afaa', 1229015],
   'stars-index.json': ['db5add53', 10541],
-  'stars-names.json.gz': ['c04c3f31', 434754],
-  'worlds-holes.json.gz': ['2859405d', 32411],
+  'stars-names.json.gz': ['2c3b1c2e', 434987],
+  'worlds-holes.json.gz': ['52671798', 32808],
   'worlds-planets.json.gz': ['a30c448e', 494809],
 };

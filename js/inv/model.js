@@ -734,7 +734,9 @@ export const unsure = (c = C()) =>
         if (see(i)) l.push(...(m.get(i) || []));
       }
     };
-    const roots = new Set(c.nodes.filter(n => sources(n).includes('You') || c.targets.includes(n.id)).map(n => n.id)),
+    // a detail or a new name written by hand does not say that it is the right one
+    const typed = n => n.by === 'You' || n.more?.includes('You'),
+      roots = new Set(c.nodes.filter(n => typed(n) || c.targets.includes(n.id)).map(n => n.id)),
       left = new Set(out);
     walk(all, roots, i => left.delete(i));
     // a group of items without anything entered by hand: its oldest one stands for it
@@ -872,7 +874,7 @@ export function merge(ids) {
       if (f in n.facts && String(n.facts[f]) !== String(v)) putFact(n, `${f} (${o.label.slice(0, 60)})`, v, who[0]);
       else for (const w of who) putFact(n, f, v, w);
     }
-    for (const s of sources(o)) also(n, s);
+    for (const s of [o.by, ...(o.more || [])]) also(n, s); // who gave a detail came with it
     if (o.url && !n.url) n.url = o.url;
     else if (o.url && o.url !== n.url) putFact(n, `Source page (${o.label.slice(0, 60)})`, o.url, o.by);
     if (o.lat != null && n.lat == null) [n.lat, n.lon] = [o.lat, o.lon];

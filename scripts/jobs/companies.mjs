@@ -1,7 +1,8 @@
-// Jobs about companies and people under sanctions, and about who sells to the US government.
+// Jobs about companies and people under sanctions, and about who sells to governments.
 import { DAY, get, inParts, r } from '../helpers.mjs';
 import { joinedLists } from '../parties.mjs';
 import { euSanctions, separated, ukSanctions, unSanctions, usSanctions } from '../sanctions.mjs';
+import { euContracts, ukContracts } from '../tenders.mjs';
 
 export const companies = {
   // USAspending may take half a minute for one question, so the page looks a company up in this copy first
@@ -68,6 +69,24 @@ export const companies = {
       for (const x of rows) x[4]?.sort((a, b) => b[1] - a[1]);
       return { from: iso(start), to: iso(end), offices: all.map(x => x.name), rows };
     },
+  },
+  eucontracts: {
+    group: 'daily',
+    every: DAY,
+    source: 'TED, Tenders Electronic Daily (Publications Office of the European Union)',
+    url: 'https://ted.europa.eu/',
+    min: 3000,
+    limit: 10 * 60e3,
+    run: euContracts,
+  },
+  ukcontracts: {
+    group: 'daily',
+    every: DAY,
+    source: 'Contracts Finder (UK Cabinet Office)',
+    url: 'https://www.contractsfinder.service.gov.uk/',
+    min: 1500,
+    limit: 10 * 60e3,
+    run: ukContracts,
   },
   sanctions: {
     group: 'daily',

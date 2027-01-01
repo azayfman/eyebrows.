@@ -399,7 +399,7 @@
   color: var(--hot2);
 }
 .ubody .ugroup + .note {
-  margin: 0 0 5px;
+  margin-block: 0 5px;
 }
 .umade {
   margin-top: 8px;
@@ -736,7 +736,7 @@
   }
   /* the picture takes what the two bars above it leave. There is nothing below: the time has a button in the picture */
   .astro.whole .sky .stage {
-    height: max(300px, calc(100dvh - 162px));
+    height: max(300px, calc(100dvh - 162px - var(--radio, 0px)));
   }
   .astro.whole .viewtabs {
     flex-wrap: nowrap;
@@ -917,7 +917,12 @@
   .ustick {
     display: block;
     left: 14px;
-    bottom: 128px;
+  }
+  /* above the words in the line at the bottom. --words: how high those are (line.js) */
+  .ustick,
+  .urounds {
+    --above: calc(60px + var(--words, 35px));
+    bottom: max(128px, var(--above));
   }
   /* back, home and the clock, on the side of the other thumb */
   .urounds {
@@ -926,7 +931,6 @@
     align-items: flex-end;
     gap: 8px;
     right: 12px;
-    bottom: 128px;
   }
   .uclock {
     display: flex;
@@ -982,13 +986,19 @@
     flex: 1 1 100%;
     min-height: 44px;
   }
+  /* where the date and its button do not fit beside each other, the button goes below */
   .ubody .timeparts form {
     flex: 1 1 100%;
+    flex-wrap: wrap;
   }
   .ubody .timeparts form input {
-    flex: 1;
+    flex: 99 1 auto;
     min-width: 0;
+    max-width: 100%;
     min-height: 44px;
+  }
+  .ubody .timeparts form .btn {
+    flex: 1 1 auto;
   }
   .uhud:has(> .uintro:not([hidden])) .ufacts,
   .uhud:has(> .uleft:not([hidden])) .ufacts {
@@ -1062,7 +1072,7 @@
 
 @media (max-height: 500px) and (pointer: coarse) {
   .astro.whole .sky .stage {
-    height: max(210px, calc(100dvh - 110px));
+    height: max(210px, calc(100dvh - 110px - var(--radio, 0px)));
   }
   .astro.whole .viewtabs {
     padding-block: 5px;
@@ -1134,7 +1144,7 @@
   .stage .ustick,
   .stage .urounds,
   .stage .uhud:has(> .ug:not([hidden])) :is(.ustick, .urounds) {
-    bottom: 74px;
+    bottom: var(--above);
   }
   /* beside the stick: the facts stand on the right */
   .stage .urounds {
@@ -1144,6 +1154,33 @@
   }
   .stage .uclock {
     flex-direction: row-reverse;
+  }
+  /* the stick lies beside the buttons, because above them is the search */
+  .stage .uhud {
+    --pad: clamp(84px, 100dvh - 155px, 124px);
+  }
+  .stage .universe:not(.fill) .uhud {
+    --pad: 84px;
+  }
+  .stage .upad {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: var(--pad);
+    height: var(--pad);
+    margin: 0;
+  }
+  .stage .upad:not([hidden]) + .uround {
+    margin-left: calc(var(--pad) + 8px);
+  }
+  .stage .uhud:has(.upad:not([hidden])) .urounds {
+    left: calc(var(--pad) + 80px);
+  }
+  .stage .uhud:has(.upad:not([hidden])) .uwhen {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    white-space: nowrap;
   }
   .stage .uhud:has(> .ufacts:not([hidden])):not(:has(> :is(.utour, .uintro, .uleft):not([hidden]))) .ustick {
     display: block;

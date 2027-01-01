@@ -494,7 +494,47 @@ export function makeFly(U) {
   const locked = () => document.pointerLockElement === canvas;
 
   /* ---- flights ---- */
-  const been = [];
+  const been = [], // where one was before each flight
+    chose = [null, null]; // what is chosen, and what was chosen before that
+  let spot = null; // what one flew to last, and how far from it that ended: { item, D }
+  U.on('choose', x => {
+    if (x?.id !== chose[0]?.id) chose[1] = chose[0];
+    chose[0] = x;
+  });
+  const distance = (x, d) => {
+      const pl = x?.at(d);
+      return pl ? length(rel(pl)) : Infinity;
+    },
+    /** So close that one is at it, and not only sees it. */
+    close = (x, d) => !!x && distance(x, d) < 6 * Math.max(U.viewing(x), x.r || 0),
+    stand = (item, d) => (spot = item ? { item, D: distance(item, d) } : null),
+    stands = d => !!spot && Math.abs(distance(spot.item, d) / spot.D - 1) < 0.25;
+  /** What moves the camera along, or will do so with the next picture. */
+  function carrier(d) {
+    const x = U.f?.room.item;
+    return ride?.item || (solid(x) && distance(x, d) < reach(x) ? x : null);
+  }
+  /**
+   * Writes down where one is, before a flight to something. What was chosen there belongs to it, or else what one is at: not what one
+   * flies to, although a press or the search has chosen that already.
+   */
+  function note(to, d) {
+    if (trip) return; // who changes his mind on the way has stood nowhere since the last note
+    const item = carrier(d),
+      pl = item?.at(d),
+      here = stands(d) ? spot : null,
+      was = U.chosen?.id === to.id ? chose[1] : U.chosen;
+    been.push({
+      item: pl ? item : null,
+      off: pl && between(pl, cam.at),
+      at: cam.at,
+      q: cam.q.clone(),
+      up,
+      spot: here,
+      chosen: close(was, d) ? was : here?.item || item || was,
+    });
+    if (been.length > 40) been.shift();
+  }
   /** The person takes over: a flight, a turn or a circle ends where it is, and what is left of the movement fades. */
   function taken() {
     U.emit('taken');
@@ -507,6 +547,7 @@ export function makeFly(U) {
     trip = null;
     U.target = null;
     if (!t) return;
+    if (!ok && t.back) been.push(t.back); // he did not get there, so that is still where he was before
     if (!ok && fast > 0) {
       // go on in the same direction and slow down softly
       const v = V(...way).applyQuaternion(cam.q.clone().invert());
@@ -517,6 +558,8 @@ export function makeFly(U) {
       push = [0, 0, 0];
       up = t.up || up;
       rolled = false;
+      if (t.back) spot = t.back.spot;
+      else stand(t.item, U.f?.d ?? U.days());
       if (t.item) U.emit('arrive', t.item);
     }
     t.done(ok);
@@ -587,14 +630,15 @@ export function makeFly(U) {
     }
     return { off, up: u || (typeof item.up === 'function' ? item.up(d) : item.up) || (low ? out : NORTH) };
   }
-  /** Starts a flight. goal: { item, at(d): place of the camera on a day, up, b: free space there, q: way to look when not at the item }. */
+  /**
+   * Starts a flight. goal: { item, at(d): place of the camera on a day, up, b: free space there }, and on the way back also { q: the way
+   * to look, beside: what stays below, back: the note of it }.
+   */
   function set(goal) {
     if (trip) finish(false);
     const f = U.f,
       d = f?.d ?? U.days(),
-      S =
-        ride?.item ||
-        (solid(f?.room.item) && length(rel(f.room.item.at(d) || FARAWAY)) < reach(f.room.item) ? f.room.item : null),
+      S = carrier(d),
       sp = S?.at(d),
       off = sp ? between(sp, cam.at) : null,
       coast = way.map(v => v * fast),
@@ -606,9 +650,6 @@ export function makeFly(U) {
       },
       T = goal.item,
       a = Math.max(f?.room.km && f.room.km < 1e23 ? f.room.km : AU, 0.001);
-    been.push({ item: S, off, at: fixed, q: cam.q.clone(), up, chosen: goal.was });
-    if (been.length > 40) been.shift();
-    if (goal.back) been.pop();
     // what one goes around: what one is at, what that belongs to, what the goal belongs to, the goal
     const chain = [],
       put = (item, how) => {
@@ -873,6 +914,7 @@ export function makeFly(U) {
     up = NORTH;
     ride = null;
     if (U.chosen && solid(U.chosen)) board(U.chosen, { d }, true);
+    stand(close(U.chosen, d) ? U.chosen : null, d);
     U.post.settle?.();
     last = cam.at;
   }
@@ -889,6 +931,7 @@ export function makeFly(U) {
     const ok = jump(item, to);
     if (ok) {
       fresh(U.days());
+      stand(U.chosen, U.days());
       up = to.up || NORTH;
     }
     return ok;
@@ -938,13 +981,12 @@ export function makeFly(U) {
       const item = find(id),
         d = U.f?.d ?? U.days();
       if (!item?.at(d)) return false;
-      const was = U.chosen,
-        v = view(item, d, opts);
+      const v = view(item, d, opts);
+      note(item, d);
       if (trip) finish(false);
       U.choose(item);
       const goal = {
         item,
-        was,
         up: v.up,
         at: day => {
           const p = item.at(day) || item.at(d);
@@ -960,20 +1002,22 @@ export function makeFly(U) {
       const b = been.pop(),
         d = U.f?.d ?? U.days();
       if (!b) return false;
+      if (trip) trip.back = null; // twice quickly is two places back
       const at = day => {
         const p = b.item?.at(day);
         return p ? place(p.a, plus(p.p, b.off)) : b.at;
       };
-      if (b.chosen !== undefined) U.choose(b.chosen);
       const goal = {
         at,
         q: b.q,
         up: b.up,
         beside: b.item,
-        back: true,
+        back: b,
         b: b.item ? Math.max(length(b.off) - b.item.r, 1e-3) : AU,
       };
-      return calm.matches ? there(goal, d) : set(goal);
+      if (calm.matches) return there(goal, d);
+      U.choose(b.chosen); // from now on all words are about where one is going
+      return set(goal);
     },
     get canBack() {
       return been.length > 0;
@@ -1034,6 +1078,7 @@ export function makeFly(U) {
       U.emit('gear', gear);
     },
     distance: pl => length(rel(pl)),
+    close,
     /** For tests: what is going on inside. */
     get state() {
       return {
@@ -1049,13 +1094,9 @@ export function makeFly(U) {
   /** For people who asked their device for less movement: the new place appears through the old one. */
   async function there(goal, d) {
     U.emit('leave', goal.item || null);
-    if (!goal.back) {
-      const S = ride?.item,
-        sp = S?.at(d);
-      been.push({ item: S, off: sp && between(sp, cam.at), at: cam.at, q: cam.q.clone(), up, chosen: goal.was });
-    }
     U.post.through?.(500);
     cam.at = goal.at(d);
+    if (goal.back) U.choose(goal.back.chosen);
     const see = goal.item && rel(goal.item.at(d));
     if (goal.q) cam.q.copy(goal.q);
     else cam.q.copy(U.facing(see, goal.up));
@@ -1065,6 +1106,8 @@ export function makeFly(U) {
     rolled = false;
     last = cam.at;
     board(goal.item || goal.beside, { d }, true);
+    if (goal.back) spot = goal.back.spot;
+    else stand(goal.item, d);
     U.post.settle?.();
     U.wake();
     if (goal.item) U.emit('arrive', goal.item);

@@ -414,20 +414,49 @@ export async function byCode() {
 export async function cities() {
   return (await snap('cities')).data;
 } // [name, country, usState, lat, lon, population]
-/** The closest city in the bundled list (places of 15,000 people or more), however far away it is: d is in km. */
-export async function nearestCity(lat, lon) {
-  let b,
-    bd = 1e9;
-  for (const c of await cities()) {
-    // a degree of latitude is 111 km, so most of the list can be skipped cheaply
-    if (Math.abs(c[3] - lat) * 111 > bd) continue;
-    const d = km(lat, lon, c[3], c[4]);
-    if (d < bd) {
-      bd = d;
-      b = c;
+let parts;
+/** Gives f(row of cities()) -> the name of the city that it is only a part of, as Kreuzberg is of Berlin, or ''. */
+export async function partOf() {
+  if (!parts) {
+    const { DISTRICTS } = await import('./districts.js'),
+      of = new Map();
+    for (const l of DISTRICTS.trim().split('\n')) {
+      const [city, cc, all] = l.split('|');
+      for (const x of all.split('/')) {
+        const [name, lat] = x.split('@'),
+          k = `${name}|${cc}`;
+        of.set(k, [...(of.get(k) || []), { city, lat }]);
+      }
     }
+    parts = c => of.get(`${c[0]}|${c[1]}`)?.find(x => !x.lat || Math.abs(x.lat - c[3]) < 0.1)?.city || '';
   }
-  return b && { name: b[0], cc: b[1], st: b[2], d: bd };
+  return parts;
+}
+/**
+ * The closest city in the bundled list (places of 15,000 people or more), however far away it is: d is in km, to its middle. In a part
+ * of a large city that has a line of its own there, it is that city.
+ */
+export async function nearestCity(lat, lon) {
+  const [all, part] = await Promise.all([cities(), partOf().catch(() => () => '')]),
+    closest = fits => {
+      let b,
+        bd = 1e9;
+      for (const c of all) {
+        // a degree of latitude is 111 km, so most of the list can be skipped cheaply
+        if (Math.abs(c[3] - lat) * 111 > bd || (fits && !fits(c))) continue;
+        const d = km(lat, lon, c[3], c[4]);
+        if (d < bd) {
+          bd = d;
+          b = c;
+        }
+      }
+      return b && { name: b[0], cc: b[1], st: b[2], d: bd, row: b };
+    },
+    near = closest(),
+    whole = near && part(near.row),
+    city = (whole && closest(c => c[0] === whole && c[1] === near.cc && !part(c))) || near;
+  delete city?.row;
+  return city;
 }
 const US =
   'AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|DC District of Columbia|FL Florida|GA Georgia|HI Hawaii|ID Idaho|IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|ME Maine|MD Maryland|MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|MO Missouri|MT Montana|NE Nebraska|NV Nevada|NH New Hampshire|NJ New Jersey|NM New Mexico|NY New York|NC North Carolina|ND North Dakota|OH Ohio|OK Oklahoma|OR Oregon|PA Pennsylvania|PR Puerto Rico|RI Rhode Island|SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|UT Utah|VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming';
@@ -1066,7 +1095,12 @@ export async function findPlaces(q, { online = true, ask = false, n = 6, deep = 
     m.same = m.name.split(/\s*\/\s*/).some(x => fold(x) === typed); // "Biel/Bienne"
     const near = m.box ? Math.max(25, km(m.box[1], m.box[0], m.box[3], Math.min(180, m.box[2])) / 3) : 25, // the middle of a state is a matter of opinion
       twin = [...out, ...apart.keys()].find(
-        o => fold(o.name) === fold(m.name) && (km(o.lat, o.lon, m.lat, m.lon) < near || (o.box && within(o.box, m.lat, m.lon))),
+        o =>
+          fold(o.name) === fold(m.name) &&
+          // two towns beside each other both have a High Street, which are told apart by what stands behind the name
+          (apart.has(o) && o.sub !== m.sub
+            ? km(o.lat, o.lon, m.lat, m.lon) < 1
+            : km(o.lat, o.lon, m.lat, m.lon) < near || (o.box && within(o.box, m.lat, m.lon))),
       );
     if (!twin) apart.set(m, true);
   }

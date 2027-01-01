@@ -303,7 +303,7 @@ export async function openFile(f) {
     if (isMore(z.all)) return load(z.all, (all, tell) => openAll(all, tell, f.name));
     if (isAll(z.all)) return openAll(z.all, undefined, f.name);
     ({ files, bad } = z);
-    text = z.texts.get('case.json');
+    text = z.text;
     if (!text) throw new Error('This ZIP file holds no saved investigation. Evidence alone can be opened in the Evidence room.');
   } else text = await f.text();
   let o;

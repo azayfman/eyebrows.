@@ -1,16 +1,18 @@
 // Sun and shadow in Geoint, on the clock of the place.
 import { h, set, btn, facts, link, day, plural, regionName, spinner } from '../core/dom.js';
 import { get } from '../core/net.js';
-import { compass, km, nearestCity, sun } from '../core/geo.js';
+import { compass, km, nearestCity, partOf, sun } from '../core/geo.js';
 import * as U from '../core/units.js';
 import { moment, there } from '../crime/time.js';
 import { draft } from './drafts.js';
+import { drawnShadow } from './drawshadow.js';
 import { mapLine, sunDay } from './geotools.js';
 import { declination, offBy } from './magnetic.js';
 import { weatherAt, weatherKnown } from './pastweather.js';
 import { EDGE, citiesFit, daysFit, placesFit, seen, shadow, timesFit } from './shadows.js';
 
 const HOUR = 36e5,
+  ALONE = ' Only the direction was used, for a length needs a height.',
   own = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   known = z => {
     try {
@@ -65,7 +67,7 @@ const seenFrom = (az, dir) => {
  * How long the lines at the pin are, in pixels: together about two thirds of the map, but longer than the pin is high, which hides
  * a line to the north.
  */
-const long = ([w, h]) => Math.min(Math.max(Math.min(w, h) / 3, 80), 260);
+const reach = ([w, h]) => Math.min(Math.max(Math.min(w, h) / 3, 80), 260);
 /** Brings an answer below the buttons into view, as far as there is room. */
 const bring = x => x.scrollIntoView({ block: x.offsetHeight > innerHeight / 2 ? 'start' : 'nearest' });
 /** The length of a shadow in words. alt: the true height of the Sun. */
@@ -85,12 +87,15 @@ export function sunTool(X) {
     X.draw(
       rays.map(([az, c]) => ({
         type: 'Feature',
-        geometry: { type: 'LineString', coordinates: mapLine(...pinned, az, long(X.size()), X.zoom()) },
+        // along a shadow that was drawn, or else from the pin
+        geometry: { type: 'LineString', coordinates: mapLine(...(drawn.foot || pinned), az, reach(X.size()), X.zoom()) },
         properties: { c, az },
       })),
     );
   // The reader's time is kept when the pin moves. clock: what a clock showed; at: a moment; neither: now.
   const S = { clock: null, at: null, by: 'place', dir: null, mag: false, from: '', timed: false, spot: null };
+  let onDrawn = () => {}; // what the open form does with a shadow that was drawn
+  const drawn = drawnShadow(X, x => onDrawn(x));
   /** A time and a direction that came with a photo taken at lat, lon. at: ms, or clock time there as text. */
   function take({ lat, lon, at, dir, mag, name }) {
     Object.assign(S, {
@@ -120,6 +125,8 @@ export function sunTool(X) {
     const pin = lat !== null;
     // where a camera pointed says nothing about a pin that is far from the photo
     if (pin && S.spot && km(...S.spot, lat, lon) > 5) Object.assign(S, { dir: null, from: '', timed: false, spot: null });
+    if (drawn.foot && !(pin && km(...drawn.foot, lat, lon) < 5)) drawn.forget();
+    drawn.show();
     let zone = null, // of the place
       sure = false;
     const d = h('input', { type: 'datetime-local', 'aria-label': 'Date and time' }),
@@ -135,13 +142,11 @@ export function sunTool(X) {
         placeholder: 'Direction, 0 to 360°',
         'aria-label': 'Direction the shadow points in degrees',
       }),
-      len = h('input', {
-        type: 'number',
-        min: 0,
-        step: 'any',
-        placeholder: 'For example 1.5',
-        'aria-label': 'Shadow length divided by the height of the object',
-      }),
+      unit = U.imperial() ? 'ft' : 'm',
+      size = label => h('input', { type: 'number', min: 0, step: 'any', 'aria-label': label }),
+      long = size('Length of the shadow'),
+      high = size('Height of the object'),
+      ratio = h('p', { class: 'fine', role: 'status' }),
       whose = h('div'),
       tz = () => (S.by === 'utc' ? 'UTC' : S.by === 'own' || !pin ? own() : zone),
       now = () => {
@@ -150,7 +155,16 @@ export function sunTool(X) {
         const t = S.clock ? moment(S.clock, tz()) : NaN;
         return (!isNaN(t) && twice(t, tz())?.[0]) || t; // of a time that came twice, the first
       };
-    draft('geoint|shadow', { dir, len }); // both stay when the pin moves, and after a reload
+    draft('geoint|shadow', { dir, long, high }); // they stay when the pin moves, and after a reload
+    /** Fills a box, as if it had been typed. */
+    const fill = (box, v) => {
+      box.value = v;
+      box.dispatchEvent(new Event('input'));
+    };
+    // feet or metres were chosen anew in Settings
+    if (S.unit && S.unit !== unit)
+      for (const x of [long, high]) if (x.value) fill(x, +(x.value * (unit === 'ft' ? 3.28084 : 0.3048)).toFixed(1));
+    S.unit = unit;
     /** A time on the chosen clock, with world time beside it. base: the day that needs no mention. */
     const time = (t, base) => {
       const z = tz(),
@@ -201,13 +215,16 @@ export function sunTool(X) {
       return o;
     };
     const span = date => [moment(date, tz()), moment(next(date), tz())];
-    function go() {
+    /** stay: the moment is one of the answers below, which stay then. */
+    function go(stay) {
       const t = now(),
         z = tz();
-      so.replaceChildren(); // an answer for another day would mislead
+      if (!stay) so.replaceChildren(); // an answer for another day would mislead
+      alt = null;
       if (isNaN(t)) {
         off();
         set(say);
+        sizes();
         return set(o, h('p', { class: 'note' }, 'Choose a date and a time.'));
       }
       if (!pin) {
@@ -285,6 +302,7 @@ export function sunTool(X) {
             'On the map: ',
             [
               up && 'the yellow line points to the Sun, the dark one along the shadow',
+              drawn.foot && 'the green one is the shadow you drew',
               dir != null && 'the violet one where the camera pointed',
             ]
               .filter(Boolean)
@@ -303,6 +321,8 @@ export function sunTool(X) {
         ...(dir != null ? [[dir, '#b98cff']] : []),
       ];
       draw();
+      alt = up ? s.alt : null;
+      sizes();
       // what a compass shows there, for a direction that is measured and not read from a map
       const year = new Date(t).getUTCFullYear();
       set(
@@ -312,44 +332,109 @@ export function sunTool(X) {
           ? 'This close to a magnetic pole a compass is of no use. '
           : year < 1998 || year > 2031
             ? 'A compass can be many degrees off. '
-            : Math.abs(off1) < 0.5
-              ? 'A compass shows nearly the same there. '
-              : `A compass there points ${offBy(off1)} of it, so ${off1 > 0 ? 'add' : 'take away'} ${Math.round(Math.abs(off1)) || 1}° ${off1 > 0 ? 'to' : 'from'} what it shows. `,
+            : Math.abs(off1) < 0.05
+              ? 'Compass north here is the same. '
+              : `Compass north here is ${offBy(off1)} of true north, so ${off1 > 0 ? 'add' : 'take away'} ${Math.abs(off1).toFixed(1)}° ${off1 > 0 ? 'to' : 'from'} what a compass shows. `,
         link('Check this', 'https://www.ngdc.noaa.gov/geomag/calculators/magcalc.shtml'),
       );
     }
-    const between = ([a, b], f) => (a === b ? ['About ', f(a)] : ['Between ', f(a), ' and ', f(b)]),
-      list = (l, f) => l.map(r => h('p', h('b', between(r, f)))),
-      fine = more =>
-        h('p', { class: 'fine' }, 'Fits within 2.5° and 8% of the length. Assumes level ground and an upright object.', more);
+    /** What the two lengths say together. One of them alone gives the other, as long as the Sun is up. */
+    let alt = null; // how high the Sun stands at the time above
+    function sizes() {
+      const [l, k] = [+long.value, +high.value],
+        about = n => `${n < 10 ? +n.toFixed(1) : Math.round(n)} ${unit}`;
+      set(
+        ratio,
+        l > 0 && k > 0
+          ? `The shadow is ${+(l / k).toFixed(2)} times as long as the object is high.`
+          : alt === null || seen(alt) < 2
+            ? ''
+            : l > 0
+              ? `At the time above, an object with a shadow of ${about(l)} is ${about(l / shadow(alt))} high.`
+              : k > 0 && `At the time above, its shadow is ${about(k * shadow(alt))} long.`,
+      );
+    }
+    long.oninput = high.oninput = sizes;
+    onDrawn = x => {
+      fill(dir, x ? x.dir.toFixed(1) : '');
+      fill(long, x ? +(x.m * (unit === 'ft' ? 3.28084 : 1)).toFixed(1) : '');
+      go();
+      if (x) bring(form);
+    };
+    /** Makes an answer the time above, so that the lines on the map show it. */
+    const show = to => {
+      Object.assign(S, { at: null, clock: null, timed: false }, to);
+      if (S.clock) d.value = S.clock;
+      origin();
+      noPlaces();
+      clocks();
+      go(true);
+      X.changed();
+    };
+    /** l: the answers as [[from, to]]. f: one as text. pick: the part of S that stands for one. */
+    const answers = (l, f, pick) => {
+      const say = ([a, b]) => (a === b ? ['About ', f(a)] : ['Between ', f(a), ' and ', f(b)]),
+        choose = i => {
+          all.forEach((b, j) => b.setAttribute('aria-pressed', i === j));
+          show(pick(l[i]));
+        },
+        all = l.map((_, i) => btn('Show this', () => choose(i), 'sm'));
+      choose(0);
+      return [
+        l.map((r, i) => h('p', h('b', say(r)), l.length > 1 && [' ', all[i]])),
+        h(
+          'p',
+          { class: 'note' },
+          `The time above is now in the middle of ${l.length > 1 ? 'the one that is marked' : 'it'}, so the lines on the map show it.`,
+        ),
+      ];
+    };
+    const fine = (...more) =>
+      h('p', { class: 'fine' }, 'Fits within 2.5° and 8% of the length. Assumes level ground and an upright object.', more);
     /** ask: 'time', 'day' or 'place', which is worked out from the two others. */
     const solve = ask => {
       const a = dir.value === '' ? null : +dir.value,
-        b = len.value === '' ? null : +len.value,
+        [l, k] = [long, high].map(x => (x.value === '' ? null : +x.value)),
+        b = l !== null && k !== null ? l / k : null,
+        // one length alone says nothing; with a direction it is left out
+        alone = (l === null) !== (k === null),
         t = now(),
         no = x => set(so, h('p', { class: 'err' }, x));
       so.replaceChildren();
       if (ask === 'place') noPlaces();
       if (pin && !zone) return no('The time zone of this place is still being looked up. Press again in a moment.');
-      if (a === null && b === null) return no('Give a direction, a length, or both.');
+      if ((l !== null && !(l > 0)) || (k !== null && !(k > 0))) return no('The length and the height must be more than 0.');
+      if (a === null && alone)
+        return no(
+          l === null
+            ? 'Give the length of the shadow too, or a direction.'
+            : 'Give the height of the object too, or a direction.',
+        );
+      if (a === null && b === null) return no('Give a direction, or a length and a height, or all three.');
       if (a !== null && !(a >= 0 && a <= 360)) return no('The direction must be between 0 and 360 degrees.');
-      if (b !== null && !(b > 0)) return no('The length must be more than 0.');
       if (isNaN(t)) return no('Choose the date above first.');
-      if (ask === 'place') return places(t, a, b);
-      if (ask === 'day') return days(t, a, b);
+      if (ask === 'place') return places(t, a, b, alone);
+      if (ask === 'day') return days(t, a, b, alone);
       const date = there(t, tz()).slice(0, 10),
         [from, to] = span(date),
-        l = timesFit({ from, to, lat, lon, dir: a, len: b });
+        fit = timesFit({ from, to, lat, lon, dir: a, len: b });
       set(
         so,
-        l.length
-          ? [h('p', `On ${day(date)}:`), list(l, t => time(t, date))]
+        fit.length
+          ? [
+              h('p', `On ${day(date)}:`),
+              answers(
+                fit,
+                t => time(t, date),
+                ([x, y]) => ({ at: Math.round((x + y) / 12e4) * 6e4 }),
+              ),
+            ]
           : h('p', { class: 'note' }, `No time on ${day(date)} fits. Check the date above and the measurements.`),
-        fine(),
+        fine(alone && ALONE),
       );
       bring(so);
     };
-    function days(t, dir, len) {
+    function days(t, dir, len, alone) {
       const at = there(t, tz()),
         year = +at.slice(0, 4),
         l = daysFit({ year, at: d => moment(d + at.slice(10, 16), tz()), lat, lon, dir, len }),
@@ -357,13 +442,21 @@ export function sunTool(X) {
       set(
         so,
         l.length
-          ? [h('p', `At ${hour} in ${year}:`), list(l, day)]
+          ? [
+              h('p', `At ${hour} in ${year}:`),
+              answers(l, day, ([x, y]) => {
+                // a stretch over New Year ends on an earlier day than it begins
+                const n = (Date.parse(y) - Date.parse(x)) / 864e5,
+                  mid = new Date(Date.parse(x) + Math.round((n < 0 ? n + 365 : n) / 2) * 864e5).toISOString().slice(0, 10);
+                return { clock: year + mid.slice(4) + at.slice(10, 16) };
+              }),
+            ]
           : h('p', { class: 'note' }, `No day at ${hour} fits. Check the time above and the measurements.`),
-        fine(' In another year the days are nearly the same.'),
+        fine(' In another year the days are nearly the same.', alone && ALONE),
       );
       bring(so);
     }
-    async function places(t, dir, len) {
+    async function places(t, dir, len, alone) {
       const { cells, middles } = placesFit({ t, dir, len }),
         when = `${there(t, 'UTC').slice(11, 16)} UTC on ${day(there(t, 'UTC').slice(0, 10))}`,
         clear = btn('Take it off the map', () => (noPlaces(), X.back()), 'sm');
@@ -371,13 +464,17 @@ export function sunTool(X) {
       S.at = t;
       S.clock = null;
       if (!cells.length)
-        return set(where, h('p', { class: 'note' }, `Nowhere on Earth did a shadow look like that at ${when}.`), fine());
+        return set(
+          where,
+          h('p', { class: 'note' }, `Nowhere on Earth did a shadow look like that at ${when}.`),
+          fine(alone && ALONE),
+        );
       X.area(cells);
       set(where, spinner('Looking which cities lie in it…'));
       const [l, near] = await Promise.all([
         // the parts of a large city stand in the list under names of their own: "Paris 15 Vaugirard"
-        citiesFit({ t, dir, len }).then(
-          l => l.filter((c, i) => !l.slice(0, Math.min(i, 200)).some(b => c[1] === b[1] && c[0].startsWith(b[0] + ' '))),
+        Promise.all([citiesFit({ t, dir, len }), partOf()]).then(
+          ([l, part]) => l.filter(c => !part(c)),
           () => [],
         ),
         Promise.all(middles.map(async m => [m, await nearestCity(...m).catch(() => null)])),
@@ -418,7 +515,7 @@ export function sunTool(X) {
                 ),
               ),
           ),
-        fine(),
+        fine(alone && ALONE),
         clear,
       );
       bring(where);
@@ -471,6 +568,7 @@ export function sunTool(X) {
       go();
     };
     const needle = h('p', { class: 'fine' });
+    let form;
     set(
       sideB,
       !pin &&
@@ -486,7 +584,7 @@ export function sunTool(X) {
       o,
       needle,
       h('h3', 'Work it out from a shadow'),
-      h(
+      (form = h(
         'form',
         {
           class: 'col',
@@ -496,11 +594,19 @@ export function sunTool(X) {
             solve(pin ? 'time' : 'place');
           },
         },
+        pin && !X.map().blank && drawn.el,
         h('label', { class: 'f' }, 'Direction the shadow points', dir),
-        h('label', { class: 'f' }, 'Shadow length ÷ height of the object', len),
+        h(
+          'div',
+          { class: 'halves' },
+          h('label', { class: 'f' }, `Shadow length (${unit})`, long),
+          h('label', { class: 'f' }, `Object height (${unit})`, high),
+        ),
+        ratio,
         h(
           'p',
           { class: 'note' },
+          'In a photo, measure both on the picture in the same way. Then any unit will do. ',
           pin
             ? 'The time, the day or the place can be worked out. The other two are taken from above.'
             : 'The day and the time are taken from above.',
@@ -512,7 +618,7 @@ export function sunTool(X) {
           pin && btn('Which days fit?', () => solve('day')),
           pin ? btn('Where could this be?', () => solve('place')) : btn('Where could this be?', null, 'hot', { type: 'submit' }),
         ),
-      ),
+      )),
       so,
       where,
     );
@@ -547,6 +653,7 @@ export function sunTool(X) {
   const hide = () => {
     off();
     noPlaces();
+    drawn.hide();
   };
-  return { tab, take, state, off, hide, zoomed: () => rays.length && draw() };
+  return { tab, take, state, off, hide, still: drawn.still, zoomed: () => rays.length && draw() };
 }

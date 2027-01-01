@@ -51,6 +51,7 @@ const FILES = [
   'js/core/here.js',
   'js/core/keep.js',
   'js/core/maplink.js',
+  'js/core/earth.js',
   'js/core/net.js',
   'js/core/numbers.js',
   'js/core/othernames.js',
@@ -107,13 +108,18 @@ const FILES = [
   'js/inv/diary.js',
   'js/inv/drafts.js',
   'js/inv/drawn.js',
+  'js/inv/drawshadow.js',
   'js/inv/evidence.js',
+  'js/inv/grids.js',
+  'js/inv/inflate.js',
+  'js/inv/filename.js',
   'js/inv/files.js',
   'js/inv/geofiles.js',
   'js/inv/geoint.js',
   'js/inv/geosat.js',
   'js/inv/geosun.js',
   'js/inv/geotools.js',
+  'js/inv/table.js',
   'js/inv/magnetic.js',
   'js/inv/nearby.js',
   'js/inv/pastweather.js',
@@ -145,6 +151,7 @@ const FILES = [
   'js/inv/savedlist.js',
   'js/inv/sample.js',
   'js/inv/proof.js',
+  'js/inv/office.js',
   'js/inv/picture.js',
   'js/inv/questions.js',
   'js/inv/raw.js',
@@ -163,6 +170,7 @@ const FILES = [
   'js/settings.js',
   'js/caselock.js',
   'js/inv/rdap.js',
+  'js/inv/rdw.js',
   'js/inv/registers.js',
   'js/inv/tabbar.js',
   'js/inv/toolbox.js',
@@ -224,8 +232,11 @@ const FILES = [
 // Those of the Universe wait until somebody has opened it, and some libraries until they are used: see later().
 const LATER = [
   'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
+  'js/core/districts.js', // names that are parts of a city
   'js/core/regions.js', // names of states, seas and deserts for the search
   'js/core/moreplaces.js', // lesser known places, for the look-ups of Claude
+  'assets/levels-pasted.webp', // examples in Media forensics
+  'assets/levels-untouched.webp',
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
   'vendor/exifr.js',

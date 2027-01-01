@@ -164,6 +164,10 @@ const details = on => async () => {
       'Active\nsince 2010\nand since 2014 under a name that is much longer than one line of this panel can hold';
     G.changed();
   });
+  const status = p.locator('.facts.own dd', { hasText: 'since 2010' });
+  await status.waitFor();
+  const lines = (await status.innerText()).trim().split('\n');
+  check(say('a detail of several lines stands there in as many lines'), lines[0] === 'Active' && lines[1] === 'since 2010', lines); // prettier-ignore
   await pen('Status').click();
   const fits = () => field.evaluate(t => t.scrollHeight - t.clientHeight);
   await p.waitForFunction(() => document.querySelector('.facts.own textarea').style.height);

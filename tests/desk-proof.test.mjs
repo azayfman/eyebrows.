@@ -111,7 +111,8 @@ const jobs = [
       G.merge([a.id, b.id]);
     });
     const files = await G(p, G => G.M.c.nodes.map(n => (n.files || []).map(f => f.name).join()).join('|'));
-    check('joined items keep the evidence of both', files === 'gate.png,other.pdf|', files);
+    // and that of the link between the two, which has nowhere to lead any more
+    check('joined items keep the evidence of both', files === 'gate.png,other.pdf,contract.txt|', files);
 
     // a full copy, opened again
     await go(p, '#/investigate/graph');

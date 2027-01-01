@@ -4,6 +4,28 @@ export const RAD = Math.PI / 180,
 const TAU = 2 * Math.PI,
   TURN = TAU / 2 ** 24;
 export const CLASSES = ['IEO', 'ATE', 'APO', 'AMO', 'MCA', 'IMB', 'MBA', 'OMB', 'TJN', 'CEN', 'TNO', 'AST'];
+/** Numbers of the bodies that layers/planets.js shows, dwarf planets and other very large ones, with their names there. Left out among the asteroids. */
+export const LARGE = new Map(
+  Object.entries({
+    1: '1 Ceres',
+    4: '4 Vesta',
+    28978: 'ixion',
+    50000: 'quaoar',
+    55565: '2002-aw197',
+    90377: 'sedna',
+    90482: 'orcus',
+    120347: 'salacia',
+    134340: 'pluto',
+    136108: 'haumea',
+    136199: 'eris',
+    136472: 'makemake',
+    174567: 'varda',
+    208996: '2003-az84',
+    225088: 'gonggong',
+    307261: '2002-ms4',
+    532037: '2013-fy27',
+  }),
+);
 
 /** One file as columns. p and q: directions in the plane of the orbit, to the point closest to the Sun and square to it. */
 export function unpack(buffer) {

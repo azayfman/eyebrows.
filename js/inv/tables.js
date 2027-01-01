@@ -84,7 +84,12 @@ export const ROLES = {
 };
 /** Several columns can be details, and only one of them each of the others. */
 export const isDetail = r => !r || /fact$/.test(r);
-const PEOPLE =
+/** What stands above a column in plain words, also as programs write it: “date_of_birth”, “CompanyNumber”. */
+const inWords = x => x.replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1 $2').replace(/['’]s (?=\S)/g, ' ').replace(/[_\s]+/g, ' ').trim(), // prettier-ignore
+  /** The thing that a column names: “Owner” for “owner_name”. */
+  thing = x =>
+    inWords(x).replace(/^(company|organi[sz]ation|person|vessel|ship|parent|parent company|owner|director|employer|source|target|entity|item) name$/i, '$1'), // prettier-ignore
+  PEOPLE =
     /^(director|chair(man|woman|person)?|president|ceo|cfo|(co-?)?founder|officer|secretary|manager|managing director|board member|member|employee|spouse|geschäftsführer|gesellschafter|inhaber|vorstand|dirigeant|administrateur|gérant|name of (director|officer|owner))s?$/i,
   HEADS = {
     name: /^(name|label|title|entity|item|node|from|source|company|organi[sz]ation|person|full ?name|website|domain|vessel|ship|von|firma|titel|quelle|nom|nombre|nome)$/i,
@@ -108,17 +113,54 @@ const PEOPLE =
   // details that are more often about a link than about an item
   LINKISH =
     /^(since|from|until|start(ed| ?date)?|end(ed| ?date)?|(date )?(appointed|resigned|joined|left)( ?on)?|(appointment|resignation) ?date|(share ?holding|stake|shares?|ownership|percent(age)?|amount|sum|value|weight|anteil|betrag|gewicht|seit|bis|%)( ?\(.*\)| ?%)?)$/i,
-  OFPERSON = /^(born|dob|birth ?(date|year|day)|(date|year|place) ?of ?birth|nationality|occupation|geboren|geburts(datum|jahr)|died)$/i; // prettier-ignore
-/** A first guess what each column is. heads: what stands above them. */
-export function rolesOf(heads, rows) {
+  OFPERSON = /^(place ?of ?birth|birth ?place|nationality|geburtsort|staatsangehörigkeit)$/i;
+/* What tells two things of one name apart is looked up by its name in kinds.js, so other words for it are written the same way. */
+const SAMEAS = [
+    ['Born', /^(born( on| in)?|d\.?o\.?b\.?|birth ?(date|year|day)|(date|year) ?of ?birth|geboren( am)?|geburts(datum|jahr|tag)|né le|née le|(date de )?naissance)$/i], // prettier-ignore
+    ['Died', /^(died( on| in)?|death ?(date|year)|(date|year) ?of ?death|gestorben( am)?|todes(datum|jahr|tag))$/i],
+    ['Company number', /^((uk )?(company|co\.?|companies house) ?(no\.?|nr\.?|num(ber)?|nummer|reg(istration)?( ?(no\.?|nr\.?|number))?)|crn|(firmen|unternehmens)nummer)$/i], // prettier-ignore
+    ['Registration number', /^(registration|reg\.?|register|handelsregister) ?-?(no\.?|nr\.?|num(mer|ber)?)$/i],
+    ['IMO number', /^imo( ?(no\.?|nr\.?|num(mer|ber)?))?$/i],
+    ['MMSI', /^mmsi( ?(no\.?|nr\.?|num(mer|ber)?))?$/i],
+    ['LEI', /^lei( ?(code|number|nummer))?$/i],
+  ],
+  /** The one name for it, or ''. */
+  sameAs = x => SAMEAS.find(s => s[1].test(x))?.[0] || '',
+  /** A heading without the words that only say whose it is: “Born” for “Director born”. of: what stands above the column of that thing. */
+  bareOf = (x, of) => {
+    const w = of && thing(of),
+      s = inWords(x);
+    return w && s.toLowerCase().startsWith(w.toLowerCase() + ' ') ? s.slice(w.length + 1) : '';
+  },
+  /* The kinds of things that have such a detail. Two of one name with another one are two things (differ() in kinds.js). */
+  OWNERS = [
+    [['person'], /^(Born|Died|ORCID)$/i],
+    [['vessel'], /^(IMO number|MMSI)$/i],
+    [['org'], /^(LEI|Company number|SEC number|FDIC number)$/i],
+    [['org', 'vessel', 'aircraft', 'vehicle'], /^Registration number$/i],
+    [['event'], /^Date$/i],
+  ],
+  ownersOf = k => OWNERS.find(o => o[1].test(k))?.[0] || [];
+/** What a word above a column says that the things in it are, or ''. */
+const saidKind = x =>
+  PEOPLE.test(x)
+    ? 'person'
+    : /^(parent|subsidiary|employer|mutter|tochter)/i.test(x)
+      ? 'org'
+      : /^name$/i.test(x)
+        ? ''
+        : toKind(x);
+/** A first guess what each column is. heads: what stands above them, kinds: see detailsOf(). */
+export function rolesOf(heads, rows, kinds) {
   const used = new Set(),
+    says = heads.map(thing),
     // a person and a company in one row belong together, also when nothing says so
-    two = heads.flatMap((x, i) => (ENTITY.test(x) ? [i] : [])),
-    second = heads.some(x => HEADS.to.test(x)) ? -1 : (two[heads.some(x => HEADS.name.test(x) && !ENTITY.test(x)) ? 0 : 1] ?? -1),
+    two = says.flatMap((x, i) => (ENTITY.test(x) ? [i] : [])),
+    second = says.some(x => HEADS.to.test(x)) ? -1 : (two[says.some(x => HEADS.name.test(x) && !ENTITY.test(x)) ? 0 : 1] ?? -1),
     // in a list of links, “Source” is where a link begins and “Link” what it says; else one is who says so and the other a page
-    links = second >= 0 || heads.some(x => HEADS.to.test(x)),
+    links = second >= 0 || says.some(x => HEADS.to.test(x)),
     web = i => rows.slice(0, 20).some(r => /^https?:\/\//i.test(r[i] || '')),
-    out = heads.map((x, i) => {
+    out = says.map((x, i) => {
       if (i === second) return 'to';
       const order = ['to', 'tokind', 'kind', 'lat', 'lon', links ? 'rel' : 'url', links ? 'url' : 'rel', 'note', ...(links ? ['name', 'by'] : ['by', 'name'])]; // prettier-ignore
       let r = order.find(k => HEADS[k].test(x) && !used.has(k)) || 'fact';
@@ -132,51 +174,91 @@ export function rolesOf(heads, rows) {
     const differ = i => new Set(rows.slice(0, 200).map(r => r[i])).size / Math.min(200, rows.length || 1),
       words = i => rows.slice(0, 20).some(r => /\p{L}/u.test(r[i] || '')),
       l = heads.map((_, i) => i).filter(i => ['fact', 'by', 'url'].includes(out[i]) && rows.some(r => r[i])),
-      i = l.find(i => words(i) && differ(i) > 0.6) ?? l.find(words) ?? l[0];
+      // a list that begins with a place or an event is about those, also when some of them have one name
+      first =
+        l[0] === 0 && /^(place|event|incident|meeting|building|aircraft|vehicle)$/i.test(says[0]) && words(0) ? 0 : undefined,
+      i = first ?? l.find(i => words(i) && differ(i) > 0.6) ?? l.find(words) ?? l[0];
     if (i != null) out[i] = 'name';
     else if (used.has('to')) out[out.indexOf('to')] = 'name';
   }
-  return detailsOf(heads, rows, out);
+  return detailsOf(heads, rows, out, undefined, kinds);
 }
+const mostOf = l => {
+  const n = new Map();
+  for (const x of l) n.set(x, (n.get(x) || 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+};
 /**
  * Whose details the columns hold that are one: of the item, of the link, or of what it is linked to. only: the columns that nobody has
- * decided about, or all of them.
+ * decided about, or all of them. kind, tokind: what the reader says that the things are.
  */
-export function detailsOf(heads, rows, roles, only = () => true) {
-  const [name, to] = [roles.indexOf('name'), roles.indexOf('to')],
+export function detailsOf(heads, rows, roles, only = () => true, { kind = '', tokind = '' } = {}) {
+  const [name, to, kinds, tokinds] = ['name', 'to', 'kind', 'tokind'].map(k => roles.indexOf(k)),
     out = [...roles];
   if (name < 0) return out;
-  const begins = (x, i) => heads[i] && x.toLowerCase().startsWith(heads[i].toLowerCase() + ' '),
+  const [nameIs, toIs] = [name, to].map(i => thing(heads[i] || '')),
     // Source and Target: a row is a link and nothing else
-    edges = to >= 0 && /^(from|source|von)$/i.test(heads[name]) && /^(to|target|nach|zu|ziel)$/i.test(heads[to]),
-    // one name that stands in several rows, each time with another value
+    edges = to >= 0 && /^(from|source|von)$/i.test(nameIs) && /^(to|target|nach|zu|ziel)$/i.test(toIs),
+    // who has a director is a company, and who has an employer is a person
+    has = /^(employer|spouse|manager)s?$/i.test(toIs) ? 'person' : PEOPLE.test(toIs) || /^(parent|subsidiary|mutter|tochter)/i.test(toIs) ? 'org' : '', // prettier-ignore
+    /* What the things are that a detail stands beside. A name of two words can be a person, a ship or a firm: only what is linked to is
+       taken for what it looks like. */
+    nameKind = i => mostOf(rows.filter(r => r[i] && r[name]).slice(0, 300).map(r => toKind(r[kinds]) || kind || saidKind(nameIs) || has || (SOFT.test(guess(r[name])) ? '' : guess(r[name])))), // prettier-ignore
+    toKinds = i =>
+      mostOf(
+        rows
+          .filter(r => r[i] && r[to])
+          .slice(0, 300)
+          .map(r => toKind(r[tokinds]) || tokind || kindUnder(toIs, r[to])),
+      ),
+    /** Whose a detail is that only things of these kinds have. */
+    whose = (owners, i) => {
+      const a = nameKind(i),
+        b = to < 0 ? '' : toKinds(i);
+      if (owners[0] === 'event') return a === 'event' ? 'fact' : b === 'event' ? 'tofact' : '';
+      return a && !owners.includes(a) && to >= 0 && (!b || b === 'topic' || owners.includes(b)) ? 'tofact' : 'fact';
+    },
+    /** What tells things apart is a detail of theirs, and so is what says itself whose it is. */
+    told = (x, i) => {
+      const [a, b] = [name, to].map(i => bareOf(x, heads[i])),
+        owners = ownersOf(sameAs(inWords(x)) || inWords(x));
+      if (a || b) return a && !(b && toIs.length > nameIs.length) ? 'fact' : 'tofact';
+      return owners.length ? whose(owners, i) : OFPERSON.test(inWords(x)) ? whose(['person'], i) : '';
+    },
+    open = heads.map((_, i) => i).filter(i => roles[i] && isDetail(roles[i]) && only(i));
+  if (to < 0) {
+    for (const i of open) out[i] = 'fact';
+    return out;
+  }
+  const rest = open.filter(i => !(out[i] = told(heads[i], i))),
+    // one name can stand for several things, each with its own number, year or place
+    apart = heads.flatMap((x, i) => (/^(lat|lon)$/.test(out[i]) || (out[i] === 'fact' && ownersOf(sameAs(inWords(x)) || sameAs(bareOf(x, heads[name])) || inWords(x)).length) ? [i] : [])), // prettier-ignore
+    keys = rows.map(r => r[name] && JSON.stringify([r[name], ...apart.map(i => r[i])])),
+    // one thing that stands in several rows, each time with another value
     varies = i => {
       const had = new Map();
-      for (const r of rows) {
-        if (!r[name] || !r[i]) continue;
-        if (had.has(r[name]) && had.get(r[name]) !== r[i]) return true;
-        had.set(r[name], r[i]);
-      }
-      return false;
+      return rows.some((r, j) => {
+        if (!keys[j] || !r[i]) return false;
+        if (had.has(keys[j])) return had.get(keys[j]) !== r[i];
+        had.set(keys[j], r[i]);
+        return false;
+      });
     };
-  out.forEach((r, i) => {
-    if (!r || !isDetail(r) || !only(i)) return;
-    const x = heads[i];
+  for (const i of rest) {
+    const x = inWords(heads[i]);
     out[i] =
-      to < 0 || begins(x, name)
-        ? 'fact'
-        : begins(x, to) || (PEOPLE.test(heads[to]) && OFPERSON.test(x))
-          ? 'tofact'
-          : edges || LINKISH.test(x) || varies(i)
-            ? 'relfact'
-            : 'fact';
-  });
+      /^(occupation|beruf)$/i.test(x) && whose(['person'], i) === 'tofact'
+        ? 'tofact'
+        : edges || LINKISH.test(x) || varies(i)
+          ? 'relfact'
+          : 'fact';
+  }
   return out;
 }
 const FIGURE = /^[+-]?[\d.,\s%€$£]+$/,
   /** Something that is written in one way only, such as a number, a date or a web address, and never stands above a column. */
   typed = x => FIGURE.test(x) || ['event', 'url', 'email', 'ip', 'phone', 'domain', 'hash', 'asn', 'crypto', 'cve'].includes(guess(x)), // prettier-ignore
-  headish = x => COLUMN.test(x) || Object.values(HEADS).some(q => q.test(x)),
+  headish = t => [t, thing(t)].some(x => COLUMN.test(x) || Object.values(HEADS).some(q => q.test(x))),
   // these can also be the name of something in a plain list
   EITHER = /^(target|source|owner|title|label|link|page|from|to|node|item|y|x)$/i,
   known = x => !!countryOf(x) || (!headish(x) && ((guess(x) === 'person' && isNamed(x)) || (isFirm(x) && /\s/.test(x))));
@@ -190,7 +272,7 @@ export function headsIn(rows) {
   if (rows.length < 2 || !full.length) return { top: false, sure: true };
   const below = i => rows.slice(1, 200).map(x => x[i]).filter(Boolean), // prettier-ignore
     most = (l, f) => l.length > 0 && l.filter(f).length > l.length / 2,
-    role = x => PEOPLE.test(x) || HEADS.to.test(x),
+    role = x => PEOPLE.test(thing(x)) || HEADS.to.test(thing(x)),
     isHead = ([x, i]) => {
       if (x.length > 50 || known(x)) return false;
       const l = below(i);
@@ -227,19 +309,18 @@ const WORDS = {
   vehicle: 'car truck auto fahrzeug',
   event: 'meeting incident ereignis',
 };
-/** What the things in a column are: the heading knows that a ship called “Ever Given” is no person. */
-function kindUnder(head, x) {
+/** Kinds that a name only looks like. */
+const SOFT = /^(org|person|topic|place|vessel|username|document|country)$/;
+/**
+ * What the things in a column are: the heading knows that a ship called “Ever Given” is no person, and so does its IMO number.
+ * row: the details that stand beside it, as [name, value].
+ */
+function kindUnder(head, x, row = []) {
   const g = guess(x),
-    k = PEOPLE.test(head)
-      ? 'person'
-      : /^(parent|subsidiary|employer|mutter|tochter)/i.test(head)
-        ? 'org'
-        : /^name$/i.test(head)
-          ? ''
-          : toKind(head);
+    k = saidKind(thing(head)) || row.map(([k]) => ownersOf(k)).find(o => o.length === 1 && o[0] !== 'event')?.[0];
   if (!/^(org|person|vessel|aircraft|vehicle|place|country|event)$/.test(k)) return g;
   // a company can be a director, and a web address is one wherever it stands
-  return /^(org|person|topic|place|vessel|username|document|country)$/.test(g) && !(k === 'person' && isFirm(x)) ? k : g;
+  return SOFT.test(g) && !(k === 'person' && isFirm(x)) ? k : g;
 }
 export function toKind(t) {
   const s = String(t || '')
@@ -269,29 +350,15 @@ export function spot(a, b) {
 }
 /** Words for a kind that say more than the kind itself. */
 const NARROW = /^(bank|ngo|agency|server|city|town|building|port|stadt|car|truck|lkw|boat|boot|helicopter|man|woman|site|article)$/i; // prettier-ignore
-/* What tells two things of one name apart is looked up by its name in kinds.js, so other words for it are written the same way. */
-const SAMEAS = [
-  ['Born', /^(dob|birth ?(date|year|day)|(date|year) ?of ?birth|geboren( am)?|geburts(datum|jahr)|né le|née le)$/i],
-  ['Died', /^(death ?(date|year)|(date|year) ?of ?death|gestorben( am)?|todes(datum|jahr))$/i],
-  ['Company number', /^(company|co\.?) ?(no\.?|nr\.?|num|reg(istration)?( ?(no\.?|number))?)$/i],
-  ['Registration number', /^(registration|reg\.?|register|handelsregister) ?-?(no\.?|nr\.?|num(mer|ber)?)$/i],
-  ['IMO number', /^imo ?(no\.?|nr\.?|nummer)$/i],
-  ['MMSI', /^mmsi ?(no\.?|nr\.?|number|nummer)$/i],
-  ['LEI', /^lei ?(code|number)$/i],
-];
 /** The names of the details: what stands above the columns, without what only says whose they are, and no two alike. */
 export function detailNames(heads, roles) {
-  const had = new Set(),
-    cut = (x, k) => {
-      const w = heads[roles.indexOf(k)];
-      return w && x.toLowerCase().startsWith(w.toLowerCase() + ' ') ? x.slice(w.length).trim().replace(/^\p{Ll}/u, c => c.toUpperCase()) : x; // prettier-ignore
-    };
+  const had = new Set();
   return heads.map((x, i) => {
-    const whose = /^(to|rel)fact$/.test(roles[i]) ? roles[i] : 'fact';
-    const same = k => SAMEAS.find(s => s[1].test(k))?.[0],
-      bare = roles[i] === 'tofact' ? cut(x, 'to') : roles[i] === 'fact' ? cut(x, 'name') : x;
-    let k = same(x) || same(bare) || bare.slice(0, 80) || `Column ${i + 1}`;
-    const own = k;
+    const whose = /^(to|rel)fact$/.test(roles[i]) ? roles[i] : 'fact',
+      bare = whose === 'relfact' ? '' : bareOf(x, heads[roles.indexOf(whose === 'fact' ? 'name' : 'to')]),
+      own =
+        sameAs(inWords(x)) || sameAs(bare) || (bare || x).replace(/^\p{Ll}/u, c => (bare ? c.toUpperCase() : c)).slice(0, 80) || `Column ${i + 1}`; // prettier-ignore
+    let k = own;
     for (let n = 2; had.has(`${whose} ${k.toLowerCase()}`); n++) k = `${own} ${n}`;
     had.add(`${whose} ${k.toLowerCase()}`);
     return k;
@@ -335,7 +402,8 @@ export function together(rows) {
 }
 /**
  * Any table as a case. roles: what each column is, kind and tokind: what the things are where no column says so. Gives
- * { c, skipped: rows without a name, many: names that stood in several rows, over: there is more in it than a graph can show }.
+ * { c, skipped: rows without a name, many: names that stood in several rows, apart: names that several items have, over: there is more in
+ * it than a graph can show }.
  */
 export function graphOf(rows, heads, roles, { name, kind = '', tokind = '' }) {
   const c = empty(name),
@@ -347,7 +415,7 @@ export function graphOf(rows, heads, roles, { name, kind = '', tokind = '' }) {
     by = byFile(name),
     new_ = new Set(M.fresh),
     // without a column for it, the heading says how: “Parent company”. “Target” says nothing
-    how = (heads[col('to')] || '').slice(0, 80),
+    how = thing(heads[col('to')] || '').slice(0, 80),
     rel = !how || /^(to|target|(linked|connected|related) ?to|nach|zu|ziel)$/i.test(how) ? 'linked to' : how,
     told = new Map(), // item or link -> Map(who says so -> its rows)
     tell = (x, who, row) => {
@@ -395,7 +463,7 @@ export function graphOf(rows, heads, roles, { name, kind = '', tokind = '' }) {
           // a name is cut after 300 letters
           ...(label.length > 300 ? [['Full name', label]] : []),
         ],
-        n = G.add(toKind(get(r, 'kind')) || kind || kindUnder(heads[col('name')] || '', label), label, {
+        n = G.add(toKind(get(r, 'kind')) || kind || kindUnder(heads[col('name')] || '', label, facts), label, {
           like: Object.fromEntries(facts),
           by: who,
           note: get(r, 'note'),
@@ -412,7 +480,10 @@ export function graphOf(rows, heads, roles, { name, kind = '', tokind = '' }) {
         theirs = [...of(r, 'tofact'), ...word(r, 'tokind'), ...(to.length > 300 ? [['Full name', to]] : [])],
         o =
           to &&
-          G.add(toKind(get(r, 'tokind')) || tokind || kindUnder(how, to), to, { like: Object.fromEntries(theirs), by: who }),
+          G.add(toKind(get(r, 'tokind')) || tokind || kindUnder(how, to, theirs), to, {
+            like: Object.fromEntries(theirs),
+            by: who,
+          }),
         e = o && o !== n && G.connect(n, o, get(r, 'rel').slice(0, 300) || rel, { by: who, c: 2 });
       if (e) {
         learn(o, theirs, who);
@@ -451,5 +522,11 @@ export function graphOf(rows, heads, roles, { name, kind = '', tokind = '' }) {
     }
   });
   for (const i of M.fresh) if (!new_.has(i)) M.fresh.delete(i); // they are not on the graph yet
-  return { c, skipped, over, many: [...stands.values()].filter(x => x > 1).length };
+  const called = new Map();
+  for (const n of c.nodes) {
+    const k = `${n.kind}|${n.label}`;
+    called.set(k, (called.get(k) || 0) + 1);
+  }
+  const many = [...stands.values()].filter(x => x > 1).length;
+  return { c, skipped, over, many, apart: [...called.values()].filter(x => x > 1).length };
 }

@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { LARGE } from '../../js/universe/small/rockdata.js';
 
 const args = process.argv.slice(2),
   flag = (k, v) => args.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? v,
@@ -45,10 +46,6 @@ const API = 'https://ssd-api.jpl.nasa.gov/sbdb_query.api',
   GM = 0.00029591220828411956;
 // How each kind of orbit is stored. The order is known to js/universe/layers/rocks.js
 export const CLASSES = ['IEO', 'ATE', 'APO', 'AMO', 'MCA', 'IMB', 'MBA', 'OMB', 'TJN', 'CEN', 'TNO', 'AST'];
-// Bodies that layers/planets.js shows: dwarf planets and other very large ones
-const LARGE = new Set(
-  '1 4 28978 50000 55565 90377 90482 120347 134340 136108 136199 136472 174567 208996 225088 307261 532037'.split(' '),
-);
 // What the surface is like, from its spectrum: 1 dark with carbon, 2 stony, 3 metal, 4 dark red, 5 from a melted crust, 6 bright
 const surface = s =>
   !s

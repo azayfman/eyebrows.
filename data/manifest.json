@@ -488,15 +488,15 @@
   "bytes": 537513
  },
  "claims": {
-  "updated": "2026-12-31T22:48:59.838Z",
+  "updated": "2027-01-01T13:47:22.465Z",
   "source": "ransomware.live (index of all claims)",
   "url": "https://www.ransomware.live/",
   "group": "daily",
   "every": 24,
-  "count": 36179,
+  "count": 36196,
   "ok": true,
   "note": "What the gangs claim, not proven. It says whether a name is among the claims, and holds no names.",
-  "bytes": 1286965
+  "bytes": 1288448
  },
  "launches": {
   "updated": "2027-01-01T04:10:45.065Z",

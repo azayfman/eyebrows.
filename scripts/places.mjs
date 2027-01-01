@@ -453,6 +453,23 @@ for (const l of CYPRUS) {
   let at = [0, 0];
   put('Northern Cyprus', 'CY', l.split('|').map(t => (at = t.split(' ').map((v, i) => at[i] + +v)).map(v => v / 1e4))); // prettier-ignore
 }
+/* Which lines run through a field of some two hundred metres: two that run side by side, such as the edges of a railway that belongs to
+   the other country, must not change places. */
+const passing = new Map(),
+  patch = (x, y) => Math.round(x * 500) + ' ' + Math.round(y * 500);
+for (const [n, [, , way]] of lines.entries())
+  for (let i = 1; i < way.length; i++) {
+    const steps = Math.ceil(km(way[i - 1], way[i]) / 0.1) || 1;
+    for (let s = 0; s <= steps; s++) {
+      const k = patch(...[0, 1].map(d => way[i - 1][d] + ((way[i][d] - way[i - 1][d]) * s) / steps));
+      (passing.get(k) || passing.set(k, new Set()).get(k)).add(n);
+    }
+  }
+const beside = ([x, y], n) => {
+  for (const i of [-1, 0, 1])
+    for (const j of [-1, 0, 1]) for (const m of passing.get(patch(x + i / 500, y + j / 500)) || []) if (m !== n) return true;
+  return false;
+};
 /* Close to a town a line keeps every bend of forty metres, elsewhere of 250. */
 const towns = new Map(),
   field = (x, y) => Math.floor(x * 4) + ' ' + Math.floor(y * 4);
@@ -489,13 +506,35 @@ const room = c => {
     }
     return [...keep].sort((a, b) => a - b);
   },
-  drawn = lines.map(([left, right, way]) => {
+  turn = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])),
+  /* The parts of a line that cross each other, as [number of the one, of the other]; part 1 is the way from point 0 to point 1. */
+  knots = l => {
+    const out = [],
+      apart = (a, b, c, d, k) => Math.max(a[k], b[k]) < Math.min(c[k], d[k]) || Math.max(c[k], d[k]) < Math.min(a[k], b[k]);
+    for (let i = 1; i < l.length; i++)
+      for (let j = i + 2; j < l.length; j++) {
+        const [a, b, c, d] = [l[i - 1], l[i], l[j - 1], l[j]];
+        if (apart(a, b, c, d, 0) || apart(a, b, c, d, 1)) continue;
+        if (turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0) out.push([i, j]);
+      }
+    return out;
+  },
+  drawn = lines.map(([left, right, way], n) => {
     const some = fit(
         way,
         way.map(() => 0.01),
       ).map(i => way[i]),
-      // the two banks of a river or the two edges of a strip must not cross each other
-      l = fit(some, some.map(left === right ? () => 0.01 : room)).map(i => whole(some[i], 1e4));
+      may = some.map(c => (left === right || beside(c, n) ? 0.01 : room(c)));
+    let at, l, k;
+    /* At a narrow bend a line with points left out can cross itself, and everything behind such a knot, for kilometres, would be on
+       the wrong side of it. So these bends keep all their points. */
+    for (let i = 0; i < 9 && (!k || k.length); i++) {
+      for (const [a, b] of k || []) may.fill(0.001, at[a - 1], at[b] + 1);
+      at = fit(some, may);
+      l = at.map(i => whole(some[i], 1e4));
+      k = knots(l);
+    }
+    if (k.length) console.log('Crosses itself:', left, right, l[k[0][0]]);
     return [
       left,
       right,

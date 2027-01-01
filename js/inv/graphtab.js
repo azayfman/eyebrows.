@@ -768,6 +768,8 @@ export function graphTab() {
       c = M.c;
     qa.hidden = false;
     set(qa, qhead(q), b);
+    // on a phone it stands above the field and the tabs below change their height, so it could end up outside the screen
+    if (compact()) requestAnimationFrame(() => qa.scrollIntoView({ block: 'nearest' }));
     const a = plain(q);
     if (a?.show?.length) G.pick(a.show);
     if (a && (a.sure || !hasClaude())) {

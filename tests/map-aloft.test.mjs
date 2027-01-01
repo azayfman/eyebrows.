@@ -75,7 +75,10 @@ const jobs = [
     check('the way it was heading, while a parked one stays', Math.abs(now.lat - 40.7) < 0.001 && now.parked === -73.8, now);
     check('the map and the ring around the chosen one go with it', now.drawn > first[0] && now.at > first[0], now);
     check('and nobody is asked for that', asked.length === 1, asked);
-    await p.evaluate(() => S.map.panBy([40, 30], { duration: 0 }));
+    await p.evaluate(() => {
+      S.state.planes.viewAt = Date.now(); // on a slow machine the question that comes every 45 seconds may be due
+      S.map.panBy([40, 30], { duration: 0 });
+    });
     await until(p, () => !S.map.isMoving() && S.map.loaded());
     check('a small move needs no new question', asked.length === 1, asked);
     await p.evaluate(() => S.map.jumpTo({ center: [-80, 40.7] }));

@@ -178,6 +178,9 @@ const jobs = [
     });
     await B.locator('.seltitle:text-is("Alpha Ltd")').waitFor();
     await B.locator('summary:text-is("Add a detail")').click();
+    await G(p, (G, id) => (G.putFact(G.node(id), 'Street', 'Main Street', 'Register'), G.changed()), ids[0]);
+    await B.getByText('Main Street').waitFor();
+    check('a form that was just opened stays open when a result comes in', await B.locator('input[aria-label="Detail"]').isVisible()); // prettier-ignore
     await B.locator('input[aria-label="Name of the detail"]').fill('LEI');
     await B.locator('input[aria-label="Detail"]').fill('half a num');
     await p.locator('input[aria-label="Find on the graph"]').focus();

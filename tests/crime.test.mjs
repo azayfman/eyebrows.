@@ -1295,12 +1295,18 @@ const circles = p => {
   const fits = x => x && x.n > x.top && x.s < x.top + x.free && x.s - x.n > x.free * 0.4,
     /* Waits until the circle fills the part of the map that is free, and gives what was seen last. */
     fitted = async () => {
-      let x = null;
+      let x = null,
+        before; // for the report: what was seen when the map last stood still
+      await p.evaluate(() => {
+        if (!S.flights) S.map.on('movestart', () => S.flights.push([Math.round(performance.now()), S.map.getZoom()]));
+        S.flights = [];
+      });
       for (let i = 0; i < 200 && !fits(x); i++) {
         await p.waitForTimeout(100);
         x = await free();
+        before = x || before;
       }
-      return x;
+      return x || { moving: true, before, flights: await p.evaluate(() => [Math.round(performance.now()), ...S.flights]) };
     };
   return { free, fits, fitted };
 };

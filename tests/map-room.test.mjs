@@ -357,23 +357,62 @@ const jobs = [
             }).length >= few,
           few,
         );
-      const r = await p.evaluate(() => {
+      const r = await p.evaluate(sel => {
         const e = [...document.querySelectorAll('.sugg')].find(e => !e.hidden),
-          { left, right } = e.getBoundingClientRect(),
-          rows = [...e.querySelectorAll('button')];
+          { left, right, top } = e.getBoundingClientRect(),
+          rows = [...e.querySelectorAll('button')],
+          box = document.querySelector(sel),
+          b = box.getBoundingClientRect();
         return {
           left,
           right: innerWidth - right,
+          under: top - b.bottom,
+          typed: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === box,
           page: document.documentElement.scrollWidth - innerWidth,
           cut: rows.filter(b => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > right).length,
           rows: rows.length,
           low: Math.min(...rows.map(b => b.getBoundingClientRect().height)),
         };
-      });
+      }, sel);
       check(`${what}, ${viewport.width} wide: the list of places stays on the screen`, r.rows && r.left >= 6 && r.right >= 6 && r.page <= 0 && !r.cut && r.low >= 40 && seen, { ...r, seen }); // prettier-ignore
+      check(`${what}, ${viewport.width} wide: and the words above it, where one can press them`, r.under >= 0 && r.typed, r);
       await ctx.close();
     }
   }),
+
+  /* the line with the search at the top stays one line on the narrowest phones and with words in the box */
+  async () => {
+    const ctx = await context(br, { ...phone, viewport: { width: 390, height: 844 } }),
+      { p } = await open(ctx, base, '#/map/world');
+    await p.locator('.goto.top input').fill('San Franc');
+    await until(p, () => document.querySelector('.goto.top .sugg:not([hidden]) button'));
+    for (const [width, height] of [
+      [280, 653],
+      [320, 568],
+      [344, 882],
+      [360, 640],
+      [430, 932],
+      [480, 320],
+      [844, 390],
+    ]) {
+      await p.setViewportSize({ width, height });
+      await until(p, w => innerWidth === w, width);
+      const r = await p.evaluate(() => {
+        const at = s => document.querySelector(s).getBoundingClientRect(),
+          l = ['.logo', '.goto.top input', '.helpb', '.topright > .btn:last-child'].map(at);
+        return {
+          tops: l.map(b => b.top),
+          beside: l.every((b, i) => !i || b.left >= l[i - 1].right),
+          right: innerWidth - l.at(-1).right,
+          box: l[1].width,
+          under: at('.goto.top .sugg').top - l[1].bottom,
+          focus: document.activeElement === document.querySelector('.goto.top input'),
+        };
+      });
+      check(`the search at the top, ${width} wide: on one line with the buttons, its list below it`, r.focus && Math.max(...r.tops) - Math.min(...r.tops) < 2 && r.beside && r.right >= 0 && r.box >= 100 && r.under >= 0, r); // prettier-ignore
+    }
+    await ctx.close();
+  },
 ];
 await together(jobs, e => check('a test ran to its end', false, e.message.slice(0, 400)), 4);
 await br.close();

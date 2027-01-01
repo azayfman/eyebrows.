@@ -24,7 +24,8 @@ import {
   numberOf,
   countryOf,
   SAMPLE,
-  kindName,
+  aKind,
+  kindWord,
 } from './kinds.js';
 import { wallet, holder, extorted, isBitcoin, isName } from './wallets.js';
 export { oneOff } from './kinds.js';
@@ -75,9 +76,9 @@ const L = [];
 const def = (id, kinds, group, name, src, run, { fits = () => true, why = () => 'This lookup does not fit this item.' } = {}) => {
   const reason = n =>
     !kinds.includes(n.kind)
-      ? `This lookup is not for items of the kind “${kindName(n.kind).toLowerCase()}”.`
+      ? `This lookup is not for items of the kind “${kindWord(n.kind)}”.`
       : !valid(n.kind, n.label)
-        ? `“${n.label.slice(0, 60)}” is not written like ${/^[aeiou]/i.test(kindName(n.kind)) ? 'an' : 'a'} ${kindName(n.kind).toLowerCase()}${SAMPLE[n.kind] ? `, such as ${SAMPLE[n.kind]}` : ''}. Nothing was asked.`
+        ? `“${n.label.slice(0, 60)}” is not written like ${aKind(n.kind)}${SAMPLE[n.kind] ? `, such as ${SAMPLE[n.kind]}` : ''}. Nothing was asked.`
         : fits(n)
           ? ''
           : why(n);
@@ -936,8 +937,8 @@ const single = {
 def(
   'internetdb',
   ['ip'],
-  'Address',
-  'Open ports and known weaknesses',
+  'IP address',
+  'Open ports and known security flaws',
   'Shodan InternetDB',
   async (n, t) => {
     const r = await t.or404(t.ask('Shodan InternetDB', 'https://internetdb.shodan.io/' + Q(ipOf(n.label))));
@@ -963,7 +964,7 @@ def(
         ...r.vulns.slice(0, 12).map(x => ({ kind: 'cve', label: x, rel: 'may have', c: 1 })),
       ],
       note: [
-        r.vulns.length ? 'Weaknesses are guessed from version numbers.' : 'No known weaknesses listed.',
+        r.vulns.length ? 'Security flaws are guessed from version numbers.' : 'No known security flaws listed.',
         r.vulns.length > 12 ? `${r.vulns.length} are listed, 12 added.` : '',
         r.hostnames.length > 8 ? `It answers to ${r.hostnames.length} names, 8 added.` : '',
       ]
@@ -976,7 +977,7 @@ def(
 def(
   'ipwho',
   ['ip'],
-  'Address',
+  'IP address',
   'Network and rough area',
   'ipwho.is',
   async (n, t) => {
@@ -1004,7 +1005,7 @@ def(
 def(
   'iprdap',
   ['ip'],
-  'Address',
+  'IP address',
   'Who the block belongs to',
   'RDAP registry',
   async (n, t) => {
@@ -1033,7 +1034,7 @@ const reverse = ip => {
 def(
   'ptr',
   ['ip'],
-  'Address',
+  'IP address',
   'Its own name',
   'Google Public DNS',
   async (n, t) => {
@@ -1048,7 +1049,7 @@ def(
 def(
   'tor',
   ['ip'],
-  'Address',
+  'IP address',
   'Tor relay?',
   'Tor Metrics',
   async (n, t) => {
@@ -1104,7 +1105,7 @@ def(
 def(
   'shodan',
   ['ip'],
-  'Address',
+  'IP address',
   'Full Shodan record (your key)',
   'Shodan',
   async (n, t) => {
@@ -1128,7 +1129,7 @@ def(
   },
   single,
 );
-def('asn', ['asn'], 'Address', 'Owner, size and neighbours', 'RIPEstat', async (n, t) => {
+def('asn', ['asn'], 'IP address', 'Owner, size and neighbours', 'RIPEstat', async (n, t) => {
   const ask = x => t.ask('RIPEstat', `https://stat.ripe.net/data/${x}/data.json?resource=${Q(n.label)}`),
     [a, p, b] = await Promise.all([
       ask('as-overview'),
@@ -1830,7 +1831,7 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
   if (!a)
     return {
       facts: x ? { 'Used in real attacks': used } : {},
-      note: 'No weakness with this number has been published. The number may be reserved, or have a typing slip.',
+      note: 'No security flaw with this number has been published. The number may be reserved, or have a typing slip.',
     };
   const c = a.containers.cna,
     dead = a.cveMetadata?.state === 'REJECTED',
@@ -2342,7 +2343,7 @@ export const RECIPES = [
   },
   {
     id: 'behind',
-    name: 'Who is behind this address?',
+    name: 'Who is behind this IP address?',
     kind: 'ip',
     ask: 'IP address',
     about: 'Network, owner of the block, open ports, sites on it, lists.',

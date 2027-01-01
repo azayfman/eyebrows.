@@ -188,6 +188,19 @@ export function graphTab() {
       if (other && other !== n) askMerge([n, other]);
     },
     map: toMap,
+    /** Looks for the position of a place or an address, and shows it when there is one answer. */
+    async locate(n) {
+      const c = M.c;
+      await lookup([n], ['where']);
+      const m = c === M.c && node(n.id);
+      if (m?.lat != null) return toMap(m);
+      const e = m && M.c.edges.find(e => e.a === m.id && e.label === 'may be');
+      toast(
+        e
+          ? 'Several places fit. Choose the right one under “Selected”.'
+          : `No place was found for “${n.label}”. Try it with the town and the country.`,
+      );
+    },
     way: routeOf,
     around: aroundIt,
     unlink: dropLink,

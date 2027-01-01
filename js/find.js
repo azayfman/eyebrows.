@@ -200,7 +200,7 @@ const DESK = {
   vehicle: ['identity', 'vehicle number'],
   org: ['corporate', 'company'],
   crypto: ['corporate', 'crypto wallet'],
-  cve: ['threat', 'weakness in software'],
+  cve: ['threat', 'security flaw (CVE)'],
   hash: ['threat', 'file by its fingerprint'],
   vessel: ['marint', 'ship'],
   aircraft: ['airint', 'aircraft'],

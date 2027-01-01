@@ -6,7 +6,7 @@ import { LOOKUPS, byId, outs } from './lookups.js';
 import { jobs, lookup, plan, running, MOST } from './jobs.js';
 import { sureTag } from './case.js';
 import { linkForm } from './linkform.js';
-import { pairKey } from './kinds.js';
+import { kindWord, pairKey } from './kinds.js';
 import { draft, drafted } from './drafts.js';
 import { hostOf, pageLink, phished, risky } from './risky.js';
 // The right side of the graph: what is known about the selection, what can be looked up, and what the lookups found.
@@ -511,7 +511,9 @@ export function itemSide(V, act) {
         { class: 'row' },
         n.url && (!no || !bad(n.url)) && pageLink('Open source page', n.url, {}, bad),
         n.kind === 'url' && web(n.label) && (no || n.label !== n.url) && pageLink('Open page', n.label, {}, bad),
-        (n.lat != null || act.way(n)) && btn('Show on the map', () => act.map(n), 'sm', { 'data-k': 'map' }),
+        n.lat != null || act.way(n)
+          ? btn('Show on the map', () => act.map(n), 'sm', { 'data-k': 'map' })
+          : n.kind === 'place' && btn('Find it on the map', () => act.locate(n), 'sm hot', { 'data-k': 'map' }),
         n.kind === 'place' && btn('Everything around it', () => act.around(n), 'sm', { 'data-k': 'around' }),
         n.lat != null &&
           h(
@@ -623,7 +625,7 @@ export function itemSide(V, act) {
         : h(
             'p',
             { class: 'note' },
-            `Nothing here can be asked about ${many ? 'these items' : `items of the kind “${kindName(n.kind).toLowerCase()}”`}.`,
+            `Nothing here can be asked about ${many ? 'these items' : `items of the kind “${kindWord(n.kind)}”`}.`,
           ),
       !many &&
         outs(n).length > 0 &&

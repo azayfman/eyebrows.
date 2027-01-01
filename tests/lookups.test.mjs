@@ -137,7 +137,7 @@ check(
 r = await run('cve', 'cve', 'CVE-2024-0002', { cveawg: { status: 404, body: '{}' }, 'first.org': { data: [] }, [kev]: bad });
 check(
   'an unpublished number is told apart from a fault',
-  r.note.startsWith('No weakness with this number') && r.failed.length === 1,
+  r.note.startsWith('No security flaw with this number') && r.failed.length === 1,
   r,
 );
 r = await run('cve', 'cve', 'CVE-2024-0007', {

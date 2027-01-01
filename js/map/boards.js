@@ -745,7 +745,7 @@ async function devices(ctx) {
     t = tabs(
       [
         ['search', 'Search'],
-        ['weak', 'Weaknesses'],
+        ['weak', 'Security flaws'],
         ['ports', 'Ports'],
         ['watch', 'Watching'],
       ],
@@ -800,7 +800,7 @@ async function devices(ctx) {
                   : 'Shodan has seen nothing answering at this address. That is the normal result for a home connection.',
               ),
           d.cves.length > 0 && [
-            h('h3', plural(d.cves.length, 'possible weakness', 'possible weaknesses')),
+            h('h3', plural(d.cves.length, 'possible security flaw', 'possible security flaws')),
             h('p', { class: 'fine' }, 'Guessed from version numbers, not tested.'),
             h(
               'div',
@@ -921,13 +921,13 @@ async function devices(ctx) {
           .filter(x => !s || fold(`${x.vendorProject} ${x.product} ${x.vulnerabilityName}`).includes(s))
           .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
       return [
-        h('p', { class: 'note' }, `${num(r.length)} weaknesses known to be used in attacks, newest first.`),
+        h('p', { class: 'note' }, `${num(r.length)} security flaws known to be used in attacks, newest first.`),
         table(
           [
             { t: 'Listed', f: x => day(x.dateAdded) },
             { t: 'Number', f: x => x.cveID },
             { t: 'Product', f: x => `${x.vendorProject} ${x.product}` },
-            { t: 'Weakness', f: x => x.vulnerabilityName },
+            { t: 'Security flaw', f: x => x.vulnerabilityName },
             { t: 'Ransomware', f: x => (x.knownRansomwareCampaignUse === 'Known' ? h('span', { class: 'tag bad' }, 'Yes') : '') },
           ],
           r,

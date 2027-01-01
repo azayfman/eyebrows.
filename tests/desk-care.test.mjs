@@ -281,6 +281,43 @@ const jobs = [
     check('history: no errors', !errs.length, errs.join(' | '));
     await ctx.close();
   },
+  /* what each line is taken for is shown before it is added */
+  async () => {
+    const { ctx, p, errs } = await start(),
+      box = p.locator('.guessed'),
+      kind = x => box.locator(`select[aria-label="What “${x}” is"]`);
+    await p.fill(
+      'textarea',
+      'example.org, example.com; example.net\nAcme Holdings Ltd, Example AG\n9V-SMF\n10 Downing Street, London',
+    );
+    await kind('example.net').waitFor();
+    check(
+      'each thing in the box is listed with its kind',
+      (await box.locator('select').evaluateAll(l => l.map(s => s.selectedOptions[0].textContent).join())) ===
+        'Website,Website,Website,Organisation,Aircraft,Place',
+    );
+    await p.click('button[aria-label="Take “Acme Holdings Ltd, Example AG” as a list"]');
+    await kind('Example AG').waitFor();
+    await kind('Acme Holdings Ltd').selectOption({ label: 'Topic' });
+    await box.locator('.row', { hasText: 'example.org, example.com' }).locator('button:text-is("Keep as one")').click();
+    await kind('example.org, example.com; example.net').waitFor();
+    await p.click('button[aria-label="Take “example.org, example.com; example.net” as a list"]');
+    await kind('example.net').waitFor();
+    await p.click('button:text-is("Add")');
+    await line(p, /^You added/);
+    const got = await G(p, G => G.M.c.nodes.map(n => `${n.kind} ${n.label}`).join('|'));
+    check(
+      'and added as it was chosen',
+      got ===
+        'domain example.org|domain example.com|domain example.net|topic Acme Holdings Ltd|org Example AG|aircraft 9V-SMF|place 10 Downing Street, London',
+      got,
+    );
+    check('the list is empty again', (await box.locator('select').count()) === 0);
+    await G(p, G => G.pick([G.M.c.nodes.at(-1).id]));
+    await selected(p).locator('button:text-is("Find it on the map")').waitFor();
+    check('kinds: no errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
   /* two presses on an item */
   async () => {
     const asked = [],

@@ -111,6 +111,7 @@ const FILES = [
   'js/inv/matchworker.js',
   'js/inv/media.js',
   'js/inv/model.js',
+  'js/inv/names.js',
   'js/inv/picture.js',
   'js/inv/questions.js',
   'js/inv/report.js',

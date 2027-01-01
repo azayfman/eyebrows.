@@ -1,8 +1,20 @@
 import { plural, num } from '../core/dom.js';
 import * as G from './model.js';
-import { M, KINDS, kindName, node } from './model.js';
+import { M, KINDS, node } from './model.js';
 import { STATES } from '../core/geo.js';
-import { words, countryOf, codeOf, codeName, landNames, longerNames, isTown, readDate, regBase, ascii } from './kinds.js';
+import {
+  kindWord,
+  words,
+  countryOf,
+  codeOf,
+  codeName,
+  landNames,
+  longerNames,
+  isTown,
+  readDate,
+  regBase,
+  ascii,
+} from './kinds.js';
 import { short } from './ask.js';
 // Questions about the graph that can be answered by counting, without Claude, and the case as text for the others.
 
@@ -24,9 +36,10 @@ const NAMES = {
   flight: 'flight flights',
   vessel: 'ship ships vessel vessels boat boats',
   crypto: 'wallet wallets',
-  hash: 'file files hash hashes',
+  hash: 'file files hash hashes fingerprint fingerprints',
+  bank: 'iban ibans',
   malware: 'malware virus viruses',
-  cve: 'weakness weaknesses vulnerability vulnerabilities cve cves',
+  cve: 'flaw flaws weakness weaknesses vulnerability vulnerabilities cve cves',
   event: 'event events incident incidents',
   document: 'document documents',
   list: 'list lists watchlist watchlists',
@@ -608,7 +621,7 @@ function sharing(rest, inQ) {
     words_ = saying(after, used),
     groups = [], // [what is shared, [[item, link]]]
     mine = n => !ks.length || ks.includes(n.kind);
-  let thing = role || (what && kindName(what).toLowerCase()),
+  let thing = role || (what && kindWord(what)),
     out = words_;
   if (what)
     for (const t of M.c.nodes) {
@@ -852,9 +865,7 @@ export function plain(q) {
     },
     // “women” is a part of the people: which of them is hardly ever written down
     part = cond.w.filter(x => PARTS.has(x) && ks.includes(KIND.get(x)) && !/^subdomain/.test(x)),
-    ofKind = k
-      ? ` of the ${ks.length > 1 ? 'kinds' : 'kind'} ${ks.map(x => `“${kindName(x).toLowerCase()}”`).join(' and ')}`
-      : '';
+    ofKind = k ? ` of the ${ks.length > 1 ? 'kinds' : 'kind'} ${ks.map(x => `“${kindWord(x)}”`).join(' and ')}` : '';
   const own = (!count && sharing(rest, inQ)) || dated(s, inQ, ks, cond) || howSure(s, ks, count);
   if (own) return own;
   if (
@@ -1044,7 +1055,7 @@ export function plain(q) {
         const e = M.c.edges.filter(x => x.a === n.id || x.b === n.id);
         return [
           // not “from”: a person whom a register in Norway names need not be from Norway
-          `${G.nameOf(n)} (${kindName(n.kind).toLowerCase()}). Source: ${G.sources(n)
+          `${G.nameOf(n)} (${kindWord(n.kind)}). Source: ${G.sources(n)
             .map(x => (x === 'You' ? 'you' : x))
             .join(', ')}.`,
           ...Object.entries(n.facts).map(([k, v]) => `${k}: ${v}`),

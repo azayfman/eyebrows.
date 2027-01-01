@@ -17,6 +17,7 @@ import {
   apartBy,
   nameOf,
 } from './model.js';
+import { kindWord } from './kinds.js';
 import { branchOrder } from './branches.js';
 import { forceSimulation, forceManyBody, forceLink, forceCollide, forceX, forceY } from '../../vendor/d3-force.js';
 const PATHS = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, new Path2D(v[2])]));
@@ -736,7 +737,7 @@ export function graphView(opts) {
       if (n !== hover || e2 !== over) {
         cv.style.cursor = n || e2 ? 'pointer' : '';
         cv.title = n
-          ? `${nameOf(n)}, ${KINDS[n.kind][0].toLowerCase()}`
+          ? `${nameOf(n)}, ${kindWord(n.kind)}`
           : e2
             ? `${nameOf(node(e2.a))}: ${e2.label} ${nameOf(node(e2.b))}. Press to change this link.`
             : '';

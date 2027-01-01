@@ -19,7 +19,7 @@ const WAYS = [
     `(?:but |and )?(?:except(?:ing)?(?: for)?|excluding|exclusive of|other than|apart from|aside from|not counting|not including|leav(?:e|ing) (?:out|aside))`,
   ],
   ['but', `(?:(?:from |in |by |of )?(?:any|every)(?:thing|one|body|where)|all) (?:but|except(?: for)?)(?: not)?`],
-  ['but', `(?<=${B}(?:every|all|any|each)(?: the| other)*(?: ${LIST.replace('everything|anything|all|', '')}){1,2} )but`],
+  ['but', `(?<=${B}(?:every|all|any|each)(?: [\\p{L}'-]+){0,2}(?: ${LIST.replace('everything|anything|all|', '')}){1,2} )but`],
   // "Doctors Without Borders" is a name
   [
     'often',
@@ -89,11 +89,11 @@ function timeOf(text, now) {
   return null;
 }
 const mentions = new WeakMap();
-/** The countries an item names anywhere, and not only those it is filed under. */
+/** The countries an item names anywhere, and not only those it is filed under. For a launch also that of who flies it. */
 function landsIn(i, countries) {
   let s = mentions.get(i);
   if (!s) {
-    const named = i.feed === 'launches' ? [] : countries.find(`${i.title} . ${i.kind === 'News' ? i.text || '' : ''}`);
+    const named = countries.find(i.feed === 'launches' ? i.run || '' : `${i.title} . ${i.kind === 'News' ? i.text || '' : ''}`);
     mentions.set(i, (s = new Set([...i.cc, ...named])));
   }
   return s;
@@ -102,7 +102,7 @@ function landsIn(i, countries) {
 export const inArea = (i, a, countries) =>
   i.cc.some(c => a.lands.has(c)) ||
   (i.feed !== 'launches' && [...landsIn(i, countries)].some(c => a.lands.has(c))) ||
-  wordsIn(i).text.includes(` ${a.key}${a.key.length < 4 ? ' ' : ''}`);
+  [a.key, a.name.toLowerCase()].some(k => wordsIn(i).text.includes(` ${k}${k.length < 4 ? ' ' : ''}`));
 /** Whether an item is about a place inside a country: its text names it, or USGS wrote "Ridgecrest, CA". */
 export const atPlace = (i, p) =>
   p.names.some(n => wordsIn(i).text.includes(` ${n} `)) || (!!p.code && new RegExp(`, ${p.code}(?![\\p{L}])`, 'u').test(i.title));
@@ -260,10 +260,11 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
           butNot = kind === 'not' && !letters(rest) && / but $/i.test(s.slice(Math.max(0, from - 9), from).replace(/not $/i, '')) && new RegExp(`${B}${LIST}(?!\\p{L})`, 'iu').test(before), // prettier-ignore
           able =
             kind === 'non'
-              ? flights
+              ? flights || new RegExp(`^ ${LIST}(?!\\p{L})`, 'iu').test(s.slice(l[0].to))
               : flights
                 ? !strict || (kind === 'not' && !!prep) || butNot
-                : (kind === 'sure' || ((kind === 'often' || (kind === 'not' && prep)) && listed) || butNot) && words.length < 3;
+                : (kind === 'sure' || ((/^(often|but|no)$/.test(kind) || (kind === 'not' && prep)) && listed) || butNot) &&
+                  words.length < 3;
         if (!words.length || !able) break;
         // "without crew, NASA says"
         if (turn && !/(?:and|or|nor|&) (?:\p{L}+ )?$/iu.test(s.slice(from, l[0].from)) && !known) {
@@ -290,7 +291,7 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
     return out.length ? { pieces: out, to: last, loose } : null;
   };
   /* ---- a piece as a test for an item, or null when it names nothing ---- */
-  const testOf = ({ text, kind }, context) => {
+  const testOf = ({ text, kind, prep }, context) => {
     if (kind === 'topic') {
       const t = topicOf(text);
       return i =>
@@ -321,7 +322,11 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
       fly = testsOf(names, flying).map(t => t.test),
       read = names.all.map(n => i => wordsIn(i).text.includes(` ${n.key} `) || wordsIn(i).text.includes(plainText(n.said)));
     if (places.length) both.push(i => places.some(p => atPlace(i, p)));
-    else if (lands.length) both.push(i => lands.some(c => landsIn(i, countries).has(c)));
+    else if (lands.length) {
+      // "not from Russia" is about the site, "without Russia" also about a Soyuz from Kazakhstan
+      const site = i => i.feed === 'launches' && /^(from|in|at)$/.test(prep);
+      both.push(i => lands.some(c => (site(i) ? i.cc.includes(c) : landsIn(i, countries).has(c))));
+    }
     if (areas.length) both.push(i => areas.some(a => inArea(i, a, countries)));
     // the Indian Ocean
     for (const r of regions) both.push(i => wordsIn(i).text.includes(` ${fold(r).replace(/n?s?$/, '')}`));
@@ -376,7 +381,10 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
   };
 
   /* ---- the question itself ---- */
-  let q = typed.replace(/\s+/g, ' ').trim(),
+  let q = typed
+      .replace(/(?<=\p{L}{2})\/(?=\p{L}{2})/gu, ' / ')
+      .replace(/\s+/g, ' ')
+      .trim(),
     loose = false;
   const found = [];
   for (let turn = 0; turn < 8; turn++) {

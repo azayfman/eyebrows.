@@ -62,6 +62,22 @@ const RULES = [
       return both([d, plus(d, 1), `on ${day(d)}`]);
     },
   ],
+  // a week from today is a day, a week from now can be all of the week
+  [
+    `\\b${N} (day|week|month|year)s? from (?:today|tomorrow)\\b`,
+    (m, now) => {
+      const d = new Date(now),
+        n = Math.round(number(m[1])),
+        k = /tomorrow$/.test(m[0]) ? 1 : 0,
+        t = {
+          day: plus(now, n + k),
+          week: plus(now, 7 * n + k),
+          month: at(d.getFullYear(), d.getMonth() + n, d.getDate() + k),
+          year: at(d.getFullYear() + n, d.getMonth(), d.getDate() + k),
+        }[m[2]];
+      return both([t, plus(t, 1), `on ${day(t)}`]);
+    },
+  ],
   // Tuesday the 12th: the 12th that is a Tuesday
   [
     `\\b(?:on )?(${WEEK.join('|')}),? the (0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)\\b(?! (?:of )?(?:${M}))`,
@@ -317,22 +333,6 @@ const RULES = [
       return span(n, now, /last|past|recent|prev/.test(m[1]) ? 'back' : 'ahead', text);
     },
   ],
-  // a week from today is a day, a week from now can be all of the week
-  [
-    `\\b${N} (day|week|month|year)s? from (?:today|tomorrow)\\b`,
-    (m, now) => {
-      const d = new Date(now),
-        n = Math.round(number(m[1])),
-        k = /tomorrow$/.test(m[0]) ? 1 : 0,
-        t = {
-          day: plus(now, n + k),
-          week: plus(now, 7 * n + k),
-          month: at(d.getFullYear(), d.getMonth() + n, d.getDate() + k),
-          year: at(d.getFullYear() + n, d.getMonth(), d.getDate() + k),
-        }[m[2]];
-      return both([t, plus(t, 1), `on ${day(t)}`]);
-    },
-  ],
   [`\\b${N} ${UNIT} from now\\b`, (m, now) => span(number(m[1]) * SIZE[m[2]], now, 'ahead', amount(number(m[1]), m[2]))],
   [
     `\\b(?:in|within)(?: the)?(?: space of)? ${N} ${UNIT}\\b`,
@@ -431,11 +431,16 @@ function dated(y, now, f) {
   };
 }
 const oneDay = (d, m, y, now) =>
-    +d <= new Date(+y || 2024, month(m) + 1, 0).getDate() && // no 30 February, and no 29 February 2027
-    dated(y, now, y => {
-      const t = at(y, month(m), +d);
-      return new Date(t).getDate() === +d && [t, plus(t, 1), `on ${day(t)}`];
-    }),
+    // 30 February, and 29 February 2027: the month is meant, and it is said that it has no such day
+    +d > new Date(+y || 2024, month(m) + 1, 0).getDate()
+      ? dated(y, now, y => {
+          const l = monthOf(y, month(m));
+          return [l[0], l[1], `${l[2]}, which has no ${+d}${+d === 31 ? 'st' : 'th'}`];
+        })
+      : dated(y, now, y => {
+          const t = at(y, month(m), +d);
+          return new Date(t).getDate() === +d && [t, plus(t, 1), `on ${day(t)}`];
+        }),
   monthOf = (y, m) => {
     const d = new Date(y, m, 1);
     return [+d, at(y, m + 1), `in ${MONTHS[d.getMonth()][0].toUpperCase() + MONTHS[d.getMonth()].slice(1)} ${d.getFullYear()}`];

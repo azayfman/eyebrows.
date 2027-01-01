@@ -174,7 +174,7 @@ export function results(title) {
     if (!show) return old?.remove();
     const x = h(
       'section',
-      { class: 'found', 'data-id': id, 'aria-label': L.name },
+      { class: 'finds', 'data-id': id, 'aria-label': L.name },
       h('h3', h('span', L.name), h('span', { class: 'fine' }, L.src), l.length > 1 && h('span', { class: 'cnt' }, l.length)),
       g.note && small(sentences(noteOf(g)), 130),
       !view &&

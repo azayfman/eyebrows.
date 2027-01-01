@@ -270,7 +270,7 @@ const srv = await serve(async p => {
   await find('Zeta');
   await sees(out, /Still waiting/, 300);
   await sees(out, /States|states/);
-  const parts = out.locator('.found'),
+  const parts = out.locator('.finds'),
     names = () => out.locator('.hit .name').allInnerTexts();
   check(
     'results stand in the order of the list, the surest first in each part',

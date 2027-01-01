@@ -259,24 +259,24 @@
 }
 
 /* The results of a search: one part for each lookup, one line for each thing it found */
-.found {
+.finds {
   border-top: 1px solid var(--line);
   border-image: var(--fade);
   padding: 9px 0 6px;
 }
-.found > h3 {
+.finds > h3 {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 1px 9px;
   margin: 0 0 3px;
 }
-.found > h3 .cnt {
+.finds > h3 .cnt {
   margin-left: auto;
   font: 500 12px/1.35 var(--mono);
   color: var(--hot2);
 }
-.found p.fine {
+.finds p.fine {
   margin: 2px 0;
 }
 .fine.more summary {
@@ -360,7 +360,7 @@
 }
 @media (max-width: 860px), (pointer: coarse) {
   .hit .does .btn,
-  .found .btn,
+  .finds .btn,
   .noanswer .btn {
     min-height: 40px;
   }

@@ -224,6 +224,7 @@ export const SETTINGS = [
   ['Settings', 'preferences', 'options'],
   ['Keys', 'api key', 'claude key', 'shodan key', 'passphrase', 'lock the keys now', 'lock now'],
   ['Kilometres or miles', 'units', 'miles', 'feet', 'fahrenheit', 'metric', 'imperial'],
+  ['Dark or light', 'light mode', 'dark mode', 'light look', 'theme', 'colours', 'colors', 'appearance'],
   ['Save everything to a file', 'backup', 'export', 'move to another device', 'save a copy'],
   ['Load from a file', 'restore', 'import'],
   ['Check for a new version', 'update', 'version'],

@@ -333,10 +333,10 @@ const jobs = [
     await p.evaluate(() => S.choose('quakes', S.data.quakes.rows[2]));
     await until(p, () => /Depth/.test(document.querySelector('.panel:has(.seltitle)')?.textContent));
     const was = [await scale(), await card()];
-    check('a map in kilometres', / k?m$/.test(was[0]) && /10 km/.test(was[1]), was);
+    check('a map in kilometres', /\sk?m$/.test(was[0]) && /10 km/.test(was[1]), was);
     await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));
     const is = [await scale(), await card()];
-    check('the scale bar and what is selected change to miles at once', / (mi|ft)$/.test(is[0]) && /6\.2 mi/.test(is[1]), is);
+    check('the scale bar and what is selected change to miles at once', /\s(mi|ft)$/.test(is[0]) && /6\.2 mi/.test(is[1]), is);
     await p.getByRole('button', { name: 'Measure distance and area' }).click();
     for (const x of [600, 700]) await p.locator('.maplibregl-canvas').click({ position: { x, y: 400 } });
     check(

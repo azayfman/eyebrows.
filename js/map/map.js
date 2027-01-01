@@ -2567,8 +2567,9 @@ function build() {
     const [kind, ...within] = (p.sub || '').split(', '),
       round = (p.area ? within : [kind, ...within]).join(', '),
       spot = !p.country && !p.area && !p.track,
+      land = p.country && /^[A-Z]{2}$/.test(p.cc) && commonName(p.cc),
       d = {
-        title: fleeting(p.name) ? p.name.replace('your', 'Your') : p.name,
+        title: land || (fleeting(p.name) ? p.name.replace('your', 'Your') : p.name),
         sub: p.sub,
         kind: p.area ? kind : '',
         facts: [p.pop && ['Population', num(p.pop)], spot && ['Sun', sunWords(p.lat, p.lon), NOW]].filter(Boolean),

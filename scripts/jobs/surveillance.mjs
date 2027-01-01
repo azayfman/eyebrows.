@@ -122,9 +122,9 @@ export const surveillance = {
     min: 3000,
     // rows may have a sixth field, the live video, a seventh, 1 when that was off, and an eighth, the date of a picture older than a day.
     // Since 6 each owner has a pace and cameras of one name are told apart
-    // since 5 the pictures themselves are looked at (picture.mjs), since 7 two of one name are told apart by what their owners say: a
-    // list made without that, however new, does not replace this one
-    v: 7,
+    // since 5 the pictures themselves are looked at (picture.mjs), since 7 two of one name are told apart by what their owners say,
+    // since 8 also when the owner spells it in two ways: a list made without that, however new, does not replace this one
+    v: 8,
     limit: 14 * 60e3,
     run: roadCameras,
   },

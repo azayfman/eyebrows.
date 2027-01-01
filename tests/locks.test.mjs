@@ -188,16 +188,19 @@ await together(
         },
         said = p => p.innerText('#toasts'),
         words = 'correct horse',
+        /* The first tab locks its keys. Safari tells the other tab of what is stored a moment later, so that is waited for. */
+        close = async (keys = 'S.secret.all()') => {
+          const made = await S(a.p, `S => S.vault.close('${words}', ${keys})`),
+            iv = p => S(p, 'S => S.get("vault")?.iv');
+          for (let i = 0; i < 60 && (await iv(a.p)) !== (await iv(b.p)); i++) await b.p.waitForTimeout(100);
+          return made;
+        },
         start = async (own = {}, first = { claude: 'sk-ant-lock' }) => {
           await S(a.p, 'S => S.vault.clear()');
           await soon(b.p, {});
           for (const [k, v] of Object.entries(own)) await set(b.p, k, v);
           for (const [k, v] of Object.entries(first)) await set(a.p, k, v);
-          const made = await S(a.p, `S => S.vault.close('${words}')`),
-            iv = p => S(p, 'S => S.get("vault")?.iv');
-          // Safari tells another tab of what is stored a moment later
-          for (let i = 0; i < 60 && (await iv(a.p)) !== (await iv(b.p)); i++) await b.p.waitForTimeout(100);
-          return made;
+          return close();
         };
       for (const { p } of [a, b]) await p.waitForSelector('#view .panel');
       await start({ shodan: 'own' });
@@ -216,7 +219,7 @@ await together(
       // the lock is changed in the first tab, and opened anew in the second one
       await S(a.p, `S => S.vault.open('${words}')`);
       await S(b.p, `S => S.vault.open('${words}')`);
-      await S(a.p, `S => S.vault.close('${words}', { ...S.secret.all(), relay: 'word' })`);
+      await close(`{ ...S.secret.all(), relay: 'word' }`);
       await S(b.p, `S => S.vault.open('${words}')`);
       check('a lock that was changed meanwhile opens beside it too', await is(b.p, { claude: 'sk-ant-lock', relay: 'word', shodan: 'own' }), await all(b.p)); // prettier-ignore
       // two keys of one name
@@ -285,6 +288,10 @@ await together(
       await set(a.p, 'claude', 'sk-ant-open', true);
       await meanwhile(a.p, `S => S.vault.close('${words}')`, () => set(b.p, 'shodan', 'since', true));
       check('what another tab keeps openly since is not taken away', (await all(b.p)).shodan === 'since' && !(await b.p.evaluate(() => localStorage['hb.key.claude'])), await all(b.p)); // prettier-ignore
+      // another tab changes the lock while this one opens it
+      await start({});
+      await meanwhile(b.p, `S => S.vault.open('${words}')`, () => close(`{ claude: 'sk-ant-lock', relay: 'new' }`));
+      check('a lock that changes while it is opened opens with what is in it now', await is(b.p, { claude: 'sk-ant-lock', relay: 'new' }), await all(b.p)); // prettier-ignore
       await start({});
       const told = await meanwhile(b.p, `S => S.vault.open('${words}')`, () => S(a.p, 'S => S.vault.clear()'));
       check('keys that were removed meanwhile do not come back', (await is(b.p, {})) && /taken the lock away/.test(told), [told, await all(b.p)]); // prettier-ignore

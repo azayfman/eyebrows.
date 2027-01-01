@@ -2,6 +2,7 @@
 // the distance from the Sun.
 import { place, SOL, AU, PC, length } from '../space.js';
 import * as E from '../../astro/ephem.js';
+import { light, perihelion, visit, visitsOf } from '../../astro/comets.js';
 import { rockBody } from '../look/rock.js';
 import { cometGlow } from '../look/tail.js';
 import { thread } from '../look/thread.js';
@@ -9,7 +10,6 @@ import { alone, dots, lamp, openness } from '../small/dots.js';
 import { COMETS } from '../small/comets.js';
 import { COMMON, LAMP, SPOT, dice } from '../glsl.js';
 
-const GM = 0.00029591220828411956; // pull of the Sun, AU³ per day²
 const smooth = (a, b, x) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
@@ -25,17 +25,6 @@ const smooth = (a, b, x) => {
   day = d => new Date(E.time(d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }),
   round = (x, n = 2) => (x ? Number(x.toPrecision(n)).toLocaleString('en-US') : '0');
 
-/** Where a comet is on its path: the state at its closest point to the Sun, carried on. x, y, z in AU, then AU per day. */
-export function perihelion([, , e, q, i, node, peri]) {
-  const R = Math.PI / 180,
-    [ci, si] = [Math.cos(i * R), Math.sin(i * R)],
-    [co, so] = [Math.cos(node * R), Math.sin(node * R)],
-    [cw, sw] = [Math.cos(peri * R), Math.sin(peri * R)],
-    P = [cw * co - sw * so * ci, cw * so + sw * co * ci, sw * si],
-    Q = [-sw * co - cw * so * ci, -sw * so + cw * co * ci, cw * si],
-    v = Math.sqrt((GM * (1 + e)) / q);
-  return { P, Q, s: [...P.map(x => x * q), ...Q.map(x => x * v)] };
-}
 /**
  * How a comet of this brightness looks at R AU from the Sun: km for the tails and the round cloud, strength of gas and dust, 0 to 1.
  * Averages over many comets; a single one can differ by several times.
@@ -99,7 +88,8 @@ export default {
     const { THREE } = U,
       near = new THREE.Group(),
       mid = new THREE.Group(),
-      { rows, fields } = await U.load('small/comets.json.gz', 'json'),
+      { rows, fields, made, visits = {} } = await U.load('small/comets.json.gz', 'json'),
+      madeOn = E.days(Date.parse(made)),
       F = Object.fromEntries(fields.map((f, i) => [f, i]));
 
     U.items.kind('comet', 'Comets', 46);
@@ -113,12 +103,11 @@ export default {
       all = rows.map(row => {
         const id = row[0],
           // "73P/Schwassmann-Wachmann 3-AF" is only a piece of the famous one
-          known = /^\d+[PD]\/.*\d-[A-Z]{1,2}$/.test(id) ? null : COMETS[front(id)],
-          { P, Q, s } = perihelion(row),
-          e = row[F.e],
-          q = row[F.q],
-          M1 = row[F.M1] ?? 14,
-          K1 = Math.min(20, Math.max(5, row[F.K1] ?? 10)),
+          piece = /^\d+[PD]\/.*\d-[A-Z]{1,2}$/.test(id),
+          known = piece ? null : COMETS[front(id)],
+          laps = piece ? null : visitsOf(visits, id),
+          [bright, K1] = light(id, row[F.M1], row[F.K1]),
+          M1 = bright ?? 14,
           alien = row[1] === 'I',
           km = row[F.km] || known?.[4] || Math.min(30, Math.max(0.4, 10 ** (0.95 - 0.085 * M1))),
           measured = row[F.km] || known?.[4],
@@ -135,8 +124,9 @@ export default {
           row,
           M1,
           K1,
-          P,
-          Q,
+          // the numbers of the visit that the shown day belongs to, and what follows from them
+          way: row,
+          ...perihelion(row),
           form: known?.[3] || '',
           rel: [0, 0, 0],
           p: [0, 0, 0], // km from the Sun
@@ -147,7 +137,11 @@ export default {
           act: null,
           /** Its place, worked out for this day. */
           go(d) {
-            const o = E.coast(s, d - row[F.tp]);
+            if (laps) {
+              const way = visit(row, laps, d, madeOn);
+              if (way[F.tp] !== it.way[F.tp]) Object.assign(it, perihelion(way), { way });
+            }
+            const o = E.coast(it.s, d - it.way[F.tp]);
             for (let k = 0; k < 3; k++) {
               it.p[k] = o[k] * AU;
               it.v[k] = o[k + 3] * AU;
@@ -186,11 +180,14 @@ export default {
           facts(d) {
             it.at(d);
             const v = length(it.v) / 86400,
+              e = it.way[F.e],
+              q = it.way[F.q],
+              tp = it.way[F.tp],
               a = q / (1 - e),
               years = e < 1 ? a ** 1.5 : Infinity,
               earth = E.earthAt(d),
               away = Math.hypot(...it.p.map((x, k) => x / AU - earth[k])),
-              when = row[F.tp] - d,
+              when = tp - d,
               act = it.act,
               out = [];
             if (alien) out.push(['Comes from', 'Another star, nobody knows which. It passes the Sun once and leaves for good']);
@@ -199,7 +196,7 @@ export default {
               ['From the Earth', `${away.toFixed(2)} AU`],
               [
                 'Closest to the Sun',
-                `${q.toFixed(q < 0.1 ? 4 : 2)} AU, on ${day(row[F.tp])}` +
+                `${q.toFixed(q < 0.1 ? 4 : 2)} AU, on ${day(tp)}` +
                   (Math.abs(when) < 400
                     ? `, ${Math.abs(when) < 1 ? 'now' : when > 0 ? `in ${Math.round(when)} days` : `${Math.round(-when)} days ago`}`
                     : ''),
@@ -220,9 +217,12 @@ export default {
                   ]
                 : ['Cloud and tails here', 'None to be seen so far from the Sun'],
             );
-            // the planets pull a comet off this path a little at every visit
-            if (years < 200 && Math.abs(d - row[F.tp]) > 0.75 * years * 365.25 && Math.abs(d - E.days(Date.now())) > 5500)
-              out.push(['Note', 'So many years from today its place is only rough']);
+            // the planets pull a comet off this path a little at every lap
+            if (years < 1000 && Math.abs(when) > 0.75 * years * 365.25)
+              out.push([
+                'Note',
+                `Its place here is only rough: its orbit was measured for its visit of ${new Date(E.time(tp)).getUTCFullYear()}, and the planets change it at every lap`,
+              ]);
             return out;
           },
         };
@@ -297,8 +297,8 @@ export default {
       const key = it.id + Math.round(f.d * 48);
       if (key === drawn) return;
       drawn = key;
-      const e = it.row[F.e],
-        q = it.row[F.q],
+      const e = it.way[F.e],
+        q = it.way[F.q],
         x0 = (it.p[0] * it.P[0] + it.p[1] * it.P[1] + it.p[2] * it.P[2]) / AU,
         y0 = (it.p[0] * it.Q[0] + it.p[1] * it.Q[1] + it.p[2] * it.Q[2]) / AU,
         // half the angle at the Sun as its tangent: even steps in its area sine give good points near and far

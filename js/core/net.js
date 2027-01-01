@@ -27,13 +27,41 @@ async function turn(host, stop) {
   }
   return free;
 }
-/** opts: signal (stops it), as json|text|buffer, ttl ms, timeout ms, src (name for the Sources table), via 'relay' for sources without CORS, plus fetch options */
-export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via, ...init } = {}) {
+/* ---- the last answer ----
+   A few sources are kept on this device with each good answer, so that there is something to read without a connection. */
+const LAST = 'highbrow-last-1',
+  AGED = 14 * 864e5, // older than this says nothing about today
+  ages = new WeakMap(),
+  lastAt = id => new URL('last/' + id, location.href.split('#')[0]).href;
+/** When this answer was given, if it is an older one from this device. Otherwise undefined. */
+export const oldAt = answer => ages.get(answer);
+async function keepLast(id, v) {
+  try {
+    await (await caches.open(LAST)).put(lastAt(id), new Response(JSON.stringify({ at: Date.now(), v })));
+  } catch {
+    /* no room, or a private window: then there is no older answer to fall back on */
+  }
+}
+/** The last good answer, or the error once more. */
+async function older(id, e) {
+  if (e.name === 'AbortError') throw e;
+  let o;
+  try {
+    o = await (await (await caches.open(LAST)).match(lastAt(id)))?.json();
+  } catch {
+    /* as if there were none */
+  }
+  if (!o || Date.now() - o.at > AGED) throw e;
+  ages.set(o.v, o.at);
+  return o.v;
+}
+/** opts: signal (stops it), as json|text|buffer, ttl ms, timeout ms, src (name for the Sources table), via 'relay' for sources without CORS, last: a name under which the newest answer is kept on this device and given when there is no other (see oldAt), heads(headers) sees the headers of every answer, plus fetch options */
+export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via, last, heads, ...init } = {}) {
   const key = (init.method || 'GET') + url + (init.body || ''),
     hit = mem.get(key),
     stop = init.signal;
   // an answer that somebody has stopped waiting for will never come
-  if (hit && Date.now() - hit.t < ttl && !hit.stop?.aborted) return hit.p;
+  if (hit && Date.now() - hit.t < ttl && !hit.stop?.aborted) return last ? hit.p.catch(e => older(last, e)) : hit.p;
   if (mem.size > 300) for (const [k, v] of mem) if (Date.now() - v.t > 36e5 || mem.size > 600) mem.delete(k);
   const t = Date.now();
   const p = (async () => {
@@ -76,6 +104,7 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
           cause: e,
         });
     }
+    heads?.(r.headers);
     if (!r.ok) {
       // the relay explains its own refusals; everything else gets a sentence by its number
       const own = via === 'relay' && r.headers.get('X-Relay') ? (await r.text().catch(() => '')).slice(0, 300) : '';
@@ -107,11 +136,13 @@ export async function get(url, { as = 'json', ttl = 0, timeout = 25000, src, via
   try {
     const v = await p;
     mark(src, { ok: true, ms: Date.now() - t, error: null });
+    if (last) keepLast(last, v);
     return v;
   } catch (e) {
     if (mem.get(key)?.p === p) mem.delete(key);
     if (e.name === 'AbortError') throw e; // the person pressed Stop: that says nothing about the source
     mark(src, { ok: e.status === 404 ? true : false, ms: Date.now() - t, error: e.message });
+    if (last) return older(last, e);
     throw e;
   }
 }

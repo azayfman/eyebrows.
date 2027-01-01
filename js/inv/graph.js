@@ -1,5 +1,23 @@
 import { h, set, plural } from '../core/dom.js';
-import { KINDS, M, bus, node, linked, pick, changed, moved, step, remove, sureOf, labels, back, forth } from './model.js';
+import {
+  KINDS,
+  M,
+  bus,
+  node,
+  linked,
+  pick,
+  changed,
+  moved,
+  step,
+  remove,
+  sureOf,
+  labels,
+  back,
+  forth,
+  apartBy,
+  nameOf,
+} from './model.js';
+import { branchOrder } from './branches.js';
 import { forceSimulation, forceManyBody, forceLink, forceCollide, forceX, forceY } from '../../vendor/d3-force.js';
 const PATHS = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, new Path2D(v[2])]));
 const FONT = 'Plex, sans-serif',
@@ -15,14 +33,17 @@ export const LEGEND = [
   [2, 'Likely'],
   [1, 'Name match only'],
 ];
-const title = n => {
-  const t = n.kind === 'url' ? n.facts.Title || n.label.replace(/^https?:\/\/(www\.)?/, '') : n.label;
-  return t.length > 30 ? t.slice(0, 28) + '…' : t;
+/** What stands under an item. Items of one name also say what tells them apart. */
+const title = (n, most = 30) => {
+  const t = n.kind === 'url' ? n.facts.Title || n.label.replace(/^https?:\/\/(www\.)?/, '') : n.label,
+    cut = (s, m) => (s.length > m ? s.slice(0, m - 2).trimEnd() + '…' : s),
+    x = apartBy(n);
+  return cut(t, most) + (x ? ` (${cut(x, 22)})` : '');
 };
 const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 /**
- * The link graph: one canvas. opts.menu(node, x, y) opens the menu, opts.open(node) is a double click, opts.saw(text) hears
- * what a screen reader is told.
+ * The link graph: one canvas. opts.menu(node, x, y) opens the menu, opts.open(node) is a double click, opts.line(link) is a
+ * press on a line.
  */
 export function graphView(opts) {
   const say = h('p', { class: 'sr', 'aria-live': 'polite' }),
@@ -58,7 +79,8 @@ export function graphView(opts) {
     hits = null, // items that fit the search
     deg = new Map(),
     order = [],
-    lines = [];
+    lines = [],
+    names = new Map(); // what stands under each item
   const shown = n => !n.hide && !hidden.has(n.kind),
     R = n => 17 + Math.min(13, Math.sqrt(deg.get(n.id) || 0) * 2.6),
     visible = () => M.c.nodes.filter(shown);
@@ -70,6 +92,7 @@ export function graphView(opts) {
       deg.set(e.a, (deg.get(e.a) || 0) + 1);
       deg.set(e.b, (deg.get(e.b) || 0) + 1);
     }
+    names.clear();
     order = visible().sort((a, b) => (deg.get(b.id) || 0) - (deg.get(a.id) || 0));
     const pairs = new Map(),
       by = new Map(order.map(n => [n.id, n]));
@@ -85,6 +108,13 @@ export function graphView(opts) {
       lines.push({ e, a, b, bend: i ? (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 26 * (e.a < e.b ? 1 : -1) : 0 });
     }
   }
+  const nameUnder = n => {
+    // a narrow screen has room for more names when they are shorter
+    const k = (W < 500 ? 's' : 'l') + n.id;
+    let t = names.get(k);
+    if (t == null) names.set(k, (t = title(n, W < 500 ? 22 : 30)));
+    return t;
+  };
   const widths = new Map();
   const widthOf = (c, t, font) => {
     const k = font + t;
@@ -106,7 +136,11 @@ export function graphView(opts) {
       y0 = -H / 2 / v.k - v.y - 60,
       y1 = H / 2 / v.k - v.y + 60,
       inside = n => n.x > x0 && n.x < x1 && n.y > y0 && n.y < y1,
-      far = v.k < 0.33 || (rough && !plain); // items are dots here: no icons, arrows or curves
+      far = v.k < 0.33 || (rough && !plain), // items are dots here: no icons, arrows or curves
+      // lines and arrows never get thinner on the screen than this, however much is shown at once
+      wide = Math.max(1, 0.75 / v.k),
+      dashed = !far || (!rough && lines.length < 1500),
+      dot = n => Math.max(R(n), 2.6 / v.k);
     c.setTransform(D, 0, 0, D, 0, 0);
     c.clearRect(0, 0, W, H);
     c.translate(W / 2, H / 2);
@@ -116,6 +150,7 @@ export function graphView(opts) {
     /* links, those of the same look in one stroke */
     const looks = new Map(),
       named = [],
+      worded = Math.max(10.5, 11 / v.k), // the size of the words on links: at least 11 px on the screen
       busy = [...sel].reduce((s, i) => s + (deg.get(i) || 0), 0);
     for (const l of lines) {
       const { e, a, b } = l;
@@ -127,10 +162,10 @@ export function graphView(opts) {
     for (const [k, l] of [...looks].sort((a, b) => (a[0][0] === 'o') - (b[0][0] === 'o'))) {
       const on = k[0] === 'o',
         heads = [];
-      c.globalAlpha = { o: 1, n: 0.16, g: 0.25, x: far ? 0.4 : 0.6 }[k[0]];
+      c.globalAlpha = { o: 1, n: 0.16, g: 0.25, x: far && lines.length > 1500 ? 0.4 : 0.62 }[k[0]];
       c.strokeStyle = c.fillStyle = on ? HOT : LINE;
-      c.lineWidth = on ? 1.9 : k[1] === '1' ? 1.6 : 1.2;
-      c.setLineDash(far ? [] : DASH[k[1]]);
+      c.lineWidth = (on ? 1.9 : k[1] === '1' ? 1.6 : 1.2) * wide;
+      c.setLineDash(dashed ? DASH[k[1]].map(x => x * wide) : []);
       c.beginPath();
       for (const x of l) {
         const { a, b, bend } = x;
@@ -151,7 +186,7 @@ export function graphView(opts) {
         c.moveTo(a.x + ux * R(a), a.y + uy * R(a));
         c.quadraticCurveTo(mx, my, ex, ey);
         heads.push(ex, ey, Math.atan2(ey - my, ex - mx));
-        if (v.k > 0.75 && d > 66 && ((on && busy < 15) || (lines.length < 45 && d > 120)))
+        if (v.k > 0.75 && d > 6.3 * worded && ((on && busy < 15) || (lines.length < 45 && d > 120)))
           named.push([x.e, (a.x + 2 * mx + b.x) / 4, (a.y + 2 * my + b.y) / 4, on]);
       }
       c.stroke();
@@ -160,21 +195,25 @@ export function graphView(opts) {
       for (let i = 0; i < heads.length; i += 3) {
         const [x, y, t] = [heads[i], heads[i + 1], heads[i + 2]];
         c.moveTo(x, y);
-        c.lineTo(x - Math.cos(t - 0.4) * 8, y - Math.sin(t - 0.4) * 8);
-        c.lineTo(x - Math.cos(t + 0.4) * 8, y - Math.sin(t + 0.4) * 8);
+        const a = 8 * Math.min(1.6, wide);
+        c.lineTo(x - Math.cos(t - 0.4) * a, y - Math.sin(t - 0.4) * a);
+        c.lineTo(x - Math.cos(t + 0.4) * a, y - Math.sin(t + 0.4) * a);
       }
       c.fill();
     }
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    for (const [e, x, y, on] of named) {
-      const font = '10.5px ' + FONT,
-        t = e.gone ? e.label + ' (no longer listed)' : e.label,
+    const words = []; // where words stand on links: two on top of each other could not be read
+    for (const [e, x, y, on] of named.sort((a, b) => b[3] - a[3])) {
+      const font = worded.toFixed(2) + 'px ' + FONT,
+        t = (e.gone ? e.label + ' (no longer listed)' : e.label) + (e.checked ? ' ✓' : ''),
         w = widthOf(c, t, font);
+      if (words.some(q => Math.abs(q[0] - x) < (q[2] + w) / 2 + 4 && Math.abs(q[1] - y) < worded * 1.3)) continue;
+      words.push([x, y, w]);
       c.globalAlpha = near && !on ? 0.16 : 1;
       c.font = font;
       c.fillStyle = '#120e1ae6';
-      c.fillRect(x - w / 2 - 3, y - 7, w + 6, 14);
+      c.fillRect(x - w / 2 - 3, y - worded * 0.67, w + 6, worded * 1.33);
       c.fillStyle = on ? '#ffffff' : '#c4bcd1';
       c.fillText(t, x, y);
     }
@@ -192,8 +231,8 @@ export function graphView(opts) {
         c.fillStyle = k.slice(1);
         c.beginPath();
         for (const n of l) {
-          c.moveTo(n.x + R(n), n.y);
-          c.arc(n.x, n.y, R(n), 0, 7);
+          c.moveTo(n.x + dot(n), n.y);
+          c.arc(n.x, n.y, dot(n), 0, 7);
         }
         c.fill();
       }
@@ -236,8 +275,11 @@ export function graphView(opts) {
     for (const n of here) if (sel.has(n.id)) ring(n, 5, INK, []);
     const at = !plain && keys && document.activeElement === cv && node(cur);
     if (at && shown(at)) ring(at, 10, HOTFILL, [5, 4]);
-    /* names, the most linked first; a grid of taken squares keeps this quick on large graphs */
-    const CELL = 48,
+    /* Names, always large enough to read: 12 px on the screen, 11 on a phone. The most linked come first, and as many are
+       written as fit. A grid of taken squares keeps this quick on large graphs. */
+    const size = Math.max(12, (W < 500 ? 11 : 12) / v.k),
+      z = size / 12,
+      CELL = 48 * z,
       taken = new Map(),
       cells = b => {
         const l = [];
@@ -245,32 +287,51 @@ export function graphView(opts) {
           for (let j = Math.floor(b[1] / CELL); j <= Math.floor(b[3] / CELL); j++) l.push(i * 100003 + j);
         return l;
       },
-      free = b => !cells(b).some(k => taken.get(k)?.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])),
-      take = b => cells(b).forEach(k => (taken.get(k) || taken.set(k, []).get(k)).push(b));
-    const named2 = here.filter(n => sel.has(n.id) || n === hover || (!rough && (v.k > 0.42 || (deg.get(n.id) || 0) > 6)));
-    if (named2.length)
+      free = (b, dots) =>
+        !cells(b).some(k => taken.get(k)?.some(q => !(dots && q[4]) && b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])),
+      // what is on screen
+      [left, right] = [-W / 2 / v.k - v.x + 3 / v.k, W / 2 / v.k - v.x - 3 / v.k],
+      [top, low] = [-H / 2 / v.k - v.y + 2 / v.k, H / 2 / v.k - v.y - 2 / v.k],
+      hubs = new Set(here.slice(0, 12).filter(n => (deg.get(n.id) || 0) > 3)),
+      take = b => cells(b).forEach(k => (taken.get(k) || taken.set(k, []).get(k)).push(b)),
+      first = n => (sel.has(n.id) ? 4 : 0) + (n === hover ? 2 : 0) + (near?.has(n.id) || (!plain && hits?.has(n.id)) ? 1 : 0),
+      write = here.filter(n => !rough || plain || first(n) > 1).sort((a, b) => first(b) - first(a));
+    if (write.length)
       for (const n of here) {
-        const r = R(n) - 3;
-        take([n.x - r, n.y - r, n.x + r, n.y + r]);
+        const r = dot(n) - 3;
+        take([n.x - r, n.y - r, n.x + r, n.y + r, !hubs.has(n)]);
       }
     c.textBaseline = 'alphabetic';
-    const z = v.k < 0.42 ? 0.42 / v.k : 1; // names of a few items stay readable from afar
-    for (const n of named2.sort((a, b) => sel.has(b.id) - sel.has(a.id))) {
+    for (const n of write) {
       const on = sel.has(n.id),
-        font = `${on ? 600 : 500} ${12 * z}px ${FONT}`,
-        t = title(n),
-        w = widthOf(c, t, font),
-        y = n.y + R(n),
-        b = [n.x - w / 2, y + 3, n.x + w / 2, y + 18 * z];
-      if (!on && hover !== n && !free(b)) continue;
-      take(b);
+        weight = on ? 600 : 500,
+        t = nameUnder(n),
+        w = widthOf(c, t, `${weight} 12px ${FONT}`) * z,
+        r = dot(n),
+        // under the item, or else over it or beside it. x and y: the middle of the name and its upper edge
+        // a name at the edge moves inwards, so that all of it can be read
+        mid = Math.max(left + w / 2, Math.min(right - w / 2, n.x)),
+        places = [
+          [mid, n.y + r + 3],
+          [mid, n.y - r - 3 - 15 * z],
+          [n.x + r + 4 * z + w / 2, n.y - 7.5 * z],
+          [n.x - r - 4 * z - w / 2, n.y - 7.5 * z],
+        ].filter(([x, y]) => x - w / 2 >= left - 1 && x + w / 2 <= right + 1 && y >= top && y + 15 * z <= low),
+        box = ([x, y]) => [x - w / 2, y, x + w / 2, y + 15 * z],
+        at =
+          places.find(p => free(box(p))) ||
+          // the main items are named even where that covers the dots of small ones
+          (hubs.has(n) && places.find(p => free(box(p), true))) ||
+          ((on || n === hover) && (places[0] || [n.x, n.y + r + 3]));
+      if (!at) continue;
+      take(box(at));
       c.globalAlpha = faint(n) ? 0.22 : 1;
-      c.font = font;
+      c.font = `${weight} ${size.toFixed(2)}px ${FONT}`;
       c.lineWidth = 3.5 * z;
       c.strokeStyle = GROUND;
-      c.strokeText(t, n.x, y + 14 * z);
+      c.strokeText(t, at[0], at[1] + 11 * z);
       c.fillStyle = INK;
-      c.fillText(t, n.x, y + 14 * z);
+      c.fillText(t, at[0], at[1] + 11 * z);
     }
     c.globalAlpha = 1;
     if (box && !plain) {
@@ -337,6 +398,7 @@ export function graphView(opts) {
 
   /* ---- layouts ---- */
   let mode = 'organic',
+    under = 'organic', // the arrangement that the list view stands in front of
     turn = 0;
   const halt = () => {
     sim?.stop();
@@ -458,13 +520,17 @@ export function graphView(opts) {
   };
   /** Arranges everything. Items stay there until the person moves them or asks for another arrangement. */
   function layout(m, { quiet } = {}) {
-    mode = m;
-    M.c.layout = m;
-    if (m === 'list') return moved();
+    if (m === 'list') {
+      if (mode !== 'list') under = mode;
+      M.c.layout = mode = m;
+      return moved();
+    }
     prepare();
     const l = visible(),
       pos = new Map();
+    if (mode === 'list') M.c.layout = under;
     if (l.length && !quiet) step('the new arrangement', { move: true });
+    M.c.layout = mode = m;
     M.c.hand = false;
     if (m === 'organic') return organic();
     const top = c => c.slice().sort((a, b) => M.sel.has(b) - M.sel.has(a) || (deg.get(b) || 0) - (deg.get(a) || 0));
@@ -483,18 +549,34 @@ export function graphView(opts) {
         x += Math.ceil(a.length / rows) * 165 + 40;
       }
     }
-    if (m === 'tree') {
+    // the Branches view stands in front of the tree, so that pictures of the graph show the same
+    if (m === 'tree' || m === 'branches') {
       let x0 = 0;
       for (const c of comps(l)) {
         const root = top(c)[0],
           left = new Set(c),
           lv = [[root]];
+        let last = lv[0];
         left.delete(root);
         while (true) {
-          const nx = [];
-          for (const i of lv.at(-1)) for (const k of linked(i)) if (left.delete(k)) nx.push(k);
+          const nx = [],
+            rows = [[]]; // of one level
+          for (const i of last) {
+            const kids = [...linked(i)].filter(k => left.delete(k));
+            nx.push(...kids);
+            if (kids.length < 9) {
+              rows.at(-1).push(...kids);
+              continue;
+            }
+            // many items below one: those of one kind of link stand together and begin a row of their own
+            const by = [],
+              mine = new Set(kids);
+            for (const [k, [branch]] of branchOrder(M.c, node(i))) if (mine.has(k)) (by[branch] ||= []).push(k);
+            rows.push(...by.filter(Boolean), []);
+          }
           if (!nx.length) break;
-          lv.push(nx);
+          lv.push(...rows.filter(r => r.length));
+          last = nx;
         }
         let y = 0,
           wide = 0;
@@ -555,7 +637,7 @@ export function graphView(opts) {
   const at = (px, py) => {
     const x = (px - W / 2) / v.k - v.x,
       y = (py - H / 2) / v.k - v.y,
-      reach = 4 + (coarse ? 8 : 0) / v.k;
+      reach = Math.max(4, 3 / v.k) + (coarse ? 8 : 0) / v.k;
     let best = null,
       near = Infinity;
     for (const n of order) {
@@ -567,8 +649,40 @@ export function graphView(opts) {
     }
     return best;
   };
+  /** The link whose line runs here. Not from afar, where one press would mean many. */
+  const lineAt = (px, py) => {
+    if (v.k < 0.33 || rough) return null;
+    const x = (px - W / 2) / v.k - v.x,
+      y = (py - H / 2) / v.k - v.y,
+      reach = (coarse ? 11 : 6) / v.k;
+    let best = null,
+      near = reach;
+    for (const { e, a, b, bend } of lines) {
+      if (x < Math.min(a.x, b.x) - 30 - reach || x > Math.max(a.x, b.x) + 30 + reach) continue;
+      if (y < Math.min(a.y, b.y) - 30 - reach || y > Math.max(a.y, b.y) + 30 + reach) continue;
+      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1,
+        mx = (a.x + b.x) / 2 - ((b.y - a.y) / l) * bend,
+        my = (a.y + b.y) / 2 + ((b.x - a.x) / l) * bend;
+      let [px, py] = [a.x, a.y];
+      for (let i = 1, k = bend ? 12 : 1; i <= k; i++) {
+        const t = i / k,
+          qx = (1 - t) ** 2 * a.x + 2 * t * (1 - t) * mx + t * t * b.x,
+          qy = (1 - t) ** 2 * a.y + 2 * t * (1 - t) * my + t * t * b.y,
+          ll = (qx - px) ** 2 + (qy - py) ** 2 || 1,
+          u = Math.max(0, Math.min(1, ((x - px) * (qx - px) + (y - py) * (qy - py)) / ll)),
+          far = Math.hypot(px + u * (qx - px) - x, py + u * (qy - py) - y);
+        if (far < near) {
+          near = far;
+          best = e;
+        }
+        [px, py] = [qx, qy];
+      }
+    }
+    return best;
+  };
   let d = null, // the press that is going on
     press,
+    over = null, // the link under the pointer
     held = false, // a menu was opened by holding the finger down
     coarse = false;
   const P = new Map(),
@@ -617,12 +731,20 @@ export function graphView(opts) {
   cv.onpointermove = e => {
     const [x, y] = xy(e);
     if (!d) {
-      const n = at(x, y);
-      if (n !== hover) {
-        hover = n;
-        cv.style.cursor = n ? 'pointer' : '';
-        cv.title = n ? `${n.label} (${KINDS[n.kind][0]})` : '';
-        paint();
+      const n = at(x, y),
+        e2 = n ? null : lineAt(x, y);
+      if (n !== hover || e2 !== over) {
+        cv.style.cursor = n || e2 ? 'pointer' : '';
+        cv.title = n
+          ? `${nameOf(n)}, ${KINDS[n.kind][0].toLowerCase()}`
+          : e2
+            ? `${nameOf(node(e2.a))}: ${e2.label} ${nameOf(node(e2.b))}. Press to change this link.`
+            : '';
+        over = e2;
+        if (n !== hover) {
+          hover = n;
+          paint();
+        }
       }
       return;
     }
@@ -700,7 +822,10 @@ export function graphView(opts) {
       if (d.n) {
         cur = d.n.id;
         d.add ? toggle(d.n.id) : pick([d.n.id]);
-      } else if (!d.add) pick([]);
+      } else if (!d.add) {
+        const e2 = lineAt(d.x, d.y);
+        e2 ? opts.line?.(e2) : pick([]);
+      }
     }
     d = null;
     paint();
@@ -738,7 +863,7 @@ export function graphView(opts) {
   const tell = () => {
     const n = node(cur);
     say.textContent = n
-      ? `${title(n)}, ${KINDS[n.kind][0]}, ${plural(linked(n.id).size, 'linked item')}${M.sel.has(n.id) ? ', selected' : ''}`
+      ? `${title(n, 80)}, ${KINDS[n.kind][0]}, ${plural(linked(n.id).size, 'linked item')}${M.sel.has(n.id) ? ', selected' : ''}`
       : '';
   };
   /** Moves the keyboard to the nearest item in a direction. */
@@ -834,15 +959,17 @@ export function graphView(opts) {
     );
   };
   let placed = new Set(M.c.nodes.map(n => n.id));
-  bus.addEventListener('graph', () => {
+  bus.addEventListener('graph', ({ far }) => {
     prepare();
     hello();
     const fresh = M.c.nodes.filter(n => !placed.has(n.id)),
       old = M.c.nodes.length - fresh.length;
     placed = new Set(M.c.nodes.map(n => n.id));
     // the first few items are arranged as a whole; later ones find a place between those that are there
-    if (fresh.length && mode !== 'list') {
-      if (mode === 'organic' && !M.c.hand && old < 4) organic();
+    // what comes from another tab was arranged there
+    if (fresh.length && mode !== 'list' && !far) {
+      if (mode === 'branches' && !M.c.hand) layout(mode, { quiet: true });
+      else if (mode === 'organic' && !M.c.hand && old < 4) organic();
       else organic(new Set(fresh.map(n => n.id)));
     }
     paint();
@@ -851,10 +978,20 @@ export function graphView(opts) {
     if (M.sel.size === 1) cur = [...M.sel][0];
     paint();
   });
+  // a step back also brings the name of the arrangement back
+  bus.addEventListener('arranged', () => {
+    halt();
+    if (mode === 'list') {
+      if (M.c.layout !== 'list') under = M.c.layout;
+      M.c.layout = 'list';
+    } else if (M.c.layout !== 'list') mode = M.c.layout;
+    else M.c.layout = mode;
+  });
   const opened = () => {
     halt();
     placed = new Set(M.c.nodes.map(n => n.id));
     mode = M.c.layout;
+    under = 'organic';
     cur = null;
     hits = null;
     prepare();

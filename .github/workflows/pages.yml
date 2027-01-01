@@ -174,12 +174,18 @@ jobs:
           mkdir _site
           cp -r index.html sw.js app.webmanifest assets css js vendor data _site/
           touch _site/.nojekyll
-          # a fingerprint of the code only, so that an hourly data refresh does not count as a new version
-          build=$(find index.html sw.js app.webmanifest assets css js vendor -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)
-          sed -i "s/__BUILD__/$build/" _site/sw.js
-          grep -q "$build" _site/sw.js
-          # only the script above needs this one
-          rm _site/vendor/hyparquet.js
+          # what only the scripts need
+          rm -f _site/vendor/hyparquet.js _site/vendor/package.json _site/vendor/package-lock.json
+          # the address of the site and of the code follow the name of the repository, should it get another one
+          sed -i "s#https://azayfman\.github\.io/eyebrows\./#https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/#g" _site/index.html
+          { grep -rlF 'github.com/azayfman/eyebrows.' _site/js || true; } | xargs -r sed -i "s#github\.com/azayfman/eyebrows\.#github.com/$GITHUB_REPOSITORY#g"
+          # the version, and a fingerprint of every file, so that browsers load only what has changed
+          if [ -f scripts/stamp.mjs ]; then
+            node scripts/stamp.mjs _site "$(git log -1 --format=%cI)"
+          else # the last good code may be older than that script
+            sed -i "s/__BUILD__/$(git log -1 --format=%H | cut -c1-12)/" _site/sw.js
+          fi
+          grep -q "BUILD = '[0-9a-f]\{12\}'" _site/sw.js
           echo "size=$(du -sm --apparent-size _site | cut -f1)" >> "$GITHUB_OUTPUT"
       # The name holds the attempt, because a second attempt would otherwise find two uploads and stop
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

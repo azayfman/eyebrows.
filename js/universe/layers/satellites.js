@@ -57,14 +57,6 @@ const FAMOUS = {
     'The European X-ray telescope, at work since 1999. Its mirrors collect more X-rays than those of any telescope before it.',
     4,
   ],
-  43435: [
-    'TESS',
-    ['Transiting Exoplanet Survey Satellite'],
-    56,
-    'scope',
-    'Looks for planets of other stars: it waits for a star to get a little darker when a planet passes in front of it.',
-    5,
-  ],
   33053: [
     'Fermi',
     ['FGRST', 'Gamma-ray Space Telescope'],
@@ -81,7 +73,7 @@ const FAMOUS = {
     'Turns within a minute towards the great flashes of gamma rays that come from exploding stars.',
     5,
   ],
-  25994: ['Terra', [], 38, 'watch', 'Has watched land, sea and air since 1999.', 3.5],
+  25994: ['Terra', [], 38, 'watch', 'Watched land, sea and air for more than a quarter of a century, from 1999 on.', 3.5],
   27424: ['Aqua', [], 36, 'watch', 'Has watched the water of the Earth since 2002: clouds, rain, ice and the sea.', 3.5],
   39084: [
     'Landsat 8',
@@ -109,6 +101,30 @@ const FAMOUS = {
     'globe',
     'The oldest thing people have put into orbit that is still there: launched in March 1958, silent since 1964, no larger than a grapefruit.',
     11,
+  ],
+  27386: [
+    'Envisat',
+    [],
+    36,
+    'watch',
+    'Eight tonnes, as large as a bus: for ten years it was the largest satellite that watched the Earth. It fell silent in April 2012 and will circle for more than a century.',
+    3.5,
+  ],
+  340: [
+    'Telstar 1',
+    ['Telstar'],
+    34,
+    'globe',
+    'Carried the first live television pictures across the Atlantic in July 1962. It worked for a few months and has circled in silence since 1963.',
+    10,
+  ],
+  858: [
+    'Syncom 3',
+    ['Syncom'],
+    32,
+    'globe',
+    'The first satellite that seemed to stand still in the sky, from August 1964 on. That autumn it brought the Olympic Games from Tokyo to America.',
+    13,
   ],
 };
 // prettier-ignore
@@ -417,8 +433,8 @@ export default {
       const f = await snap('orbiting');
       rows = f.data.rows;
       launches = f.data.launches || {};
-      // small devices show the ones that work and every third piece
-      if (U.q.lots < 0.3) rows = rows.filter((r, i) => r[ROW.LIVE] || i % 3 === 0 || FAMOUS[r[0]]);
+      // small devices show every third piece, rocket and COSMOS that no longer works, and all others
+      if (U.q.lots < 0.3) rows = rows.filter((r, i) => r[ROW.LIVE] || i % 3 === 0 || !/ DEB| R\/B|^COSMOS/.test(r[ROW.NAME]));
       kinds = Uint8Array.from(rows, kindOf);
       const times = rows.map(epochOf).sort((x, y) => x - y);
       asOf = times[times.length >> 1];

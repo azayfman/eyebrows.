@@ -1,11 +1,13 @@
+import { byCode } from './wmi.js';
 import { hasRelay, health } from '../core/net.js';
-import { secret } from '../core/store.js';
+import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural } from '../core/dom.js';
-import { km, onePlace, countries, countryAt, STATES } from '../core/geo.js';
+import { km, onePlace, borders, countryAt, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list } from './ask.js';
-import { record } from './rdap.js';
+import { findClaims } from './claims.js';
+import { record, whoisPage } from './rdap.js';
 import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
-import { watchlists, icij, wikidata, openalex, gleif, sec, insiders, spend, littlesis } from './companies.js';
+import { watchlists, icij, wikidata, openalex, gleif, sec, spend, littlesis } from './companies.js';
 import { registers, states, overseas, records, REGISTERS } from './registers.js';
 import {
   clean,
@@ -202,7 +204,13 @@ def('rdap', ['domain'], 'Website', 'Who registered it, and when', 'RDAP registry
   const b = regBase(n.label),
     lent = ownBase(n.label).host, // the address belongs to a hosting service
     r = await record(t, 'domain', b);
-  if (!r) return { note: `No public record for ${b}. Some country endings do not publish one.` };
+  if (r === undefined)
+    return {
+      facts: { 'Look it up by hand': whoisPage(b) },
+      note: `The register of .${b.split('.').at(-1)} does not answer web pages, so this has to be looked up by hand. The link opens ${/iana\.org/.test(whoisPage(b)) ? 'the page that names the register' : 'the register’s own page'}. Whether ${b} is registered is not known here.`,
+    };
+  if (!r)
+    return { note: `The register of .${b.split('.').at(-1)} has no record of ${b}, so nobody seems to have registered it.` };
   const ev = k => day(r.events?.find(e => e.eventAction === k)?.eventDate),
     es = (r.entities || []).map(vcard),
     rg = es.find(e => e.roles.includes('registrar')),
@@ -259,14 +267,23 @@ const USES = {
   font: 'fonts',
   media: 'sound and film',
 };
-/** The sites that a page's own list of permitted sources names (its "content security policy") -> what for. */
+/**
+ * The sites that a page's own list of permitted sources names (its "content security policy") -> what for.
+ * any: the sorts of thing it may load from every site there is, because the list says "https:" or "*". rules: how many lines of
+ * the list are about where things may come from.
+ */
 export function permitted(policy) {
   const out = new Map();
+  out.any = new Set();
+  out.rules = 0;
   for (const part of policy.split(/[;,]/)) {
     const [k = '', ...from] = part.trim().split(/\s+/),
       use = /^([a-z]+)-src(-elem|-attr)?$/.exec(k.toLowerCase())?.[1];
     if (!use) continue; // the other rules say who may show the page, not what it uses
+    out.rules++;
     for (const x of from) {
+      if (/^(\*|https?:|wss?:|(https?|wss?):\/\/\*)(:(\*|\d+))?$/i.test(x))
+        out.any.add(use === 'default' ? 'whatever has no line of its own' : USES[use] || 'other files');
       const h = /^'|^[a-z]+:$/.test(x)
         ? ''
         : bareHost(
@@ -306,7 +323,16 @@ def('permits', ['domain'], 'Website', 'Outside services it may use', 'MDN Observ
     },
     moved = end && end !== d.replace(/^www\./, '') && isHost(end);
   return {
-    facts: { 'Outside services it may use': all.length ? num(all.length) : '', 'Security grade by MDN': r.scan.grade },
+    facts: {
+      'Outside services it may use': P.any.size
+        ? all.length
+          ? `Any site; ${num(all.length)} are named`
+          : 'Any site, it sets no limit'
+        : all.length
+          ? num(all.length)
+          : '',
+      'Security grade by MDN': r.scan.grade,
+    },
     items: [
       ...(moved ? [{ kind: 'domain', label: end, rel: 'leads to', c: 3 }] : []),
       ...l.slice(0, MANY).map(h => ({
@@ -317,11 +343,22 @@ def('permits', ['domain'], 'Website', 'Outside services it may use', 'MDN Observ
         about: { For: [...P.get(h)].join(', '), Also: more(h) },
       })),
     ],
-    note: l.length
-      ? `This is the site’s own list of the places its pages may load from. Being on it does not mean being used today. MDN shows publicly that the site was checked, not by whom.${l.length > MANY ? ` ${l.length} are on it, ${MANY} added.` : ''}`
-      : policy
-        ? 'The site’s list of permitted sources names no other site.'
-        : 'The site publishes no list of the places its pages may load from. Many sites have none.',
+    note: [
+      l.length
+        ? `This is the site’s own list of the places its pages may load from. Being on it does not mean being used today. MDN shows publicly that the site was checked, not by whom.${l.length > MANY ? ` ${l.length} are on it, ${MANY} added.` : ''}`
+        : '',
+      P.any.size
+        ? l.length
+          ? `The list also allows any site at all for ${list([...P.any], 9)}, so there can be many more than these.`
+          : 'The list allows any site, so it tells nothing about which ones the pages use.'
+        : l.length
+          ? ''
+          : P.rules
+            ? 'The site’s list of permitted sources names no other site.'
+            : 'The site publishes no list of the places its pages may load from. Many sites have none.',
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 });
 const PARTS = [
@@ -337,6 +374,26 @@ const PARTS = [
   ],
   ['link', 'a[href]', 'href', ''],
 ];
+/* Microlink opens five pages a day for everybody at one internet address, and says with every answer how many are left. */
+const PAGES_A_DAY = 5;
+/** How many pages may still be opened today: { left, of, until }, or null before the first one. */
+export function pagesLeft() {
+  const q = pref('pages');
+  return q && (Date.now() < q.until ? q : { left: q.of, of: q.of });
+}
+const countPages = heads => {
+  const [left, of, reset] = ['remaining', 'limit', 'reset'].map(k => parseInt(heads.get('x-rate-limit-' + k), 10));
+  if (left >= 0 && of && reset) keepPref('pages', { left, of, until: reset * 1000 });
+};
+const usedUp = () => {
+  const until = pagesLeft()?.until;
+  return Object.assign(
+    new Error(
+      `Microlink opens ${pagesLeft()?.of || PAGES_A_DAY} pages a day for free, and these are used up${until ? ` until ${when(until)}` : '. Try again tomorrow'}. What the page loads and links to is missing here`,
+    ),
+    { status: 429 },
+  );
+};
 def('loads', ['domain', 'url'], 'Website', 'Sites its page loads from and links to', 'Microlink', async (n, t) => {
   const page = n.kind === 'url' ? n.label : 'https://' + n.label,
     q = new URLSearchParams({ url: page, meta: 'false' });
@@ -344,15 +401,18 @@ def('loads', ['domain', 'url'], 'Website', 'Sites its page loads from and links 
     q.set(`data.${k}.selectorAll`, where);
     q.set(`data.${k}.attr`, attr);
   }
+  if (pagesLeft()?.left === 0) throw usedUp();
   let r;
   try {
-    r = await t.ask('Microlink', 'https://api.microlink.io/?' + q, { ttl: 432e5, timeout: 20000 });
+    // it starts a browser of its own for this, which takes some sites more than half a minute
+    r = await t.ask('Microlink', 'https://api.microlink.io/?' + q, { ttl: 432e5, timeout: 45000, heads: countPages });
   } catch (e) {
-    if (e.status !== 429) throw e;
-    // the usual advice, to wait a minute, would be wrong here
-    throw Object.assign(new Error('It opens 5 pages a day for free, and these seem to be used up. Try again tomorrow'), {
-      status: 429,
-    });
+    if (e.status === 429) throw usedUp();
+    if (/in time/.test(e.message))
+      throw new Error('Microlink could not open the page within 45 seconds. Large sites can be slow: a second try often works', {
+        cause: e,
+      });
+    throw e;
   }
   const me = bareHost(page),
     used = new Map(),
@@ -408,19 +468,9 @@ def('certs', ['domain'], 'Website', 'Subdomains from certificates', 'Cert Spotte
     if (!more || t.spent() > 6000) break; // large sites have thousands of pages, and each takes seconds
     after = p.at(-1).id;
   }
-  if (hasRelay())
-    for (const x of (await t.soft(
-      'crt.sh',
-      t.ask('crt.sh', `https://crt.sh/?output=json&q=${Q(d)}`, { via: 'relay', ttl: 36e5, timeout: 40000 }),
-    )) || [])
-      r.push({ dns_names: x.name_value.split('\n') });
   const me = n.label.replace(/^www\./, '');
-  for (const x of r)
-    for (const y of x.dns_names) {
-      const z = y.toLowerCase().replace(/^\*\./, '');
-      if (z.endsWith('.' + d) && z !== me && z !== 'www.' + d) s.add(z);
-    }
-  const l = [...s].sort((a, b) => a.split('.').length - b.split('.').length || a.localeCompare(b)),
+  for (const x of r) for (const y of x.dns_names) below(y, d, me) && s.add(below(y, d, me));
+  const l = shortFirst([...s]),
     on = me === d ? undefined : { kind: 'domain', label: d, rel: 'part of' };
   return {
     facts: { [on ? `Subdomains of ${d} in certificates` : 'Subdomains seen in certificates']: num(l.length) },
@@ -432,6 +482,66 @@ def('certs', ['domain'], 'Website', 'Subdomains from certificates', 'Cert Spotte
           ? ''
           : `No subdomains of ${d} in current certificates.`,
       more ? `Only the first ${num(r.length)} certificates were read, so there may be more.` : '',
+      'These are the certificates that are valid today. “Subdomains of earlier years” also reads the old ones.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
+});
+/** A name of a certificate as a subdomain of d, or '' when it is none, or the site that was asked about. */
+const below = (name, d, me) => {
+    const z = name.trim().toLowerCase().replace(/^\*\./, '');
+    return z.endsWith('.' + d) && z !== me && z !== 'www.' + d && /^[a-z0-9._-]+$/.test(z) ? z : '';
+  },
+  shortFirst = l => l.sort((a, b) => a.split('.').length - b.split('.').length || a.localeCompare(b));
+/* Every certificate ever made for the site. It is one computer for the whole world: slow, and often busy. */
+def('certhistory', ['domain'], 'Website', 'Subdomains of earlier years (up to a minute)', 'crt.sh', async (n, t) => {
+  const d = ownBase(n.label).name,
+    me = n.label.replace(/^www\./, '');
+  let r;
+  try {
+    r = await t.ask('crt.sh', `https://crt.sh/?output=json&q=${Q('%.' + d)}`, { ttl: 36e5, timeout: 60000 });
+  } catch (e) {
+    if (e.name === 'AbortError' || navigator.onLine === false) throw e;
+    // its refusals cannot be read by a page, so they look like a site that is not there
+    throw new Error(
+      /in time/.test(e.message)
+        ? 'crt.sh did not answer within a minute. It is often slow. Try again later'
+        : 'crt.sh is too busy at the moment, as it often is. Try again in some minutes',
+      { cause: e },
+    );
+  }
+  const seen = new Map(); // subdomain -> [the first day of its oldest certificate, the last day of its newest]
+  for (const x of r)
+    for (const y of String(x.name_value).split('\n')) {
+      const z = below(y, d, me);
+      if (!z) continue;
+      const [from, to] = seen.get(z) || [x.not_before, x.not_after];
+      seen.set(z, [x.not_before < from ? x.not_before : from, x.not_after > to ? x.not_after : to]);
+    }
+  const now = new Date().toISOString().slice(0, 19),
+    gone = [...seen.values()].filter(x => x[1] < now).length,
+    // the newest first: a name of last year tells more than one of 2014
+    l = [...seen].sort((a, b) => b[1][1].localeCompare(a[1][1]) || a[0].localeCompare(b[0])),
+    on = me === d ? undefined : { kind: 'domain', label: d, rel: 'part of' };
+  return {
+    facts: {
+      [on ? `Subdomains of ${d}, all years` : 'Subdomains, all years']: num(l.length),
+      'Oldest certificate': r.length ? day(r.map(x => x.not_before).sort()[0]) : '',
+    },
+    items: l.slice(0, 40).map(([x, [from, to]]) => ({
+      kind: 'domain',
+      label: x,
+      rel: to < now ? 'had subdomain' : 'has subdomain',
+      c: 3,
+      on,
+      about: { Certificates: `${day(from)} to ${day(to)}` },
+    })),
+    note: [
+      l.length
+        ? `Read from ${plural(r.length, 'certificate')}.${gone ? ` ${num(gone)} of the names have no valid certificate any more.` : ''}`
+        : `crt.sh knows no certificate for a subdomain of ${d}.`,
+      l.length > 40 ? `${num(l.length)} found, the 40 most recent added.` : '',
     ]
       .filter(Boolean)
       .join(' '),
@@ -601,8 +711,9 @@ def('phish', ['domain', 'url'], 'Threats', 'Reported for phishing?', 'OpenPhish'
   };
 });
 /* Sites at one address. Behind a delivery network or a large host that says nothing, so it says how many there are. */
-const SHARED = 10,
-  CROWD = 50;
+const SHARED = 10, // more different sites than this at one address mean a shared host
+  MOST = 25, // and of more than this none is named
+  CROWD = 50; // names the source gives at most, so there may be more
 def(
   'neighbours',
   ['domain', 'ip'],
@@ -632,12 +743,14 @@ def(
       if (o !== me) by.set(o, Math.min(by.get(o) ?? 9, x === o ? 0 : 1));
     }
     const sites = [...by.keys()].sort(),
-      many = l.length >= CROWD ? 'at least ' : '';
+      // the source gives some of the names at a busy address, never all
+      many = l.length >= CROWD ? 'at least ' : '',
+      crowd = sites.length > MOST;
     return {
       facts: { [n.kind === 'ip' ? 'Sites on this server' : 'Other sites on its server']: many + num(sites.length) },
       items: [
         n.kind === 'ip' ? null : { kind: 'ip', label: ip, rel: 'points to', c: 3, by: 'Google Public DNS' },
-        ...(l.length < CROWD ? sites.slice(0, 25) : []).map(x => ({
+        ...(crowd ? [] : sites).map(x => ({
           kind: 'domain',
           label: x,
           rel: 'is the address of',
@@ -646,11 +759,19 @@ def(
         })),
       ].filter(Boolean),
       note: !sites.length
-        ? 'No other site is known at this address.'
-        : (sites.length > SHARED
-            ? 'So many sites at one address mean a shared host or a delivery network. That says little about who belongs together. '
-            : 'Sites on one small server often belong together, but not always. ') +
-          `${l.length >= CROWD ? 'None are added. ' : sites.length > 25 ? 'The first 25 are added. ' : ''}Some may have moved away since they were seen there.`,
+        ? l.length
+          ? 'Only names of the site itself are known at this address.'
+          : 'No other site is known at this address.'
+        : [
+            sites.length > SHARED
+              ? 'So many sites at one address mean a shared host or a delivery network. That says little about who belongs together.'
+              : 'Sites on one small server often belong together, but not always.',
+            crowd ? `That is why none of the ${num(sites.length)} are added.` : '',
+            many && !crowd ? `The source lists only a part of the ${num(l.length)} or more names at this address.` : '',
+            'Some may have moved away since they were seen there.',
+          ]
+            .filter(Boolean)
+            .join(' '),
     };
   },
   {
@@ -946,21 +1067,42 @@ def('asn', ['asn'], 'Address', 'Owner, size and neighbours', 'RIPEstat', async (
     holder = a.data?.holder || '',
     // "GOOGLE - Google LLC" or just "GOOGLE"
     owner = holder.replace(/^\S+ - /, ''),
-    nb = (b?.data.neighbours || []).sort((x, y) => y.power - x.power);
+    // "left" means: seen next to this network, on the way towards the rest of the internet. "right": reached behind it
+    nb = (b?.data.neighbours || []).sort((x, y) => y.power - x.power),
+    near = [...nb.filter(x => x.type === 'left').slice(0, 6), ...nb.filter(x => x.type === 'right').slice(0, 6)],
+    who = near.length
+      ? (
+          await t.soft(
+            'RIPEstat (names of networks)',
+            t.ask('RIPEstat', 'https://stat.ripe.net/data/as-names/data.json?resource=' + near.map(x => 'AS' + x.asn).join()),
+          )
+        )?.data.names || {}
+      : {},
+    counts = b?.data.neighbour_counts;
   return {
     facts: {
       Name: holder,
       'In use': a.data?.announced === false ? 'No, it announces no addresses' : '',
       'Address blocks': p && num(p.data.prefixes.length),
-      'Direct neighbours': b && num(b.data.neighbour_counts?.unique ?? nb.length),
+      'Direct neighbours': b && num(counts?.unique ?? nb.length),
     },
     items: [
       owner && { kind: 'org', label: owner, rel: 'run by', c: 3 },
-      ...nb
-        .slice(0, 8)
-        .map(x => ({ kind: 'asn', label: 'AS' + x.asn, rel: x.type === 'left' ? 'buys transit from' : 'connects to', c: 2 })),
+      ...near.map(x => ({
+        kind: 'asn',
+        label: 'AS' + x.asn,
+        rel: x.type === 'left' ? 'probably reached through' : 'probably leads to',
+        c: 2,
+        facts: { Name: who[x.asn] },
+      })),
     ].filter(Boolean),
-    note: [holder ? '' : 'No holder is named for this number.', nb.length > 8 ? 'The 8 strongest neighbours were added.' : '']
+    note: [
+      holder ? '' : 'No holder is named for this number.',
+      near.length
+        ? `Neighbours are networks seen next to this one on routes across the internet, the most seen first${nb.length > near.length ? `: ${near.length} of ${num(nb.length)} are added` : ''}. A network that it is reached through is often its supplier, but the two may only exchange traffic.`
+        : '',
+      counts?.uncertain ? `For ${num(counts.uncertain)} more the side could not be told.` : '',
+    ]
       .filter(Boolean)
       .join(' '),
   };
@@ -1031,7 +1173,6 @@ def(
   records,
 );
 def('sec', ['org'], 'Company', 'US stock market filings', 'SEC EDGAR', sec);
-def('insiders', ['org'], 'Company', 'Insiders of a US listed company', 'SEC EDGAR', insiders);
 def('spend', ['org'], 'Company', 'US government contracts', 'USAspending', spend);
 def(
   'lists',
@@ -1048,9 +1189,30 @@ def(
 def('icij', ['person', 'org'], 'Checks', 'Offshore Leaks database', 'ICIJ', (n, t) => icij(n.label, t));
 
 /* ---- copies kept on this site ---- */
+/* The newest claims are kept with their names, all since 2013 only as an index that knows a name when it is asked for it. The
+   source's own list has 25 MB, so a page reads that only when somebody wants to see the names. */
+const CLAIMS = 'https://data.ransomware.live/victims.json',
+  LIKE = 8; // names that are only similar
+let whole; // { at, rows }: the source's own list, once it has been read
+async function allClaims(t) {
+  if (whole && Date.now() - whole.at < 36e5) return whole.rows;
+  const l = await t.ask('ransomware.live', CLAIMS, { ttl: 0, timeout: 180000 });
+  whole = {
+    at: Date.now(),
+    rows: l.map(x => [
+      x.post_title || '',
+      x.group_name || '',
+      x.country || '',
+      x.activity || '',
+      x.published || x.discovered || '',
+      x.website || '',
+    ]),
+  };
+  return whole.rows;
+}
 def('ransom', ['org', 'domain'], 'Threats', 'Named by a ransomware gang?', 'ransomware.live', async (n, t) => {
-  const s = await t.copy('ransomware'),
-    q = n.kind === 'org' ? bare(n.label) : regBase(n.label),
+  const org = n.kind === 'org',
+    q = org ? bare(n.label) : regBase(n.label),
     site = x => {
       const h = String(x[5] || '')
         .replace(/^https?:\/\//, '')
@@ -1058,33 +1220,73 @@ def('ransom', ['org', 'domain'], 'Threats', 'Named by a ransomware gang?', 'rans
       return isHost(h) ? regBase(h) : isHost(x[0]) ? regBase(x[0]) : '';
     },
     has = mentions(n.label),
-    r = s.data
-      .map(x => [
-        x,
-        n.kind === 'domain'
-          ? site(x) === q
-            ? 2
-            : 0
-          : bare(x[0]) === q
-            ? 2
-            : q.length > 3 && (has(x[0]) || mentions(q)(x[0]))
-              ? 1
-              : 0,
-      ])
-      .filter(x => x[1]),
-    from = s.data.map(x => x[4]).sort()[0];
+    fits = x =>
+      !org ? (site(x) === q ? 2 : 0) : bare(x[0]) === q ? 2 : q.length > 3 && (has(x[0]) || mentions(q)(x[0])) ? 1 : 0,
+    named = l =>
+      l
+        .map(x => [x, fits(x)])
+        .filter(x => x[1])
+        .map(([x, c]) => ({
+          kind: 'event',
+          label: `${x[0]}: claimed by ${x[1]}, ${day(x[4])}`,
+          rel: c > 1 ? 'claimed victim' : 'similar name claimed',
+          c,
+          facts: { Date: day(x[4]), Victim: x[0], Gang: x[1], Country: regionName(x[2]), Website: x[5] },
+          url: 'https://www.ransomware.live/search?q=' + Q(x[0]),
+        })),
+    end = l => {
+      const like = l.filter(i => i.c < 2);
+      return {
+        items: [...l.filter(i => i.c > 1), ...like.slice(0, LIKE)],
+        more: like.length > LIKE ? ` ${like.length} names are only similar, and the ${LIKE} newest of them are shown.` : '',
+      };
+    };
+  if (t.itself) {
+    const rows = await allClaims(t),
+      { items, more } = end(named(rows));
+    return {
+      items,
+      note: items.length
+        ? `Read from the whole list of ${num(rows.length)} claims. They are the gangs’ own words.${more}`
+        : `Not among the ${num(rows.length)} claims that ransomware.live has collected since 2013.`,
+    };
+  }
+  const [recent, index] = await Promise.all([
+    t.soft('Copy of the newest claims', t.copy('ransomware')),
+    t.soft('Index of all claims', t.copy('claims')),
+  ]);
+  if (!recent && !index) throw new Error('This site’s copies of the claims could not be read');
+  const now = named(recent?.data || []),
+    // the hourly copy has the names of the newest ones, which are in the daily index as well
+    seen = (recent?.data || []).filter(fits).map(x => [x[1], Date.parse(x[4])]),
+    old = (index ? findClaims(index.data, n.kind, n.label) : [])
+      .filter(x => !seen.some(([gang, at]) => gang === x.gang && Math.abs(at - Date.parse(x.day)) < 2 * 864e5))
+      .map(x => {
+        const who = {
+          same: n.label,
+          site: `A website called “${q}”`,
+          name: `A company called “${q.split('.')[0]}”`,
+          start: `A name that begins with “${n.label}”`,
+        }[x.how];
+        return {
+          kind: 'event',
+          label: `${who}: claimed by ${x.gang}, ${day(x.day)}`,
+          rel: x.how === 'same' ? 'claimed victim' : 'similar name claimed',
+          c: x.how === 'same' ? 2 : 1,
+          facts: { Date: day(x.day), Gang: x.gang, Country: regionName(x.land) },
+          url: 'https://www.ransomware.live/search?q=' + Q(q),
+        };
+      }),
+    l = end([...new Map([...now, ...old].map(i => [i.label, i])).values()]),
+    from = recent?.data.map(x => x[4]).sort()[0];
   return {
-    items: r.map(([x, c]) => ({
-      kind: 'event',
-      label: `${x[0]}: claimed by ${x[1]}`,
-      rel: c > 1 ? 'claimed victim' : 'similar name claimed',
-      c,
-      facts: { Date: day(x[4]), Victim: x[0], Gang: x[1], Country: regionName(x[2]), Website: x[5] },
-      url: 'https://www.ransomware.live/',
-    })),
-    note: r.length
-      ? 'This is the gang’s own claim.'
-      : `Not among the ${s.data.length} newest claims${from ? `, which go back to ${day(from)}` : ''}.`,
+    items: l.items,
+    note: l.items.length
+      ? `This is what the gangs say, which nobody has checked. The dates are those of the claims.${l.more}`
+      : index
+        ? `Not among the ${num(index.data.total)} claims since ${index.data.from.slice(0, 4)}. A gang may have written the name in another way.`
+        : `Not among the ${recent.data.length} newest claims, which go back to ${day(from)}. Older ones could not be checked.`,
+    deeper: l.items.length || !index ? 'Read the whole list at the source, with the names (25 MB)' : '',
   };
 });
 /** Which US town or state a place item means: { city, st } or { why } when it cannot be told. */
@@ -1098,7 +1300,7 @@ async function usPlace(n) {
   if (parts.length === 1 && codeOf(parts[0]) && !n.lat) return { st: codeOf(parts[0]) };
   if (abroad && norm(abroad) !== 'georgia') return { why: `It covers the United States only, and this place is in ${abroad}.` };
   if (n.lat != null) {
-    await countries(); // countryAt reads them
+    await borders(); // countryAt reads them
     const c = countryAt(n.lat, n.lon);
     if (c && c.a2 !== 'US') return { why: `It covers the United States only, and this place is in ${c.n}.` };
     return { city: norm(parts[0]), at: [n.lat, n.lon] };
@@ -1391,7 +1593,7 @@ def(
   ['place'],
   'Place',
   'Cameras and sites nearby',
-  'DeFlock, city cameras, Global Power Plant Database',
+  'OpenStreetMap, city cameras, Global Power Plant Database',
   async (n, t) => {
     let { lat, lon } = n;
     if (lat == null) {
@@ -1402,7 +1604,7 @@ def(
       ({ lat, lon } = p);
     }
     const [a, c, w] = await Promise.all([
-        t.soft('Plate readers (DeFlock)', t.copy('alpr')),
+        t.soft('Plate readers (OpenStreetMap)', t.copy('alpr')),
         t.soft('City cameras', t.copy('cams')),
         t.soft('Power plants', t.copy('plants')),
       ]),
@@ -1713,7 +1915,48 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
       .join(' '),
   };
 });
-def('wallet', ['crypto'], 'Money', 'Balance and movements', 'mempool.space, Ethplorer, TronGrid', wallet, {
+/* A fingerprint says nothing when it is that of a file with nothing in it, which some lists still call bad. */
+const EMPTY =
+  /^(d41d8cd98f00b204e9800998ecf8427e|da39a3ee5e6b4b0d3255bfef95601890afd80709|e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855)$/;
+def(
+  'scanned',
+  ['hash'],
+  'Threats',
+  'Known as a harmful file?',
+  'Team Cymru',
+  async (n, t) => {
+    const x = n.label.trim().toLowerCase();
+    if (EMPTY.test(x))
+      return {
+        facts: { 'What it is': 'An empty file' },
+        note: 'This is the fingerprint of every file with nothing in it, so it says nothing about where it came from. Nobody was asked.',
+      };
+    // a part of a DNS name can have 63 letters, so the longest fingerprint goes in two halves
+    const name = (x.length === 64 ? `${x.slice(0, 32)}.${x.slice(32)}` : x) + '.hash.cymru.com',
+      hit = txtOf(await dnsAsk(t, name, 'TXT'))
+        .map(y => /^(\d{9,11})\s+(\d{1,3})$/.exec(y.trim()))
+        .find(Boolean);
+    return hit
+      ? {
+          facts: {
+            'Known as harmful': `Yes, by ${hit[2]}% of the virus scanners that looked at it`,
+            'Last looked at': day(hit[1] * 1e3),
+          },
+          note:
+            +hit[2] < 15
+              ? 'Few scanners call it harmful, which can be a false alarm.'
+              : 'Do not open the file. The registry does not say what it does; the sites below may.',
+        }
+      : {
+          note: 'Not in the registry of known harmful files. That does not mean it is safe: new and rare harmful files are not in it either.',
+        };
+  },
+  {
+    fits: n => /^([\da-f]{32}|[\da-f]{40}|[\da-f]{64})$/i.test(n.label.trim()),
+    why: () => 'The registry only knows MD5, SHA-1 and SHA-256 fingerprints. This one is longer.',
+  },
+);
+def('wallet', ['crypto'], 'Money', 'Balance and movements', 'mempool.space, Ethplorer, PublicNode, TronGrid', wallet, {
   fits: n =>
     /^(0x([\da-f]{40}|[\da-f]{64})|bc1[a-z\d]{25,87}|ltc1[a-z\d]{25,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33})$/i.test(
       n.label,
@@ -1752,9 +1995,12 @@ def('plane', ['aircraft'], 'Transport', 'Owner and type', 'adsbdb', async (n, t)
 });
 def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA', async (n, t) => {
   const v = clean('vehicle', n.label),
-    r = (await t.ask('NHTSA vPIC', `https://vpic.nhtsa.dot.gov/api/vehicles/decodevinvalues/${Q(v)}?format=json`, { ttl: 864e5 }))
-      .Results?.[0];
-  if (!r?.Make)
+    { land, maker } = byCode(v),
+    ask = t.ask('NHTSA vPIC', `https://vpic.nhtsa.dot.gov/api/vehicles/decodevinvalues/${Q(v)}?format=json`, { ttl: 864e5 }),
+    // maker and country can be read without the register
+    got = land ? await t.soft('NHTSA vPIC', ask) : await ask,
+    r = got?.Results?.[0] || {};
+  if (!r.Make && !r.Manufacturer && !land)
     return {
       note: 'The US register of vehicle makers does not know this number. It covers vehicles sold in the United States best.',
     };
@@ -1770,12 +2016,22 @@ def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA',
         )
       : null,
     title = s => s.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase()),
+    // the register writes Sindelfingen with one letter too many
+    town = s => title(s).replace('Sindelfindgen', 'Sindelfingen'),
+    european = v.slice(3, 6) === 'ZZZ', // stands there when a maker has nothing to say in these places
+    right = !european && vinChecks(v),
+    // only vehicles made for North America must have a year and a check character in the number
+    american = right || known,
     // the day comes first there: 27/06/2019
     at = x => x.ReportReceivedDate?.split('/').reverse().join('-') || '',
     l = [...(calls?.results || [])].sort((a, b) => at(b).localeCompare(at(a)));
   return {
     facts: {
-      Vehicle: [r.ModelYear, title(r.Make), r.Model, r.Trim].filter(Boolean).join(' '),
+      Vehicle: [american && r.ModelYear, r.Make ? title(r.Make) : maker, r.Model, r.Trim].filter(Boolean).join(' '),
+      'Type of vehicle': r.VehicleType && title(r.VehicleType).replace(/ \(.*/, ''),
+      'First three characters': `${v.slice(0, 3)}: ${[maker, land && regionName(land)].filter(Boolean).join(', ') || 'not known here'}`,
+      'Year by the American code':
+        !american && r.ModelYear ? `${r.ModelYear}. Makers in other countries need not follow that code` : '',
       Body: [r.BodyClass, r.Doors && r.Doors + ' doors'].filter(Boolean).join(', '),
       Engine: [
         r.DisplacementL && (+r.DisplacementL).toFixed(1) + ' litres',
@@ -1785,10 +2041,14 @@ def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA',
       ]
         .filter(Boolean)
         .join(', '),
-      'Built in': [r.PlantCity, r.PlantState, r.PlantCountry?.replace(/\s*\(.*/, '')].filter(Boolean).map(title).join(', '),
-      'Check character': vinChecks(v)
+      'Built in': [r.PlantCity, r.PlantState, r.PlantCountry?.replace(/\s*\(.*/, '')].filter(Boolean).map(town).join(', '),
+      'Check character': right
         ? 'Right'
-        : 'Does not fit. A typing mistake or an altered number, unless the vehicle was made for Europe',
+        : european
+          ? 'None. The ZZZ marks a European number, which has no check character'
+          : /^[1-57L]/.test(v) // North America and China check it
+            ? 'Does not fit. A typing mistake or an altered number'
+            : 'Does not fit. That is normal for vehicles made for Europe and most other countries, whose numbers have none',
       'Recalls of this model and year': calls ? num(l.length) : '',
     },
     items: [
@@ -1799,6 +2059,7 @@ def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA',
         c: 3,
         by: 'NHTSA vPIC',
       },
+      !r.Manufacturer && maker && { kind: 'org', label: maker, rel: 'made by', c: 2, by: 'Maker codes (ISO 3780)' },
       ...l.slice(0, 5).map(x => ({
         kind: 'event',
         label: `Recall ${x.NHTSACampaignNumber}: ${title(x.Component.replace(/:/g, ', ')).slice(0, 80)}`,
@@ -1817,6 +2078,9 @@ def('vin', ['vehicle'], 'Transport', 'Make, year, factory and recalls', 'NHTSA',
     note: [
       l.length > 5 ? 'The 5 newest recalls are added.' : '',
       l.length ? 'They are for the model and year. Whether this very vehicle was repaired is told at nhtsa.gov/recalls.' : '',
+      got && !r.Make && !r.Manufacturer
+        ? 'The US register of vehicle makers does not know this number, so only its first characters could be read.'
+        : '',
       'The number says what was built, not who owns it.',
     ]
       .filter(Boolean)
@@ -1915,7 +2179,7 @@ export const RECIPES = [
     kind: 'org',
     ask: 'Company name',
     about:
-      'Owners, legal entity, registers of 14 countries and states, filings, insiders, contracts, recalls, court rulings, sanctions lists, news and website.',
+      'Owners, legal entity, registers of 14 countries and states, stock market filings, contracts, recalls, court rulings, sanctions lists, news and website.',
     steps: [
       ['wdorg', 'gleif'],
       [
@@ -1924,7 +2188,6 @@ export const RECIPES = [
         'overseas',
         'records',
         'sec',
-        'insiders',
         'spend',
         'littlesis',
         'lists',
@@ -1966,9 +2229,10 @@ export const RECIPES = [
     name: 'Sites it connects to',
     kind: 'domain',
     ask: 'Website, such as example.org',
-    about: 'What its page loads from and links to, the services it may use, and who hosts it and sends its mail, as a tree.',
+    about:
+      'What its page loads from and links to, the services it may use, and who hosts it and sends its mail, with a branch for each.',
     steps: [['dns', 'loads', 'permits']],
-    layout: 'tree',
+    layout: 'branches',
   },
   {
     id: 'quick',
@@ -1995,7 +2259,21 @@ export const RECIPES = [
     ask: 'Website, such as example.org',
     about: 'Also looks up each subdomain, address and network. Takes a few minutes.',
     steps: [
-      ['dns', 'rdap', 'certs', 'loads', 'permits', 'wayback', 'breach', 'phish', 'rank', 'neighbours', 'mentions', 'ransom'],
+      [
+        'dns',
+        'rdap',
+        'certs',
+        'certhistory',
+        'loads',
+        'permits',
+        'wayback',
+        'breach',
+        'phish',
+        'rank',
+        'neighbours',
+        'mentions',
+        'ransom',
+      ],
     ],
     then: { ip: ['ipwho', 'internetdb', 'iprdap', 'ptr'], domain: ['dns'], asn: ['asn'] },
     deep: true,

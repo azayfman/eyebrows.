@@ -431,6 +431,34 @@ textarea {
   color: #fff;
   background-color: #b9a2e824;
 }
+/* a newer version waits */
+.btn.news {
+  position: relative;
+}
+.btn.news::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hot2);
+  box-shadow: 0 0 8px #b78ef6;
+}
+.newer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 4px 0 10px;
+  border-radius: 14px;
+  background: linear-gradient(150deg, #54398a, #372655);
+  color: #fff;
+}
+.newer[hidden] {
+  display: none;
+}
 .btn[aria-pressed='true'],
 .btn.on {
   background: var(--soft) #5b3d8c;
@@ -925,6 +953,16 @@ label.ck {
   pointer-events: auto;
   overflow-wrap: anywhere;
 }
+#toasts .stay {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#toasts .stay .btn {
+  flex: none;
+  min-width: 32px;
+  color: #fff;
+}
 #toasts .bad {
   background: linear-gradient(150deg, #8a2a48, #5d1c33);
   color: #fff;
@@ -959,6 +997,64 @@ dialog h2 {
 dialog h3 {
   font: 600 15px/1.2 var(--head);
   margin: 16px 0 6px;
+}
+/* the Help window */
+.tries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tries .btn {
+  text-align: left;
+  justify-content: flex-start;
+  min-height: 40px;
+}
+.helps {
+  display: grid;
+  grid-template-columns: minmax(110px, 150px) 1fr;
+  gap: 7px 14px;
+}
+.helps dt {
+  font-weight: 600;
+}
+.helps dd {
+  margin: 0;
+  color: var(--dim);
+}
+dialog .plain {
+  padding-left: 20px;
+}
+dialog .plain li {
+  margin: 4px 0;
+}
+kbd {
+  font: 600 12px/1 var(--mono);
+  padding: 3px 7px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--well);
+}
+.helpb i {
+  display: none;
+  font-style: normal;
+}
+/* the welcome on the first visit: a card in the corner, over nothing that is needed */
+.hello {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  width: min(360px, calc(100vw - 24px));
+  padding: 14px 16px;
+  background: var(--float);
+  border: 1px solid var(--line2);
+  border-radius: 18px;
+  box-shadow: 0 16px 48px #000000b3;
+}
+.hello p {
+  margin: 6px 0 12px;
+  color: var(--dim);
 }
 .menu {
   position: fixed;
@@ -1014,6 +1110,11 @@ dialog h3 {
   max-height: 320px;
   overflow: auto;
 }
+/* at the right edge of the window there is only room to the left */
+#top .sugg {
+  left: auto;
+  width: max(100%, 260px);
+}
 .sugg button {
   display: block;
   width: 100%;
@@ -1028,6 +1129,34 @@ dialog h3 {
 .sugg button:hover,
 .sugg button:focus {
   background: #b78ef633;
+}
+.sugg .head {
+  margin: 8px 10px 2px;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sugg [role='group']:first-child .head {
+  margin-top: 4px;
+}
+.sugg .note {
+  margin: 6px 10px;
+}
+/* the search at the top: its list ends where the box ends, so that it never makes the page wider */
+.goto.top .sugg {
+  left: auto;
+  right: 0;
+  width: min(400px, calc(100vw - 20px));
+  max-height: min(70vh, 560px);
+}
+.goto.top .sugg button {
+  overflow-wrap: anywhere;
+}
+.lay.found,
+.found > .lay,
+select.found {
+  background: #b78ef633;
+  border-radius: 10px;
 }
 
 /* views */
@@ -1206,15 +1335,58 @@ dialog h3 {
   top: 10px;
   z-index: 4;
   display: flex;
+  --l: 6px; /* how far each end melts away: further where more buttons stand behind it */
+  --r: 16px;
+}
+.pills {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   gap: 6px;
   padding: 0 16px 6px 6px;
   overflow-x: auto;
   scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(90deg, #0000, #000 6px, #000 calc(100% - 16px), #0000);
-  mask-image: linear-gradient(90deg, #0000, #000 6px, #000 calc(100% - 16px), #0000);
+  -webkit-mask-image: linear-gradient(90deg, #0000, #000 var(--l), #000 calc(100% - var(--r)), #0000);
+  mask-image: linear-gradient(90deg, #0000, #000 var(--l), #000 calc(100% - var(--r)), #0000);
+}
+.strip.before {
+  --l: 56px;
+}
+.strip.after {
+  --r: 72px;
 }
 .strip[hidden] {
   display: none;
+}
+/* small arrows for a mouse, only where there is more that way */
+.push {
+  display: none;
+  position: absolute;
+  top: 1px;
+  width: 30px;
+  height: 30px;
+  padding: 0 0 3px;
+  border: 1px solid var(--line2);
+  border-radius: 50%;
+  background: var(--float);
+  color: var(--text);
+  font: 20px/1 var(--body);
+  cursor: pointer;
+}
+.push.left {
+  left: 0;
+}
+.push.right {
+  right: 0;
+}
+.push:hover {
+  border-color: var(--hot);
+}
+@media (hover: hover) and (pointer: fine) {
+  .strip.before .push.left,
+  .strip.after .push.right {
+    display: block;
+  }
 }
 .pill {
   pointer-events: auto;
@@ -1354,9 +1526,18 @@ dialog h3 {
 .camfind {
   align-items: stretch;
 }
-/* the search for cameras is the one to use here */
-body[data-area='cameras'] #top .goto {
-  display: none;
+/* stays in sight, wherever the reader has scrolled to */
+.camscreen .rest {
+  position: sticky;
+  top: 4px;
+  z-index: 3;
+  padding: 10px 13px;
+  background: var(--float);
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+}
+.camscreen .rest .note {
+  margin: 0;
 }
 @media (max-width: 860px) {
   .picks {
@@ -1411,6 +1592,150 @@ body[data-area='cameras'] #top .goto {
 }
 .camscreen .tile.big .camimg {
   max-height: 76vh;
+}
+.camscreen .tile > .row:last-child {
+  margin-top: auto;
+  gap: 2px;
+}
+.wall img.camimg {
+  cursor: zoom-in;
+}
+/* the star that keeps a camera */
+.btn.star {
+  font-size: 19px;
+  line-height: 1;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  align-self: flex-start;
+}
+.btn.star[aria-pressed='true'] {
+  background: none;
+  border-color: transparent;
+  color: var(--amber, #f0b541);
+}
+/* a camera whose video did not come is not live now */
+.tile.dark:not(:has(video)) .live {
+  display: none;
+}
+@media (max-width: 860px), (max-height: 500px) and (pointer: coarse) {
+  .btn.whole {
+    display: none; /* there "Larger" does the same */
+  }
+}
+/* One camera over the whole screen */
+.bigcam {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: #08060d;
+  touch-action: pan-y pinch-zoom;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+}
+.bigcam[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.bigcam h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bigcam .head {
+  gap: 12px;
+}
+.bigcam .head .fine {
+  white-space: nowrap;
+}
+.bigcam .stage {
+  display: grid;
+  min-height: 0;
+}
+.bigcam .cam {
+  margin: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-auto-rows: auto;
+  gap: 4px;
+}
+.bigcam .cam > div:first-child {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+}
+.bigcam .camimg,
+.bigcam .selvideo {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  object-fit: contain;
+  background: none;
+}
+.bigcam .cam .fine {
+  text-align: center;
+  margin: 0;
+}
+.bigcam .turn {
+  position: absolute;
+  top: calc(50% - 32px);
+  width: 48px;
+  height: 64px;
+  font-size: 30px;
+  max-height: none;
+  background: #15121cb8;
+}
+.bigcam .turn.prev {
+  left: max(8px, env(safe-area-inset-left));
+}
+.bigcam .turn.next {
+  right: max(8px, env(safe-area-inset-right));
+}
+.bigcam .turn:disabled {
+  opacity: 0;
+}
+.bigcam .foot .note {
+  margin: 0 0 4px;
+}
+/* a phone held sideways: the picture gets all the height, what is said lies beside its title */
+@media (max-height: 500px) and (orientation: landscape) {
+  .bigcam[open] {
+    gap: 4px;
+    padding-block: 4px;
+  }
+  .bigcam .foot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .bigcam .foot .note {
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bigcam .foot .tools {
+    flex-wrap: nowrap;
+  }
+  /* the button that starts and stops the video lies on the picture */
+  .bigcam .cam > div:first-child {
+    position: relative;
+  }
+  .bigcam .cam .btn {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+  }
 }
 .camscreen .tile .t {
   color: var(--text);
@@ -2037,11 +2362,55 @@ body[data-area='cameras'] #top .goto {
     font-size: 15px;
     padding: 0 10px;
   }
+  .topright .helpb span {
+    display: none;
+  }
+  .topright .helpb i {
+    display: inline;
+  }
+  .helps {
+    display: block;
+  }
+  .helps dd {
+    margin-bottom: 10px;
+  }
+  .hello {
+    right: 12px;
+    left: 12px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    width: auto;
+  }
   .topright .hide-s {
     display: none;
   }
   .goto input {
     width: min(27vw, 170px);
+  }
+  .topright .btn.sm,
+  .topright input {
+    min-height: 40px;
+  }
+  /* the keyboard of a phone has a Go of its own */
+  .goto.top > .btn {
+    display: none;
+  }
+  .goto.top input {
+    border-radius: var(--r);
+  }
+  /* the list of the search takes the whole width, under the first line */
+  .goto.top {
+    position: static;
+  }
+  .goto.top .sugg {
+    top: 48px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: 62vh;
+    max-height: 62dvh;
+  }
+  .goto.top .sugg button {
+    padding-block: 10px;
   }
   .logo b {
     font-size: 18px;

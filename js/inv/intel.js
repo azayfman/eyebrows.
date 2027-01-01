@@ -10,67 +10,36 @@ import {
   when,
   ago,
   toast,
-  compact,
   download,
   plural,
   spinner,
   regionName,
   tabs,
-  facts,
   csv,
 } from '../core/dom.js';
 import { lineChart, bars, countBy } from '../core/charts.js';
 import { get, snap, hasRelay } from '../core/net.js';
 import * as G from './model.js';
-import { kindName, clean } from './model.js';
-import { byId, posts, newsAbout, outs } from './lookups.js';
-import { put2graph } from './desk.js';
+import { clean } from './model.js';
+import { guess, valid, SAMPLE } from './kinds.js';
+import { byId, posts, newsAbout, pagesLeft } from './lookups.js';
+import { results, reveal, fileName, silent, waitingFor } from './results.js';
 import { aboutNumber } from './ships.js';
-const SURE = { 3: ['Certain', 'good'], 2: ['Likely', ''], 1: ['Name match only', 'warn'] },
-  sure = i => SURE[i.c || 2];
-/** A file name from what was searched, in any script. */
-const fileName = (text, end) =>
-  (text
-    .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 80) || 'results') + end;
+import { isMilitary, planeType } from '../map/planes.js';
 /** How old a copy is, and how old the data in it, with what the source is known to lack. */
 const copyOf = s => `Copy from ${ago(s.updated)}${s.asOf ? `, with data from ${day(s.asOf)}` : ''}.${s.note ? ' ' + s.note : ''}`;
-/** "A did not answer, so it was not searched." for a list of { site }. */
-const silent = l => {
-  const names = [...new Set(l.map(f => f.site))];
-  return `No answer from ${names.join(', ')}, so ${names.length > 1 ? 'they were' : 'it was'} not searched.`;
-};
-/** "Still waiting for A and B", with a way to stop it. What has arrived is on screen already. */
-const waitingFor = (names, stop) =>
-  h(
-    'div',
-    { class: 'row waiting' },
-    spinner(
-      names.length > 3
-        ? `Asking ${names.length} more sources…`
-        : `Still waiting for ${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' : ''}${names.at(-1)}…`,
-    ),
-    btn('Stop waiting', stop, 'sm ghost'),
-  );
-/** On small screens the results lie below the form: puts the keyboard away and brings them into view. */
-function reveal(el) {
-  if (!compact()) return;
-  document.activeElement?.blur();
-  const p = el.closest('.panel') || el;
-  p.classList.add('landing'); // tall enough to reach the top of the screen while it is still empty
-  p.scrollIntoView({ block: 'start' }); // at once: a smooth ride stops halfway when results arrive meanwhile
-}
 /** Copies this site keeps that a lookup reads. They are fetched while the name is being typed. */
 const COPIES = {
   spend: 'contractors',
   lists: 'sanctions',
   atlas: 'atlas',
-  ransom: 'ransomware',
+  ransom: 'claims',
   c2: 'c2',
   news: 'news',
   extorted: 'wallets',
 };
+/** Lookups that are not ticked at first: one may be asked five times a day, the other takes up to a minute. */
+const OFF = new Set(['loads', 'certhistory']);
 /* Each search: [kind, title, placeholder, lookups] */
 const T = {
   identity: [
@@ -92,7 +61,20 @@ const T = {
         'domain',
         'Website',
         'example.org',
-        ['dns', 'loads', 'permits', 'rdap', 'certs', 'wayback', 'breach', 'phish', 'rank', 'neighbours', 'mentions'],
+        [
+          'dns',
+          'loads',
+          'permits',
+          'rdap',
+          'certs',
+          'certhistory',
+          'wayback',
+          'breach',
+          'phish',
+          'rank',
+          'neighbours',
+          'mentions',
+        ],
       ],
       ['ip', 'IP address', '8.8.8.8', ['ipwho', 'iprdap', 'ptr', 'internetdb', 'neighbours', 'tor', 'c2']],
       ['asn', 'Network number', 'AS13335', ['asn']],
@@ -134,7 +116,7 @@ const T = {
       ['domain', 'Website', 'example.org', ['phish', 'breach', 'ransom', 'dns', 'rdap']],
       ['cve', 'Weakness', 'CVE-2024-3400', ['cve']],
       ['org', 'Company named by a gang?', 'Company name', ['ransom']],
-      ['hash', 'File hash', 'MD5, SHA-1 or SHA-256', []],
+      ['hash', 'File hash', 'MD5, SHA-1 or SHA-256', ['scanned']],
     ],
     ['Current lists', threatLists],
   ],
@@ -151,6 +133,42 @@ const T = {
     ['Military aircraft', air],
   ],
 };
+/* Words for a kind of thing inside a sentence. Only kinds that a text shows by its form alone. */
+const SAID = {
+  hash: 'the fingerprint of a file',
+  ip: 'an internet address',
+  domain: 'a website',
+  url: 'the address of a page',
+  email: 'an email address',
+  cve: 'the number of a weakness',
+  crypto: 'the address of a crypto wallet',
+  asn: 'a network number',
+  phone: 'a phone number',
+  vehicle: 'a vehicle number',
+  aircraft: 'an aircraft registration',
+  vessel: 'the number of a ship',
+};
+/** Kinds that no name of a person, company or ship looks like. "Booking.com" is a company, so a website is not among them. */
+const PLAIN = ['hash', 'ip', 'email', 'cve', 'crypto', 'asn'];
+/**
+ * What to search for when a text does not belong in the search it was typed in: { kind, text, search, home } or { bad }.
+ * Null when it belongs there. home: the screen that has the search, when it is another one.
+ */
+function elsewhere(id, [kind], text) {
+  let to = guess(text);
+  if (to === kind) return null;
+  const fits =
+    kind in SAMPLE ? valid(kind, clean(kind, text)) && !(PLAIN.includes(to) && kind !== 'crypto') : !PLAIN.includes(to);
+  if (fits) return null;
+  let v = text;
+  if (to === 'url') [to, v] = ['domain', clean('domain', text)];
+  if (SAID[to])
+    for (const home of [id, ...Object.keys(T).filter(t => t !== id)]) {
+      const search = T[home][2].find(s => s[0] === to);
+      if (search) return { kind: to, text: clean(to, v), search, home: home === id ? '' : T[home][0] };
+    }
+  return kind in SAMPLE ? { bad: true } : null;
+}
 export function intelTab(id) {
   if (id === 'socmint') return socmint();
   if (id === 'newsint') return newsint();
@@ -158,6 +176,7 @@ export function intelTab(id) {
     res = results(title);
   let cur = searches[0];
   const box = h('div'),
+    say = h('p', { class: 'note warn', role: 'status', hidden: true }),
     tb = tabs(
       searches.map((s, i) => [i, s[1]]),
       0,
@@ -165,11 +184,55 @@ export function intelTab(id) {
         cur = searches[i];
         form();
       },
-    );
-  function form() {
+    ),
+    tell = t => {
+      say.textContent = t;
+      say.hidden = !t;
+    };
+  function form(text = '') {
+    tell('');
     const early = () => navigator.connection?.saveData || cur[3].forEach(l => COPIES[l] && snap(COPIES[l]).catch(() => {})), // told when searched
-      i = h('input', { placeholder: cur[2], 'aria-label': cur[1], autocomplete: 'off', onfocus: early }),
-      ck = cur[3].map(l => [l, h('input', { type: 'checkbox', checked: true })]);
+      i = h('input', { placeholder: cur[2], 'aria-label': cur[1], autocomplete: 'off', value: text, onfocus: early }),
+      ck = cur[3].map(l => [l, h('input', { type: 'checkbox', checked: !OFF.has(l) })]),
+      left = h('span'),
+      count = () => {
+        const p = pagesLeft();
+        left.textContent = p ? `, ${p.left} of ${p.of} left today` : ', 5 a day';
+      },
+      search = () => {
+        const text = i.value.trim();
+        if (!clean(cur[0], text)) return toast(`Type something first, for example: ${cur[2]}`);
+        const to = elsewhere(id, cur, text);
+        if (to?.bad)
+          return tell(
+            `“${text.slice(0, 60)}” is not right for the search “${cur[1]}”. It should look like ${SAMPLE[cur[0]]}. Nothing was asked.`,
+          );
+        if (to) {
+          const why = `This looks like ${SAID[to.kind]}, so it was searched as one${to.home ? `, as in ${to.home}` : ''}.`,
+            k = searches.indexOf(to.search);
+          if (k >= 0) {
+            cur = to.search;
+            tb.pick(k);
+            form(text);
+          }
+          return res.run(
+            to.kind,
+            to.text,
+            to.search[3].filter(l => !OFF.has(l)),
+            { why },
+          );
+        }
+        if (!ck.some(c => c[1].checked)) return toast('Tick at least one source.');
+        tell('');
+        res
+          .run(
+            cur[0],
+            clean(cur[0], text),
+            ck.filter(c => c[1].checked).map(c => c[0]),
+          )
+          .then(count);
+      };
+    count();
     set(
       box,
       h(
@@ -178,37 +241,42 @@ export function intelTab(id) {
           class: 'col',
           onsubmit: e => {
             e.preventDefault();
-            const v = clean(cur[0], i.value);
-            if (!v) return toast(`Type something first, for example: ${cur[2]}`);
-            if (cur[3].length && !ck.some(c => c[1].checked)) return toast('Tick at least one source.');
-            if (!cur[3].length) return res.outOnly(cur[0], v);
-            res.run(
-              cur[0],
-              v,
-              ck.filter(c => c[1].checked).map(c => c[0]),
-            );
+            search();
           },
         },
         h('div', { class: 'row nowrap' }, i, btn('Search', null, 'hot', { type: 'submit' })),
+        say,
         ck.map(([l, c]) =>
           h(
             'label',
             { class: 'ck from' },
             c,
             h('span', { class: 'grow' }, byId(l).name),
-            h('span', { class: 'fine' }, byId(l).src),
+            h('span', { class: 'fine' }, byId(l).src, l === 'loads' && left),
           ),
         ),
       ),
     );
   }
   form();
+  /** Searches for a text as if it had been typed here. Without one the cursor waits in the box. */
+  function ask(kind, text) {
+    const n = searches.findIndex(s => s[0] === kind);
+    if (n >= 0) {
+      tb.pick(n);
+      cur = searches[n];
+      form();
+    }
+    const i = box.querySelector('input');
+    i.value = text;
+    text ? i.form.requestSubmit() : i.focus();
+  }
   const ex = extra && panel(extra[0], h('div'), { hide: false });
   if (extra) {
     ex.classList.add('fill');
     extra[1](ex.body);
   }
-  return h(
+  const el = h(
     'div',
     { class: 'desk two' },
     h(
@@ -218,217 +286,8 @@ export function intelTab(id) {
     ),
     h('div', { class: 'stack' }, res.el, ex),
   );
-}
-/* results land in a table first */
-function results(title) {
-  let rows = [],
-    root = null;
-  const head = h('div'),
-    body = h('div'),
-    el = panel('Results', [head, body], { hide: false });
-  const start = () => set(body, h('p', { class: 'note' }, 'Results land here first. You choose what goes on the graph.'));
-  start();
-  const add = l => {
-    G.step();
-    const n = G.add(root.kind, root.label, { facts: root.facts, lat: root.lat, lon: root.lon, by: title });
-    for (const r of l) {
-      put2graph(n, { items: [r.i] }, { src: r.src });
-      r.on = true;
-    }
-    G.changed();
-    G.log(`${title}: ${plural(l.length, 'result')} for ${n.label} put on the graph`);
-    toast(`${plural(l.length, 'item')} added to the graph`);
-    draw();
-  };
-  const draw = () => {
-    el.classList.add('fill');
-    set(
-      head,
-      root &&
-        h(
-          'div',
-          { class: 'row', style: { marginBottom: '8px' } },
-          h(
-            'b',
-            { class: 'grow', style: { minWidth: '120px', overflowWrap: 'anywhere' } },
-            `${root.label} `,
-            h('span', { class: 'tag' }, kindName(root.kind)),
-          ),
-          rows.length > 0 && btn('Add all to graph', () => add(rows.filter(r => !r.on)), 'sm hot'),
-          rows.length > 0 &&
-            btn(
-              'Export',
-              () =>
-                download(
-                  fileName(root.label, '.csv'),
-                  csv([
-                    ['Kind', 'Result', 'Link', 'How sure', 'Source', 'Details', 'Address'],
-                    ...rows.map(r => [
-                      kindName(r.i.kind),
-                      r.i.label,
-                      r.i.rel,
-                      sure(r.i)[0],
-                      r.src,
-                      Object.entries(r.i.facts || {})
-                        .map(x => x.join(': '))
-                        .join('; '),
-                      r.i.url,
-                    ]),
-                  ]),
-                  'text/csv',
-                ),
-              'sm',
-            ),
-        ),
-      root &&
-        Object.values(root.facts).some(Boolean) &&
-        facts(Object.entries(root.facts).map(([k, v]) => [k, /^https?:\/\//.test(v) ? link('Open', v) : v])),
-    );
-    set(
-      body,
-      waiting.size > 0 &&
-        waitingFor(
-          [...waiting].map(id => byId(id).src),
-          giveUp,
-        ),
-      notes.map(n =>
-        h(
-          'p',
-          { class: n.err ? 'err' : 'fine' },
-          n.text,
-          n.again && [' ', btn(n.word || 'Try again', () => again(n.again, !!n.word), 'sm ghost')],
-        ),
-      ),
-      rows.length > 0 &&
-        table(
-          [
-            {
-              t: 'Result',
-              f: r =>
-                h(
-                  'div',
-                  h('b', r.i.facts?.Title || r.i.label),
-                  Object.entries(r.i.facts || {}).filter(([k, v]) => v && k !== 'Title').length > 0 &&
-                    h(
-                      'div',
-                      { class: 'fine' },
-                      Object.entries(r.i.facts)
-                        .filter(([k, v]) => v && k !== 'Title')
-                        .map(([k, v]) => `${k}: ${String(v).slice(0, 160)}`)
-                        .join('. '),
-                    ),
-                ),
-            },
-            { t: 'Kind', f: r => kindName(r.i.kind) },
-            { t: 'Link', f: r => r.i.rel },
-            { t: 'How sure', f: r => h('span', { class: 'tag ' + sure(r.i)[1] }, sure(r.i)[0]) },
-            { t: 'Source', f: r => (r.i.url ? link(r.src, r.i.url) : r.src) },
-            { t: '', f: r => (r.on ? h('span', { class: 'fine' }, 'On the graph') : btn('Add', () => add([r]), 'sm')) },
-          ],
-          rows,
-        ),
-      root &&
-        h(
-          'div',
-          { class: 'row', style: { marginTop: '10px', gap: '3px 12px' } },
-          h('span', { class: 'fine' }, 'On other sites:'),
-          outs(root).map(([t, u]) => link(t, u)),
-        ),
-      root &&
-        !waiting.size &&
-        state.size > 0 &&
-        !rows.length &&
-        !Object.values(root.facts).some(Boolean) &&
-        h(
-          'p',
-          { class: 'note' },
-          count('none') >= state.size
-            ? 'No source answered, so nothing was checked. Try again later.'
-            : count('none') + count('half') >= state.size
-              ? 'Nothing found, but no source answered in full. Try again later.'
-              : count('none') + count('half')
-                ? 'Nothing found in the sources that answered.'
-                : 'Nothing found.',
-        ),
-    );
-  };
-  let notes = [], // { id, text, err, again: the lookup to run again, word: what its button says }
-    turn = {}; // the search on screen; the answers to an earlier one are dropped
-  const waiting = new Set(), // lookups that have not answered yet
-    // how each lookup ended: 'full', 'none' (no answer), or 'half' (it gave nothing while some of its sites were silent)
-    state = new Map(),
-    count = how => [...state.values()].filter(x => x === how).length;
-  const begin = (kind, label) => {
-    turn.stop?.abort();
-    turn = { stop: new AbortController() };
-    root = { kind, label, facts: {} };
-    rows = [];
-    notes = [];
-    waiting.clear();
-    state.clear();
-  };
-  async function ask(id, how = {}) {
-    const L = byId(id),
-      me = turn,
-      { stop } = me,
-      mine = () => turn === me && me.stop === stop;
-    waiting.add(id);
-    try {
-      const r = await L.run(root, { signal: stop.signal, ...how });
-      if (!mine()) return;
-      for (const [k, v] of Object.entries(r.facts || {})) if (v != null && v !== '') root.facts[k] = v;
-      if (r.at) [root.lat, root.lon] = r.at;
-      const add = i => {
-        const had = rows.find(x => x.id === id && x.i.kind === i.kind && x.i.label === i.label && x.i.rel === i.rel);
-        if (!had) rows.push({ i, id, src: i.by || L.src });
-      };
-      for (const i of r.items || []) {
-        i.label = clean(i.kind, i.label);
-        add(i);
-        for (const [k, l, rel, c] of i.extra || []) add({ kind: k, label: l, rel, c: c || 1, by: i.by });
-      }
-      if (r.note) notes.push({ id, text: `${L.name}: ${r.note}`, again: r.deeper && id, word: r.deeper });
-      if (r.failed?.length) notes.push({ id, text: `${L.name}: ${silent(r.failed)}`, err: true, again: id });
-      state.set(id, r.failed?.length && !r.items?.length ? 'half' : 'full');
-    } catch (e) {
-      if (!mine()) return;
-      state.set(id, 'none');
-      notes.push({ id, text: `${L.name}: ${e.message}`, err: true, again: id });
-    }
-    waiting.delete(id);
-    draw();
-  }
-  function again(id, itself) {
-    notes = notes.filter(n => n.id !== id);
-    ask(id, { fresh: true, itself });
-    draw();
-  }
-  function giveUp() {
-    turn.stop.abort();
-    turn.stop = new AbortController();
-    for (const id of waiting) {
-      state.set(id, 'none');
-      notes.push({ id, text: `${byId(id).name}: you did not wait for ${byId(id).src}.`, again: id });
-    }
-    waiting.clear();
-    draw();
-  }
-  return {
-    el,
-    outOnly(kind, label) {
-      begin(kind, label);
-      notes = [{ text: 'No free source answers this inside a web page. These sites do:' }];
-      draw();
-      reveal(el);
-    },
-    async run(kind, label, ids) {
-      begin(kind, label);
-      const all = ids.map(id => ask(id));
-      draw();
-      reveal(el);
-      await Promise.all(all);
-    },
-  };
+  el.ask = ask;
+  return el;
 }
 const toG = (kind, label, o) => {
   G.step();
@@ -733,7 +592,9 @@ function air(b) {
         s = await get('https://api.adsb.lol/v2/mil', { via: 'relay', src: 'adsb.lol (live aircraft)', ttl: 15000 })
           .then(r => ({
             live: true,
-            data: r.ac.map(a => [a.hex, (a.flight || '').trim(), a.r, a.t, a.lat, a.lon, a.alt_baro, a.gs, a.track]),
+            data: r.ac
+              .filter(isMilitary)
+              .map(a => [a.hex, (a.flight || '').trim(), a.r, a.t, a.lat, a.lon, a.alt_baro, a.gs, a.track]),
           }))
           .catch(() => {
             missed = true;
@@ -750,7 +611,7 @@ function air(b) {
         h(
           'span',
           { class: 'note grow' },
-          `${plural(s.data.length, 'military aircraft', 'military aircraft')} with their transponder on. ${missed ? 'The live list did not answer. ' : ''}${s.live ? 'Live.' : copyOf(s)}`,
+          `${plural(s.data.length, 'military aircraft', 'military aircraft')} with their transponder on${s.hidden ? `, and ${num(s.hidden)} more that do not say where they are` : ''}. ${missed ? 'The live list did not answer. ' : ''}${s.live ? 'Live.' : copyOf(s)}`,
         ),
         (s.live || missed) && btn('Refresh', show, 'sm'),
       ),
@@ -761,7 +622,7 @@ function air(b) {
           'div',
           h('h3', 'Types'),
           bars(
-            countBy(s.data, r => r[3]),
+            countBy(s.data, r => planeType(r[3]) || 'Type not sent'),
             { max: 10 },
           ),
         ),
@@ -770,17 +631,18 @@ function air(b) {
           { style: { gridColumn: 'span 1' } },
           filter(
             s.data,
-            r => r.join(' '),
+            r => r.join(' ') + ' ' + planeType(r[3]),
             l =>
               table(
                 [
                   { t: 'Call sign', f: r => r[1] },
                   { t: 'Registration', f: r => r[2] },
-                  { t: 'Type', f: r => r[3] },
+                  { t: 'Type', f: r => planeType(r[3]) },
                   {
                     t: 'Height',
                     n: 1,
-                    f: r => (typeof r[6] === 'number' ? num(r[6]) + ' ft' : r[6] === 'ground' ? 'On the ground' : r[6]),
+                    f: r =>
+                      r[6] === 'ground' || r[6] === 0 ? 'On the ground' : typeof r[6] === 'number' ? num(r[6]) + ' ft' : '',
                   },
                   { t: 'Speed', n: 1, f: r => (r[7] ? Math.round(r[7]) + ' kn' : '') },
                 ],
@@ -790,7 +652,13 @@ function air(b) {
                     toG('aircraft', r[2] || r[0], {
                       lat: r[4],
                       lon: r[5],
-                      facts: { 'Call sign': r[1], Type: r[3], 'Transponder code': r[0], 'Seen at': `${r[4]}, ${r[5]}` },
+                      facts: {
+                        'Call sign': r[1],
+                        Type: planeType(r[3]),
+                        'Transponder code': r[0],
+                        // live, some say that they fly and not where
+                        'Seen at': r[4] == null ? '' : `${r[4]}, ${r[5]}, ${s.live ? when(Date.now()) : when(s.updated)}`,
+                      },
                       by: 'adsb.lol',
                     }),
                 },
@@ -971,6 +839,7 @@ function stream(title, intro, ph, load, cols, kind) {
     ),
   );
   el.run = run;
+  el.ask = (kind, text) => (text ? run(text) : i.focus());
   el.out = out;
   el.side = side;
   el.used = () => turn !== null;
@@ -999,7 +868,7 @@ const socmint = () =>
 function newsint() {
   const el = stream(
     'Newsint',
-    `Searches the headlines collected every hour from news and aid feeds${hasRelay() ? ' and three months of world news in GDELT.' : '. Add a relay in Settings to search three months of world news in GDELT.'}`,
+    `Searches the headlines that this site collects from news and aid feeds, every hour at best and every few hours at worst${hasRelay() ? ' and three months of world news in GDELT.' : '. Add a relay in Settings to search three months of world news in GDELT.'}`,
     'Word, name or place',
     newsAbout,
     [

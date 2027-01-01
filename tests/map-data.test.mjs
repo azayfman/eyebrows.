@@ -25,6 +25,13 @@ const event = (id, level, toHours, more = {}) => ({
     ...more,
   },
 });
+const storm = (name, id) => {
+  const e = event(id, 'Green', 48, { eventtype: 'TC', name, iscurrent: 'true' });
+  e.properties.url = {
+    geometry: `https://www.gdacs.org/gdacsapi/api/polygons/getgeometry?eventtype=TC&eventid=${id}&episodeid=1`,
+  };
+  return e;
+};
 const warn = (id, areaDesc, geometry) => ({
   geometry,
   properties: {
@@ -69,7 +76,27 @@ const answers = {
     return pics.photos ? J({ features: pics.photos }) : { status: 503, body: '' };
   },
   'eventlist=EQ;TC': () => J({ features: [event(1, 'Red', -20), event(2, 'Orange', -200), event(3, 'Orange', 48)] }),
-  EVENTS4APP: () => J({ features: [event(3, 'Orange', 48), event(4, 'Green', -1)] }),
+  EVENTS4APP: () => J({ features: [event(3, 'Orange', 48), event(4, 'Green', -1), storm('Found-26', 8), storm('Lost-26', 9)] }),
+  'getgeometry?eventtype=TC&eventid=9': () => ({ status: 503, body: '' }),
+  'getgeometry?eventtype=TC&eventid=8': () => {
+    const part = (Class, geometry, more) => ({
+        geometry,
+        properties: { Class, fromdate: '2026-12-28T12:00:00', polygondate: '2026-12-31T18:00:00', ...more },
+      }),
+      around = { type: 'Polygon', coordinates: [[[10, 20], [12, 20], [12, 22], [10, 22], [10, 20]]] }, // prettier-ignore
+      line = { type: 'LineString', coordinates: [[8, 18], [9, 19]] }; // prettier-ignore
+    return J({
+      features: [
+        part('Point_Centroid', { type: 'Point', coordinates: [9, 19] }),
+        part('Poly_Green', around, { polygonlabel: '60 km/h' }),
+        part('Line_Line_0', line, { forecast: false }),
+        part('Line_Line_1', line, { forecast: true }),
+        part('Point_Polygon_Point_0', around, { polygonlabel: '31/12 06:00 UTC' }),
+        part('Point_Polygon_Point_1', around, { polygonlabel: '01/01 06:00 UTC' }),
+        part('Poly_Cones', around, { polygonlabel: 'Uncertainty Cones' }),
+      ],
+    });
+  },
   diseaseoutbreaknews: url => {
     asked.push(url);
     return J({
@@ -316,10 +343,57 @@ const station = (stationuuid, geo_lat, geo_long, more = {}) => ({
   geo_long,
   ...more,
 });
+/* Weather warnings: a list for Europe with areas, and only numbers for the other countries */
+files['data/warnareas.json'] = JSON.stringify({
+  updated: iso(now),
+  source: 'MeteoAlarm',
+  data: { FR001: [[0, 45, 1, 45, 1, 46, 0, 45]] },
+});
+{
+  const at = h => iso(now + h * H);
+  files['data/warnings.json'] = JSON.stringify({
+    updated: iso(now - H),
+    source: 'MeteoAlarm',
+    data: {
+      rows: [
+        ['FR', 'Rhône', 'FR001', [[4, 'wind', at(-2), at(5)], [2, 'rain', at(3), at(9)]]],
+        ['CH', 'Oron', [[6, 46, 7, 46, 7, 47, 6, 46], [8, 46, 9, 46, 9, 47, 8, 46]], [[2, 'snow ice', at(-9), at(-1)], [2, 'thunderstorms', at(1), at(2)]]],
+        ['FR', 'Over', 'FR001', [[3, 'fog', at(-9), at(-1)]]],
+        ['PL', 'Unknown', 'PL999', [[2, 'fog', at(-9), at(1)]]],
+      ], // prettier-ignore
+      world: [
+        ['CN', 4, 30, [[4, 'rain storm', 2, at(4), ['Chongren', 'Julu']], [3, 'cold wave', 5, at(-1), []], [1, 'gale', 20, at(6), []]]],
+        ['AR', 2, 7, [[2, 'Viento', 7, at(-1), []]]],
+      ], // prettier-ignore
+    },
+  });
+}
+files['data/cityair.json'] = JSON.stringify({
+  updated: iso(now - 2 * H),
+  source: 'Copernicus',
+  data: {
+    from: Math.floor(now / H) * 3600 - 7200,
+    rows: [['Delhi', 'IN', 28.6, 77.2, [90, 120, 180, 200]], ['Quito', 'EC', -0.2, -78.5, [3, 4, 6, 9]], ['Nowhere', 'XX', 1, 1, [1, 1, null, 1]]], // prettier-ignore
+  },
+});
+/* 90 minutes ago: a transport at 300 knots, one on the ground, one very fast, one that sent no speed */
+files['data/milair.json'] = JSON.stringify({
+  updated: iso(now - 1.5 * H),
+  source: 'adsb.lol',
+  url: 'https://adsb.lol/',
+  note: 'Many fly without.',
+  hidden: 43,
+  data: [
+    ['a1', 'RCH1', '05-5140', 'C30J', 10, 20, 25000, 300, 90],
+    ['a2', 'RCH2', '', 'H60', 11, 21, 0, 4, null],
+    ['a3', '', '', 'XYZ1', 12, 22, 40000, 1500, 10],
+    ['a4', '', '', '', 13, 23, null, null, null],
+  ],
+});
 files['data/radio.json'] = JSON.stringify({
   updated: iso(now - H),
   source: 'Radio Browser',
-  data: { total: 3, rows: [[48.75, 2.25, 3]], rough: [[46.603, 1.888]] },
+  data: { total: 15, rows: [[48.75, 2.25, 3], [46.75, 1.75, 12]], rough: [[46.603, 1.888, 10]] }, // prettier-ignore
 });
 Object.assign(answers, {
   'deepstatemap.live/api': () => ({
@@ -480,7 +554,25 @@ const dis = await inPage(async m => {
   const d = await m.all('gdacs');
   return [d.items.map(x => x.title).sort(), d.items[0].at, (await m.FEEDS.gdacs()).map(x => x.level)];
 });
-check('disaster alerts leave out what ended long ago', dis[0].join() === 'Flood 1,Flood 3,Flood 4', dis[0]);
+check('disaster alerts leave out what ended long ago', dis[0].join() === 'Flood 1,Flood 3,Flood 4,Found-26,Lost-26', dis[0]);
+const cyclones = await inPage(async m => {
+  const d = await m.LAYERS.gdacs.load(),
+    i = Array.from({ length: d.n }, (_, k) => d.get(k)).findIndex(x => x.kind === 'Tropical cyclone');
+  return { i, paths: d.paths.map(f => [f.properties.i, f.properties.part]), time: d.paths.find(f => f.properties.part === 'time'), part: d.part }; // prettier-ignore
+});
+check(
+  'a tropical storm that goes on has its path, the way ahead and the area it may reach',
+  cyclones.i >= 0 &&
+    cyclones.paths.every(x => x[0] === cyclones.i) &&
+    cyclones.paths.map(x => x[1]).join() === 'past,ahead,time,cone',
+  cyclones,
+);
+check(
+  'the expected position stands in the middle of its circle, with its time read as UTC',
+  cyclones.time?.geometry.coordinates.join() === '11,21' && cyclones.time.properties.t === Date.UTC(2027, 0, 1, 6),
+  cyclones.time,
+);
+check('a path that did not load is told', /The path of Lost-26 did not load/.test(cyclones.part), cyclones.part);
 check('disaster times are read as UTC', Math.abs(dis[1] - (now - 13 * H)) < 2000, (dis[1] - now) / H);
 check('the news list has only the serious disasters', dis[2].length === 2 && !dis[2].includes('Green'), dis[2]);
 
@@ -588,15 +680,63 @@ check(
 );
 
 /* warnings */
-const storm = await inPage(m => m.all('storms'));
-check('warnings that only name an area get its outline', storm.n === 3 && storm.left === 1, [storm.n, storm.left]);
+const usa = await inPage(m => m.all('storms'));
+check('warnings that only name an area get its outline', usa.n === 3 && usa.left === 1, [usa.n, usa.left]);
 
+const euro = await inPage(async m => {
+  const d = await m.LAYERS.warneu.load();
+  return { n: d.n, left: d.left, colors: d.fc.features.map(f => f.properties.color), shapes: d.fc.features.map(f => f.geometry.coordinates.length), items: [0, 1].map(d.get) }; // prettier-ignore
+});
+check(
+  'warnings in Europe have the outline of their area, by its code or their own, the strongest on top',
+  euro.n === 2 && euro.shapes.join() === '2,1' && euro.colors.join() === '#ffd23d,#ff3d71' && euro.left === 1,
+  euro,
+);
+check(
+  'an area says all its warnings, without those that are over',
+  euro.items[1].title === 'Wind and 1 more warning' &&
+    euro.items[1].facts[1].join().startsWith('Wind, red,Now, until') &&
+    euro.items[1].facts[2].join().startsWith('Rain, yellow,') &&
+    euro.items[0].title === 'Thunderstorms',
+  euro.items,
+);
+const others = await inPage(async m => {
+  const d = await m.LAYERS.warnworld.load();
+  return { n: d.n, w: d.weight, total: d.total, parts: d.parts.map(p => p.of[0]), item: d.get(0).title, sub: d.get(0).sub };
+});
+check(
+  'the other countries have a ring with how many warnings are in force, by severity',
+  others.n === 1 && others.w[0] === 25 && others.total === 25 && others.parts.join() === '2,0,0,23,0' &&
+    others.item === 'China: 25 weather warnings' && /extreme/.test(others.sub), // prettier-ignore
+  others,
+);
 /* sensors */
 const air = await inPage(m => m.all('air'));
 check(
   'very dirty air is called hazardous',
   /hazardous/.test(air.items[0]?.sub) && air.items[0].text.includes('average of a full day'),
   air.items[0],
+);
+const odd = await inPage(async m => {
+  const { misfits } = await m.load('map/air.js'),
+    town = (n, v) => Array.from({ length: n }, (_, i) => [50.1 + i / 1000, 10.1, v(i)]),
+    left = l => [...misfits(l)].map(r => r[2]).join();
+  return {
+    high: left([...town(20, i => 4 + i / 10), [50.15, 10.15, 480]]),
+    low: left([...town(20, i => 22 + i), [50.15, 10.15, 0]]),
+    clean: left([...town(20, i => i / 10), [50.15, 10.15, 0]]), // nothing between zeros and ones is no fault
+    smog: left([...town(20, i => 8 + i * 6)]), // from one street to the next
+    alone: left([[50.1, 10.1, 480], [50.1, 10.11, 3]]), // prettier-ignore
+  };
+});
+check('a sensor that contradicts all around it is left out', odd.high === '480' && odd.low === '0', odd);
+check('clean air, smog and a sensor without neighbours stay', !odd.clean && !odd.smog && !odd.alone, odd);
+const cityAir = await inPage(m => m.all('cityair'));
+check(
+  'the air in cities is that of this hour',
+  cityAir.items.map(x => x.title).join() === 'Delhi: 180 µg/m³ PM2.5,Quito: 6 µg/m³ PM2.5' &&
+    /very unhealthy/.test(cityAir.items[0].sub) && /not|model/.test(cityAir.items[0].text), // prettier-ignore
+  cityAir.items,
 );
 const rest = await inPage(async m => {
   const orig = m.LAYERS;
@@ -690,6 +830,30 @@ const mil = await (async () => {
 })();
 check('an aircraft with no height sent is not put on the ground', mil[0] === 'Not sent,300 knots,Not sent', mil);
 check('an aircraft on the ground is', mil[1]?.startsWith('On the ground'), mil);
+const then = await inPage(async m => {
+  const d = await m.LAYERS.mil.load();
+  return { faded: d.faded, left: d.left, note: d.note, l: Array.from({ length: d.n }, (_, i) => d.get(i)) };
+});
+check('aircraft from a copy are faded, and those without a position are counted', then.faded && then.left === 43, then);
+check(
+  'each says when it was there and how far it can be by now',
+  /^Was here,.*\d:\d\d.*, 2 h ago$/.test(then.l[0].facts[0].join()) &&
+    /up to 830 km away by now: the faded circle/.test(then.l[0].text) &&
+    Math.abs(then.l[0].reach - 833) < 5,
+  then.l[0],
+);
+check('one on the ground stood there', then.l[1].facts[0][0] === 'Stood here' && !then.l[1].reach, then.l[1]);
+check(
+  'no circle where it says nothing',
+  then.l.slice(2).every(x => /anywhere by now/.test(x.text) && !x.reach),
+  then.l.slice(2),
+);
+check(
+  'the type stands there in words, an unknown one as it was sent',
+  JSON.stringify(then.l.map(x => x.kind)) ===
+    JSON.stringify(['Hercules, transport (C30J)', 'Black Hawk or Seahawk, helicopter (H60)', 'XYZ1', 'Type not sent']),
+  then.l.map(x => x.kind),
+);
 
 /* outages: an answer of our own */
 const down = await inPage(async m => [
@@ -945,8 +1109,12 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
   const far = await inPage(m => m.all('radio'));
   check(
     'from far away there is one number for each square',
-    far.n === 1 && far.items[0].title === '3 radio stations',
+    far.n === 2 && far.items[0].title === '3 radio stations',
     far.items[0],
+  );
+  check(
+    'a square says how many of its stations stand there only for a whole country',
+    (await inPage(async m => (await m.LAYERS.radio.load()).parts.map(x => x.of.join()).join('|'))) === '3,2|0,10',
   );
 }
 
@@ -1020,10 +1188,15 @@ const names = await inPage(m => [
   m.countNames([{ a: 'City Police' }, { a: 'CITY POLICE' }, { a: 'City Police' }, { a: 'Other' }], r => r.a),
   Object.values(m.LAYERS).map(l => l.color.toLowerCase()),
   Object.values(m.LAYERS)
-    .filter(l => /^(air|drought|storms|gdacs|gdelt|trains|usvolc|milsites|nofly|delays|radio|photos)$/.test(l.id) && !l.key)
+    .filter(
+      l =>
+        /^(air|cityair|drought|storms|warneu|warnworld|gdacs|gdelt|trains|usvolc|milsites|nofly|delays|radio|photos|rain|himawari|radar|fires|aurora)$/.test(
+          l.id,
+        ) && !l.key,
+    )
     .map(l => l.id),
   Object.values(m.LAYERS)
-    .filter(l => /goes|himawari|outages|launches|aurora|ships|trains|usvolc/.test(l.id) && !l.every)
+    .filter(l => /goes|himawari|meteosat|outages|launches|aurora|ships|trains|usvolc|warn|cityair/.test(l.id) && !l.every)
     .map(l => l.id),
 ]);
 check(

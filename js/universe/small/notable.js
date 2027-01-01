@@ -1,6 +1,10 @@
 // Asteroids worth a visit: number -> [rank, what is special about it, its form if known, more names, km across].
 // Forms: 'shape:<name>' is a measured shape in data/universe/small/shapes/. A size stands here
 // only where the catalogue has none or an old one.
+/** One wording until the end of a day, another from then on, so that no text has to be changed when a planned day has passed. */
+export const until = (day, before, after) => (Date.now() < Date.parse(day) + 864e5 ? before : after);
+/** What the spacecraft Lucy has planned. After the day it "was due" there: whether all went well is not known in advance. */
+export const lucy = (day, what, when) => `The spacecraft Lucy ${until(day, 'is', 'was')} due to ${what} in ${when}.`;
 export const NOTABLE = {
   2: [62, 'The third largest asteroid. Its path is tilted so steeply that no spacecraft has been there.'],
   3: [50, 'A large stony asteroid, found in 1804 and long counted as a planet.'],
@@ -14,7 +18,11 @@ export const NOTABLE = {
     'The fourth largest asteroid, dark and almost a perfect ball. A huge collision gave it thousands of smaller companions.',
   ],
   15: [38, 'The largest stony asteroid. Several hundred smaller ones broke off it.'],
-  16: [66, 'Rich in metal, perhaps the bared core of a world that never finished. The spacecraft Psyche is on its way there.'],
+  16: [
+    66,
+    'Rich in metal, perhaps the bared core of a world that never finished. The spacecraft Psyche ' +
+      until('2029-08-15', 'is on its way there and due to arrive in August 2029.', 'was due to arrive there in August 2029.'),
+  ],
   21: [44, 'Rosetta flew past in 2010 and saw a very old surface, buried under fine dust.'],
   22: [34, 'A dark double: its moon Linus is almost 30 km across.'],
   24: [36, 'Water ice and carbon compounds have been found on its surface.'],
@@ -42,7 +50,12 @@ export const NOTABLE = {
   434: [28, 'Bright and rare. It belongs to a group at the inner edge of the belt.'],
   511: [34, 'One of the largest asteroids, about 270 km long.'],
   588: [44, 'The first body found to share Jupiter’s orbit, in 1906. It runs 60 degrees ahead of the planet.'],
-  617: [42, 'A pair of icy bodies on Jupiter’s orbit. The spacecraft Lucy will visit them in 2033.', '', ['Menoetius']],
+  617: [
+    42,
+    'A pair of icy bodies on Jupiter’s orbit. ' + lucy('2033-02-27', 'fly past them', 'February 2033'),
+    '',
+    ['Menoetius'],
+  ],
   624: [46, 'The largest body on Jupiter’s orbit. It has two lobes and a small moon.', 'two'],
   704: [36, 'The fifth largest asteroid, dark and almost round.'],
   719: [32, 'Found in 1911, lost for 89 years, and found again in 2000.'],
@@ -69,7 +82,7 @@ export const NOTABLE = {
     58,
     'Comes so close to the Sun that its surface cracks and sheds dust. That dust makes the Geminid shooting stars in December.',
   ],
-  3548: [40, 'A Trojan of Jupiter. The spacecraft Lucy will visit it in 2027.'],
+  3548: [40, 'A Trojan of Jupiter. ' + lucy('2027-08-12', 'fly past it', 'August 2027')],
   3552: [30, 'Has the path of an old comet that has lost its ice.'],
   3753: [46, 'Goes round the Sun in step with the Earth. Seen from here, its path looks like a horseshoe.'],
   4015: [36, 'Once a comet: it was seen with a tail in 1949 and looks like an asteroid today.', '', ['107P/Wilson-Harrington']],
@@ -90,8 +103,8 @@ export const NOTABLE = {
     [],
     250,
   ],
-  11351: [38, 'A Trojan of Jupiter on Lucy’s route: the visit is planned for April 2028.'],
-  15094: [40, 'A Trojan of Jupiter with a small moon. Lucy will be there in September 2027.'],
+  11351: [38, 'A Trojan of Jupiter. ' + lucy('2028-04-18', 'fly past it', 'April 2028')],
+  15094: [40, 'A Trojan of Jupiter with a small moon. ' + lucy('2027-09-15', 'fly past them', 'September 2027')],
   20000: [
     56,
     'One of the larger bodies beyond Neptune. It turns once in six hours, which has pulled it into the shape of an egg.',
@@ -99,7 +112,7 @@ export const NOTABLE = {
     [],
     670,
   ],
-  21900: [38, 'A dark red Trojan that Lucy will visit in November 2028.'],
+  21900: [38, 'A dark red Trojan of Jupiter. ' + lucy('2028-11-11', 'fly past it', 'November 2028')],
   25143: [
     72,
     'A loose heap of rubble. In 2005 Hayabusa took the first sample ever brought back from an asteroid here.',
@@ -123,10 +136,18 @@ export const NOTABLE = {
     ['Moshup', '1999 KW4'],
   ],
   66652: [36, 'A pair beyond Neptune, about 140 and 100 km across.'],
-  98943: [46, 'A small near-Earth body, the next goal of Hayabusa2 after Ryugu: a fast flyby in July 2026.'],
+  98943: [
+    46,
+    'A small near-Earth body. Hayabusa2 flew past it on 5 July 2026, years after it had brought back a piece of Ryugu.',
+  ],
   99942: [
     76,
-    'About 340 m across. On 13 April 2029 it passes the Earth closer than the satellites that carry television. It will not hit us.',
+    'About 340 m across. On 13 April 2029 it ' +
+      until(
+        '2029-04-13',
+        'passes the Earth closer than the satellites that carry television. It will not hit us.',
+        'passed the Earth closer than the satellites that carry television.',
+      ),
     'shape:apophis',
     ['2004 MN4'],
   ],

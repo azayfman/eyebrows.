@@ -2,6 +2,7 @@
 import * as THREE from '../../../vendor/three.mjs';
 import { AIR, airSteps } from './air.js';
 import { DETAIL, makeGround } from './ground.js';
+import { BARE, ECLIPSE } from './surface.js';
 
 const mod = (x, m) => ((x % m) + m) % m;
 
@@ -30,6 +31,11 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
           'uHaze',
           'uHazeDim',
           'uLayers',
+          'uBlock',
+          'uBlockRed',
+          'uSunR',
+          'uClear',
+          'uClearR',
         ].map(k => [k, S[k]]),
       ),
       uAt: { value: new THREE.Vector3() },
@@ -39,7 +45,6 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
       uTexel: { value: 1 / 1024 },
       uMade: { value: new THREE.Vector4(20, 1, 0, 0) },
       uInside: { value: 0 },
-      uThin: { value: 1 }, // less while somebody looks for a place on the ground
     },
     material = new THREE.ShaderMaterial({
       uniforms,
@@ -64,9 +69,9 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
         }`,
       fragmentShader: `#include <common>
         #include <logdepthbuf_pars_fragment>
-        centroid varying vec3 vN, vQ; centroid varying float vR; uniform sampler2D uCloud0, uCloud1; uniform float uCloudMix, uCloudTurn, uPx, uTime, uR, uTexel, uRound, uInside, uThin;
+        centroid varying vec3 vN, vQ; centroid varying float vR; uniform sampler2D uCloud0, uCloud1; uniform float uCloudMix, uCloudTurn, uPx, uTime, uR, uTexel, uRound, uInside;
         uniform vec3 uAt, uEye, uFar, uSun, uLight, uAirCam;
-        ${AIR}${DETAIL}
+        ${AIR}${DETAIL}${ECLIPSE}${BARE}
         #ifdef QUICK
           #define PIC(t) textureLod(t, uv, gLod).r
         #else
@@ -76,7 +81,7 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
         float cover(vec2 uv, vec2 gx, vec2 gy){ float c = PIC(uCloud1); return uCloudMix < 1. ? mix(PIC(uCloud0), c, uCloudMix) : c; }
         void main(){
           #include <logdepthbuf_fragment>
-          vec3 n = normalize(vN), eye = uEye - vQ; float dist = length(eye); vec3 V = eye / dist, rnd = vec3(1., 1., uRound), P = normalize((uAt + vQ) * rnd) * vR / rnd;
+          vec3 n = normalize(vN), eye = uEye - vQ; float dist = length(eye), left_ = bare(n); if (left_ <= .003) discard; vec3 V = eye / dist, rnd = vec3(1., 1., uRound), P = normalize((uAt + vQ) * rnd) * vR / rnd;
           float ln = length(n.xy); vec2 uv = vec2(atan(n.y, n.x) * .15915494 + .5, .5 - atan(n.z, ln) * .31830989);
           vec2 gx = dFdx(uv), gy = dFdy(uv); if (abs(gx.x) > .5) gx.x -= sign(gx.x); if (abs(gy.x) > .5) gy.x -= sign(gy.x);
           uv.x -= uCloudTurn; vec3 east = vec3(-n.y, n.x, 0.) / max(ln, 1e-5), north = cross(n, east);
@@ -102,7 +107,7 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
           vec3 pa = P * rnd, ca = uAirCam * rnd, sa = normalize(uSun * rnd), da = normalize(pa - ca);
           vec3 sun = airSun(pa, sa), sky = (1. - exp(-(uGas * uAir.x) * 1.4)) * .5 * smoothstep(-.16, .4, flat_);
           float through = mix(1., .38 + .3 * (1. - d), uInside); // from below the light has had to come through
-          vec3 col = uLight * (sun * m * shade * through + sky + vec3(.0022)) * .92;
+          vec3 col = uLight * (eclipse(P, uSun) * (sun * m * shade * through + sky) + vec3(.0022)) * .92;
           // lightning in the thickest clouds of the night side
           float dark = smoothstep(.05, -.12, flat_);
           if (dark > 0. && d > .45) {
@@ -112,7 +117,7 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
           float s1 = dot(pa, da), lo = max(dot(pa, pa) - s1 * s1, 0.), T = uAir.z * uAir.z - lo, s0 = max(dot(ca, da), -sqrt(max(T, 0.)));
           vec3 left, add = airAlong(pa - da * s1, da, s0, max(s0, s1), sa, left);
           // fades where the camera flies through the layer
-          a *= smoothstep(0., 2.5, dist) * uThin;
+          a *= smoothstep(0., 2.5, dist) * left_;
           gl_FragColor = vec4((col * left + add) * a, a);
         }`,
     }),
@@ -132,9 +137,8 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
   U.renderer.compileAsync(ground.group, new THREE.PerspectiveCamera(), U.scenes.near).catch(() => {});
   return {
     group: ground.group,
-    /** thin: 0 to 1, how much of the clouds shows. */
-    update(s, f, thin = 1) {
-      uniforms.uThin.value += (thin - uniforms.uThin.value) * Math.min(1, f.dt * 2);
+    uniforms,
+    update(s, f) {
       for (let i = 0; i < 3; i++) eye[i] = s.eye[i];
       const map = surface.extra[2];
       // slowly to the east, a little faster than the ground

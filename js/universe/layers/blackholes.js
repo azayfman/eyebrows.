@@ -76,7 +76,7 @@ export default {
   async make(U) {
     const { THREE } = U,
       near = new THREE.Group(),
-      data = await U.load('core/worlds-holes.json.gz', 'json'),
+      data = await U.load('core/worlds-holes.json.gz?v=2', 'json'),
       holes = [];
     let whole = false; // all layers are there
     U.on('complete', () => (whole = true));
@@ -259,10 +259,11 @@ export default {
         return `On ${h.when} the Earth trembled by less than the width of an atom’s core: ${h.m1 < 3 && h.m2 < 3 ? 'two neutron stars' : h.m2 < 3 ? 'a black hole and a neutron star' : 'two black holes'} of ${many(h.m1)} and ${many(h.m2)} suns had merged far away. What is left weighs ${many(h.m)} suns.`;
       if (h.sort === 'galaxy')
         return `The giant black hole in the middle of ${g}. Its mass was measured by what moves around it.`;
-      return 'It flared up in X-rays the way black holes do when gas from a star beside them falls in. Most of the time it is too faint to be noticed.';
+      return `It flared up in X-rays the way black holes do when gas from a star beside them falls in. Most of the time it is too faint to be noticed.${h.sort === 'star' ? ' The star races around something so heavy that it can only be a black hole.' : ''}`;
     }
     const HOW = {
       star: 'by the stars that move around it',
+      mate: 'by the star beside it, which it swings around',
       gas: 'by the gas that moves around it',
       maser: 'by clouds of water vapour around it that shine in radio waves',
       reverb: 'by echoes of its light in the gas around it',
@@ -272,7 +273,7 @@ export default {
       const out = [],
         a = (k, v) => v && out.push([k, v]);
       a('Distance from the Sun', say(length(h.at) * PC));
-      a('Mass', `${many(h.m)} × the Sun`);
+      a('Mass', `${{ least: 'at least ', most: 'at most ' }[h.limit] || ''}${many(h.m)} × the Sun`);
       a('Weighed', HOW[h.how] || (/^ga|gas/.test(h.how || '') ? HOW.gas : h.how && HOW.star));
       a('Its edge', `${say(h.r * 2)} across; nothing comes back from inside`);
       if (h.mate) a('Beside it', `a star of ${many(h.mate.m)} suns, once round in ${span(h.P)}`);

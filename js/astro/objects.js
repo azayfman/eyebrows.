@@ -1,6 +1,8 @@
 // Everything that can be selected in Astro: what it is called, where it is on a day, and how exact that is.
 import { snap } from '../core/net.js';
-import { day, fold, num, toDate } from '../core/dom.js';
+import { day, fold, num } from '../core/dom.js';
+import { craftAt, how, outside } from './craft.js';
+import { brightOn, brightness, cometAt, closest, needs, readComets } from './comets.js';
 import * as E from './ephem.js';
 
 /** The files prepared by scripts/build-data.mjs. A missing one leaves its list empty and its reason in failed; the rest works on. */
@@ -8,18 +10,33 @@ export const D = {
   craft: [],
   rocks: { orbits: [], near: [], moons: null },
   sky: { stars: [], lines: [], names: [], messier: [] },
+  comets: [],
+  stations: [],
+  passes: null, // js/astro/passes.js, once the stations are there
   failed: {},
   ready: {},
 };
-export const FILES = { sky: 'The list of stars', craft: 'The spacecraft', asteroids: 'The asteroids' };
-let stars = new Map();
+export const FILES = {
+  sky: 'The list of stars',
+  craft: 'The spacecraft',
+  asteroids: 'The asteroids',
+  comets: 'The comets',
+  sats: 'The space stations',
+};
+let stars = new Map(),
+  comets = new Map(),
+  famous = {}; // front of the name -> [rank, text, more names], from the universe
 export async function load(id) {
   delete D.failed[id];
   try {
-    const f = await snap(id);
+    if (id === 'comets') return await loadComets();
+    const [f, passes] = await Promise.all([snap(id), id === 'sats' && import('./passes.js')]);
     if (id === 'craft') D.craft = f.data;
     else if (id === 'asteroids') D.rocks = f.data;
-    else {
+    else if (id === 'sats') {
+      D.passes = passes;
+      D.stations = passes.readStations(f.data);
+    } else {
       // brightest first, with the direction worked out once
       D.sky = { ...f.data, stars: [...f.data.stars].sort((a, b) => a[2] - b[2]) };
       D.sky.dirs = D.sky.stars.map(s => E.dir(s[0], s[1]));
@@ -38,6 +55,46 @@ export async function load(id) {
   }
   return !D.failed[id];
 }
+/** The list of comets belongs to the universe. It is one packed file. */
+async function loadComets() {
+  const [r, texts] = await Promise.all([
+    fetch(new URL('../../data/universe/small/comets.json.gz', import.meta.url)),
+    import('../universe/small/comets.js').catch(() => ({ COMETS: {} })), // only their texts
+  ]);
+  if (!r.ok) throw new Error(`The file could not be read (${r.status}).`);
+  const f = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+  famous = texts.COMETS;
+  D.comets = readComets(f);
+  comets = new Map(D.comets.map(c => [c.id, c]));
+  D.ready.comets = {
+    updated: f.made,
+    source: 'JPL and the Minor Planet Center',
+    note: 'Nobody can foretell the brightness of a comet well. It is often one or two magnitudes off.',
+  };
+  return true;
+}
+const known = id => famous[id.match(/^(\d+[PDI]\/)/)?.[1] || id.split(' (')[0]];
+/** What is told about a comet, and its other names. */
+export const cometText = id => known(id)?.[1] || '';
+export const cometNames = id => [...(known(id)?.[2] || []), comets.get(id)?.also].filter(Boolean).join(' ');
+/** The comets that people ask for, the best known first. */
+export const famousComets = () => D.comets.filter(c => known(c.id)?.[0] >= 36).sort((a, b) => known(b.id)[0] - known(a.id)[0]);
+let lights = { key: '' };
+/** The comets that can be seen with a small telescope on this day, the brightest first: [comet, magnitude]. */
+export function brightComets(d) {
+  const key = Math.floor(d * 2) + '/' + D.comets.length;
+  if (lights.key !== key) lights = { key, l: brightOn(D.comets, d, 10.5) };
+  return lights.l;
+}
+/** "Magnitude about 8, to be seen with binoculars", or '' for one that nobody has measured. */
+export function cometLight(id, d) {
+  const c = comets.get(id),
+    v = c?.M1 != null && where(id, d),
+    m = v ? brightness(c, d, v) : null;
+  return m == null ? '' : `Magnitude about ${m.toFixed(0)}, ${m < 13 ? needs(m) : 'only for large telescopes'}`;
+}
+/** The closest point to the Sun of the visit that this day belongs to: { t, q, exact }. */
+export const cometVisit = (id, d) => comets.has(id) && closest(comets.get(id), d);
 
 export const KIND = {
   gc: 'Globular cluster',
@@ -96,7 +153,7 @@ const DWARF = ['1 ', '136108 ', '136199 ', '136472 '],
 export const rockKind = o =>
   DWARF.some(d => o[0].startsWith(d)) ? 'Dwarf planet' : CLASS[o[11]] || "Asteroid that comes near the Earth's path";
 
-/** What an id stands for: { type, x } with type sun, planet, moon, sat (moon of a planet), craft, rock, star, messier or extra. */
+/** What an id stands for: { type, x } with type sun, planet, moon, sat (moon of a planet), craft, rock, comet, station, star, messier or extra. */
 export function find(id) {
   if (!id) return null;
   const b = E.byId(id);
@@ -124,6 +181,11 @@ export function find(id) {
       'rock',
       D.rocks.orbits.find(o => o[0] === id),
     ) ||
+    at('comet', comets.get(id)) ||
+    at(
+      'station',
+      D.stations.find(s => s.id === id),
+    ) ||
     null
   );
 }
@@ -131,12 +193,13 @@ export function nameOf(id) {
   const o = find(id);
   if (!o) return String(id).replace(/^star:/, 'Star ');
   if (o.x.n) return o.x.n;
-  return o.type === 'star' ? o.x[4] : o.type === 'messier' ? o.x[2] || o.x[0] : o.x[0];
+  return o.type === 'star' ? o.x[4] : o.type === 'messier' ? o.x[2] || o.x[0] : o.type === 'comet' ? o.x.id : o.x[0];
 }
 /** Without the part in brackets: "1 Ceres", but "(2010 BT56)" stays as it is. */
-export const shortName = id => nameOf(id).replace(/^([^(].*?) \(.*$/, '$1');
-const byNumber = n => D.rocks.orbits.find(o => o[0].startsWith(n + ' ')),
-  firstDay = c => E.days(toDate(c.launch).getTime());
+export const shortName = id => (find(id)?.type === 'station' ? find(id).x.short : nameOf(id).replace(/^([^(].*?) \(.*$/, '$1'));
+/** The asteroid with this number ("16"), or the comet ("67P"). */
+const byNumber = n => D.rocks.orbits.find(o => o[0].startsWith(n + ' ') || o[0].startsWith(n + '/')),
+  hostOf = c => c.then && (E.byId(c.then) ? c.then : byNumber(c.then)?.[0]);
 /** Position from the Sun in AU, or null when nobody knows it for that day. */
 export function where(id, d) {
   const o = find(id);
@@ -147,27 +210,30 @@ export function where(id, d) {
   if (type === 'moon') return E.earthAt(d).map((v, i) => v + E.moonVec(d)[i]);
   if (type === 'sat') return E.helio(E.byId(x[1]), d).map((v, i) => v + E.satellite(x, d)[i]);
   if (type === 'rock') return E.follow(x[12], d);
+  if (type === 'comet') return cometAt(x, d);
+  if (type === 'station') {
+    const v = D.passes.stationAt(x, d);
+    return v && E.earthAt(d).map((e, i) => e + v[i]);
+  }
   if (type !== 'craft') return null;
-  const p = x.p;
-  if (d < p[0][0]) return d >= firstDay(x) ? E.earthAt(d) : null; // launch day
-  if (d <= p.at(-1)[0] || x.free) return E.follow(p, d);
-  const host = x.then && (E.byId(x.then) ? x.then : byNumber(x.then)?.[0]);
-  return host ? where(host, d) : null;
+  return craftAt(x, d, (n, d) => {
+    const o = byNumber(n);
+    return o ? E.follow(o[12], d) : null;
+  });
 }
-const shortDay = d => day(E.time(d));
 /** Why there is no position on this day, or how a position outside the known path was made. '' when all is normal. */
 export function about(id, d) {
   const o = find(id);
+  if (o?.type === 'station') {
+    const { epoch } = o.x,
+      far = D.passes.GOOD;
+    return Math.abs(d - epoch) > far
+      ? `Its orbit is only known from ${day(E.time(epoch - far))} to ${day(E.time(epoch + far))}`
+      : '';
+  }
   if (o?.type !== 'craft') return '';
-  const p = o.x.p,
-    end = p.at(-1)[0];
-  if (d < p[0][0]) return d < firstDay(o.x) ? `${o.x.n} was launched on ${day(o.x.launch)}` : '';
-  if (d <= end) return '';
-  const to = `JPL's path for ${o.x.n} ends on ${shortDay(end)}`;
-  if (o.x.free) return to + '. After that it is shown drifting on, which is an estimate';
-  if (where(id, d))
-    return `${to}. After that it is shown at ${nameOf(E.byId(o.x.then) ? o.x.then : byNumber(o.x.then)[0])}, where it was then`;
-  return to;
+  const host = hostOf(o.x);
+  return outside(o.x, d, host && ({ moon: 'the Moon', earth: 'the Earth' }[host] || shortName(host)));
 }
 /** The limits stated here are measured in tests/astro-numbers.test.mjs. */
 export function exact(id, d) {
@@ -183,15 +249,35 @@ export function exact(id, d) {
   if (o.type === 'moon') return "Within 0.01° of JPL's position";
   if (o.type === 'sat')
     return y > 2006 && y < 2047 ? `On its orbit within ${o.x[7]}° of JPL's position` : 'Rough: only checked from 2006 to 2047';
-  if (o.type === 'craft')
-    return d > o.x.p.at(-1)[0] || d < o.x.p[0][0]
-      ? 'An estimate'
-      : "Mostly within 5,000 km of JPL's path, up to 50,000 km close to a planet";
+  if (o.type === 'craft') {
+    const w = how(o.x, d);
+    return w === 'orbit'
+      ? 'The size and the tilt of its orbit are measured. Where it is on it is an estimate'
+      : w === 'path' && d >= o.x.p[0][0]
+        ? o.x.by
+          ? "Within 100 km of JPL's path"
+          : "Mostly within 5,000 km of JPL's path, up to 50,000 km close to a planet"
+        : w === 'soon' || w === 'over'
+          ? ''
+          : 'An estimate';
+  }
   if (o.type === 'rock') {
     const p = o.x[12];
     return d >= p[0][0] && d <= p.at(-1)[0]
       ? "Mostly within 0.001 AU (150,000 km) of JPL's path. For comets, and after a close pass of the Earth, up to 0.01 AU"
       : `An estimate: the pull of the planets is only followed from ${new Date(E.time(p[0][0])).getFullYear()} to ${new Date(E.time(p.at(-1)[0])).getFullYear()}`;
+  }
+  if (o.type === 'comet') {
+    const { t, exact } = closest(o.x, d),
+      // the orbits of comets that can be seen now are those of these months
+      fresh = o.x.row[13] && !o.x.laps;
+    return (fresh ? Math.abs(d - o.x.made) < 500 : exact && Math.abs(d - t) < 1500)
+      ? "Mostly within 0.02 AU (3 million km) of JPL's path"
+      : 'An estimate: the pull of the planets on its path is left out this far from its visit to the Sun';
+  }
+  if (o.type === 'station') {
+    const days = Math.round(Math.abs(d - o.x.epoch));
+    return `Worked out from its orbit of ${day(E.time(o.x.epoch))}. ${days < 3 ? 'Good to a few kilometres' : 'It can be some seconds to a minute early or late'}`;
   }
   return Math.abs(y - 2000) > 300 ? 'Rough: how the star itself moves over centuries is left out' : '';
 }
@@ -214,12 +300,13 @@ export const fixed = o => (o.type === 'messier' ? [o.x[6], o.x[7]] : o.type === 
 export function company(c, d) {
   const v = where(c.id, d);
   if (!v) return '';
-  const list = [...E.PLANETS.map(p => p.id), 'moon', c.then && !E.byId(c.then) && byNumber(c.then)?.[0]].filter(Boolean),
+  const list = [...E.PLANETS.map(p => p.id), 'moon', !E.byId(c.then) && hostOf(c)].filter(Boolean),
     best = list.map(id => [id, Math.hypot(...where(id, d).map((x, i) => x - v[i])) * E.AU]).sort((a, b) => a[1] - b[1])[0];
   return best[1] < 1.5e7 ? `${nameOf(best[0])}, about ${num(+best[1].toPrecision(2))} km away` : '';
 }
-/** A name for JPL's own pages: "433", "2010 BT56" or "1P". */
-export const jplName = o => o[0].match(/^\((.+)\)$/)?.[1] || o[0].match(/^(\d+P)\//)?.[1] || o[0].split(' ')[0];
+/** A name for JPL's own pages: "433", "2010 BT56", "1P" or "C/2026 O1". */
+export const jplName = id =>
+  id.match(/^\((.+)\)$/)?.[1] || id.match(/^(\d+[PI])\//)?.[1] || id.match(/^[CPA]\/\w+ \w+/)?.[0] || id.split(' ')[0];
 /** How known moons are counted, with the day of the list. */
 export function moonCount(p) {
   const m = D.rocks.moons;

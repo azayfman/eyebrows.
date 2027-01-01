@@ -1,5 +1,6 @@
 // Puts a layer's data on a MapLibre map. Source "L-<layer>" is the whole world, "V-<layer>" the part in view from close up.
 import { LAYERS } from './layers.js';
+import { num } from '../core/dom.js';
 
 const point = (c, properties) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties });
 export const collect = features => ({ type: 'FeatureCollection', features });
@@ -11,11 +12,81 @@ const asPoints = d =>
       if (d.colors) p.c = d.colors[i];
       if (d.size) p.s = d.size[i];
       if (d.weight) p.w = d.weight[i];
+      if (d.mean) p.m = d.mean.of[i];
+      if (d.heat) p.h = d.heat[i];
+      d.parts?.forEach((x, k) => (p['k' + k] = x.of[i]));
       if (d.arrows) [p.r, p.z] = d.arrows[i];
       return point([d.lon[i], d.lat[i]], p);
     }),
   );
+/**
+ * The colours in a group of points, in the order of the layer's key. The group's property k0 says how many have the first one, k1 the
+ * second, and so on. None when the points have one colour, or when the group shows their average instead.
+ */
+function classes(id, d) {
+  if (d.parts) return d.parts.map(p => p.color);
+  if (!d.colors || d.mean) return [];
+  const key = (LAYERS[id]?.key || []).map(k => k[0]);
+  return [...key, ...new Set(d.colors.filter(c => !key.includes(c)))];
+}
+/** What a group is, in words: how many, and what most of them are. */
+export function groupWords(id, d, props) {
+  const total = d?.weight ? props.w : props.point_count,
+    { name, key = [] } = LAYERS[id],
+    words = `${num(total)} ${name.toLowerCase()}`;
+  if (d?.mean) return `${words}, ${d.mean.words(props.m / props.point_count)}`;
+  const l = classes(id, d || {})
+    .map((c, k) => [key.find(x => x[0] === c)?.[1], props['k' + k]])
+    .filter(x => x[0] && x[1] > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([t, n]) => `${num(n)} ${t[0].toLowerCase()}${t.slice(1)}`);
+  return l.length ? `${words}: ${l.join('; ')}` : words;
+}
+/* A ring divided by share. Its name says what is on it, "ring|#4caf50=20|#ffd54f=4", so each is drawn once, when the map first asks. */
+const SHARES = 24,
+  WIDE = 28; // its radius when it is as large as groups get
+const ringName = colors => {
+  const total = ['+', ...colors.map((_, k) => ['get', 'k' + k]), 0];
+  return [
+    'concat',
+    'ring',
+    ...colors.flatMap((c, k) => {
+      const n = ['get', 'k' + k];
+      // even a very small share is seen
+      return [`|${c}=`, ['to-string', ['case', ['>', n, 0], ['max', 1, ['round', ['/', ['*', SHARES, n], total]]], 0]]];
+    }),
+  ];
+};
+function ring(name) {
+  const l = name
+      .split('|')
+      .slice(1)
+      .map(x => x.split('='))
+      .filter(x => +x[1] > 0),
+    sum = l.reduce((n, x) => n + +x[1], 0),
+    size = (WIDE + 4) * 4,
+    c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.beginPath();
+  g.arc(size / 2, size / 2, WIDE * 2, 0, 7);
+  g.fillStyle = '#171220';
+  g.fill();
+  g.lineWidth = 11;
+  let a = -Math.PI / 2;
+  for (const [color, n] of l) {
+    const b = a + (n / sum) * 2 * Math.PI;
+    g.strokeStyle = color;
+    g.beginPath();
+    g.arc(size / 2, size / 2, WIDE * 2, a, b);
+    g.stroke();
+    a = b;
+  }
+  return g.getImageData(0, 0, size, size);
+}
 const big = (least, most) => ['interpolate', ['linear'], ['get', 's'], 0, least, 1, most];
+const warm = (least, most) => ['interpolate', ['linear'], ['get', 'h'], 0, least, 1, most];
 /* Outlines that point up, drawn once for each colour. */
 const SHAPES = {
   // prettier-ignore
@@ -26,13 +97,21 @@ const SHAPES = {
   arrow: [[0, -16], [8, 0], [2, -2], [2, 16], [-2, 16], [-2, -2], [-8, 0]],
 };
 
+const NEAR = 6, // where a warmth has become dots
+  GLOW = '~'; // the source of the soft light or of the paths that belong to a layer of points is called like it, with this behind
+
 export function drawer(map) {
-  const clustered = {}; // source -> whether it was made with clusters, which cannot be changed later
+  const made = {}; // source -> how it was made, which cannot be changed later: with groups or not, and of which colours
+  // the map asks for a ring when it first needs one with these shares
+  map.setMissingStyleImageResolver(id => {
+    if (id.startsWith('ring|') && !map.hasImage(id)) map.addImage(id, ring(id), { pixelRatio: 2 });
+  });
   const layersOf = sid => map.getStyle().layers.filter(l => l.source === sid);
   function drop(sid) {
     for (const l of layersOf(sid)) map.removeLayer(l.id);
     if (map.getSource(sid)) map.removeSource(sid);
-    delete clustered[sid];
+    delete made[sid];
+    if (map.getSource(sid + GLOW)) drop(sid + GLOW);
   }
   /** Gives a source new data, or makes it together with its layers. */
   function put(sid, data, make, spec = {}) {
@@ -120,19 +199,51 @@ export function drawer(map) {
       );
     });
   }
-  function counts(sid, d, color) {
+  /* A plate for a number, tinted in the colour of its layer. Its ends are round and its middle stretches to fit the number. */
+  function plate(color) {
+    const id = 'plate' + color;
+    if (map.hasImage(id)) return id;
+    const c = document.createElement('canvas'),
+      g = c.getContext('2d'),
+      R = 20, // of the round ends, in dots: two to a pixel
+      dark = [23, 18, 32],
+      tint = [1, 3, 5].map((at, i) => Math.round(parseInt(color.slice(at, at + 2), 16) * 0.3 + dark[i] * 0.7));
+    [c.width, c.height] = [R * 2 + 4, R * 2 + 4];
+    g.beginPath();
+    g.roundRect(2, 2, R * 2, R * 2, R);
+    g.fillStyle = `rgb(${tint.join()})`;
+    g.fill();
+    g.lineWidth = 3.6;
+    g.strokeStyle = color;
+    g.stroke();
+    map.addImage(id, g.getImageData(0, 0, c.width, c.height), {
+      pixelRatio: 2,
+      stretchX: [[R + 1, R + 3]],
+      stretchY: [[R + 1, R + 3]],
+      content: [11, 9, c.width - 11, c.height - 9],
+    });
+    return id;
+  }
+  /* Groups of things: a dot in the colour of the layer, and over it the number on a plate. Of a group with several colours the number
+     stands in a ring that shows how much of it has each. Where the numbers of several layers would lie on each other, the largest
+     stays and of the others the dots remain: nothing disappears, and no plate or ring stands there without its number. */
+  function counts(sid, d, color, colors) {
     const total = d.weight ? ['get', 'w'] : ['get', 'point_count'],
-      filter = d.weight ? ['>', ['get', 'w'], 0] : ['has', 'point_count'];
+      filter = d.weight ? ['>', ['get', 'w'], 0] : ['has', 'point_count'],
+      size = ['log10', ['max', 1, total]],
+      mean = ['/', ['get', 'm'], ['get', 'point_count']],
+      steps = d.mean?.steps.flat().slice(1), // the first colour, then where the next one begins, and so on
+      radius = most => ['interpolate', ['linear'], size, 0, 9 / most, 2, 14 / most, 4, 20 / most, 6, WIDE / most];
     map.addLayer({
       id: sid + '-c',
       type: 'circle',
       source: sid,
       filter,
       paint: {
-        'circle-color': '#171220e6',
-        'circle-stroke-color': color,
-        'circle-stroke-width': 1.8,
-        'circle-radius': ['interpolate', ['linear'], ['log10', total], 0, 9, 2, 14, 4, 20, 6, 28],
+        'circle-color': steps ? ['step', mean, ...steps] : color,
+        'circle-stroke-color': '#0b0910',
+        'circle-stroke-width': 1.3,
+        'circle-radius': ['interpolate', ['linear'], size, 0, 3.5, 3, 5.5, 6, 8],
       },
     });
     map.addLayer({
@@ -141,30 +252,46 @@ export function drawer(map) {
       source: sid,
       filter,
       layout: {
-        'text-field': [
-          'case',
-          ['>=', total, 1e6],
-          ['concat', ['number-format', ['/', total, 1e6], { 'max-fraction-digits': 1 }], 'M'],
-          ['>=', total, 1e4],
-          ['concat', ['number-format', ['/', total, 1e3], { 'max-fraction-digits': 0 }], 'k'],
-          ['number-format', total, {}],
-        ],
+        'text-field': d.mean
+          ? ['number-format', mean, { 'max-fraction-digits': 0 }]
+          : [
+              'case',
+              ['>=', total, 1e6],
+              ['concat', ['number-format', ['/', total, 1e6], { 'max-fraction-digits': 1 }], 'M'],
+              ['>=', total, 1e4],
+              ['concat', ['number-format', ['/', total, 1e3], { 'max-fraction-digits': 0 }], 'k'],
+              ['number-format', total, {}],
+            ],
         'text-font': ['Noto Sans Bold'],
-        'text-size': 12,
-        'text-allow-overlap': false,
+        'text-padding': 0,
+        'icon-padding': 0,
+        'symbol-sort-key': ['-', 0, total], // the largest numbers get their place first
+        ...(colors.length
+          ? { 'text-size': 12, 'icon-image': ringName(colors), 'icon-size': radius(WIDE) }
+          : {
+              'text-size': d.mean ? 12 : ['interpolate', ['linear'], size, 0, 12, 3, 13, 6, 16],
+              'icon-image': steps ? ['step', mean, ...steps.map((x, k) => (k % 2 ? x : plate(x)))] : plate(color),
+              'icon-text-fit': 'both',
+              'icon-text-fit-padding': [1, 1, 1, 1],
+            }),
       },
       paint: { 'text-color': '#fff' },
     });
   }
-  function points(sid, d, color) {
-    const cluster = !d.nocluster && !d.arrows && d.n > 120;
-    if (map.getSource(sid) && clustered[sid] !== cluster) drop(sid);
-    clustered[sid] = cluster;
+  function points(id, sid, d, color) {
+    const cluster = !d.nocluster && !d.arrows && !d.heat && d.n > 120,
+      colors = d.parts || (cluster && !d.weight) ? classes(id, d) : [],
+      how = `${cluster}${colors}${d.faded || ''}`;
+    if (map.getSource(sid) && made[sid] !== how) drop(sid);
+    made[sid] = how;
+    if (d.glow) light(sid + GLOW, d.glow);
+    if (d.paths) paths(sid + GLOW, d.paths);
     put(
       sid,
       asPoints(d),
       () => {
-        if (cluster || d.weight) counts(sid, d, color);
+        if (cluster || d.weight) counts(sid, d, color, colors);
+        if (d.heat) warmth(sid);
         if (d.weight) return;
         if (d.arrows)
           return map.addLayer({
@@ -178,21 +305,37 @@ export function drawer(map) {
               'icon-rotation-alignment': 'map',
               'icon-allow-overlap': true,
             },
+            paint: { 'icon-opacity': d.faded ? 0.5 : 1 },
           });
         map.addLayer({
           id: sid + '-p',
           type: 'circle',
           source: sid,
-          filter: ['!', ['has', 'point_count']],
+          // under a warmth only the strongest are dots; from close by all are
+          filter: d.heat ? ['>=', ['get', 'h'], ['step', ['zoom'], 1, NEAR - 1, 0]] : ['!', ['has', 'point_count']],
           paint: {
             'circle-color': d.colors ? ['get', 'c'] : color,
             // small from far away, where many of them share a little room
-            'circle-radius': d.size
-              ? ['interpolate', ['linear'], ['zoom'], 0, big(2, 11), 3, big(2.5, 17), 6, big(3, 26)]
-              : ['interpolate', ['linear'], ['zoom'], ...(d.grow || [0, 2.6, 3, 3.8, 10, 5.5, 16, 8])],
-            'circle-opacity': d.size ? 0.5 : d.ring ? 0.25 : 0.95,
+            'circle-radius': d.glow
+              ? ['interpolate', ['exponential', 2], ['zoom'], 0, 2, 8, 512]
+              : d.heat
+                ? ['interpolate', ['linear'], ['zoom'], 0, 1.6, 3, 2.4, NEAR, warm(2, 5), 12, warm(4, 10)]
+                : d.size
+                  ? ['interpolate', ['linear'], ['zoom'], 0, big(2, 11), 3, big(2.5, 17), 6, big(3, 26)]
+                  : ['interpolate', ['linear'], ['zoom'], ...(d.grow || [0, 2.6, 3, 3.8, 10, 5.5, 16, 8])],
+            // under a glow they are only there to be pointed at
+            'circle-opacity': d.glow ? 0 : d.size ? 0.5 : d.ring ? 0.25 : 0.95,
+            'circle-stroke-opacity': d.glow ? 0 : 1,
             'circle-stroke-color': d.ring && d.colors ? ['get', 'c'] : d.size || d.ring ? color : '#0b0910',
-            'circle-stroke-width': d.ring ? 2.6 : d.size ? 1.5 : d.grow ? 0.8 : 1.3,
+            'circle-stroke-width': d.heat
+              ? ['interpolate', ['linear'], ['zoom'], 2, 0.3, NEAR, 1.2]
+              : d.ring
+                ? 2.6
+                : d.size
+                  ? 1.5
+                  : d.grow
+                    ? 0.8
+                    : 1.3,
           },
         });
       },
@@ -200,10 +343,72 @@ export function drawer(map) {
         cluster,
         clusterRadius: 44,
         clusterMaxZoom: 13,
-        ...(d.weight && { clusterProperties: { w: ['+', ['get', 'w']] } }),
+        ...(cluster && {
+          clusterProperties: {
+            ...(d.weight && { w: ['+', ['get', 'w']] }),
+            ...(d.mean && { m: ['+', ['get', 'm']] }),
+            ...Object.fromEntries(
+              colors.map((c, k) => ['k' + k, ['+', d.parts ? ['get', 'k' + k] : ['case', ['==', ['get', 'c'], c], 1, 0]]]),
+            ),
+          },
+        }),
         ...(d.attribution && { attribution: d.attribution }),
       },
     );
+  }
+  /* The way of a storm: where it was, where it is expected, and how sure that is. */
+  function paths(sid, features) {
+    const add = (name, part, type, rest) =>
+      map.addLayer({ id: sid + name, type, source: sid, filter: ['==', ['get', 'part'], part], ...rest }, 'slot-top');
+    put(sid, collect(features), () => {
+      const c = '#e8e4ff',
+        width = ['interpolate', ['linear'], ['zoom'], 1, 1.4, 6, 3];
+      add('-f', 'cone', 'fill', { paint: { 'fill-color': c, 'fill-opacity': 0.22, 'fill-outline-color': c } });
+      add('-l', 'past', 'line', { paint: { 'line-color': c, 'line-width': width } });
+      add('-a', 'ahead', 'line', { paint: { 'line-color': c, 'line-width': width, 'line-dasharray': [2, 1.6] } });
+      add('-n', 'time', 'symbol', {
+        minzoom: 3,
+        layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-anchor': 'left', 'text-offset': [0.6, 0] }, // prettier-ignore
+        paint: { 'text-color': '#fff', 'text-halo-color': '#0b0910', 'text-halo-width': 1.4 },
+      });
+    });
+  }
+  /* From far away many points are a warmth, each as strong as its share of 1. From closer by they are dots. */
+  function warmth(sid) {
+    map.addLayer({
+      id: sid + '-h',
+      type: 'heatmap',
+      source: sid,
+      maxzoom: NEAR,
+      paint: {
+        'heatmap-weight': ['get', 'h'],
+        'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 0, 0.12, 3, 0.35, NEAR, 2.2],
+        'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 0, 3, 3, 8, NEAR, 20],
+        'heatmap-color': [
+          'interpolate',
+          ['linear'],
+          ['heatmap-density'],
+          0,
+          'rgba(255, 120, 30, 0)',
+          0.08,
+          'rgba(255, 122, 26, 0.45)',
+          0.3,
+          'rgba(255, 159, 28, 0.8)',
+          0.65,
+          'rgba(255, 214, 102, 0.92)',
+          1,
+          '#fff6d8',
+        ],
+        'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], NEAR - 1, 1, NEAR, 0],
+      },
+    });
+  }
+  /* A picture of the whole world, made by the page itself. */
+  function light(sid, canvas) {
+    drop(sid);
+    const [e, n] = [180, 85.0511];
+    map.addSource(sid, { type: 'canvas', canvas, animate: false, coordinates: [[-e, n], [e, n], [e, -n], [-e, -n]] }); // prettier-ignore
+    map.addLayer({ id: sid, type: 'raster', source: sid, paint: { 'raster-fade-duration': 0 } }, 'slot-area');
   }
   function picture(sid, d) {
     drop(sid);
@@ -254,15 +459,20 @@ export function drawer(map) {
       else if (d.type === 'tiles') tiled(sid, d);
       else if (d.type === 'areas') areas(sid, d);
       else if (d.type === 'lines') lines(sid, d, color);
-      else points(sid, d, color);
+      else points(id, sid, d, color);
     },
     show(sid, v) {
-      for (const l of layersOf(sid)) map.setLayoutProperty(l.id, 'visibility', v ? 'visible' : 'none');
+      for (const l of [...layersOf(sid), ...layersOf(sid + GLOW)])
+        map.setLayoutProperty(l.id, 'visibility', v ? 'visible' : 'none');
     },
-    /** Cameras stay on top of everything else. */
+    /** Cameras stay on top of everything else, and no dot covers a number. */
     order() {
-      for (const l of map.getStyle().layers)
-        if (/^[LV]-.*-(p|c|n)$/.test(l.id) && LAYERS[l.source.slice(2)]?.group === 'cams') map.moveLayer(l.id);
+      const all = map.getStyle().layers.filter(l => /^[LV]-/.test(l.id)),
+        rank = l => (LAYERS[l.source.slice(2)]?.group === 'cams' && /-(p|c|n)$/.test(l.id)) + 2 * l.id.endsWith('-n'),
+        want = [...all].sort((a, b) => rank(a) - rank(b));
+      if (want.every((l, i) => l === all[i])) return;
+      const above = map.getLayer('pin') ? 'pin' : undefined; // the ring around what is selected
+      for (const l of want) if (rank(l)) map.moveLayer(l.id, above);
     },
     /** A one-off drawing, such as a pin or a track: source and layer share the id. */
     single(id, features, layer, before) {

@@ -2,10 +2,12 @@ import { h, set, panel, btn, toast, modal, menu, pickFile, plural, ago, debounce
 import { idb } from '../core/store.js';
 import * as G from './model.js';
 import { M, bus, KINDS, kindName, guess } from './model.js';
-import { RECIPES } from './lookups.js';
+import { RECIPES, pagesLeft } from './lookups.js';
 import { recipe, jobs } from './jobs.js';
 import { learnPlaces, valid, SAMPLE } from './kinds.js';
 import { saveMenu, openFile } from './files.js';
+import { copyBox } from './copies.js';
+import { showBin } from './bin.js';
 // The left side of the graph: adding things, step-by-step lookups, and the saved investigations.
 const MOST = 5000; // items added in one go
 /** "3 websites, 2 addresses" for a list of kinds. */
@@ -102,12 +104,24 @@ function stepPanel() {
     'Step by step',
     RECIPES.map(r => {
       const i = h('input', { placeholder: r.ask, 'aria-label': r.ask, autocomplete: 'off' }),
-        no = h('p', { class: 'fine bad', role: 'alert' });
+        no = h('p', { class: 'fine bad', role: 'alert' }),
+        // the picture of a page is made for a few sites a day only
+        few = r.steps.flat().includes('loads') && h('p', { class: 'fine' }),
+        count = () => {
+          const p = pagesLeft();
+          few.textContent = !p
+            ? 'What the page loads and links to can be read for 5 sites a day.'
+            : p.left
+              ? `What the page loads and links to can be read for ${plural(p.left, 'more site')} today (${p.of} a day).`
+              : `What the page loads and links to will be missing: the ${p.of} sites of today are used up. The rest still works.`;
+        };
+      if (few) count();
       return h(
         'details',
-        { class: 'grp', 'data-recipe': r.id },
+        { class: 'grp', 'data-recipe': r.id, ontoggle: few && count },
         h('summary', r.name),
         h('p', { class: 'fine' }, r.about),
+        few,
         h(
           'form',
           {
@@ -119,7 +133,7 @@ function stepPanel() {
               const t = i.value.trim();
               if (!t) return i.focus();
               if (jobs.some(j => j.c === M.c && j.name.startsWith(r.name))) {
-                no.textContent = 'This is still running for another name. Wait for it, or stop it under “Results log”.';
+                no.textContent = 'This is still running for another name. Wait for it, or stop it in the bar over the graph.';
                 return;
               }
               i.value = '';
@@ -127,7 +141,7 @@ function stepPanel() {
               // on a phone the graph is further up the page, where nobody would see it grow
               if (compact() && jobs.some(j => j.c === M.c)) {
                 i.blur();
-                document.querySelector('.desk.graph canvas')?.scrollIntoView({ block: 'center' });
+                document.querySelector('.desk.graph .gwrap')?.scrollIntoView({ block: 'start' });
               }
               const x = await going;
               if (x?.error) {
@@ -152,7 +166,7 @@ async function askDelete(c, done) {
       'Delete this investigation?',
       h(
         'p',
-        `“${c.name || c.id}” with ${plural(c.nodes.length, 'item')}${n ? ` and ${plural(n, 'evidence file')}` : ''} will be removed from this browser. This cannot be undone. Save a copy first if you may need it again.`,
+        `“${c.name || c.id}” with ${plural(c.nodes.length, 'item')}${n ? ` and ${plural(n, 'evidence file')}` : ''} will be taken off the list. You can put it back from the bin for 30 days. After that it is gone for good.`,
       ),
       h(
         'div',
@@ -162,6 +176,13 @@ async function askDelete(c, done) {
           async () => {
             try {
               await G.dropCase(c.id);
+              toast(`Deleted “${c.name || c.id}”.`, undefined, {
+                t: 'Undo',
+                run: async () => {
+                  await G.undropCase(c.id);
+                  await G.open(c.id);
+                },
+              });
             } catch (e) {
               toast(`It could not be deleted. ${e.message}`, 'bad');
             }
@@ -266,9 +287,12 @@ function casePanel(V) {
           'sm',
           { 'aria-haspopup': 'menu' },
         ),
+        btn('Bin', showBin, 'sm', { title: 'Deleted items and investigations, for 30 days' }),
       ),
       find,
       box,
+      h('h3', 'All investigations in one file'),
+      copyBox({ small: true }),
     ),
     { id: 'gcases' },
   );

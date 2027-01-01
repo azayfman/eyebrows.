@@ -1,6 +1,6 @@
 import { num, day, plural, regionName, usd } from '../core/dom.js';
 import { Q, plain, mentions } from './ask.js';
-import { siteOf } from './kinds.js';
+import { siteOf, bare } from './kinds.js';
 import { may, PICK, sameOrg, core } from './companies.js';
 // Company registers, and records of courts and offices, that let a page read them.
 const caps = s =>
@@ -115,7 +115,7 @@ const EUROPE = [
           place: x.sidlo?.textovaAdresa,
           since: x.datumVzniku,
           closed: x.datumZaniku,
-          url: 'https://ares.gov.cz/ekonomicke-subjekty?ico=' + (x.ico || ''),
+          url: 'https://ares.gov.cz/ekonomicke-subjekty' + (x.ico ? '?ico=' + x.ico : ''),
         })),
       };
     },
@@ -402,7 +402,12 @@ const FAR = [
           ),
         )
       ).map(x => ({
-        name: x.razon_social,
+        // "BANCOLOMBIA S.A, ADEMÁS PODRÁ GIRAR BAJO LA DENOMINACIÓN …": other names it may trade under stand in the same field
+        name: x.razon_social?.replace(
+          /[\s,.;]+(?:(?:adem[aá]s|tambi[eé]n|igualmente|y|la cual|quien)\s+)?(?:podr[aá]|pudiendo)\s.*$/i,
+          '',
+        ),
+        facts: { 'Name in full': /\s(?:podr[aá]|pudiendo)\s/i.test(x.razon_social || '') ? x.razon_social : '' },
         no: x.nit,
         place: x.camara_comercio && caps(x.camara_comercio),
         since: x.fecha_matricula?.replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3'),
@@ -431,61 +436,85 @@ export const REGISTERS = { registers: names(EUROPE), states: names(STATES), over
 const called = (x, land) => `${x.name.replace(/\s+/g, ' ').trim()} (${land}${x.no ? ' ' + x.no : ''})`;
 /** Looks a company up by its exact name, legal form aside, in several registers at once. */
 const search = l => async (n, t) => {
-  const items = [],
-    notes = [];
-  let answers = 0;
+  // once the company has a number, only the register that gave it knows more, and it knows which one is meant
+  const [, home, no] = /^([A-Z]{2}(?:-[A-Z]{2})?) (\S.*)$/.exec(n.facts?.['Company number'] || '') || [],
+    here = l.filter(r => !home || r[1] === home);
+  if (!here.length)
+    return {
+      note: `Its company number, ${home} ${no}, is from ${place(home) || home}. Registers of other places were not asked.`,
+    };
+  const got = here.map(() => null), // { items, note, facts, at } of each register, in the order of the list
+    all = () => {
+      const g = got.filter(Boolean),
+        items = g.flatMap(x => x.items);
+      return {
+        items,
+        facts: g.find(x => x.facts)?.facts,
+        at: g.find(x => x.at)?.at,
+        note: `${g.map(x => x.note).join(' ')} ${items.some(i => i.rel === 'may be') ? PICK : ''}`.trim(),
+      };
+    };
+  async function one([src, cc, find]) {
+    const r = await t.each(
+      src,
+      // one slow register must not hold up the others
+      () => find(core(n.label), (url, o) => t.ask(src, url, { timeout: 9000, ...o })),
+    );
+    if (!r) return null;
+    const land = place(cc),
+      mine = home && r.rows.find(x => x.name && String(x.no) === no),
+      fits = r.rows.filter(x => x.name && same(x.name, n.label)),
+      open = fits.filter(x => !x.closed),
+      hit = mine || (open.length === 1 ? open[0] : fits.length === 1 ? fits[0] : null),
+      about = x => ({
+        'Company number': x.no ? `${cc} ${x.no}` : '',
+        Address: x.place,
+        Registered: x.since,
+        Closed: x.closed === 'yes' ? 'Yes' : x.closed,
+        ...x.facts,
+      });
+    if (!hit)
+      return {
+        items: [...open, ...fits.filter(x => x.closed)]
+          .slice(0, 4)
+          .map(x => may('org', called(x, land), about(x), x.url, { by: src, at: x.at, noNumber: !x.no })),
+        note: fits.length
+          ? `${land}: ${fits.length} companies have this name.`
+          : `${land}: none with exactly this name${r.total ? `, ${num(r.total)} similar` : ''}.`,
+      };
+    // a company of the same name in another country may be a different one, so it stands on its own
+    const label = called(hit, land),
+      on = mine ? undefined : { kind: 'org', label },
+      items = mine ? [] : [may('org', label, about(hit), hit.url, { by: src, at: hit.at, noNumber: !hit.no })];
+    const people = [...(hit.people || []), ...((hit.more && (await t.soft(src + ', people', hit.more()))) || [])];
+    for (const p of people.slice(0, 15))
+      items.push({
+        kind: p.kind || 'person',
+        label: p.label,
+        rel: p.rel || `has officer (${(p.role || 'role not given').toLowerCase()})`,
+        c: 3,
+        on,
+        by: src,
+        facts: p.facts,
+      });
+    const w = hit.web && siteOf(hit.web);
+    if (w) items.push({ kind: w[0], label: w[1], rel: 'website', c: 3, on, by: src });
+    return {
+      items,
+      facts: mine && { 'Name in the register': hit.name, ...about(hit) },
+      at: mine && hit.at,
+      note: `${land}: ${mine ? 'read by its number' : 'found'}${people.length > 15 ? `, with 15 of ${people.length} officers` : ''}.`,
+    };
+  }
+  let left = here.length;
   await Promise.all(
-    l.map(async ([src, cc, find]) => {
-      const r = await t.soft(
-        src,
-        // one slow register must not hold up the others
-        find(core(n.label), (url, o) => t.ask(src, url, { timeout: 9000, ...o })),
-      );
-      if (!r) return;
-      answers++;
-      const land = place(cc),
-        fits = r.rows.filter(x => x.name && same(x.name, n.label)),
-        open = fits.filter(x => !x.closed),
-        hit = open.length === 1 ? open[0] : fits.length === 1 ? fits[0] : null,
-        about = x => ({
-          'Company number': x.no ? `${cc} ${x.no}` : '',
-          Address: x.place,
-          Registered: x.since,
-          Closed: x.closed === 'yes' ? 'Yes' : x.closed,
-          ...x.facts,
-        });
-      if (!hit) {
-        for (const x of [...open, ...fits.filter(x => x.closed)].slice(0, 4))
-          items.push(may('org', called(x, land), about(x), x.url, { by: src, at: x.at }));
-        notes.push(
-          fits.length
-            ? `${land}: ${fits.length} companies have this name.`
-            : `${land}: none with exactly this name${r.total ? `, ${num(r.total)} similar` : ''}.`,
-        );
-        return;
-      }
-      // a company of the same name in another country may be a different one, so it stands on its own
-      const label = called(hit, land),
-        on = { kind: 'org', label };
-      items.push(may('org', label, about(hit), hit.url, { by: src, at: hit.at }));
-      const people = [...(hit.people || []), ...((hit.more && (await t.soft(src + ', people', hit.more()))) || [])];
-      for (const p of people.slice(0, 15))
-        items.push({
-          kind: p.kind || 'person',
-          label: p.label,
-          rel: p.rel || `has officer (${(p.role || 'role not given').toLowerCase()})`,
-          c: 3,
-          on,
-          by: src,
-          facts: p.facts,
-        });
-      const w = hit.web && siteOf(hit.web);
-      if (w) items.push({ kind: w[0], label: w[1], rel: 'website', c: 3, on, by: src });
-      notes.push(`${land}: found${people.length > 15 ? `, with 15 of ${people.length} officers` : ''}.`);
+    here.map(async (r, k) => {
+      got[k] = await one(r);
+      if (--left && got[k]) t.part(all());
     }),
   );
-  if (!answers) throw Object.assign(new Error('None of the company registers answered.'), { failed: t.failed });
-  return { items, note: `${notes.sort().join(' ')} ${items.some(i => i.rel === 'may be') ? PICK : ''}`.trim() };
+  if (!got.some(Boolean)) throw Object.assign(new Error('None of the company registers answered.'), { failed: t.failed });
+  return all();
 };
 export const registers = search(EUROPE),
   states = search(STATES),
@@ -494,15 +523,41 @@ export const registers = search(EUROPE),
 /* ---- records of courts and offices ---- */
 const recallDay = s => day(String(s).replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3')),
   us = d => (/^\d\d\/\d\d\/\d{4}$/.test(d || '') ? `${d.slice(6)}-${d.slice(0, 2)}-${d.slice(3, 5)}` : '');
+/** A bank's name without what most banks add to theirs: "JPMorgan Chase Bank, National Association" -> "jpmorgan chase". */
+const bankName = s => {
+  const w = bare(s);
+  return (
+    w
+      .replace(/\b(national association|n a|na|federal savings bank|savings bank|fsb|ssb|bank|trust|usa)\b/g, '')
+      .replace(/\s+/g, ' ')
+      .trim() || w
+  );
+};
 async function banks(n, t) {
-  const r = await t.ask(
+  const name = core(n.label).replace(/["\\]/g, ''),
+    r = await t.ask(
       'FDIC',
-      `https://banks.data.fdic.gov/api/institutions?limit=50&fields=NAME,CITY,STNAME,CERT,ACTIVE,ASSET,WEBADDR,ESTYMD,NAMEHCR,ENDEFYMD&search=${Q(`NAME:"${core(n.label).replace(/["\\]/g, '')}"`)}`,
+      // a single word in quotation marks is taken for a likeness there: "HSBC" finds Henderson State Bank
+      `https://api.fdic.gov/banks/institutions?limit=100&sort_by=ASSET&sort_order=DESC&fields=NAME,CITY,STNAME,CERT,ACTIVE,ASSET,WEBADDR,ESTYMD,NAMEHCR,ENDEFYMD&search=${Q(`NAME:${/\s/.test(name) ? `"${name}"` : name}`)}`,
     ),
-    l = r.data.map(x => x.data).filter(x => sameOrg(x.NAME, n.label));
-  l.sort((a, b) => b.ACTIVE - a.ACTIVE || (b.ASSET || 0) - (a.ASSET || 0));
+    me = bankName(n.label),
+    has = mentions(name.toLowerCase()),
+    // 3: the same name; 2: it goes on, as in "Barclays Bank Delaware", or it belongs to a group of this name; 1: holds the words
+    near = x =>
+      sameOrg(x.NAME, n.label) || bankName(x.NAME) === me
+        ? 3
+        : bankName(x.NAME).startsWith(me + ' ') || (x.NAMEHCR && sameOrg(x.NAMEHCR, n.label))
+          ? 2
+          : has(x.NAME)
+            ? 1
+            : 0,
+    all = r.data.map(x => ({ ...x.data, fits: near(x.data) })),
+    l = all.filter(x => x.fits > 1).sort((a, b) => b.ACTIVE - a.ACTIVE || b.fits - a.fits || (b.ASSET || 0) - (a.ASSET || 0)),
+    open = l.filter(x => x.ACTIVE).length,
+    shown = open ? Math.min(open, 4) : 2, // closed ones only when there is no other
+    words = all.filter(x => x.fits === 1).length;
   return {
-    items: l.slice(0, 4).map(x =>
+    items: l.slice(0, shown).map(x =>
       may(
         'org',
         `${x.NAME} (US bank ${x.CERT})`,
@@ -516,12 +571,19 @@ async function banks(n, t) {
           Website: x.WEBADDR,
         },
         'https://banks.data.fdic.gov/bankfind-suite/bankfind/details/' + x.CERT,
-        { by: 'FDIC' },
+        { by: 'FDIC', ...(x.fits === 3 ? {} : { rel: 'may own' }) },
       ),
     ),
-    note: l.length
-      ? `${plural(l.length, 'insured US bank')} of this name${l.length > 4 ? ', 4 shown' : ''}.`
-      : 'No insured US bank of this name.',
+    note: [
+      l.length
+        ? `${open ? plural(open, 'insured US bank') : 'No insured US bank that is still open'} of this name or group${open > shown ? `, the ${shown} largest shown` : ''}${l.length > open ? `; ${num(l.length - open)} ${open ? 'more ' : ''}closed or merged${open ? '' : ', the largest shown'}` : ''}.`
+        : 'No insured US bank of this name.',
+      words
+        ? `${words >= 99 ? 'At least ' : ''}${plural(words, 'other bank has', 'other banks have')} these words in the name.`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 }
 async function recalls(n, t) {
@@ -621,21 +683,28 @@ async function rulings(n, t) {
 }
 /** What US offices and UK courts have on a company. Each source stands for itself. */
 export async function records(n, t) {
-  const l = await Promise.all(
-    [
+  const offices = [
       ['FDIC', banks],
       ['openFDA', recalls],
       ['EPA ECHO', pollution],
       ['Find Case Law (UK)', rulings],
-    ].map(([src, f]) => t.soft(src, f(n, t))),
+    ],
+    got = offices.map(() => null),
+    all = () => ({
+      facts: Object.assign({}, ...got.map(x => x?.facts)),
+      items: got.flatMap(x => x?.items || []),
+      note: got
+        .map(x => x?.note)
+        .filter(Boolean)
+        .join(' '),
+    });
+  let left = offices.length;
+  await Promise.all(
+    offices.map(async ([src, f], k) => {
+      got[k] = await t.each(src, () => f(n, t));
+      if (--left && got[k]) t.part(all());
+    }),
   );
-  if (l.every(x => !x)) throw Object.assign(new Error('None of the offices answered.'), { failed: t.failed });
-  return {
-    facts: Object.assign({}, ...l.map(x => x?.facts)),
-    items: l.flatMap(x => x?.items || []),
-    note: l
-      .map(x => x?.note)
-      .filter(Boolean)
-      .join(' '),
-  };
+  if (!got.some(Boolean)) throw Object.assign(new Error('None of the offices answered.'), { failed: t.failed });
+  return all();
 }

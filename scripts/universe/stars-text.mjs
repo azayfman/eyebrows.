@@ -14,7 +14,13 @@ export const NOTES = [
     30438,
     'Canopus',
     { r: 73, m: 9.8, t: 7400, rank: 88 },
-    'The second brightest star in our sky, a giant that gives 15,000 times the light of the Sun. Spacecraft use it to find their bearings.',
+    'The second brightest star in our sky, a giant that gives more than 14,000 times the light of the Sun. Spacecraft use it to find their bearings.',
+  ],
+  [
+    44368,
+    'GP Velorum',
+    { also: ['HD 77581', 'Star of Vela X-1'], r: 30, m: 26, t: 25000, rank: 40, n: 2 },
+    'A blue supergiant with a neutron star, Vela X-1, that circles it every nine days inside of its wind. The two are so heavy and fast that they push a bow wave through the gas between the stars.',
   ],
   [
     71683,
@@ -308,7 +314,7 @@ export const NOTES = [
   [
     107259,
     'Mu Cephei',
-    { r: 972, m: 15, t: 3551, age: 0.01, d: 940, rank: 80 },
+    { also: ['Garnet Star', "Herschel's Garnet Star"], r: 972, m: 15, t: 3551, age: 0.01, d: 940, rank: 80 },
     'Herschel’s Garnet Star, one of the reddest that the eye can see, and one of the widest: in the place of the Sun it would reach almost to Jupiter.',
   ],
   [
@@ -344,7 +350,7 @@ export const NOTES = [
   [
     78322,
     'T Coronae Borealis',
-    { r: 75, m: 1.1, t: 3550, d: 887, rank: 80, n: 2 },
+    { also: ['Blaze Star', 'T CrB'], r: 75, m: 1.1, t: 3550, d: 887, rank: 80, n: 2 },
     'A red giant that feeds a white dwarf. About every 80 years the gas ignites and a “new star” appears for a few days, last in 1946. The next time is due.',
   ],
   [
@@ -446,7 +452,7 @@ export const NOTES = [
   [
     76976,
     'HD 140283',
-    { also: ['Methuselah'], r: 2.04, m: 0.81, t: 5787, age: 12, rank: 88 },
+    { also: ['Methuselah star', 'Methuselah'], r: 2.04, m: 0.81, t: 5787, age: 12, rank: 88 },
     'The Methuselah star, one of the oldest known: about 12 billion years, born soon after the first stars of all.',
   ],
   [
@@ -556,13 +562,14 @@ export const NOTES = [
   [
     39953,
     'Gamma Velorum',
-    { also: ['Regor', 'Gamma² Velorum'], r: 6, m: 9, t: 57000, age: 0.0055, rank: 76, n: 4 },
+    // the pair: North and others 2007, De Marco and others 2000
+    { also: ['Regor', 'Gamma² Velorum'], r: 3.4, m: 8.3, t: 57000, age: 0.0055, rank: 76, n: 4 },
     'The closest Wolf-Rayet star: it has blown off its whole outer layer and shows its hot core. It circles a hot blue giant once in 79 days.',
   ],
   [
     39429,
     'Naos',
-    { r: 19, m: 40, t: 40000, age: 0.003, rank: 72 },
+    { also: ['Zeta Puppis'], r: 13.7, m: 25, t: 40000, age: 0.003, rank: 72 }, // Howarth and van Leeuwen 2019
     'One of the hottest stars that the eye can see: about 40,000 degrees and several 100,000 times the light of the Sun.',
   ],
   [
@@ -572,9 +579,21 @@ export const NOTES = [
     'A Wolf-Rayet star that has thrown off a glowing nebula of hot clumps. The Webb telescope photographed it.',
   ],
   [
+    95498,
+    '4 Vulpeculae',
+    { also: ['Coathanger', "Brocchi's Cluster", "Al-Sufi's Cluster", 'Collinder 399'], rank: 46 },
+    'One of the ten stars of the Coathanger, which binoculars show upside down in the little constellation of the Fox. They only seem to belong together: each stands at its own distance, from about 200 to more than 1,000 light years.',
+  ],
+  [
+    99546,
+    'WR 136',
+    { also: ['HD 192163'], r: 5.1, m: 21, t: 70800, age: 0.0047, rank: 58 },
+    'The star that made the Crescent Nebula: its fast wind runs into the gas that it shed earlier. It has blown off its outer layers and will probably end as a supernova.',
+  ],
+  [
     100287,
     'WR 140',
-    { r: 12, m: 20, t: 70000, d: 1640, rank: 68, n: 2 },
+    { r: 5, m: 10.3, t: 70000, d: 1518, rank: 68, n: 2 }, // Thomas and others 2021; light: Williams and others 2009
     'Two giant stars whose winds meet every eight years and make a new shell of dust. Webb saw 17 of these shells, one in the other, like tree rings.',
   ],
   [
@@ -702,9 +721,99 @@ export const NOTES = [
 ];
 
 /**
+ * Stars whose measured distance would put them outside of what they belong to: Hipparcos number, parsecs of the thing they are in. A star that
+ * far away cannot be measured to within the width of its nebula, so it stands where the nebula stands.
+ */
+export const PLACED = {
+  // the Pleiades, 135.9 parsecs in stars-clusters.mjs: Alcyone, Atlas, Electra, Maia, Merope, Taygeta, Pleione, Celaeno, Sterope
+  ...Object.fromEntries([17702, 17847, 17499, 17573, 17608, 17531, 17851, 17489, 17579].map(hip => [hip, 135.9])),
+  26220: 395, // the Trapezium (Theta¹ Orionis A, C, D) and Theta² Orionis in the Orion Nebula
+  26221: 395,
+  26224: 395,
+  26235: 395,
+  31978: 720, // 15 Monocerotis in the Christmas Tree Cluster above the Cone Nebula
+  18614: 440, // Menkib, which lights up the California Nebula
+  24575: 400, // AE Aurigae in the Flaming Star Nebula
+  26207: 400, // Meissa in the middle of the Lambda Orionis Ring
+  26549: 400, // Sigma Orionis, whose light draws the Horsehead
+};
+
+/**
  * Stars that are not in Hipparcos. gaia: number in Gaia's third catalogue where it is known. ra, dec: degrees; d: parsecs; v: brightness in our sky.
  */
 export const EXTRA = [
+  // Steeghs and Casares 2002; distance: Arnason and others 2021
+  {
+    name: 'Scorpius X-1',
+    also: ['Sco X-1', 'V818 Scorpii'],
+    ra: 244.97946,
+    dec: -15.64028,
+    d: 2130,
+    v: 12.2,
+    t: 3900,
+    r: 1.25,
+    m: 0.4,
+    kind: 'dwarf',
+    rank: 52,
+    stars: 2,
+    text: 'Seen from the Earth nothing beyond the Sun shines brighter in X-rays; it was the first such source ever found, in 1962. A neutron star tears gas off this small star, and the gas becomes millions of degrees hot as it falls.',
+  },
+  {
+    name: 'HD 238107',
+    also: ['M40', 'Messier 40', 'Winnecke 4'],
+    gaia: '1575047353068482688',
+    ra: 185.5518,
+    dec: 58.0829,
+    d: 308.6,
+    v: 9.65,
+    t: 5290,
+    sp: 'K0III',
+    rank: 48,
+    text: 'The brighter star of Messier 40. In 1764 Charles Messier looked for a nebula here and found only two stars side by side. They do not belong together: the other one, HD 238108, stands at less than half the distance.',
+  },
+  {
+    name: 'Messier 73',
+    also: ['M73', 'NGC 6994'],
+    gaia: '6888761925104124544',
+    ra: 314.73658,
+    dec: -12.64182,
+    d: 686,
+    v: 10.3,
+    t: 4820,
+    rank: 48,
+    text: 'The brightest of the four stars of Messier 73. They look like a small group, but only chance has put them side by side: they stand between a thousand and more than two thousand light years away and move in different directions.',
+  },
+  {
+    name: 'HL Tauri',
+    also: ['HL Tau'],
+    ra: 67.91015,
+    dec: 18.23268,
+    d: 140,
+    v: 15.1,
+    t: 4000,
+    m: 2.1,
+    age: 0.001,
+    sp: 'K5',
+    rank: 66,
+    text: 'A star younger than a million years, still wrapped in a disc of dust. In 2014 the ALMA telescopes in Chile saw dark rings in that disc: tracks where planets seem to be forming right now.',
+  },
+  // El-Badry and others 2022, arXiv 2203.06348
+  {
+    name: 'V723 Monocerotis',
+    also: ['The Unicorn', 'Unicorn', 'V723 Mon'],
+    gaia: '3104145904761393408',
+    ra: 97.2694,
+    dec: -5.57228,
+    d: 460,
+    v: 8.3,
+    t: 3800,
+    r: 22.5,
+    m: 0.4,
+    sp: 'K0III',
+    rank: 60,
+    stars: 2,
+    text: 'In 2021 a small, dark black hole seemed to circle this red giant. It was nicknamed the Unicorn, because it was so rare and stands in the constellation of that name. A closer look in 2022 found no black hole: the partner is a star that has taken over most of the giant’s gas.',
+  },
   {
     name: 'UY Scuti',
     gaia: '4152993273702130432',
@@ -768,10 +877,10 @@ export const EXTRA = [
     gaia: '5350358584482202880',
     ra: 161.26477,
     dec: -59.68443,
-    d: 2300,
+    d: 2350, // as the Homunculus and the Carina Nebula around it
     v: 4.3,
-    t: 9400,
-    r: 240,
+    t: 9210, // size and temperature where its thick wind becomes clear: Hillier and others 2001
+    r: 881,
     m: 100,
     age: 0.003,
     sp: 'LBV',
@@ -1007,18 +1116,18 @@ export const EXTRA = [
     dec: -26.17417,
     d: 2600,
     v: 14.1,
-    t: 210000,
+    t: 200000, // Sander and others 2019
     r: 0.52,
-    m: 16.7,
+    m: 16.1,
     sp: 'WO2',
     rank: 78,
-    text: 'The hottest star known: about 210,000 degrees. It has burnt everything but its core and has only some thousand years left.',
+    text: 'The hottest star known: about 200,000 degrees. It has burnt everything but its core and has only some thousand years left.',
   },
   {
     name: 'Pistol Star',
     ra: 266.56333,
     dec: -28.83447,
-    d: 8000,
+    d: 8150, // as the Quintuplet Cluster, to which it belongs
     v: 22,
     t: 11800,
     r: 306,
@@ -1065,7 +1174,7 @@ export const EXTRA = [
     gaia: '5350363910256783488',
     ra: 160.98863,
     dec: -59.54783,
-    d: 2400,
+    d: 2360, // as its cluster, Trumpler 14
     v: 7.3,
     t: 45000,
     r: 20,
@@ -1281,8 +1390,8 @@ export const PAIRS = [
     at: [0.9, 0.7, 0.2],
     v: 1.9,
     t: 35000,
-    r: 17,
-    m: 28.5,
+    r: 13.5,
+    m: 26.4,
     age: 0.0055,
     sp: 'O7.5III',
     rank: 44,

@@ -1,6 +1,7 @@
 // Shared by every test file: a small web server, a browser with all outside sites switched off, and a list of checks.
 import http from 'node:http';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +37,11 @@ const setClock = by => {
 const realNow = Date.now(),
   ahead = (+process.env.DAYS_AHEAD || 0) * 864e5;
 if (ahead) setClock(ahead);
+/**
+ * GitHub's machines have no graphics card and run several browsers at once, so what takes a second elsewhere can take many there.
+ * Times that a test allows, for something to happen or for how long it takes, are multiplied by this.
+ */
+export const SLOW = process.env.CI ? 4 : 1;
 /** Collects results. Call done() last: it prints the failures and a total, and sets the exit code. */
 export function checks(name) {
   let n = 0,
@@ -100,15 +106,49 @@ export async function browser({ maps = false } = {}) {
     firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.forbid-software': false },
   });
 }
+/* Short messages leave the screen after a few seconds, and a slow machine may not look in time. So the page keeps what they said. */
+const noteToasts = () => {
+  window.TOLD = [];
+  new MutationObserver(l => {
+    for (const m of l) if (m.target.id === 'toasts') for (const n of m.addedNodes) window.TOLD.push(n.textContent);
+  }).observe(document, { childList: true, subtree: true });
+};
+/** All short messages since the page was opened, the newest last. */
+export const told = p => p.evaluate(() => window.TOLD.join('\n'));
+/** A test window of Safari's engine forgets the store of files with every reload. Only one with a folder of its own keeps it, as an iPhone does. */
+async function keeper(br, opts) {
+  if (process.env.BROWSER !== 'webkit') return br.newContext(opts);
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'highbrow-')),
+    ctx = await createRequire(import.meta.url)('playwright').webkit.launchPersistentContext(dir, opts),
+    close = br.close.bind(br);
+  br.close = async () => {
+    await ctx.close();
+    await fs.rm(dir, { recursive: true, force: true });
+    await close();
+  };
+  return ctx;
+}
 /**
  * A browser window with every outside site switched off. answers: { 'part of an address': body or (url, request) => body }
  * stands in for a source; a body can be an object (sent as JSON), a string, or { status, body, contentType, headers }.
  * clock: the moment (a date) at which its pages begin, for what depends on the age of a file in the repository.
+ * first: this is somebody's very first visit, who is welcomed; all others have been here before.
+ * kept: the test looks at what stays on the device after a reload.
  */
-export async function context(br, { answers = {}, clock, ...opts } = {}) {
-  const ctx = await br.newContext({ viewport: { width: 1360, height: 820 }, ...opts }),
+export async function context(br, { answers = {}, clock, first = false, kept, ...opts } = {}) {
+  const ctx = await (kept ? keeper : (b, o) => b.newContext(o))(br, { viewport: { width: 1360, height: 820 }, ...opts }),
     by = clock ? +new Date(clock) - realNow : ahead;
   if (by) await ctx.addInitScript(setClock, by);
+  if (!first)
+    await ctx.addInitScript(() => {
+      try {
+        localStorage['hb.met'] ??= '1';
+      } catch {
+        // a frame without a place of its own to store things
+      }
+    });
+  await ctx.addInitScript(noteToasts);
+  ctx.setDefaultTimeout(30e3 * (SLOW > 1 ? 3 : 1));
   await ctx.route(
     u => u.hostname !== 'localhost',
     async r => {
@@ -130,9 +170,13 @@ export async function context(br, { answers = {}, clock, ...opts } = {}) {
   );
   return ctx;
 }
-/** Runs jobs side by side: all at once on a computer with room, fewer on GitHub's small machines, which draw maps slowly. */
+/**
+ * Runs jobs side by side: all at once on a computer with room, fewer on GitHub's small machines, which draw maps slowly.
+ * JOBS=1/3 runs only every third of them: tests/run.mjs deals the longest files out in pieces.
+ */
 export async function together(jobs, failed, most = jobs.length) {
-  const queue = [...jobs];
+  const [piece, of] = (process.env.JOBS || '1/1').split('/').map(Number),
+    queue = jobs.filter((_, i) => i % of === piece - 1);
   await Promise.all(
     Array.from({ length: !process.env.CI ? most : process.env.BROWSER === 'firefox' ? 1 : 3 }, async () => {
       while (queue.length) await queue.shift()().catch(failed);

@@ -247,7 +247,7 @@ export default {
   name: 'Star clusters',
   async make(U) {
     const { THREE } = U,
-      data = await U.load('core/stars-clusters.json.gz', 'json'),
+      data = await U.load('core/stars-clusters.json.gz?v=2', 'json'),
       stars = await new Promise(done => {
         const look = () => U.layers.get('stars')?.star && done(U.layers.get('stars'));
         look();

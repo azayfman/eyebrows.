@@ -1,6 +1,7 @@
 // The panel "In this area": what the layers that are on hold inside the part of the map on screen.
-import { h, set, btn, num, debounce, plural } from '../core/dom.js';
+import { h, set, btn, num, debounce, plural, compact } from '../core/dom.js';
 import { km } from '../core/geo.js';
+import { dist } from '../core/units.js';
 import { LAYERS } from './layers.js';
 import { countNames } from './names.js';
 
@@ -11,16 +12,37 @@ export function areaPanel(S, shown, pick) {
     open = new Set(); // lists the reader asked to see in full
   let near = [],
     listing = 0; // how many of the nearest are shown, 0 for the overview
-  /** Whether a position is in view. Works across the date line, and keeps the far side of the globe out. */
-  function inView() {
+  /**
+   * Whether a position can be seen: on the screen, not under a panel, not behind the globe. A first test by the box around the view
+   * keeps most away. many: how many will be asked for. From a lot of them on, positions that lie next to each other share an answer.
+   */
+  function inView(many = 0) {
     const b = map.getBounds(),
-      c = map.getCenter(),
       [w, e, s, n] = [b.getWest(), b.getEast(), b.getSouth(), b.getNorth()],
-      far = map.getZoom() < 4;
+      frame = map.getContainer(),
+      [W, H] = [frame.clientWidth, frame.clientHeight],
+      lids = compact() ? [] : S.panels(), // on a phone this very list covers the map, and closing it shows all of it
+      round = map.getZoom() < 7,
+      exact = (la, lo) => {
+        const p = map.project([lo, la]);
+        if (!(p.x >= 0 && p.y >= 0 && p.x <= W && p.y <= H)) return false;
+        if (lids.some(r => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom)) return false;
+        if (!round) return true;
+        // on the far side of the globe the same spot of the screen shows another place
+        const back = map.unproject(p);
+        return km(la, lo, back.lat, back.lng) < 300;
+      },
+      cell = many > 2e4 ? Math.max((e - w) / 600, 1e-6) : 0,
+      known = new Map();
     return (la, lo) => {
       if (la < s || la > n) return false;
       const x = w + ((((lo - w) % 360) + 360) % 360);
-      return (e - w >= 360 || x <= e) && (!far || km(la, lo, c.lat, c.lng) < 8800);
+      if (e - w < 360 && x > e) return false;
+      if (!cell) return exact(la, x);
+      const [i, j] = [Math.floor((x - w) / cell), Math.floor((la - s) / cell)],
+        key = i * 1e6 + j;
+      if (!known.has(key)) known.set(key, exact(Math.min(n, s + (j + 0.5) * cell), w + (i + 0.5) * cell));
+      return known.get(key);
     };
   }
   /* The box around each area of a layer, worked out once. */
@@ -51,6 +73,15 @@ export function areaPanel(S, shown, pick) {
       ([w, s, e, n]) => inside((s + n) / 2, (w + e) / 2) || (c.lng >= w && c.lng <= e && c.lat >= s && c.lat <= n),
     ).length;
   }
+  /* The part of the map between the panels, as two corners. */
+  function free() {
+    const { clientWidth: W, clientHeight: H } = map.getContainer(),
+      c = compact() ? { top: 0, left: 0, right: 0, bottom: 0 } : S.covered();
+    return [
+      [c.left, c.top],
+      [Math.max(c.left + 1, W - c.right), Math.max(c.top + 1, H - c.bottom)],
+    ];
+  }
   /* Lines have no middle worth the name: the ones drawn on screen are counted. */
   function drawn(id) {
     const ls = map
@@ -58,7 +89,7 @@ export function areaPanel(S, shown, pick) {
         .layers.filter(l => /^[LV]-/.test(l.source || '') && l.source.slice(2) === id && l.id.endsWith('-hit'))
         .map(l => l.id),
       seen = new Set();
-    if (ls.length) for (const f of map.queryRenderedFeatures({ layers: ls })) seen.add(f.properties.i);
+    if (ls.length) for (const f of map.queryRenderedFeatures(free(), { layers: ls })) seen.add(f.properties.i);
     return seen.size;
   }
   const names = (title, all, times) => {
@@ -87,7 +118,7 @@ export function areaPanel(S, shown, pick) {
   };
   function now() {
     if (!el.isConnected) return;
-    const inside = inView(),
+    const inside = inView([...S.on].reduce((n, id) => n + (shown(id)?.type === 'points' ? shown(id).n : 0), 0)),
       out = [],
       wait = [],
       bad = [],
@@ -106,19 +137,21 @@ export function areaPanel(S, shown, pick) {
         const n = d.type === 'areas' ? areasIn(d, inside) : drawn(id);
         if (n) out.push([L, num(n)]);
       } else {
+        const here = [];
         let n = 0;
         for (let i = 0; i < d.n; i++)
           if (inside(d.lat[i], d.lon[i])) {
+            here.push(i);
             n += d.weight ? d.weight[i] : 1;
             if (!d.weight) near.push([id, d, i]);
           }
-        if (n) out.push([L, num(n)]);
+        if (n) out.push([L, d.here ? d.here(here) : num(n)]);
       }
     }
     if (listing) return nearest();
     // describing a hundred thousand items takes a while, so names come from a sample then
     const step = Math.max(1, Math.floor(near.length / 6000)),
-      some = near.filter((_, k) => k % step === 0).map(([, d, i]) => d.get(i)),
+      some = near.filter((_, k) => k % step === 0).map(([, d, i]) => (d.brief || d.get)(i)),
       made = countNames(some, x => x.made),
       run = countNames(some, x => x.run),
       kinds = countNames(some, x => x.kind);
@@ -178,11 +211,7 @@ export function areaPanel(S, shown, pick) {
               'button',
               { type: 'button', class: 'item', onclick: () => pick(o.id, o.d, o.i) },
               h('span', { class: 't' }, x.title),
-              h(
-                'span',
-                { class: 's' },
-                `${o.k < 1 ? (o.k * 1e3).toFixed(0) + ' m' : o.k < 100 ? o.k.toFixed(1) + ' km' : num(Math.round(o.k)) + ' km'} from the middle. ${x.sub || ''}`,
-              ),
+              h('span', { class: 's' }, `${dist(o.k)} from the middle. ${x.sub || ''}`),
             ),
           );
         }),

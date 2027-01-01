@@ -255,9 +255,19 @@ export function table(cols, rows, { onpick, max = 400, label } = {}) {
   return h('div', { class: 'wrap' }, h('table', { class: 'tbl', 'aria-label': label }, h('thead', h('tr', head)), body), more);
 }
 export const spinner = (t = 'Loading…') => h('p', { class: 'note' }, h('span', { class: 'spin' }), ' ', t);
-/** A short message. kind 'bad' stays longer and is announced at once, 'stay' waits to be pressed. It is shown above any open window. */
-export function toast(t, kind) {
-  const d = h('div', { class: kind || null, role: kind === 'bad' ? 'alert' : null }, t),
+/**
+ * A short message. kind 'bad' stays longer and is announced at once, 'stay' waits until it is closed, and is given back. It is shown
+ * above any open window. act: { t: word, run } puts a button into it, such as Undo, and gives time to reach it.
+ */
+export function toast(t, kind, act) {
+  const stay = kind === 'stay',
+    d = h(
+      'div',
+      { class: kind || null, role: kind === 'bad' ? 'alert' : null },
+      t,
+      act && [' ', btn(act.t, () => (drop(), act.run()), 'sm')],
+      stay && btn('×', () => drop(), 'ghost sm', { 'aria-label': 'Close' }),
+    ),
     box = $('#toasts');
   if (box.showPopover) {
     // going through the top layer again puts it above a dialog that opened later
@@ -269,8 +279,9 @@ export function toast(t, kind) {
     d.remove();
     if (!box.childElementCount && box.matches?.(':popover-open')) box.hidePopover();
   };
+  if (stay) return d; // a tap beside its button must not lose it
   d.addEventListener('click', drop);
-  if (kind !== 'stay') setTimeout(drop, Math.min(12000, (kind === 'bad' ? 6000 : 3000) + String(t).length * 40));
+  setTimeout(drop, act ? 12000 : Math.min(12000, (kind === 'bad' ? 6000 : 3000) + String(t).length * 40));
 }
 export async function copy(t) {
   try {

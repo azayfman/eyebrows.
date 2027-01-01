@@ -3,10 +3,11 @@ import * as E from '../../astro/ephem.js';
 import { SOL, length, place, say } from '../space.js';
 import { COMMON, LAMP, SPOT, dice } from '../glsl.js';
 import { ABOUT, ALBEDO, LUMPS } from '../look/about.js';
-import { LOOK, axesOf, lockedAxes } from '../look/bodies.js';
+import { LOOK, MOON_YEARS, axesOf, frameOf, lockedAxes, moonPath } from '../look/bodies.js';
 import { makeAurora, makeClouds } from '../look/clouds.js';
 import { laps, makeOrbits } from '../look/orbits.js';
 import { LAGRANGE, PLACES } from '../look/places.js';
+import { towns } from '../small/towns.js';
 import { RINGS, drawnRings, loadRings, makeRings } from '../look/rings.js';
 import { rockBody } from '../look/rock.js';
 import { makeSurface } from '../look/surface.js';
@@ -164,24 +165,18 @@ export default {
     moon('moon', 'earth', 1737.4, 27.321661, d => E.moonVec(d).map(v => v * AU), 84, { name: 'The Moon', colour: '#c9c6c0' });
     for (const m of E.MOONS)
       moon(m[0], m[1], m[2], m[4], d => E.satellite(m, d).map(v => v * AU), 40 + Math.min(26, Math.round(m[2] / 90)));
-    for (const [id, up, a, e, w, ma, inc, node, per, pw, pn, frame, epoch, r] of more.moons) {
+    for (const row of more.moons) {
+      const [id, up, , , , , inc, , per, dw, dn, , , r, off] = row;
       if (byId.has(id) || !byId.has(up)) continue;
-      // JPL's mean elements: an ellipse that turns slowly in its plane, and whose plane turns slowly as well
-      const f = frame && frameOf(frame === 1 ? axesOf(up, 0)[2] : E.toEcl(E.dir(...frame))),
-        dw = pw ? 360 / (pw * YEAR) : 0,
-        dn = pn ? (inc < 90 ? -360 : 360) / (pn * YEAR) : 0;
       moon(
         id,
         up,
         r || 1 + dice(id)() ** 2 * 1.6,
-        per,
-        d => {
-          const t = d - epoch,
-            v = E.orbitAt(a, e, inc, node + dn * t, w + dw * t, ma + (360 / per) * t);
-          return f ? [0, 1, 2].map(i => f[0][i] * v[0] + f[1][i] * v[1] + f[2][i] * v[2]) : v;
-        },
+        // once around against the stars
+        360 / (360 / per + dw + (inc < 90 ? dn : -dn)),
+        moonPath(row),
         r > 100 ? 48 : r > 30 ? 36 : r > 8 ? 26 : r ? 18 : 10,
-        { guess: !r },
+        { guess: !r, off },
       );
     }
     for (const x of more.big) {
@@ -197,29 +192,23 @@ export default {
       });
       const f = frameOf(poleOf(x.id)),
         rnd = dice(x.id + ' moons');
-      for (const [name, r, a, per] of x.moons || []) {
+      for (const [name, r, a, per, el] of x.moons || []) {
         const start = rnd() * TAU;
-        moon(
-          name,
-          x.id,
-          r,
-          per,
-          d => {
-            const t = start + (d / per) * TAU;
-            return [0, 1, 2].map(i => (f[0][i] * Math.cos(t) + f[1][i] * Math.sin(t)) * a);
-          },
-          34,
-          { colour: '#a8a29a', albedo: 0.1 },
-        );
+        if (el) moon(name, x.id, r, per, d => bigAt(el, d), 34, { colour: '#a8a29a', albedo: 0.1, off: 3 });
+        else
+          moon(
+            name,
+            x.id,
+            r,
+            per,
+            d => {
+              const t = start + (d / per) * TAU;
+              return [0, 1, 2].map(i => (f[0][i] * Math.cos(t) + f[1][i] * Math.sin(t)) * a);
+            },
+            34,
+            { colour: '#a8a29a', albedo: 0.1, off: 180 },
+          );
       }
-    }
-    /** Two directions square to a pole, the first where that plane crosses the equator of the sky, and the pole. */
-    function frameOf(z) {
-      const up = E.toEcl([0, 0, 1]),
-        x = [up[1] * z[2] - up[2] * z[1], up[2] * z[0] - up[0] * z[2], up[0] * z[1] - up[1] * z[0]],
-        n = length(x);
-      for (let i = 0; i < 3; i++) x[i] /= n;
-      return [x, [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]], z];
     }
     /** Axis of a body whose axis nobody knows: a likely one, the same every time. */
     function poleOf(id) {
@@ -304,6 +293,10 @@ export default {
           const wide = LUMPS[b.id]?.map(x => nice(x * 2)).join(' × ') || nice(b.r * 2);
           f.push(['Diameter', `${b.guess ? 'about ' : ''}${wide} km`]);
           f.push([b.up ? `Around ${b.up.name}` : 'Around the Sun', lapse(b.lap)]);
+          if (b.off >= 180) f.push(['Where on its orbit', 'Nobody publishes it. Here it is a guess']);
+          else if (b.off && (d < MOON_YEARS[0] || d > MOON_YEARS[1]))
+            f.push(['Where on its orbit', 'Only rough so many years from today']);
+          else if (b.off >= 5) f.push(['Where on its orbit', `Can be off by ${Math.round(b.off)}°. The Sun pulls it about`]);
           if (p?.day) f.push(['One turn', lapse(p.day) + (p.day < 0 ? ', backwards' : '')]);
           else if (b.h) f.push(['One turn', `${nice(b.h)} hours`]);
           if (p?.mass) f.push(['Mass', p.mass]);
@@ -360,7 +353,8 @@ export default {
         return [0, 1, 2].map(i => x[i] * v[0] + y[i] * v[1] + z[i] * v[2]);
       },
       degrees = (v, [a, b]) => `${Math.abs(v).toFixed(1)}° ${v < 0 ? b : a}`,
-      spots = PLACES.filter(p => byId.has(p[0])).map(([id, name, lat, lon, view, rank, text]) => {
+      /** Something on the ground of a body. more: further fields of its item. */
+      onGround = ({ of: id, lat, lon, view, facts = () => [], ...more }) => {
         const b = byId.get(id),
           o = LOOK[id] || { a: b.r, b: b.r, c: b.r },
           la = lat * E.RAD,
@@ -380,16 +374,14 @@ export default {
           return pl;
         };
         spot.item = {
+          spot,
           ground: n,
-          id: `${slug(id)}-${slug(name)}`,
-          name,
           kind: 'spot',
-          rank,
           r: view / 40,
           view,
           parent: id,
           colour: '#d8cfe6',
-          text,
+          ...more,
           at: spot.at,
           from: d =>
             world(
@@ -403,13 +395,22 @@ export default {
               south.map(x => -x),
               d,
             ),
-          facts: () => [
+          facts: d => [
             ['On', b.name],
             ['Position', `${degrees(lat, ['north', 'south'])}, ${degrees(lon, ['east', 'west'])}`],
+            ...facts(d),
           ],
         };
         return spot;
-      });
+      },
+      spots = PLACES.filter(p => byId.has(p[0])).map(([of, name, lat, lon, view, rank, text]) =>
+        onGround({ of, id: `${slug(of)}-${slug(name)}`, name, lat, lon, view, rank, text }),
+      ),
+      /** Those, and a town of the Earth that has been chosen. */
+      onShow = () => {
+        const more = [U.chosen, U.target].filter((x, i, l) => x?.spot && !spots.includes(x.spot) && l.indexOf(x) === i);
+        return more.length ? [...spots, ...more.map(x => x.spot)] : spots;
+      };
     for (const [id, name, of, from, n, rank, text] of LAGRANGE) {
       const b = byId.get(of),
         pl = place(SOL, [0, 0, 0]),
@@ -463,6 +464,7 @@ export default {
       return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
     }
     U.items.add(spots.map(p => p.item));
+    towns(U, onGround);
 
     /* ---- points of light ---- */
     const n = bodies.length,
@@ -565,20 +567,49 @@ export default {
       for (; k < 4; k++) s.blocks[k].set(0, 0, 0, 0);
       nightLight(b);
     }
+    /** The place on the ground of a body that one has chosen or flies to: its item, or null. */
+    const wanted = b => {
+      const it = U.chosen?.ground ? U.chosen : U.target;
+      return it?.parent === b.id && it.ground ? it : null;
+    };
     /** A place that one has chosen may lie in the night: a soft light from the east then shows the ground, or one would look at nothing. */
     function nightLight(b) {
-      const it = U.chosen?.ground ? U.chosen : U.target,
-        n = it?.parent === b.id && it.ground;
-      if (!n) return;
-      const [x, y, z] = b.axes,
+      const it = wanted(b);
+      b.help = 0;
+      if (!it) return;
+      const n = it.ground,
+        [x, y, z] = b.axes,
         high = n[0] * dot(b.sun, x) + n[1] * dot(b.sun, y) + n[2] * dot(b.sun, z),
-        k = soft(0.03, -0.08, high) * soft(9, 3, b.km / it.view) * (b.id === 'earth' ? 0.2 : 1);
+        // on the Earth it begins earlier, because the air makes the evening light dim and red
+        k = (b.id === 'earth' ? soft(0.12, -0.04, high) : soft(0.03, -0.08, high)) * soft(9, 3, b.km / it.view);
       if (k <= 0) return;
+      b.help = k;
       const l = Math.hypot(n[0], n[1]) || 1;
       s.shineDir.set(n[0] * 0.5 - (n[1] / l) * 0.86, n[1] * 0.5 + (n[0] / l) * 0.86, n[2] * 0.5);
-      s.shine.x += 0.17 * k;
-      s.shine.y += 0.185 * k;
-      s.shine.z += 0.22 * k;
+      // woods and seas are darker than the dust of the Moon and Mars
+      const glow = b.id === 'earth' ? 2.6 * k : k;
+      s.shine.x += 0.17 * glow;
+      s.shine.y += 0.185 * glow;
+      s.shine.z += 0.22 * glow;
+    }
+    /** The clouds of the Earth give way around the place that one has chosen, and the lamps of the cities get weaker where the help light shines. */
+    function clearSky(b, f) {
+      const it = wanted(b),
+        { uClear, uClearR, uLamps } = b.surface.uniforms,
+        c = uClear.value,
+        n = it?.ground,
+        near = n ? soft(9, 3, b.km / it.view) : 0,
+        same = n && c.x * n[0] + c.y * n[1] + c.z * n[2] > 0.999999,
+        k = Math.min(1, f.dt * 2);
+      // one gap at a time: the old one closes before a new one opens
+      if (n && !same && c.w < 0.02) c.set(n[0], n[1], n[2], 0);
+      c.w += ((same ? near : 0) - c.w) * k;
+      if (c.w < 0.004 && !near) c.w = 0;
+      if (same)
+        uClearR.value +=
+          ((Math.max(it.view, Math.min(b.km, it.view * 5)) * 1.6) / LOOK.earth.a - uClearR.value) * (c.w < 0.05 ? 1 : k);
+      uLamps.value += (1 - 0.96 * b.help - uLamps.value) * k;
+      if (Math.abs((same ? near : 0) - c.w) > 0.01) U.wake(300);
     }
     function lay(b, f) {
       const [x, y, z] = axes(b, f.d);
@@ -636,13 +667,12 @@ export default {
       s.under[0] = Math.atan2(g[1], g[0]) / TAU + 0.5;
       s.under[1] = 0.5 - Math.atan2(g[2], Math.hypot(g[0], g[1])) / Math.PI;
       b.surface.group.visible = true;
+      if (b.id === 'earth') clearSky(b, f);
       b.surface.update(s, f);
       if (b.surface.full()) {
         if (b.id === 'earth') {
           if (!b.clouds) b.surface.body.add((b.clouds = makeClouds(U, b.surface, { a, c, high: 7 })).group);
-          // they give way when the place that one has chosen lies under them
-          const it = U.chosen || U.target;
-          b.clouds.update(s, f, it?.kind === 'spot' && it.parent === 'earth' ? 0.2 + 0.8 * soft(2, 9, b.km / it.view) : 1);
+          b.clouds.update(s, f);
         }
         if (LIGHTS[b.id]) {
           if (!b.lights) b.surface.body.add((b.lights = makeAurora(U, LIGHTS[b.id])).group);
@@ -873,7 +903,7 @@ export default {
           if (active(b)) w = Math.max(w, 85);
           if (w > 4) add(b.item, w, b.rel);
         }
-        for (const p of spots) {
+        for (const p of onShow()) {
           const b = p.b,
             chosen = active(p);
           if (b && !chosen && (b.px < 90 || b.km > b.r * 1.2)) continue;
@@ -909,7 +939,7 @@ export default {
           }
         }
         // a place whose name is on the screen, when one points right at it
-        for (const p of spots) {
+        for (const p of onShow()) {
           if (p.seen !== shown || !(dot(v, p.rel) > 0)) continue;
           const off = Math.acos(Math.min(1, dot(v, p.rel) / p.far));
           if (off < angle * 0.7 && off / angle - 2 < score) {

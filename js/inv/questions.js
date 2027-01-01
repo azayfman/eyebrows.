@@ -439,13 +439,14 @@ const bareTown = x =>
   };
 /** The countries that have a province of this name, as two letters each. */
 const countriesWith = name => regionsOf(name).map(x => x.cc);
-/** “Pune 411001, Maharashtra” is in India: only one country has a province of this name, and the town lies in it. */
+/** “Pune 411001, Maharashtra” is in India: the one country where a town of this name lies in a province of that name. */
 function landByRegion(l) {
   const [town, region] = l.length > 1 ? l.slice(-2).map(bareTown) : [],
-    lands = (town && isProvince(region) && countriesWith(region)) || [];
-  return lands.length === 1 && words(town) !== words(region) && isSomewhere(town) && inside(town, region) === true
-    ? codeName(lands[0])
-    : '';
+    lands = new Set();
+  for (const { cc, box } of (town && words(town) !== words(region) && regionsOf(region)) || [])
+    for (const c of townsCalled(town))
+      if (c[1] === cc && c[4] >= box[0] && c[3] >= box[1] && c[4] <= box[2] && c[3] <= box[3]) lands.add(cc);
+  return lands.size === 1 ? codeName([...lands][0]) : '';
 }
 /** “Toronto, Ontario, CA” is in Canada, and “3350 Shelby Street, Ontario, CA” in California. */
 const toronto = s => {
@@ -1139,13 +1140,14 @@ function calledIn(p, name, lands = [], only = () => {}) {
     for (const x of sitesOf(p)) {
       const at = x.st || x.prov ? landOfArea(x.st || x.prov) : x.land || landIn(p);
       if (at ? codeOf(at) !== e.cc : x.lands.length && !x.lands.includes(codeName(e.cc))) continue;
-      const cells = x.left.length ? x.left : [x.town];
+      const cells = x.left.length ? x.left : [x.town],
+        kept = (x.words ||= []); // what is worked out once is kept for the next question
       // “Londres 5, Ciudad de México” is a street. “Milano, Via Dante 5” is turned round, and “Roma, Lazio” names the region
       cells.forEach((y, i) => {
         const rest = cells.slice(i + 1),
-          full = words(bareTown(y)),
+          [full, whole] = (kept[i] ||= [words(bareTown(y)), words(y)]),
           plain = e.names.has(full) ? full : full.replace(/ \p{L}$/u, ''), // “København V”
-          [, own = plain] = /^(.{4,}) \d{1,2}$/.exec(words(y)) || [], // “Praha 1”
+          [, own = plain] = /^(.{4,}) \d{1,2}$/.exec(whole) || [], // “Praha 1”
           said = e.names.has(plain) ? plain : !rest.length && e.names.has(own) ? own : '';
         if (
           said &&
@@ -1182,8 +1184,9 @@ function calledIn(p, name, lands = [], only = () => {}) {
 }
 /* “Via Roma 12, Milano” is not in Rome, and “Münchener Platz” not in Munich: in many languages the kind of street stands in front, in others
    behind it. */
-const noStreets = (s, name) =>
-  s
+const noStreets = (s, name) => {
+  if (!s.includes(` ${name} `)) return s;
+  return s
     .replace(
       new RegExp(
         ` (?:(?:via|viale|corso|piazza|piazzale|rue|quai|calle|rua|ulica)(?: (?:de|di|du|da|do|des|del|della|dela|la|las|los|l|d))*|(?:avenue|boulevard|place|route|chemin|allee|cours|impasse|avenida|plaza|paseo|carretera|praca|travessa|largo)(?: (?:de|du|des|del|da|do|d|la|las|los|l))+) ${name}(?= )`,
@@ -1198,6 +1201,7 @@ const noStreets = (s, name) =>
       ),
       ' |',
     );
+};
 const LONGER = new Map();
 /** Names of other towns that hold this one, such as “new york” for York, as [name, its countries]. Not “north york”, which is a part of it. */
 function longerTowns(name) {
@@ -1286,8 +1290,22 @@ function townPart(x) {
     },
     last = is(cells.at(-1));
   // “Hallein, Salzburg” and “Toulouse, Occitanie” end with the region
-  if (last && cells.length > 1 && isProvince(last[0]) && !townsNamed(last[0]).length) return is(cells.at(-2)) || last;
+  // and “50000 Toluca, Edo. Méx.”, “06108 Halle (Saale)” with something that nobody knows
+  if (
+    last &&
+    cells.length > 1 &&
+    !townsNamed(last[0]).length &&
+    (isProvince(last[0]) || (!/\d/.test(last[1]) && !isSomewhere(last[0])))
+  ) {
+    const before = is(cells.at(-2));
+    if (before && (isProvince(last[0]) || isSomewhere(before[0]))) return before;
+  }
   return last || cells.filter(isTownLine).map(is).find(Boolean) || null;
+}
+/** The towns that an address can mean: { town, own: the countries with a province of that name, l, form: as townsMeant() says them }, or null. */
+function meansTown(x) {
+  const [town, cell, zip] = townPart(x) || [];
+  return town && !sizeOf(words(town)) ? { town, own: countriesWith(town), ...townsMeant(town, x.text, cell, zip) } : null;
 }
 /** An item in “10117 Berlin” may be in Germany, and one in “Chicago” in Illinois, also when nobody has written that down. */
 function byTown(t, land, code, only) {
@@ -1304,15 +1322,9 @@ function byTown(t, land, code, only) {
     for (const x of sitesOf(p)) {
       if (x.st || x.prov || x.either || x.may.length || x.lands.length) continue;
       const at = x.land || landIn(p),
-        [town, cell, zip] = ((!at || (code && at === land)) && townPart(x)) || [];
-      if (
-        !town ||
-        sizeOf(words(town)) > 0 ||
-        (/^(?:city|town|municipality)\b/i.test(p[1]) && regions.length && !regions.includes(code))
-      )
-        continue;
-      const own = countriesWith(town),
-        { l, form } = townsMeant(town, x.text, cell, zip),
+        means = (!at || (code && at === land)) && (x.means === undefined ? (x.means = meansTown(x)) : x.means);
+      if (!means || (/^(?:city|town|municipality)\b/i.test(p[1]) && regions.length && !regions.includes(code))) continue;
+      const { town, own, l, form } = means,
         here = l.filter(
           c => c[1] === cc && (!code || (code in STATES ? c[2] === code : lies(town, PROVINCES.get(code).name) === true)),
         ),
@@ -1322,7 +1334,8 @@ function byTown(t, land, code, only) {
       // “Punjab” is a province of two countries, and “Genève” a town that is a canton as well
       if (!here.length || (own.length && !own.some(c => c.includes(cc)) && !here.some(c => c[6]))) continue;
       if (people >= most * 10 && (people >= 5e4 || form) && (here.some(c => c[6]) || !others.some(c => c[6]))) level = MAY;
-      else if (people * 10 >= most) level = Math.max(level, VAGUE);
+      // Petrópolis is called just so, and St Petersburg only in some language
+      else if (people * 10 >= most || (here.some(c => c[6]) && !others.some(c => c[6]))) level = Math.max(level, VAGUE);
     }
   if (level) only(level === MAY ? undefined : 'twin');
   return level;

@@ -10,6 +10,7 @@ import {
   longerNames,
   alsoCalled,
   isProvince,
+  regionsOf,
   townsNamed,
   townsCalled,
   isSomewhere,
@@ -17,7 +18,7 @@ import {
   learned,
   dateIn as firstDay,
 } from './kinds.js';
-import { regionsCalled, isInRegion, saysRegion } from './areas.js';
+import { regionsCalled, regionsNamed, isInRegion, saysRegion, saysOther } from './areas.js';
 import { ruledOut, townsMeant, partsOfBritain, partOfTown } from './addresses.js';
 import {
   ROAD,
@@ -49,6 +50,9 @@ import {
   BY_LAW,
   lies,
   noStreets,
+  isRoadName,
+  isBehindStreet,
+  hasName,
   SAINTS,
   BEHIND,
   BEFORE,
@@ -270,8 +274,12 @@ const standsIn = (text, names, longer = []) => {
       i = l.findIndex(x => words(x) === 'washington');
     return i >= 0 && !/\b(?:state|law|registered|incorporated|jurisdiction)\b/i.test(key) && (!i || STREET.test(l[i - 1]));
   };
-/** Whether a word of a text, as textOf() gives it, is only the name of a street there. */
-export const onlyStreet = (t, x) => t.includes(` ${x} `) && !standsIn(noStreets(t, x), [x]);
+/** Whether a word of a text, as textOf() gives it, is only the name of a street there, or a part of the name of a town: “Fort Wayne”. */
+export function onlyStreet({ raw }, x) {
+  const l = raw.split(/[,;/()|\n]|\s[-–]\s/).map(y => ` ${words(y)} `).filter(y => y.includes(` ${x} `)), // prettier-ignore
+    longer = new RegExp(` (?:av|avenue|fort|ft|port|mount|mt|new|lake|north|south|east|west) ${x}(?= )`, 'g');
+  return l.length > 0 && !l.some(y => isBehindStreet(y, x) || standsIn(noStreets(y.replace(longer, ' |'), x), [x]));
+}
 const BOTH = /\b(?:and|or)\b|[&+]/;
 /**
  * The same for a US state or a province of Canada or Australia. Its letters can mean something else, and its name can be that of a town:
@@ -465,12 +473,14 @@ function calledIn(p, name, lands = [], only = () => {}) {
           [full, whole] = (kept[i] ||= [words(mainTown(bareTown(y))), words(y)]),
           plain = e.names.has(full) ? full : full.replace(/ \p{L}$/u, ''), // “København V”
           [, own = plain] = /^(.{4,}) \d{1,2}$/.exec(whole) || [], // “Praha 1”
-          said = e.names.has(plain) ? plain : !rest.length && e.names.has(own) ? own : '';
+          said = e.names.has(plain) ? plain : e.names.has(own) ? own : '';
         if (
           said &&
           (said.length > 6 || alsoCalled(said).includes(e)) &&
           rest.every(
             z =>
+              // “Praha 8, Karlín”
+              (/ \d{1,2}$/.test(y) && (at || i) && !isSomewhere(bareTown(z))) ||
               isProvince(z) ||
               countryOf(z) ||
               abroad(words(z)) ||
@@ -504,68 +514,143 @@ function calledIn(p, name, lands = [], only = () => {}) {
 const cellsOf = s =>
   (s.cells ||= (s.own ?? s.text)
     .split(/\s*[,;/()|]\s*|\s+[-–]\s+/)
-    .map(x => s.left.findLast(y => y && x.startsWith(y)) || x) // “Roma” in “Roma QLD 4455”
-    .map(raw => ({ raw, all: ` ${words(raw)} `, town: words(bareTown(raw)) }))
+    // “Roma” in “Roma QLD 4455”, and not “Dubai” in “Dubai Marina”
+    .map(
+      x =>
+        s.left.findLast(
+          y =>
+            y &&
+            x.startsWith(y) &&
+            (/^(?: [A-Z]{2,4})?(?: [A-Z\d-]*\d[A-Z\d-]*)*$/.test(x.slice(y.length)) ||
+              isAround(words(x.slice(y.length)).split(' '))),
+        ) || x,
+    ) // prettier-ignore
+    .map(raw => ({ raw, all: ` ${words(raw)} `, town: words(bareTown(raw)).replace(/^the /, '') }))
     .filter(x => x.all.trim()));
+/** “Saint Helier”, “St. Pölten” and “Sankt Pölten”: the word is written in several ways. */
+const HOLY = /^(?:st|saint|sankt|sint|ste|sainte)(?= )/;
+/** The Spanish, Italian and Portuguese speaking countries, where a street may be called “Lima 5” and nothing more. */
+const SHORT_STREETS = /^(?:ES|IT|PT|BR|MX|AR|CO|CL|PE|VE|EC|BO|PY|UY|CU|DO|GT|HN|SV|NI|CR|PA|PR)$/;
+const people = l => Math.max(0, ...l.map(c => c[5]));
 /**
  * How sure it is that one detail has the town of this name in its address. A street of that name does not count, and neither does a town with
- * a longer name: “Miami Beach” is not Miami. only: as in inState().
+ * a longer name: “Miami Beach” is not Miami. only: as in inState(). lands: what the question names with it.
  */
-function hasTown(p, name, only = () => {}) {
+function hasTown(p, name, only = () => {}, lands = []) {
   if (!placeIn(p)) return 0;
-  let level = 0;
-  for (const s of sitesOf(p))
-    cellsOf(s).forEach((c, i) => {
-      if (c.all.includes(` ${name} `)) level = Math.max(level, inCell(s, c, i));
-      // “St Helier” is Saint Helier, and “St. Petersburg, FL” not Saint Petersburg
-      else if (c.town === name.replace(/^(saint|st)(?= )/, x => (x === 'st' ? 'saint' : 'st')) && rowsOf(name).some(isThere(s)))
-        level = THERE;
+  // “Kingston upon Thames”, “Rue de Rivoli”: what is asked for stands there in full
+  if (name.includes(' ') && !rowsOf(name).length && hasName(p, name)) return THERE;
+  // the list has “Zürich (Kreis 11)” and “Aliamanu / Salt Lakes”
+  if (townsNamed(name).some(c => /[(/]/.test(c[0])) && sitesOf(p).some(s => ` ${words(s.own ?? s.text)} `.includes(` ${name} `))) return THERE; // prettier-ignore
+  const end = HOLY.test(name) && name.replace(HOLY, '');
+  let level = 0,
+    why = 'longer';
+  for (const s of sitesOf(p)) {
+    const cells = cellsOf(s);
+    cells.forEach((c, i) => {
+      if (c.all.includes(` ${name} `)) level = Math.max(level, inCell(s, c, i, name));
+      else if (end && c.all.includes(`${end} `)) {
+        const [, written] = new RegExp(` ((?:st|saint|sankt|sint|ste|sainte)${end}) `).exec(c.all) || [],
+          there = written ? inCell(s, c, i, written) : 0;
+        // “St. Petersburg, FL” is not Saint Petersburg
+        if (there === THERE && !isSame(s, written)) why = 'twin';
+        level = Math.max(level, why === 'twin' ? Math.min(there, MAY) : there);
+      }
     });
-  if (level === MAY) only('longer');
+    // a place on the graph is called “Lyon, France”, and the question names it
+    const goesOn = (i, rest) => cells[i] && [cells[i].town, cells[i].all.trim()].some(x => x === rest || (x.startsWith(`${rest} `) && isAround(x.slice(rest.length + 1).split(' '))) || (rest.startsWith(`${x} `) && goesOn(i + 1, rest.slice(x.length + 1)))); // prettier-ignore
+    if (!level && name.includes(' ') && cells.some((_, i) => i < cells.length - 1 && goesOn(i, name))) level = THERE;
+  }
+  if (level === MAY) only(why);
   return level;
   /** A test for the towns of the list: whether one is in the country and state that an address says. */
   function isThere(s) {
     const at = s.st || s.prov ? landOfArea(s.st || s.prov) : s.land || landIn(p);
     return x => (!at || x[1] === codeOf(at)) && (!s.st || x[2] === s.st);
   }
-  function inCell(s, c, i) {
-    // “San Juan 300, 5000 Córdoba” and “Orizaba 20, CDMX”
-    if (/^\D+ \d{1,4}\p{L}?$/u.test(c.raw) && cellsOf(s).slice(i + 1).some(x => !sizeOf(x.town) && !x.all.includes(` ${name} `) && (rowsOf(x.town).length || /^(?:cdmx|caba)$/.test(x.town)))) return ELSEWHERE; // prettier-ignore
+  /** Whether a saint's town that is written in another way is the one that is asked for. */
+  function isSame(s, written) {
+    const mine = lands.filter(x => sizeOf(x)).reduce((l, x) => l.filter(within(x)), rowsOf(name));
+    return !mine.length || mine.some(isThere(s)) || people(mine) < people(rowsOf(written).filter(isThere(s))) * 10;
+  }
+  /** Whether a name with a number behind it is a street: “San Juan 300, 5000 Córdoba”, “Orizaba 20, CDMX”. Not “La Plata 1900, Buenos Aires”. */
+  function isHouse(s, i, name) {
+    const cells = cellsOf(s),
+      [, number] = /^\D+ (\d{1,4})\p{L}?$/u.exec(cells[i].raw) || [],
+      mine = rowsOf(name);
+    if (!number || cells.slice(0, i).some(x => /\p{L}/u.test(x.raw) && /\d/.test(x.raw))) return false;
+    return cells.slice(i + 1).some(x => {
+      if (sizeOf(x.town) || x.all.includes(` ${name} `)) return false;
+      const rows = rowsOf({ cdmx: 'mexico city', caba: 'buenos aires' }[x.town] || x.town),
+        both = mine.filter(c => rows.some(r => r[1] === c[1])),
+        near = both.some(c => rows.some(r => Math.abs(r[3] - c[3]) < 0.6 && Math.abs(r[4] - c[4]) < 0.9)),
+        around = number.length > 3 && regionsOf(x.town).some(r => mine.some(c => isInRegion(c, r)));
+      if (!rows.length || around || (near && (number.length > 3 || people(both) > people(rows)))) return false;
+      // “Praha 4, Chodov”
+      return !(number.length < 3 && both.some(c => !SHORT_STREETS.test(c[1])) && people(both) > people(rows) * 10);
+    });
+  }
+  function inCell(s, c, i, name) {
+    if (c.all === ` ${name} `) return THERE; // “Sector 3, Bucharest”
+    if (isHouse(s, i, name)) return ELSEWHERE;
     if (c.town === name) return THERE;
-    const text = noStreets(c.all.replace(/(?<=\p{L}) (?=(?:ro|gil|daero) )/gu, ''), name), // “142 Teheran-ro” is in Seoul
-      [front, back] = ` ${c.town} `.split(` ${name} `).map(x => ` ${x.trim()} `);
-    if (!standsIn(text, [name])) return 0;
-    if (back === undefined) return THERE; // a part of the name is letters in front of a postcode
     const mine = rowsOf(name),
+      all = c.all.replace(/(?<=\p{L}) (?=(?:ro|gil|daero) )/gu, ''), // “142 Teheran-ro” is in Seoul
+      isOwn = name.includes(' ') && !mine.length;
+    if (!standsIn(isOwn && isRoadName(name) ? all : noStreets(all, name), [name])) return 0;
+    const l = c.town.split(' '),
+      n = name.split(' ').length,
+      k = l.findIndex((_, j) => l.slice(j, j + n).join(' ') === name);
+    if (k < 0) return THERE; // a part of the name is letters in front of a postcode
+    const front = ` ${l.slice(0, k).join(' ')} `,
+      back = isAround(l.slice(k + n)) ? '  ' : ` ${l.slice(k + n).join(' ')} `,
+      road = isBehindStreet(c.all, name),
       far = mine.some(x => x[5] > 1e6) ? 0.3 : 0.15, // “Dubai Marina”
-      longer = rowsOf(c.town).filter(isThere(s)),
-      people = l => Math.max(0, ...l.map(x => x[5]));
+      // the longer names that are written there: “East Orange”, “5 Main St New York”
+      longer = [0, 1, 2, 3].flatMap(a => [0, 1, 2, 3].flatMap(b => (a + b && a <= k && k + n + b <= l.length ? rowsOf(l.slice(k - a, k + n + b).join(' ')) : []))).filter(isThere(s)); // prettier-ignore
     if (longer.length) {
       // “Frankfurt am Main” is what the list calls it
-      if (longer.some(x => mine.includes(x) || (!front.trim() && townsCalled(name).includes(x) && x[5] >= people(mine))))
+      if (
+        longer.some(
+          x =>
+            mine.includes(x) ||
+            words(x[0]).replace(/^the /, '') === name ||
+            (!front.trim() && townsCalled(name).includes(x) && x[5] >= people(mine)),
+        )
+      )
         return THERE;
       // “Newcastle” is short for the one upon Tyne, and “Santiago” not for the one in Cuba
-      if (JOINED.test(back) && people(longer) * 3 > people(mine)) return MAY;
+      if (JOINED.test(back) && people(longer) * 3 > people(mine) && !mine.some(x => longer.some(y => y[1] === x[1]))) return MAY;
       const near = longer.some(x =>
         mine.filter(isThere(s)).some(y => Math.abs(x[3] - y[3]) < far && Math.abs(x[4] - y[4]) < far * 1.6),
       );
       // “New Delhi” and “Hamburg-Nord”, but not “East Orange” for sure
-      if (near && (front === ' new ' || !/^(?:US|CA|AU|NZ|GB|IE|ZA)$/.test(longer[0][1]))) return THERE;
+      if (near && (/ new $/.test(front) || !/^(?:US|CA|AU|NZ|GB|IE|ZA)$/.test(longer[0][1]))) return THERE;
       return near && / (?:north|south|east|west) $/.test(front) ? MAY : ELSEWHERE;
     }
-    // “Detroit Lakes, MN”: no town of that name is there
-    if (mine.length && !mine.some(isThere(s))) return ELSEWHERE;
-    // “Zürich City” is the middle of it, and “Nevada City” a town
-    if (/^ (?:city|cent(?:er|re)) $/.test(back)) return mine.some(x => x[1] !== 'US' && x[5] > 1e5) ? THERE : MAY;
+    if (isOwn) return !back.trim() || isRoadName(name) ? THERE : MAY;
+    // “5 Main St Springfield, VT”, which is too small for the list
+    if (!back.trim() && (road || (/\d/.test(c.all.split(` ${name} `)[0]) && !BEFORE.test(front)))) return THERE;
+    // “Detroit Lakes, MN”: no town of that name is there. “Kingston upon Thames” is called just Kingston by many
+    if (mine.length && !mine.some(isThere(s))) return !front.trim() && /^ (?:upon|on|under|am|an der|sur|aan) /.test(back) ? MAY : ELSEWHERE; // prettier-ignore
+    // “Zürich City” is the middle of it, and “Nevada City” a town. “South London”, “Paris La Défense”, and “West Milwaukee” is no part of it
+    const large = n => mine.some(x => x[1] !== 'US' && x[5] > n && isThere(s)(x));
+    if (/^ (?:city|cent(?:er|re|ro|rum)) $/.test(back)) return large(1e5) ? THERE : MAY;
+    if (large(2e5) && (/^ (?:north|south|east|west|greater) $/.test(front) ? !back.trim() : !front.trim() && /^ (?:la|le|les) /.test(back) && !SAINTS.test(name))) return THERE; // prettier-ignore
     // “Toluca de Lerdo, México” is Toluca in full
-    const inFull = s.land && mine.some(x => x[5] > 1e5 && isThere(s)(x));
+    const inFull = s.land && large(1e5);
     return BEHIND.test(back) ||
-      BEFORE.test(front) ||
+      (BEFORE.test(front) && !road) ||
       (SAINTS.test(name) && back.trim()) ||
       (JOINED.test(back) && !inFull && !c.raw.includes('-'))
       ? MAY
       : THERE;
   }
+}
+/** Whether the words behind a town are only what lies around it: “Lyon France”, “Berlin in Germany”, “San Juan de Puerto Rico”. */
+function isAround(l) {
+  const x = l.join(' ').replace(/^(?:in|en|em|na|de|del|della) /, '');
+  return !!x && (sizeOf(x) > 0 || !!abroad(x) || (x === l.join(' ') && isProvince(x)));
 }
 /** The towns of the list that are called just so, in any language. */
 const rowsOf = name => [...townsNamed(name), ...alsoCalled(name).flatMap(e => e.towns())];
@@ -608,7 +693,7 @@ function inTown(t, name, city, asked, only, lands) {
   }
   // Victoria is a town in Canada and a state in Australia
   if (name === 'victoria' && inState(t, 'AU-VIC', true) === THERE) return THERE;
-  const there = Math.max(0, ...t.places.map(p => hasTown(p, name, only)));
+  const there = Math.max(0, ...t.places.map(p => hasTown(p, name, only, lands)));
   if (there >= MAY) return there;
   const part = BOROUGH.test(name) ? Math.max(0, ...t.places.map(p => boroughIn(p, name, only))) : 0,
     level =
@@ -741,12 +826,15 @@ function inRegion(t, x, regions, asked, only) {
     for (const s of placeIn(p) ? sitesOf(p) : []) {
       const at = s.st || s.prov ? landOfArea(s.st || s.prov) : s.land || landIn(p),
         mine = at ? regions.filter(r => r.cc === codeOf(at)) : regions,
-        cells = s.text.split(/\s*[,;/()|]\s*/).map(y => words(bareTown(y))).filter(Boolean); // prettier-ignore
-      // “Toscana 5, 00187 Roma” is a street
-      if (cells.some((y, i) => (i || cells.length < 2) && mine.some(r => saysRegion(y, r)))) return THERE;
-      const l = townsOf(s)?.l || [],
-        isHere = c => mine.some(r => isInRegion(c, r));
+        cells = s.text.split(/\s*[,;/()|]\s*/).map(y => words(bareTown(y))).filter(Boolean), // prettier-ignore
+        l = townsOf(s)?.l || [],
+        isHere = c => mine.some(r => isInRegion(c, r)),
+        // “Toscana 5, 00187 Roma” is a street, and “Bahia, Cícero Dantas” is turned round
+        first = cells.length < 2 || (/^[^\d,]+,/.test(s.text) && (!l.length || l.some(isHere))) ? 0 : 1;
+      if (cells.some((y, i) => i >= first && mine.some(r => saysRegion(y, r)))) return THERE;
       other ||= l.length > 0 || !!at;
+      // “70173 Stuttgart, Baden-Württemberg”
+      if (mine.length && cells.some((y, i) => i && mine.every(r => saysOther(y, r)))) continue;
       // “Oaxaca de Juárez” is the capital of Oaxaca
       if (l.length && l.every(isHere) && ` ${words(townsOf(s).town)} `.includes(` ${x} `)) return THERE;
       if (mine.length && !s.either && (at || !s.may.length)) level = Math.max(level, bySite(s, isHere, at));
@@ -806,7 +894,10 @@ function placeSaid(t, x, code, asked, only, lands) {
  * only(what): called when nothing but the town is written there, or a name that is that of a country or state as well (“land”).
  */
 export function inBoth(t, group, asked, only = () => {}) {
-  const isRegion = (x, i) => !sizeOf(x) && !CITY.test(x) && regionsCalled(x).length > 0 && (i > 0 || !townsNamed(x).length),
+  const isRegion = (x, i) => {
+      const n = !sizeOf(x) && !CITY.test(x) ? regionsCalled(x).length : 0;
+      return n > 0 && (i ? n === regionsNamed(x).length : !townsNamed(x).length); // “Rafah, Gaza” is not in Mozambique
+    },
     region = group.some(isRegion),
     towns = group.filter((x, i) => !sizeOf(x) && !isRegion(x, i)),
     // who is in Bavaria is in Germany
@@ -824,7 +915,7 @@ export function inBoth(t, group, asked, only = () => {}) {
     inIt = (p, x) => {
       const name = x.replace(CITY, '');
       if (twin(x) || called(x)) return townIn(p, name, only, t);
-      const level = hasTown(p, name, only);
+      const level = hasTown(p, name, only, lands);
       return level >= MAY ? level : (BOROUGH.test(x) && boroughIn(p, x, only)) || calledIn(p, name, lands, only);
     },
     sure = new Map(t.places.map(p => [p, Math.min(THERE, ...towns.map(x => inIt(p, x)))])),
@@ -843,8 +934,13 @@ export function inBoth(t, group, asked, only = () => {}) {
     const land = landIn(p),
       area = areaIn(p),
       one = around([p]),
-      here = level(one, lands);
-    if (here === THERE) return THERE;
+      here = level(one, lands),
+      // “Sukhumi, Georgia” is what the question says too, whatever it means
+      isSame = s => {
+        const l = cellsOf(s).slice(-group.length);
+        return l.length === group.length && l.every((c, i) => c.town === group[i] || (!i && c.all.endsWith(` ${group[i]} `) && isBehindStreet(c.all, group[i]))); // prettier-ignore
+      };
+    if (here === THERE || sitesOf(p).some(isSame)) return THERE;
     // the same place is in another country or state
     if (
       here < VAGUE &&

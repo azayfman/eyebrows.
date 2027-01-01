@@ -173,6 +173,7 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     /* an old browser: the names that the app uses are there all the same */
   }
   for (const c of LANDCODES) {
+    if (c === 'IC') continue; // the Canary Islands are a region of Spain
     COUNTRIES.set(fold(landName(c)), landName(c));
     CODES.set(landName(c), c);
   }
@@ -215,8 +216,9 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['gambia', 'GM'],
   ])
     COUNTRIES.set(n, landName(c));
-  // “Guinea Bissau”, “Congo - Kinshasa”
-  for (const [n, land] of [...COUNTRIES]) if (n.includes('-')) COUNTRIES.set(n.replace(/\s*-\s*/g, ' '), land);
+  // “Guinea Bissau”, “Congo - Kinshasa”, and “Trinidad & Tobago” in words
+  for (const [n, land] of [...COUNTRIES])
+    if (/-| (?:and|&) /.test(n)) COUNTRIES.set(n.replace(/\s*-\s*| (?:and|&) /g, ' '), land);
 }
 const MEANT = new Map(); // a text -> the country that it names
 /** The usual English name of a country, or '' when the text is not one. */

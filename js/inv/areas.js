@@ -82,7 +82,7 @@ Yorkshire|GB -2.6 53.3 0.2 54.7`,
   },
   /* What lies in a country and is a part of it, and not a mountain or a river. */
   KIND =
-    /^(?:State|Provin|Region|Canton|County|Republic|Emirate|Islands?|Prefecture|Auto|Union T|Dep|Governorate|District|Division|Territory|Administrative|Special|Capital|Circuit|Federal|Centrally|Unitary|Municipality|Metropolitan)/,
+    /^(?:State|Provin|Region|Canton|County|Republic|Emirate|Islands?|National T|Prefecture|Auto|Union T|Dep|Governorate|District|Division|Territory|Administrative|Special|Capital|Circuit|Federal|Centrally|Unitary|Municipality|Metropolitan)/,
   /* These have the kind of their country in the list, as one place among others, and a town in them is not in the region around it. */
   CITY = /^(?:Municipality|Capital|Metropolitan|Special)/,
   OWN = /^(?:US|CA|AU)$/;
@@ -105,6 +105,8 @@ const index = () => {
   for (const [name, also] of Object.entries(ALSO)) known.set(also, known.get(name) || []);
   return known;
 };
+/** The regions of this name, as words() gives it, also those that are called after their town. */
+export const regionsNamed = name => index().get(name) || [];
 /** The regions of this name, as words() gives it: [{ cc, box: [west, south, east, north], kind }]. Not one that is called after its town. */
 export const regionsCalled = remembered(name =>
   (index().get(name) || []).filter(
@@ -130,3 +132,8 @@ export const saysRegion = (name, r) =>
       x === r ||
       (x.cc === r.cc && r.kind === 'Old' && holds(r.box, x.box[1], x.box[0], 0.2) && holds(r.box, x.box[3], x.box[2], 0.2)),
   );
+/** Whether it is the name of another region of the same kind beside this one: “Baden-Württemberg” is not Bavaria. */
+export const saysOther = (name, r) => {
+  const l = (index().get(name) || []).filter(x => x.cc === r.cc && x.kind === r.kind);
+  return l.length > 0 && !l.includes(r);
+};

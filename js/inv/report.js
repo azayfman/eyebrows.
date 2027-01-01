@@ -378,14 +378,20 @@ export async function pictures(doc, c, files, some = null) {
   if (slots.length)
     jobs.push(
       (async () => {
-        const { PICTURE, kindOf, openPicture, shrink } = await import('./picture.js');
+        const { isPicture, kindOf, openPicture, shrink } = await import('./picture.js');
         for (const at of slots) {
           const f = files.find(x => x.sha === at.dataset.sha);
-          if (!f || !(/^image\/(?!svg)/.test(f.type || '') || /\.(jpe?g|png|gif|webp|heic|avif|bmp|tiff?)$/i.test(f.name)))
+          if (
+            !f ||
+            !(
+              /^image\/(?!svg)/.test(f.type || '') ||
+              /\.(jpe?g|png|gif|webp|heic|avif|bmp|tiff?|dng|cr[23w]|nef|arw|raf|rw2|orf|pef)$/i.test(f.name)
+            )
+          )
             continue;
           try {
             const kind = await kindOf(f.blob);
-            if (!PICTURE.has(kind)) continue;
+            if (!isPicture(kind)) continue;
             const img = await openPicture(f.blob, kind),
               s = Math.min(1, 440 / Math.max(img.width, img.height)),
               small = shrink(img, Math.round(img.width * s), Math.round(img.height * s));

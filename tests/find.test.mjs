@@ -346,6 +346,28 @@ for (const [on, opts] of [
   await c.close();
 }
 
+/* the Universe welcomes by itself, and has no room for a second card */
+{
+  const c = await context(br, { first: true });
+  await c.route('**/js/universe/universe.js', r => r.abort()); // the frame around it is enough here
+  const { p } = await open(c, base, '#/astro/universe');
+  await p.waitForSelector('.astro.whole');
+  await p.waitForFunction(() => window.highbrowStarted);
+  await p.waitForTimeout(6000);
+  check('a first visit that begins in the Universe has one welcome only', !(await p.locator('.hello').count()));
+  await p.click('.astro button:text-is("Night sky")');
+  check(
+    'the general one comes on the next screen',
+    await p.waitForSelector('.hello', { timeout: 15000 }).then(
+      () => true,
+      () => false,
+    ),
+  );
+  await p.click('.astro button:text-is("Universe")');
+  check('and steps aside when the Universe opens under it', await p.locator('.hello').isHidden());
+  await c.close();
+}
+
 /* no search service answers */
 {
   const c = await context(br, {

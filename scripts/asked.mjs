@@ -8,7 +8,8 @@ const BERLIN = { lat: 52.52, lon: 13.405 },
   some = l => Array.isArray(l) && l.length > 0;
 
 /**
- * ask(url, { as, ...fetch options }) gives the answer: json (without `as`), text, buffer, or picture, its width.
+ * ask(url, { as, ...fetch options }) gives the answer: json (without `as`), buffer, picture (its width), or start (the first piece of
+ * a large file, as text).
  * Each entry: [name, what it is used for, ask => true when the answer has what the app needs from it].
  */
 export const DIRECT = {
@@ -260,6 +261,37 @@ export const DIRECT = {
       ],
     ]),
   ),
+  'all claims': [
+    'ransomware.live',
+    'all names that gangs have claimed',
+    async ask => /^\[\s*\{[^]*"post_title"/.test(await ask('https://data.ransomware.live/victims.json', { as: 'start' })),
+  ],
+  'map data': [
+    'Overpass (private.coffee)',
+    'cameras close up when the German server is silent',
+    async ask =>
+      some(
+        (
+          await ask('https://overpass.private.coffee/api/interpreter', {
+            method: 'POST',
+            body: new URLSearchParams({ data: '[out:json][timeout:20];node(52.515,13.375,52.52,13.38)["man_made"];out 1;' }),
+          })
+        ).elements,
+      ),
+  ],
+  // registries whose address the page knows by itself; wikipedia.org leads to one from the list of IANA
+  ...Object.fromEntries(
+    [
+      ['identity.digital', 'https://rdap.identitydigital.services/rdap/', 'registry.io'],
+      ['nic.ch', 'https://rdap.nic.ch/', 'nic.ch'],
+      ['registry.co', 'https://rdap.registry.co/co/', 'registry.co'],
+      ['website.ws', 'https://rdap.website.ws/', 'website.ws'],
+      ['rdap.org', 'https://rdap.org/', 'wikipedia.org'],
+    ].map(([id, at, name]) => [
+      'registry ' + id,
+      [`Registry (${id})`, 'records of domains', async ask => !!(await ask(at + 'domain/' + name)).ldhName],
+    ]),
+  ),
   'older photos': [
     'Esri Wayback',
     'older satellite photos in Geolocation',
@@ -307,8 +339,39 @@ export function addresses(files) {
   }
   return all;
 }
-/** Addresses that the weekly check does not ask, and why. Most of them are only links that a reader may follow. */
-export const UNASKED = {};
+/** Addresses that the weekly check does not ask, and why: host -> reason. */
+export const UNASKED = Object.fromEntries(
+  Object.entries({
+    'a link that a reader may follow': `
+      adsb.lol amtraker.com annuaire-entreprises.data.gouv.fr apps.dos.ny.gov atlasofsurveillance.org banks.data.fdic.gov
+      browser.dataspace.copernicus.eu bsky.app comptroller.texas.gov contentcredentials.org creativecommons.org data.worldbank.org
+      deflock.me droughtmonitor.unl.edu egov.sos.state.or.us eventhorizontelescope.org exoplanetarchive.ipac.caltech.edu
+      explore.panoramax.fr explorer.ooni.org fts.unocha.org github.com go.ifrc.org gpsjam.org haveibeenflocked.com ica.justice.gov.il
+      images.nasa.gov internetstiftelsen.se ioda.inetintel.cc.gatech.edu lens.google.com main.un.org mapterhorn.com meteoalarm.org
+      nasstatus.faa.gov ned.ipac.caltech.edu news.ycombinator.com open-meteo.com opencellid.org opendatacommons.org openphish.com
+      orcid.org osintframework.com ourairports.com panoramax.fr platform.claude.com portwatch.imf.org ransomwhe.re
+      sanctionssearch.ofac.treas.gov science.nasa.gov search.gleif.org sensor.community service.ct.gov severeweather.wmo.int
+      ssd.jpl.nasa.gov tfr.faa.gov thespacedevs.com tietopalvelu.ytj.fi tineye.com urlscan.io virksomhet.brreg.no web-whois.nic.it
+      web.archive.org webwhois.cnnic.cn webwhois.denic.de whois.eurid.eu whois.jprs.jp worldview.earthdata.nasa.gov
+      www.accessdata.fda.gov www.bing.com www.cve.org www.digitraffic.fi www.dnsbelgium.be www.esa.int www.google.com www.iana.org
+      www.mapillary.com www.marinetraffic.com www.n2yo.com www.ngdc.noaa.gov www.nhtsa.gov www.openstreetmap.org www.orsr.sk
+      www.radio-browser.info www.rainviewer.com www.ransomware.live www.rues.org.co www.sec.gov www.sos.state.co.us
+      www.submarinecablemap.com www.swpc.noaa.gov www.uen.gov.sg www.unhcr.org www.usaspending.gov www.usgs.gov www.virustotal.com
+      www.weather.gov xposedornot.com yandex.com zoom.earth`,
+    'asked only through the relay of a reader, which the check does not have': 'api.adsb.lol api.gdeltproject.org data.sec.gov',
+    'needs the key of a reader': 'api.shodan.io',
+    'the player for videos, which says nothing to a page': 'www.youtube-nocookie.com www.youtube.com',
+    'a name inside a file, or an example':
+      'gexf.net graphml.graphdrawing.org www.w3.org example.org your-relay.example.workers.dev',
+  }).flatMap(([why, hosts]) =>
+    hosts
+      .trim()
+      .split(/\s+/)
+      .map(h => [h, why]),
+  ),
+);
+/** The crime lists: each is asked. The other addresses there are links to the pages and terms of the publishers. */
+export const LISTED = /^js\/crime\//;
 /** Whether a host is one of those in the code, where "*" stands for anything. */
 export const fits = (host, name) =>
   name.includes('*') ? new RegExp('^' + name.replace(/\./g, '\\.').replace(/\*/g, '.+') + '$').test(host) : host === name;

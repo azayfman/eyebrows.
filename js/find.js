@@ -225,7 +225,9 @@ const lookups = {
       kinds = kinds.filter(k => DESK[k]);
       const as = k => `as ${/^[aei]/.test(DESK[k][1]) ? 'an' : 'a'} ${DESK[k][1]}`;
       const line = (k, sure) => ({
-        ...(sure ? { name: label, sub: `Look it up ${as(k)}` } : { name: `Look up “${label}” ${as(k)}` }),
+        ...(sure
+          ? { name: label, sub: `Look it up ${as(k)}${w.note ? `. ${w.note}` : ''}` }
+          : { name: `Look up “${label}” ${as(k)}` }),
         score: 4,
         sure,
         further: !sure, // only an offer

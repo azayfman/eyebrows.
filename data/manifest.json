@@ -474,6 +474,6 @@
   "count": 4852,
   "ok": true,
   "note": "Crimes of the last 30 days in cities that publish an address and no position; the US Census Bureau finds the places. House numbers are cut to the block, medical calls are left out.",
-  "bytes": 537525
+  "bytes": 537513
  }
 }

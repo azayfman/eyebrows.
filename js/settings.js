@@ -111,7 +111,7 @@ export function show(at) {
             { class: 'warn' },
             open
               ? 'It has no password: anyone who finds the address can use up your free allowance. Step 5 in relay/worker.js says how to set one.'
-              : 'It cannot say whether it has a password, because it is an older one. The current relay/worker.js does.',
+              : 'It cannot say whether it has a password. The current relay/worker.js does.',
           ),
         ],
       );

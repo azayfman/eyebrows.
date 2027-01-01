@@ -273,8 +273,14 @@ export async function siteOwner(name, t) {
             .filter(Boolean),
         )
         .find(l => l.length) || [],
+    // without these the entry itself is still worth telling
     names = by.length
-      ? (await WD(t, { action: 'wbgetentities', ids: by.slice(0, 6).join('|'), props: 'labels', languages: 'en|mul' })).entities
+      ? (
+          await t.soft(
+            'Wikidata',
+            WD(t, { action: 'wbgetentities', ids: by.slice(0, 6).join('|'), props: 'labels', languages: 'en|mul' }),
+          )
+        )?.entities || {}
       : {},
     owners = by.map(i => label(names[i])).filter(Boolean),
     // a thing with a head office, staff or a legal form is an organisation; others are works, such as an encyclopedia
@@ -577,11 +583,57 @@ const HOME = {
   RA000548: ['CH'],
   RA000549: ['CH'],
 };
-/** "US-DE" -> "Delaware, United States" */
-const law = code => {
+/* The parts of a country that have a company law or a register of their own, by their ISO code: all that the register of legal
+   entity numbers used on 1 January 2027, and the other parts of the same countries. */
+const PARTS = {
+  US: STATES,
+  ...Object.fromEntries(
+    `CA AB Alberta|BC British Columbia|MB Manitoba|NB New Brunswick|NL Newfoundland and Labrador|NS Nova Scotia|NT Northwest Territories|NU Nunavut|ON Ontario|PE Prince Edward Island|QC Quebec|SK Saskatchewan|YT Yukon
+AE AJ Ajman|AZ Abu Dhabi|DU Dubai|FU Fujairah|RK Ras Al Khaimah|SH Sharjah|UQ Umm Al Quwain
+AU ACT Australian Capital Territory|NSW New South Wales|NT Northern Territory|QLD Queensland|SA South Australia|TAS Tasmania|VIC Victoria|WA Western Australia
+GB ENG England|EAW England and Wales|NIR Northern Ireland|SCT Scotland|WLS Wales
+BE BRU Brussels|VLG Flanders|WAL Wallonia
+KN K Saint Kitts|N Nevis
+MY 14 Kuala Lumpur|15 Labuan|16 Putrajaya
+PT 20 Azores|30 Madeira`
+      .split('\n')
+      .map(l => [
+        l.slice(0, 2),
+        Object.fromEntries(
+          l
+            .slice(3)
+            .split('|')
+            .map(x => [x.slice(0, x.indexOf(' ')), x.slice(x.indexOf(' ') + 1)]),
+        ),
+      ]),
+  ),
+};
+/** "US-DE" -> "Delaware, United States", "CA-ON" -> "Ontario, Canada" */
+export const law = code => {
   const [cc, part] = String(code || '').split('-'),
-    land = regionName(cc);
-  return !part ? land : cc === 'US' && STATES[part] ? `${STATES[part]}, ${land}` : `${land} (${part})`;
+    land = regionName(cc),
+    name = PARTS[cc]?.[part];
+  // Hong Kong is written HK-HK
+  return !part || part === cc ? land : name ? `${name}, ${land}` : `a part of ${land} with the code ${part}`;
+};
+/* Three letters for a country, as US registers write them. */
+const THREE = Object.fromEntries(
+  'AUSAU AUTAT BELBE BHSBS BMUBM BRABR CANCA CHECH CHNCN COLCO CYMKY CYPCY DEUDE DNKDK ESPES FINFI FRAFR GBRGB GRBGB GUMGU HKGHK INDIN IRLIE ISRIL ITAIT JPNJP KORKR LUXLU MEXMX MHLMH MLTMT MYSMY NLDNL NORNO NZLNZ PAKPK PANPA PHLPH PRIPR SGPSG SWESE TCATC TWNTW USAUS VGBVG VIRVI'
+    .split(' ')
+    .map(x => [x.slice(0, 3), x.slice(3)]),
+);
+/** The law a company was set up under, as the registers of US states write it: "DE", "DELAWARE", "ON", "JPN" or "ENGLAND". */
+export const stateLaw = v => {
+  const s = String(v || '').trim(),
+    up = s.toUpperCase();
+  if (STATES[up]) return law('US-' + up);
+  // the other provinces have the letters of a country: NL is the Netherlands too
+  if (/^(?:AB|BC|MB|NB|NS|ON|QC)$/.test(up)) return law('CA-' + up);
+  if (THREE[up]) return regionName(THREE[up]);
+  for (const cc of ['US', 'CA'])
+    for (const [k, name] of Object.entries(PARTS[cc])) if (name.toUpperCase() === up) return law(`${cc}-${k}`);
+  if (/^[A-Z]{2,4}$/.test(s)) return `${s} (a code that only the register knows)`;
+  return s === up ? s.toLowerCase().replace(/(?<![\p{L}'’])\p{L}/gu, c => c.toUpperCase()).replace(/ (Of|And|The) /g, x => x.toLowerCase()) : s; // prettier-ignore
 };
 const homeNumber = e => {
   const [cc, same = s => s] = HOME[e.registeredAt?.id] || [];
@@ -701,7 +753,10 @@ export async function sec(n, t = tools()) {
       'Trades as': r.tickers?.join(', '),
       'Business type (SEC)': r.sicDescription,
       // it writes "DE" in both fields for a US state
-      'Incorporated in': STATES[r.stateOfIncorporation] || r.stateOfIncorporationDescription || r.stateOfIncorporation,
+      'Incorporated in':
+        (STATES[r.stateOfIncorporation] && law('US-' + r.stateOfIncorporation)) ||
+        r.stateOfIncorporationDescription ||
+        r.stateOfIncorporation,
       'Former names': r.formerNames?.map(x => x.name).join(', '),
       'Insider trading reports, last 12 months': num(trades),
       'Insiders, on the SEC’s own page': ownPage(cik),

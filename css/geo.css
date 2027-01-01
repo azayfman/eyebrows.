@@ -409,8 +409,19 @@ dialog.viewer > .in {
   width: 100%;
   height: 100%;
 }
+/* always one line, or the picture would jump when the number beside the buttons gets longer */
+.viewkeys {
+  flex-wrap: nowrap;
+}
 .viewkeys .btn {
+  flex: none;
   min-width: 40px;
+}
+.viewsize {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .viewfade input {
   flex: 1;

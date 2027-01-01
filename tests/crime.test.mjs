@@ -1777,7 +1777,7 @@ const jobs = [
       await board.innerText(),
     );
     await board.getByLabel('Find a covered place').fill('');
-    await t.until(() => document.querySelectorAll('.board tbody tr').length === 13);
+    check('and then all are there again', await t.until(() => document.querySelectorAll('.board tbody tr').length === 14));
     await p.locator('.board tbody tr', { hasText: 'monthly office' }).click();
     check('a place in it can be opened', await t.says(/within 1 km of monthly/), await board.innerText());
     /* a whole country */

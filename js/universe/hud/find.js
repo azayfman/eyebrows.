@@ -265,24 +265,22 @@ export function makeFind(U, H) {
     if (!w || asked?.words === w) return; // nothing typed and nothing marked leads nowhere
     const mine = (asked = { words: w }),
       here = () => asked === mine && words() === w;
-    let until = 0; // the names of towns are not waited for for ever
+    let until = 0;
     hold = 0;
     setTimeout(() => here() && (clear(), H.tell(`Still looking for ${w}.`)), 150);
     while ((await settled(true)) && here()) {
       const [top] = rows,
-        sure = top?.whole ? top.rank : -1,
-        parts = H.loading() || (!top && H.more());
-      if (sure >= 80) break;
-      // no town beats a planet or M1. Words that are only the beginning of a name are not worth a long wait for the towns
-      if (
-        !parts &&
-        !(warming && sure < 50 && performance.now() < (until ||= performance.now() + (top && sure < 0 ? 2500 : 15e3)))
-      )
-        break;
+        now = performance.now(),
+        sure = top?.whole ? top.rank : -1;
+      let wait = 0;
+      if (H.loading() || (!top && H.more())) wait = Infinity;
+      // no town beats a planet or M1, and the mere beginning of a name is not worth a long wait for the towns
+      else if (warming && sure < 50) wait = top && sure < 0 ? (until ||= now + 2500) - now : Infinity;
+      if (sure >= 80 || wait <= 0) break;
       state();
       await new Promise(ok => {
         bells.push(ok);
-        if (!parts) setTimeout(ok, until - performance.now());
+        if (wait < Infinity) setTimeout(ok, wait);
       });
     }
     if (!here()) return;

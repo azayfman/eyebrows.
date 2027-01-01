@@ -355,6 +355,37 @@ r = await run('gleif', 'org', 'Zeta Parent', {
   'direct-children': { data: [] },
 });
 check('a parent company that could not be asked for is told', r.failed?.length === 1 && !r.note.includes('not reported'), r);
+/* the register writes a part of a country as a code */
+const under = (jurisdiction, i) => ({
+  id: 'K' + i,
+  attributes: {
+    entity: {
+      legalName: { name: 'Zeta ' + i },
+      jurisdiction,
+      status: 'ACTIVE',
+      headquartersAddress: { city: 'Rome', country: 'IT' },
+    },
+  },
+});
+r = await run('gleif', 'org', 'Zeta 0', {
+  'lei-records?': { data: [under('US-DE', 0)] },
+  'direct-parent': { status: 404, body: '{}' },
+  'ultimate-parent': { status: 404, body: '{}' },
+  'direct-children': {
+    data: ['CA-ON', 'AE-DU', 'GB-SCT', 'KN-N', 'MY-15', 'HK-HK', 'FI', 'AU-NSW'].map((c, i) => under(c, i + 1)),
+  },
+});
+check(
+  'the law of a part of a country is written out, in every country that has such parts',
+  r.facts['Registered in'] === 'Delaware, United States' &&
+    /^Ontario, Canada \| Dubai, United Arab Emirates \| Scotland, United Kingdom \| Nevis, [^|]*Nevis \| Labuan, Malaysia \| Hong Kong[^|(]* \| Finland \| New South Wales, Australia$/.test(
+      r.items
+        .filter(i => i.rel === 'owns')
+        .map(i => i.facts['Registered in'])
+        .join(' | '),
+    ),
+  r,
+);
 
 const lei = (id, name, o = {}) => ({
     id,
@@ -667,6 +698,65 @@ r = await brief({ behind: 'waiting', rdap: regist([SELLER]) });
 check('nothing is called unpublished while a source is still being asked', /Looking it up/.test(r['Who is behind it'].a), r);
 r = await brief({ behind: { facts: [], rows: [] }, rdap: regist([SELLER], [['registered to', 'Example Ltd']]) });
 check('a named owner leads', r['Who is behind it'].a === 'The name is registered to Example Ltd.', r);
+/* a source that refused is a gap in what is known here, and no answer on the site */
+const refused = site => ({ facts: [], rows: [], failed: [{ site, error: 'Too many requests' }] }),
+  dead = { facts: [], rows: [], failed: [], how: 'none', error: 'The source did not answer.' };
+r = await brief({ behind: refused('Wikidata'), rdap: regist([SELLER]) });
+check(
+  'with Wikidata refusing, the owner could not be looked up, and is not called unpublished',
+  r['Who is behind it'].a ===
+    'The owner could not be looked up: Wikidata did not answer. The register of names names nobody. Test Registrar Inc. only sold the name and is not the owner.' &&
+    !r['Who is behind it'].known &&
+    /^Not known: no public address/.test(r['Where it runs'].a),
+  r,
+);
+r = await brief({ behind: { facts: [], rows: [] }, rdap: dead, wayback: dead });
+check(
+  'the same for the register of names and the Internet Archive',
+  r['Who is behind it'].a === 'The owner could not be looked up: the register of names did not answer. Wikidata names nobody.' &&
+    r['How old it is'].a === 'This could not be looked up: the register of names and the Internet Archive did not answer.',
+  r,
+);
+r = await brief({ behind: refused('ipwho.is'), rdap: dead });
+check(
+  'and for the place where it runs',
+  r['Where it runs'].a === 'This could not be looked up: ipwho.is did not answer.' &&
+    !/Wikidata did not/.test(r['Who is behind it'].a),
+  r,
+);
+r = await brief({ behind: refused('Wikidata'), rdap: regist([SELLER], [['registered to', 'Example Ltd']]) });
+check('an owner in the register is enough', r['Who is behind it'].a === 'The name is registered to Example Ltd.', r);
+r = await brief({ behind: { facts: [], rows: [] }, rdap: regist([['Look it up by hand', 'https://nic.example/']]) });
+check(
+  'a register that is read by hand only leaves the owner open',
+  /^Not known here: .*read by hand\.$/.test(r['Who is behind it'].a),
+  r,
+);
+r = await brief({ behind: { facts: [], rows: [] }, rdap: { ...regist([]), note: 'The register of .example has no record of x.example, so…' } }); // prettier-ignore
+check('a name nobody has registered', r['Who is behind it'].a === 'Nobody seems to have registered this name.', r);
+// the whole way: the lookup itself with Wikidata refusing
+r = await run('behind', 'domain', 'refused.example', {
+  ...behind({}),
+  'list=search': { status: 429, body: 'Too many requests' },
+});
+check(
+  'the lookup tells which source refused',
+  r.failed?.some(f => f.site === 'Wikidata') && !/No entry in Wikidata/.test(r.note),
+  r,
+);
+
+{
+  // the entry is there, and only the names of its owners are refused
+  const e = behind({ Q41: entry('Q41', 'Example Firm', { P856: ['https://half.example'], P127: [{ id: 'Q49' }] }, 'company') }),
+    names = e['action=wbgetentities'];
+  e['action=wbgetentities'] = url => (/ids=Q49\b/.test(url) ? { status: 429, body: 'Too many requests' } : names(url));
+  r = await run('behind', 'domain', 'half.example', e);
+  check(
+    'what is known of the entry is told all the same',
+    r.facts['Behind it'] === 'Example Firm, company' && r.failed?.length === 1,
+    r,
+  );
+}
 
 /* small things that said more than their source does */
 r = await run('todomain', 'email', 'Info@company.example', {
@@ -1390,6 +1480,8 @@ r = await run(
   {
     'data.sec.gov': {
       name: 'Whatever Inc',
+      stateOfIncorporation: 'CA',
+      stateOfIncorporationDescription: 'CA',
       filings: {
         recent: {
           form: ['10-K', '4', '4', '3/A'],
@@ -1404,6 +1496,7 @@ r = await run(
   { facts: { 'SEC number': '320193' } },
 );
 check('a filing carries the company’s name', labels(r) === 'Whatever Inc: 10-K filed 3 Feb 2026', r);
+check('and the state is written out', r.facts['Incorporated in'] === 'California, United States', r);
 check(
   'reports of insiders are counted, and the page with their names is linked',
   r.facts['Insider trading reports, last 12 months'] === '2' &&
@@ -1780,6 +1873,7 @@ r = await run('states', 'org', "O'Neil 100% Foods, Inc.", {
     {
       current_entity_name: "O'NEIL 100% FOODS, INC.",
       dos_id: '1',
+      jurisdiction: 'ENGLAND',
       initial_dos_filing_date: '1999-05-06T00:00:00.000',
       county: 'Kings',
     },
@@ -1787,10 +1881,17 @@ r = await run('states', 'org', "O'Neil 100% Foods, Inc.", {
   ],
   'data.colorado.gov': [
     { entityname: "O'Neil 100% Foods LLC, Dissolved July 27, 2006", entityid: '3', entitystatus: 'Voluntarily Dissolved' },
-    { entityname: "O'Neil 100% Foods LLC", entityid: '4', entitystatus: 'Good Standing' },
+    { entityname: "O'Neil 100% Foods LLC", entityid: '4', entitystatus: 'Good Standing', jurisdictonofformation: 'DE' },
   ],
   'data.oregon.gov': [
-    { business_name: "O'NEIL 100% FOODS CORP.", registry_number: '5', address: '1 A ST', city: 'SALEM', state: 'OR' },
+    {
+      business_name: "O'NEIL 100% FOODS CORP.",
+      registry_number: '5',
+      address: '1 A ST',
+      city: 'SALEM',
+      state: 'OR',
+      jurisdiction: 'ON',
+    },
     { business_name: "O'NEIL 100% FOODS CORP.", registry_number: '5', address: '2 B ST', city: 'SALEM', state: 'OR' },
   ],
   'data.ct.gov': [],
@@ -1807,6 +1908,14 @@ check(
     /Connecticut: none/.test(r.note) &&
     r.failed.length === 1,
   r,
+);
+check(
+  'the law a company was set up under is written out, where the states write two letters or capitals',
+  r.items
+    .map(i => i.facts['Set up under the law of'])
+    .sort()
+    .join(' | ') === 'Delaware, United States | England | Ontario, Canada',
+  r.items.map(i => i.facts),
 );
 {
   const q = new URL(asked.find(u => /data\.ny/.test(u))).searchParams.get('$where'),

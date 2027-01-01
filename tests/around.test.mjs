@@ -106,6 +106,7 @@ for (const [on, opts] of [
     await p.keyboard.press('ArrowDown');
     await p.keyboard.press('Enter');
     await p.waitForFunction(() => location.hash === '#/investigate/airint');
+    await bar.locator('[aria-current=page]', { hasText: 'Aircraft' }).waitFor(); // the address changes first, then the screen
     t = await says(bar.locator('[aria-current=page]'));
     check('the part that is open is named on its group', t === 'Aircraft Ships and aircraft', t);
     await p.evaluate(() => document.activeElement.blur());

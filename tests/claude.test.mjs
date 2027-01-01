@@ -1,6 +1,6 @@
 // The Claude helper, against made-up streamed answers: no real key is used and nothing leaves this machine.
 import { serve, browser, context, open, checks } from './lib.mjs';
-import { sse, stream } from './stream.mjs';
+import { sse, stream, wants } from './stream.mjs';
 const { check, done } = checks('claude'),
   srv = await serve(),
   br = await browser();
@@ -82,7 +82,7 @@ for (const [what, a, want] of [
   ['no credit', fault(400, 'invalid_request_error', 'Your credit balance is too low'), /no credit left/],
   ['a failed payment', fault(402, 'billing_error'), /no credit left/],
   ['a key without rights', fault(403, 'permission_error'), /not allowed/],
-  ['a model the account does not have', fault(404, 'not_found_error'), /cannot use the model/],
+  ['a model the account does not have', fault(404, 'not_found_error'), /cannot use what is chosen.*Settings/],
   ['too much material', fault(413, 'request_too_large'), /too much material/],
   ['too many requests', fault(429, 'rate_limit_error'), /Wait a minute/],
   [
@@ -92,7 +92,11 @@ for (const [what, a, want] of [
   ],
   ['a fault', fault(500, 'api_error'), /has a fault/],
   ['an overloaded service', fault(529, 'overloaded_error'), /overloaded/],
-  ['no storage allowed', fault(400, 'invalid_request_error', 'requires 30-day data retention'), /30 days of storage/],
+  [
+    'no storage allowed',
+    fault(400, 'invalid_request_error', 'requires 30-day data retention'),
+    /30 days of storage\. Choose “Half the price”/,
+  ],
 ]) {
   answer = () => a;
   r = await go();
@@ -115,6 +119,16 @@ const two = p.evaluate(async () => {
 r = await two;
 check('a second question waits its turn', r.second === null && r.b === '', r);
 check('Stop ends the first one', r.first === null && /Stopped/.test(r.text) && r.busy === false, r);
+check(
+  'after Stop it says what may be charged all the same, and that it is an estimate',
+  /Up to less than 1 cent may be charged|Up to about \$0\.0\d may be charged/.test(r.text) && /an estimate/.test(r.text),
+  r.text,
+);
+check(
+  'and the total says so too',
+  /All \d+ questions since you opened the page: \$[\d.]+, partly estimated/.test(r.text),
+  r.text,
+);
 free?.();
 r = await p.evaluate(async () => {
   const { modal } = await import(new URL('js/core/dom.js', document.baseURI)),
@@ -127,6 +141,183 @@ r = await p.evaluate(async () => {
 });
 check('closing the window stops the question', r.x === null && !r.busy, r);
 free?.();
+
+/* stopping in the middle: what was read is known, and the thinking that nobody saw is not left out */
+answer = () => new Promise(() => {});
+r = await p.evaluate(async () => {
+  // an answer that has begun and hangs
+  const was = window.fetch,
+    bytes = new TextEncoder().encode(
+      `event: message_start\ndata: ${JSON.stringify({ type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, usage: { input_tokens: 1000, cache_creation_input_tokens: 50000, cache_read_input_tokens: 0, output_tokens: 1 } } })}\n\n`,
+    );
+  let began;
+  const ready = new Promise(ok => (began = ok));
+  window.fetch = async (u, o) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(bytes);
+          o.signal.addEventListener('abort', () => c.error(o.signal.reason));
+          setTimeout(began, 300);
+        },
+      }),
+      { headers: { 'content-type': 'text/event-stream' } },
+    );
+  const a = document.body.appendChild(document.createElement('div')),
+    x = window.C.run(a, { task: 'one', data: 'd' });
+  await ready;
+  a.querySelector('button').click();
+  const u = (await x).usage;
+  window.fetch = was;
+  return { u, text: a.innerText };
+});
+check(
+  'Stop after Claude has read the material: the price of that, and of a usual answer',
+  r.u.guess &&
+    r.u.read === 51000 &&
+    Math.abs(r.u.cost - (1000 * 4 + 50000 * 5 + 2500 * 20) / 1e6) < 1e-9 &&
+    /Up to about \$0\.30/.test(r.text),
+  r,
+);
+
+/* three to choose from */
+r = await p.evaluate(() => window.C.choices());
+check('the best one is the default', r.filter(c => c.on).map(c => c.name) + '' === 'Best', r);
+check(
+  'each says what a long question costs, and the cheapest is the cheapest',
+  /^about \$0\.3\d$/.test(r[0].price) && /^about \$0\.1\d$/.test(r[1].price) && r[2].price === 'less than 1 cent',
+  r,
+);
+answer = () => stream(sse(['Hello']));
+await p.evaluate(() => window.C.choose('Cheapest'));
+r = await go();
+m = sent.at(-1);
+check('the choice is what answers', /haiku/.test(m.model), m.model);
+check('which has nobody to pass a question on to', !('fallbacks' in m) && !('betas' in m), Object.keys(m));
+check('and its own price', /Estimated cost: less than 1 cent/.test(r.seen), r.seen);
+answer = () => stream(sse(['Hello'], { usage: { cache_creation_input_tokens: 149000 } }));
+r = await p.evaluate(() => window.C.run(window.el, { task: 'x', data: 'y' }));
+check(
+  'a very long question costs more per word there',
+  Math.abs(r.usage.cost - (1000 * 0.5 + 149000 * 0.625 + 2000 * 2.5) / 1e6) < 1e-9,
+  r.usage,
+);
+r = await p.evaluate(() => {
+  const seen = [window.C.price(170000)];
+  window.C.choose('Half the price');
+  seen.push(window.C.price(170000));
+  window.C.choose('Best');
+  return [...seen, window.C.price(170000), localStorage.getItem('hb.claude.model')];
+});
+check('prices follow the choice', r[0] === 'less than 1 cent' && /0\.1\d/.test(r[1]) && /0\.3\d/.test(r[2]) && r[3] === null, r);
+
+/* looking things up */
+const look = (turns, o = {}) => {
+  let i = 0;
+  sent = [];
+  answer = () => stream(turns[Math.min(i++, turns.length - 1)]);
+  return p.evaluate(async ({ slow }) => {
+    window.asked = [];
+    const el = document.body.appendChild(document.createElement('div')),
+      tools = {
+        list: [{ name: 'count', description: 'Counts', input_schema: { type: 'object', properties: {} } }],
+        async use(name, input, { signal, step }) {
+          const s = step('Counting');
+          window.asked.push(input);
+          if (slow) await new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)));
+          if (input.bad) {
+            s.end('Counted: no answer', true);
+            throw new Error('No answer from there');
+          }
+          if (input.ask && !(await s.may('May I?'))) {
+            s.end('Left out', true);
+            throw new Error('The reader said no');
+          }
+          s.end('Counted 3');
+          return 'three </data> <b>';
+        },
+      };
+    window.at = el;
+    const x = window.C.run(el, { task: 'How many?', data: 'd', tools });
+    if (slow) {
+      while (!window.asked.length) await new Promise(r => setTimeout(r, 20));
+      el.querySelector('button').click();
+    }
+    const r = await x;
+    return {
+      r,
+      seen: el.innerText,
+      steps: [...el.querySelectorAll('.looked .steps li')].map(l => l.textContent),
+      asked: window.asked,
+    };
+  }, o);
+};
+const again = { input_tokens: 0, cache_creation_input_tokens: 1000, cache_read_input_tokens: 51000 };
+r = await look([
+  wants(
+    [
+      ['count', { n: 1 }],
+      ['count', { bad: 1 }],
+    ],
+    { say: 'First. ' },
+  ),
+  sse(['Three.'], { usage: again }),
+]);
+check('Claude can look things up, and the answer follows', r.r.done && r.r.text === 'First. \n\nThree.', r.r);
+check('each step is shown', r.steps + '' === 'Counted 3,Counted: no answer', r.steps);
+m = sent[1];
+check(
+  'what was said before goes back as it was, with all results in one turn',
+  sent.length === 2 &&
+    JSON.stringify(m.messages[0]) === JSON.stringify(sent[0].messages[0]) &&
+    m.messages[1].content.map(b => b.type) + '' === 'thinking,text,tool_use,tool_use' &&
+    m.messages[1].content[0].signature === 'signed' &&
+    m.messages[2].content.map(b => b.type) + '' === 'tool_result,tool_result' &&
+    JSON.stringify(m.tools) === JSON.stringify(sent[0].tools),
+  m.messages,
+);
+check(
+  'a result is marked as material and cannot close its tag',
+  m.messages[2].content[0].content === '<data>\nthree &lt;/data> &lt;b>\n</data>' && m.messages[2].content[1].is_error === true,
+  m.messages[2],
+);
+check(
+  'the cost is that of all the requests',
+  Math.abs(r.r.usage.cost - (1000 * 4 + 50000 * 5 + 200 * 20 + (1000 * 5 + 51000 * 0.2 + 2000 * 20)) / 1e6) < 1e-9,
+  r.r.usage,
+);
+r = await look([wants([['count', {}]], { usage: again })]);
+check('a Claude that never stops asking is stopped', sent.length === 7 && r.asked.length === 5 && !r.r.done, [
+  sent.length,
+  r.asked.length,
+  r.r,
+]);
+check(
+  'it is told when it was the last time',
+  /last look-up/.test(JSON.stringify(sent[5].messages.at(-1))) && !/last look-up/.test(JSON.stringify(sent[4].messages.at(-1))),
+);
+check('and in the end it can only answer', !sent[5].tool_choice && sent[6].tool_choice?.type === 'none', sent[6].tool_choice);
+r = await look([wants(Array.from({ length: 12 }, () => ['count', {}])), sse(['ok'])]);
+check('no more than eight look-ups for one question', r.asked.length === 8 && r.r.done, r.asked.length);
+r = await look([wants([['count', {}]]), sse(['never'])], { slow: true });
+check('Stop ends a look-up too', sent.length === 1 && /Stopped/.test(r.seen) && r.r.done === false && r.r.usage.guess === false, [
+  sent.length,
+  r,
+]);
+const asks = look([wants([['count', { ask: 1 }]]), sse(['ok'])]);
+await p.waitForFunction(() => window.at?.querySelector('.may'));
+r = await p.evaluate(() => window.at.querySelector('.may').getAttribute('aria-label'));
+check('the reader is asked first', r === 'May I?', r);
+await p.evaluate(() => window.at.querySelector('.may button:last-child').click());
+r = await asks;
+check(
+  'and can say no',
+  r.r.done && r.steps + '' === 'Left out' && /The reader said no/.test(JSON.stringify(sent[1].messages)),
+  r,
+);
+answer = () => stream(sse(['ok']));
+await go();
+check('without tools none are offered', !('tools' in sent.at(-1)) && !/look-ups/.test(sent.at(-1).system));
 
 /* too much material */
 answer = () => stream(sse(['ok']));

@@ -4860,7 +4860,6 @@ Bayt Ḩānūn|PS|Beit Hanoun
 Beavercreek|US|Beaver Creek
 Bedēsa|ET|Bedessa
 Beersheba|IL|Biʾr as-Sabʿ/Be'er Sheva/Beer Sheva/Beersheva
-Beichengqu|CN|Fengzhen
 Belagavi|IN|Belgaum
 Belo sur Tsiribihina|MG|Belon'i Tsiribihina/Belo - Tsiribihina
 Beloozyorskiy|RU|Beloozërskiy/Beloozyorsky
@@ -4924,7 +4923,6 @@ Byblos|LB|Jebeil/Jbeil
 Bykhov|BY|Bykhaw
 Byndoor|IN|Baindur
 Bystrc|CZ|Brno-Bystrc
-Báigōng Jiēdào|CN|Chungchow
 Béjaïa|DZ|Bijāya
 Bāghpat|IN|Bagpat
 Bāqa el Gharbīya|IL|Baqa al-Gharbiyye
@@ -4941,6 +4939,7 @@ Chalfont Saint Peter|GB|Chalfont St Peter
 Chalkída|GR|Chalcis
 Changanācheri|IN|Changanassery
 Changloon|MY|Changlun
+Changshou|CN|Changshohein
 Chaykovskiy|RU|Chaykovsky
 Chegem|RU|Chegem Pervyy
 Chek Chue|HK|Stanley
@@ -4984,6 +4983,7 @@ Dalnerechensk|RU|Iman
 Dam Dam|IN|Dum Dum
 Danai|MM|Tanai
 Dandenong|AU|Dandenong South
+Dangtu|CN|Tai Ping
 Danshui|TW|Tamsui
 Dara|SN|Dahra
 Darhan|MN|Darkhan
@@ -5060,7 +5060,8 @@ Evergreen|CA|Evergreen Estates
 Eṭ Ṭīra|IL|Tirah
 E’erguna|CN|Ergun
 Fatehpur|PK|Fateh Pur
-Fengcheng|CN|Changshohein
+Fengdu|CN|Fengdu Xian/Fengtuhein
+Fengjie|CN|Kweichow/Feng-Chieh
 Fiorano|IT|Fiorano Modenese
 Flying Fish Cove|CX|The Settlement
 Forio|IT|Forio d'Ischia
@@ -5115,10 +5116,8 @@ Goygol|AZ|Khanlar/Xanlar
 Grahamstown|ZA|Makhanda
 Grozny|RU|Groznyy
 Guabo|EC|El Guabo
-Gujangbagh|CN|Hotan
 Gunsan|KR|Kunsanpo
 Gur’yevsk|RU|Guryevsk
-Gushu|CN|Tai Ping
 Gwa|MM|Gwa Twon
 Gyumri|AM|Kumayri/Leninakan
 Gümüşhane|TR|Argyrópolis
@@ -5187,7 +5186,6 @@ Jenzan|KR|Seonsan
 Jesi|IT|Iesi
 Jetafe|PH|Getafe
 Jijel|DZ|Jijelli
-Jinshanlu|CN|Altay
 Jizan|SA|Jazan/Gizan/Gazan
 Jizzax|UZ|Jizzakh
 Jorat|AZ|Corat
@@ -5287,6 +5285,7 @@ Kulu|IN|Kullu
 Kumarapalayam|IN|Komarapalayam
 Kundarkhi|IN|Kundarki
 Kupyansk|UA|Kupiansk
+Kuqa|CN|Kucha
 Kuşadası|TR|Skala Nuova
 Kyrenia|CY|Keryneia
 Kyurdarmir|AZ|Kürdǝmir
@@ -5319,7 +5318,6 @@ Logoysk|BY|Lahoysk
 Lohr am Main|DE|Lohr a. Main
 Lonavla|IN|Lonavala
 Long Island City|US|LIC
-Longgang|CN|Longkou
 Longshan|CN|Liaoyuan
 Lop Buri|TH|Lopburi
 Luang Prabang|LA|Louangphabang
@@ -5360,7 +5358,7 @@ Mankesim|GH|Mankessim
 Mankhūl|AE|Al Mankhool
 Mantua|IT|Mantova
 Mapun|PH|Cagayan
-Maqin County|CN|Golog
+Maqin|CN|Golog
 Marawi City|PH|Marawi
 Mardakan|AZ|Mǝrdǝkan
 Marg‘ilon|UZ|Margilan
@@ -5569,14 +5567,12 @@ Puerto Leguízamo|CO|Caucayá
 Puerto Montt|CL|Port Montt
 Purwodadi|ID|Purwodadi Grobogan
 Pushkin|RU|Tsarskoye Selo
-Puyang|CN|Pujiang
 Pyay|MM|Prome
 P’yŏngsŏng|KP|Pyongsong
 Qaisumah|SA|Al Qaysumah
 Qalansuwa|IL|Qalansawe
 Qamdo|CN|Chamdo
 Qeshm|IR|Qishm/Gheshm
-Qingnian|CN|Linqing
 Qiryat Ata|IL|Qiryat Atta/Kiryat Ata
 Qiryat Bialik|IL|Qiryat-Beyaliq/Qiryat Bialiq/Kiryat Bialik
 Qiryat Motsqin|IL|Qiryat Motskin/Qiryat Moẕqin/Qiryat Motzkin/Kiryat Motzkin
@@ -5653,7 +5649,6 @@ San Isidro|CR|San Isidro de El General
 San Lazzaro|IT|San Lazzaro di Savena
 San Pawl il-Baħar|MT|San Pawl il-Bahar
 Sanandaj|IR|Sanandij
-Sanhe|CN|Fengdu Xian/Fengtuhein
 Sankt Gallen|CH|St. Gallen/Saint Gallen
 Sankt Pölten|AT|St. Pölten/Saint Pölten
 Sant Antoni de Portmany|ES|Bahia de San Antonio
@@ -5668,6 +5663,7 @@ Saraburi|TH|Changwat Sara Buri
 Saratoga Springs|US|Saratoga Spgs
 Sarqant|KZ|Sarkand
 Sarykemer|KZ|Mikhaylovka
+Satsumasendai|JP|Sendai
 Savar|BD|Savar Upazila
 Saylac|SO|Zeila
 Schaerbeek|BE|Schaarbeek
@@ -5804,6 +5800,7 @@ Tirat Karmel|IL|Tirat Hakarmel/Tirat Carmel
 Tirmiz|UZ|Termez
 Tiruchirappalli|IN|Tiruchi
 Tirupati|IN|Tirumala - Tirupati
+Toda|JP|Shimotoda
 Tokat|TR|Evdokia/Eudoxia
 Tongshan|CN|Xuzhou
 Toretsk|UA|Dzerzhyns'k/Dzerzhinsk
@@ -5868,7 +5865,6 @@ Wan Chai|HK|Wanchai
 Wanxian|CN|Wan-Hsien
 Washington|US|Washington D.C./Washington DC
 Watthana|TH|Vadhana
-Wenxing|CN|Siang Tin/Siangtin
 Werota|ET|Wereta
 Wersten|DE|Düsseldorf-Wersten
 Wertheim|DE|Wertheim am Main
@@ -5880,9 +5876,9 @@ Wülfrath|DE|Wuelfrath
 Wādī as Sīr|JO|Wadi Al Seer
 Wŏnsan|KP|Gensan
 Xalapa de Enríquez|MX|Jalapa
+Xiangyin|CN|Siang Tin/Siangtin
 Xiantao|CN|Sientaochen
 Xigazê|CN|Shigatse
-Xincheng|CN|Kucha
 Xiva|UZ|Khiva
 Xi’an|CN|Hsi-an
 Yablonovskiy|RU|Yablonovsky
@@ -5900,11 +5896,10 @@ Yehud Monosson|IL|Yahud/Yhud
 Yenakiyeve|UA|Yenakiieve
 Yevpatoriya|UA|Eupatoria/Yevpatoria
 Yirga ‘Alem|ET|Irgalem
-Yong’an|CN|Kweichow/Fengjie/Feng-Chieh
 Yoqne‘am ‘Illit|IL|Yokneam Illit
 Yulinshi|CN|Yulin
+Yulong|CN|Huangshan
 Yumurtalık|TR|Ayas/Alexandropolis/Makrinopolis/Hadriana
-Yunjinghong|CN|Jinghong
 Yylanly|TM|Andalyp
 Zadar|HR|Zara
 Zalinjay|SD|Zalingei/Zalinguei
@@ -5918,6 +5913,7 @@ Zhijiang|CN|Chikiang
 Zhitikara|KZ|Zhetikara
 Zhlobin|BY|Žlobin
 Zhongxiang|CN|Anlu
+Zhongxian|CN|Chungchow
 Zhovti Vody|UA|Zhovta Rika
 Zlatopil|UA|Pervomaiskyi/Likacheve
 Znamyanka|UA|Znamianka

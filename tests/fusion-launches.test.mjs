@@ -536,6 +536,24 @@ for (const [q, want] of [
   );
 }
 /* ---- times that were not known before ---- */
+/* ---- short forms in the news: each has to stand in what is listed for it ---- */
+const short = {
+  ...view,
+  items: [...view.items, item('news', 'Court rules on AI models', d(12, 31)), item('news', 'A U-2 plane lands', d(12, 31))],
+};
+for (const [q, n, first] of [
+  ['A.I. news', 1, /AI models/],
+  ['U-2', 1, /U-2/],
+  ['T-72', 0],
+  ['X-9', 0],
+]) {
+  const a = analyst(q, short);
+  check(`"${q}" finds only what has it`, (a?.items?.length || 0) === n && (!n || first.test(a.items[0].title)), [
+    a?.t,
+    a?.items?.map(i => i.title),
+  ]);
+}
+
 /* ---- how strong the earthquakes asked about have to be ---- */
 const MAGS = [6.6, 6.5, 6.1, 5.5, 5, 4.6, 3.1, 2.7],
   shakes = {

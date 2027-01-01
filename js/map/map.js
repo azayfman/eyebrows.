@@ -949,6 +949,13 @@ function build() {
       selB,
       title,
       sub,
+      // it came from another part: the way back stands where it is seen first
+      d.back &&
+        h(
+          'div',
+          { class: 'row', style: { margin: '8px 0' } },
+          btn(d.back[0], () => (location.hash = d.back[1]), 'sm'),
+        ),
       d.others?.length > 0 && namesakes(d),
       picture,
       d.embed &&

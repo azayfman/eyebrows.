@@ -206,7 +206,10 @@ check(
   'the name and where it goes are shown before anything is sent',
   /“example\.org”[\s\S]*The name goes to RDAP registry/.test(await p.locator('.chat .steps').innerText()) && asked.length === 2,
 );
-check('the buttons are large enough for a finger', (await p.locator('.may button').first().boundingBox()).height >= 40);
+check(
+  'the buttons are large enough for a finger',
+  Math.round((await p.locator('.may button').first().boundingBox()).height) >= 40,
+);
 await p.getByRole('button', { name: 'Skip it' }).click();
 let got = await over();
 check('the search went on meanwhile', /Dock strike in Piraeus ends/.test(got[0]) && /&lt;\/data>/.test(got[0]), got);

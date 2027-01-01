@@ -32,6 +32,7 @@ import { linkForm } from './linkform.js';
 import { copyBox } from './copies.js';
 import { jobBar } from './jobbar.js';
 import { showBin } from './bin.js';
+import { draft, drafted } from './drafts.js';
 const go = n => {
   G.pick([n.id]);
   location.hash = '#/investigate/graph';
@@ -253,7 +254,9 @@ export function caseTab() {
         type: 'checkbox',
         checked: c.auto,
         onchange: () => {
+          G.step('the automatic checks');
           c.auto = auto.checked;
+          c.asks = false;
           every.disabled = !c.auto;
           G.touch();
         },
@@ -265,6 +268,7 @@ export function caseTab() {
           disabled: !c.auto,
           style: { width: 'auto' },
           onchange: () => {
+            G.step('how often the items are checked');
             c.every = +every.value;
             G.touch();
           },
@@ -349,7 +353,7 @@ export function caseTab() {
           ['1', 'Name match only'],
           ['you', 'Your own links'],
           ['gone', 'No longer listed'],
-        ].map(([v, t]) => h('option', { value: v }, t)),
+        ].map(([v, t]) => h('option', { value: v, selected: v === which }, t)),
       ),
       list = () => {
         const l = M.c.edges.filter(e =>
@@ -402,7 +406,10 @@ export function caseTab() {
           ),
         );
       };
-    f.onchange = list;
+    f.onchange = () => {
+      which = f.value;
+      list();
+    };
     list();
     live = [() => tb.contains(document.activeElement) || list()];
     return h(
@@ -430,7 +437,8 @@ export function caseTab() {
     const d = h('input', { value: n?.facts.Date || '', placeholder: HINT, 'aria-label': 'Date' }),
       w = h('input', { value: n?.label || '', placeholder: 'What happened', 'aria-label': 'What happened' }),
       note = h('textarea', { value: n?.note || '', placeholder: 'Note (you can leave this empty)', 'aria-label': 'Note' }),
-      no = h('p', { class: 'fine bad', role: 'alert' });
+      no = h('p', { class: 'fine bad', role: 'alert' }),
+      kept = draft(eventKey(n), { d, w, note });
     return h(
       'form',
       {
@@ -461,6 +469,7 @@ export function caseTab() {
             m.note = note.value.trim();
           } else G.add('event', what, { facts: { Date: date }, note: note.value.trim() });
           G.changed();
+          kept.drop();
           done();
         },
       },
@@ -468,23 +477,37 @@ export function caseTab() {
       h('label', { class: 'f' }, 'What happened', w),
       note,
       no,
-      h('div', { class: 'row' }, btn(n ? 'Save' : 'Add event', null, 'hot', { type: 'submit' }), n && btn('Cancel', done)),
+      h(
+        'div',
+        { class: 'row' },
+        btn(n ? 'Save' : 'Add event', null, 'hot', { type: 'submit' }),
+        n && btn('Cancel', () => (kept.drop(), done()), '', { type: 'button' }),
+      ),
     );
   }
-  let withNames = false; // dates of items that only share a name are listed too
+  const eventKey = n => `${M.c.id}|event|${n?.id || ''}`;
+  let withNames = false, // dates of items that only share a name are listed too
+    ownOnly = false,
+    sought = '', // what was typed under “Find in the timeline”
+    which = '', // the links that are listed under Connections
+    asked = ''; // what was typed under “Search all cases”
   function time() {
-    let e = events().reverse(), // newest first
-      own = false;
+    let e = events().reverse(); // newest first
     const box = h('div'),
       undo = h('div'),
-      find = h('input', { type: 'search', placeholder: 'Find in the timeline', 'aria-label': 'Find in the timeline' }),
-      mine = h('input', { type: 'checkbox' }),
+      find = h('input', {
+        type: 'search',
+        placeholder: 'Find in the timeline',
+        'aria-label': 'Find in the timeline',
+        value: sought,
+      }),
+      mine = h('input', { type: 'checkbox', checked: ownOnly }),
       odd = h('input', { type: 'checkbox', checked: withNames }),
       oddL = h('label', { class: 'ck' }, odd, h('span'));
     const list = () => {
       e = events().reverse();
       const q = fold(find.value),
-        fits = e.filter(x => (!own || x.own) && (!q || fold(x.what).includes(q))),
+        fits = e.filter(x => (!ownOnly || x.own) && (!q || fold(x.what).includes(q))),
         l = fits.filter(x => withNames || !x.unsure),
         k = fits.filter(x => x.unsure).length;
       oddL.hidden = !k;
@@ -501,6 +524,8 @@ export function caseTab() {
           ? longList(
               l,
               x => {
+                // one that was being changed is still open, with what was typed
+                if (x.own && drafted(eventKey(x.n))) return h('li', eventForm(x.n, list));
                 const li = h(
                   'li',
                   h(
@@ -524,17 +549,21 @@ export function caseTab() {
           : h(
               'p',
               { class: 'note' },
-              q || own || k ? 'No date fits.' : 'No dates yet. Registrations, filings, breaches and articles bring them.',
+              q || ownOnly || k ? 'No date fits.' : 'No dates yet. Registrations, filings, breaches and articles bring them.',
             ),
       );
     };
-    find.oninput = debounce(list, 200);
+    const soon = debounce(list, 200);
+    find.oninput = () => {
+      sought = find.value;
+      soon();
+    };
     odd.onchange = () => {
       withNames = odd.checked;
       list();
     };
     mine.onchange = () => {
-      own = mine.checked;
+      ownOnly = mine.checked;
       list();
     };
     const add = h('div'),
@@ -656,6 +685,7 @@ export function caseTab() {
     const l = await G.cases(),
       by = new Map(),
       name = h('input', { placeholder: 'Name of the new collection', 'aria-label': 'Name of the new collection' }),
+      kept = draft('group', { name }),
       loose = l.filter(c => !c.group),
       pickB = loose.map(c => [c, h('input', { type: 'checkbox', checked: c.id === M.c.id })]);
     for (const c of l) if (c.group) (by.get(c.group) || by.set(c.group, []).get(c.group)).push(c);
@@ -772,6 +802,7 @@ export function caseTab() {
                     on = pickB.filter(x => x[1].checked);
                   if (!g || !on.length) return toast(g ? 'Choose at least one case.' : 'Give the collection a name.');
                   for (const [c] of on) await change(c.id, x => (x.group = g));
+                  kept.drop();
                   draw();
                 },
               },
@@ -798,6 +829,7 @@ export function caseTab() {
         type: 'search',
         placeholder: 'Names, notes, details, summaries and answers in every saved case',
         'aria-label': 'Search all cases',
+        value: asked,
       }),
       o = h('div'),
       all = [...new Set((await G.cases()).map(c => c.group).filter(Boolean))],
@@ -874,7 +906,11 @@ export function caseTab() {
         ),
       );
     }, 250);
-    q.oninput = g.onchange = run;
+    q.oninput = g.onchange = () => {
+      asked = q.value;
+      run();
+    };
+    if (asked) run();
     return panel(
       'Search all cases',
       [h('div', { class: 'row nowrap' }, h('div', { class: 'grow' }, q), all.length > 0 && g), o],

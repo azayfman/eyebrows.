@@ -30,6 +30,7 @@ import { linkForm, dropLink } from './linkform.js';
 import { jobBar } from './jobbar.js';
 import { showBin, inBin } from './bin.js';
 import { branchView } from './branches.js';
+import { risky } from './risky.js';
 // The graph tab: the graph itself, its toolbar, the list view and the questions. The two sides have files of their own.
 /** Goes to the world map. A section of the map that opens lets go of what was chosen, so it is opened before anything is shown. */
 const worldMap = async () => {
@@ -135,7 +136,7 @@ function sharedWords() {
 
 export function graphTab() {
   let whole = false; // the graph fills the screen
-  const V = graphView({ menu: around, open: quick, line: linkForm }),
+  const V = graphView({ menu: around, open: closer, line: linkForm }),
     ALL = LOOKUPS;
   /* ---- what can be done with items ---- */
   const act = {
@@ -188,16 +189,29 @@ export function graphTab() {
       if (other && other !== n) askMerge([n, other]);
     },
     map: toMap,
+    /** Looks for the position of a place or an address, and shows it when there is one answer. */
+    async locate(n) {
+      const c = M.c;
+      await lookup([n], ['where']);
+      const m = c === M.c && node(n.id);
+      if (m?.lat != null) return toMap(m);
+      const e = m && M.c.edges.find(e => e.a === m.id && e.label === 'may be');
+      toast(
+        e
+          ? 'Several places fit. Choose the right one under “Selected”.'
+          : `No place was found for “${n.label}”. Try it with the town and the country.`,
+      );
+    },
     way: routeOf,
     around: aroundIt,
     unlink: dropLink,
-    /** o is not n. What came along with o only, such as the board of that other company, goes too. */
-    refuse(n, o) {
-      const out = new Set([o.id]),
+    /** These are not n. What came along with them only, such as the board of that other company, goes too. */
+    refuse(n, l) {
+      const out = new Set(l.map(o => o.id)),
         mine = q => q.note || q.pin || q.color || q.by === 'You' || G.sources(q).includes('You') || M.c.targets.includes(q.id);
-      for (const i of G.linked(o.id)) {
+      for (const i of l.flatMap(o => [...G.linked(o.id)])) {
         const q = node(i);
-        if (q !== n && !mine(q) && G.linked(i).size === 1) out.add(i);
+        if (q !== n && !mine(q) && [...G.linked(i)].every(k => out.has(k))) out.add(i);
       }
       G.remove([...out], { refuse: true });
       G.pick([n.id]);
@@ -213,17 +227,10 @@ export function graphTab() {
     V.refresh();
     list();
   }
-  /** Double click: the first lookups that fit and were not done yet. */
-  function quick(n) {
-    const l = forKind(n.kind)
-      .filter(L => L.fits(n) && (!n.done?.[L.id] || n.miss?.[L.id]) && !running(n, L.id))
-      .slice(0, 3);
-    if (!l.length) return toast(`Nothing new to look up for ${n.label}. Under “Lookups” each one can be asked again.`);
-    toast(`Looking up ${n.label}: ${l.map(L => L.name).join(', ')}`);
-    lookup(
-      [n],
-      l.map(L => L.id),
-    );
+  /** Double click: goes closer, with the details beside it. It asks nobody anything: a name only leaves here when a lookup is chosen. */
+  function closer(n) {
+    G.pick([n.id]);
+    V.near(n.id);
   }
   function around(n, x, y) {
     if (!n)
@@ -271,7 +278,9 @@ export function graphTab() {
       many && { t: 'Link…', run: () => askLink(s) },
       many && { t: 'Merge…', run: () => askMerge(s) },
       { t: 'Copy', run: () => copy(s.map(q => q.label).join('\n')) },
-      !many && /^https?:/i.test(n.url) && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
+      !many &&
+        /^https?:/i.test(n.url) &&
+        !risky()(n.url) && { t: 'Open source page', run: () => open(n.url, '_blank', 'noopener') },
       !many && (n.lat != null || routeOf(n)) && { t: 'Show on the map', run: () => toMap(n) },
       !many && n.kind === 'place' && { t: 'Everything around it', run: () => aroundIt(n) },
       { t: s.every(q => M.c.targets.includes(q.id)) ? 'Stop watching' : 'Watch in this case', run: () => act.watch(s) },

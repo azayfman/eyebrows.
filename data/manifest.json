@@ -38,6 +38,7 @@
   "source": "d3-celestial (HYG / Hipparcos)",
   "url": "https://github.com/ofrohn/d3-celestial",
   "group": "static",
+  "every": 8760,
   "count": 5044,
   "bytes": 158090,
   "ok": true,
@@ -293,6 +294,7 @@
   "source": "CelesTrak",
   "url": "https://celestrak.org/",
   "group": "daily",
+  "every": 6,
   "count": 318,
   "bytes": 140872,
   "ok": true
@@ -303,6 +305,7 @@
   "url": "https://deflock.me/",
   "group": "daily",
   "every": 24,
+  "after": "alpr",
   "count": 162617,
   "ok": true,
   "bytes": 317568
@@ -503,5 +506,16 @@
   "ok": true,
   "note": "Launches are often put off, by hours or by months.",
   "bytes": 1359
+ },
+ "lastyear": {
+  "updated": "2027-01-01T05:00:19.061Z",
+  "source": "Toronto Police Service and Ottawa Police Service",
+  "url": "https://data.torontopolice.on.ca/",
+  "group": "fast",
+  "every": 12,
+  "count": 20565,
+  "ok": true,
+  "note": "The last three months of a year of two lists that start anew every January.",
+  "bytes": 772496
  }
 }

@@ -748,6 +748,28 @@ for (const [from, to] of [
       n.where === '1200 block of BROADWAY',
     [tables, n],
   );
+  /* Washington: the last 30 days have a list of their own, and every year a layer that is found by its name */
+  const dc = async days => {
+      const from = [],
+        y = new Date().getUTCFullYear(),
+        names = [`Crime Incidents - ${y - 1}`, `Crime Incidents - ${y}`, 'Crime Incidents - Last 30 Days', 'Stops'],
+        rows = await ask('washington', {
+          days,
+          look: async () => ({ layers: names.map((name, i) => ({ id: 70 + i, name })) }),
+          get: async u => (
+            from.push(+/FeatureServer\/(\d+)/.exec(u)[1]),
+            features({ CCN: from.length, OFFENSE: 'THEFT/OTHER', METHOD: 'OTHERS', BLOCK: '1 - 99 BLOCK OF A ST', REPORT_DAT: when }) // prettier-ignore
+          ),
+        });
+      return [rows.length, ...from.sort()];
+    },
+    short30 = await dc(31),
+    long91 = await dc(400);
+  check(
+    'Washington: more than 30 days come from the layers of the years',
+    short30.join() === '1,39' && long91.join() === '2,70,71',
+    [short30, long91],
+  );
   const alarm = (state, Agency, more = '') =>
     canberra({
       state,
@@ -937,7 +959,30 @@ export const SOURCES = [
     return all(q, ['one', 'two'].map(h => line(h + '.test')(q)));
   } }),
 ];`;
-const { base, close } = await serve(rel => (rel === 'js/crime/sources.js' ? FAKE : undefined)),
+/* What is kept of a list that starts anew every January; see overNewYear() in js/crime/more.js. */
+const LAST = new Date().getUTCFullYear() - 1,
+  KEPT = {
+    updated: new Date().toISOString(),
+    data: {
+      old: {
+        from: `${LAST}-10-01T05:00Z`,
+        cases: 'GO-',
+        kinds: [
+          ['Theft', 'Outside', ''],
+          ['Robbery', 'House', ''],
+        ],
+        areas: ['Downtown'],
+        spots: [[40, -100, 0]],
+        // case 1 at the end of October, case 2 at the end of December
+        rows: [
+          ['1', 24 * 30, 0, 0],
+          ['2', 24 * 90, 1, 0],
+        ],
+      },
+      stale: { from: `${LAST - 1}-10-01T05:00Z`, cases: '', kinds: [], areas: [], spots: [], rows: [] },
+    },
+  };
+const { base, close } = await serve(rel => ({ 'js/crime/sources.js': FAKE, 'data/lastyear.json': JSON.stringify(KEPT) })[rel]),
   // all pages of a browser draw their maps in one and the same process, so there are two
   brs = await Promise.all([browser({ maps: true }), browser({ maps: true })]),
   // never midnight sharp, which would be read as a report without a time
@@ -1012,6 +1057,37 @@ const jobs = [
       'and no zero stands on the map for it',
       !/\b0\b/.test(await p.locator('.strip').innerText()),
       await p.locator('.strip').innerText(),
+    );
+    /* a list that starts anew every January */
+    const over = await p.evaluate(async year => {
+      const { overNewYear } = await import(new URL('js/crime/more.js', document.baseURI).href),
+        now = [{ id: 'n', case: 'GO-3', what: 'Theft', when: Date.now() }],
+        ask = async (name, since, rows = now) => {
+          const q = { tz: 'America/Chicago', since: Date.parse(since) },
+            got = await overNewYear(name, async () => rows)(q);
+          return got.map(r => [r.case, r.what, r.where].join(' ')).join() + (q.partly ? ' partly' : '');
+        };
+      return [
+        await ask('old', `${year + 1}-01-05`),
+        await ask('old', `${year}-12-15`),
+        await ask('old', `${year}-10-05`),
+        await ask('old', `${year}-10-05`, [{ case: 'GO-2', what: 'Robbery', where: 'x' }]),
+        await ask('stale', `${year}-12-15`),
+        await ask('nobody', `${year}-12-15`),
+      ];
+    }, LAST);
+    check(
+      'a list that starts anew in January goes on with what was kept of the year before, and says when that is missing',
+      over.join('|') ===
+        [
+          'GO-3 Theft ',
+          'GO-3 Theft ,GO-2 Robbery Downtown',
+          'GO-3 Theft ,GO-1 Theft Downtown,GO-2 Robbery Downtown',
+          'GO-2 Robbery x,GO-1 Theft Downtown',
+          'GO-3 Theft  partly',
+          'GO-3 Theft  partly',
+        ].join('|'),
+      over,
     );
     await board.getByLabel('City, address or area').fill('40.0, -100.0');
     await board.getByRole('button', { name: 'Search' }).click();

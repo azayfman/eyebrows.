@@ -1,8 +1,10 @@
 // Police and fire services outside the United States. What each part means stands in sources.js.
 import { all, arcgis, ckan, middle, oneOf, placed, soda, socrata } from './ask.js';
+import { overNewYear } from './more.js';
 import { CCBY, item, none } from './terms.js';
 import { dayOf, joined, local, moment, worded } from './time.js';
 
+const ANEW = 'The list starts anew each January; this site keeps the last three months of the year before.';
 /* One point for a shape of any form. */
 const inMiddle = g =>
   g?.type === 'Point'
@@ -157,19 +159,22 @@ export const CANADA = [
     late: 'about 1 day later',
     page: 'https://data.torontopolice.on.ca/',
     terms: ['Open Government Licence Ontario', 'https://www.ontario.ca/page/open-government-licence-ontario'],
-    note: 'Serious crimes only. Dots are moved to a nearby crossing. The list starts anew each January. Times are to the hour.',
-    ask: arcgis('https://services.arcgis.com/S9th0jAJ7bqgIRjw/arcgis/rest/services/YTD_CRIME_WM/FeatureServer/0', {
-      time: 'OCC_DATE_AGOL',
-      cols: ['EVENT_UNIQUE_ID', 'CRIME_TYPE', 'PREMISES_TYPE', 'HOUR', 'NEIGHBOURHOOD_158'],
-      row: (a, tz) => ({
-        id: a.EVENT_UNIQUE_ID + a.CRIME_TYPE,
-        case: a.EVENT_UNIQUE_ID,
-        what: a.CRIME_TYPE,
-        place: a.PREMISES_TYPE,
-        when: joined(a.OCC_DATE_AGOL, a.HOUR == null ? '' : `${a.HOUR}:00`, tz),
-        where: (a.NEIGHBOURHOOD_158 || '').replace(/ \(\d+\)$/, ''),
+    note: 'Serious crimes only. Dots are moved to a nearby crossing. Times are to the hour. ' + ANEW,
+    ask: overNewYear(
+      'toronto',
+      arcgis('https://services.arcgis.com/S9th0jAJ7bqgIRjw/arcgis/rest/services/YTD_CRIME_WM/FeatureServer/0', {
+        time: 'OCC_DATE_AGOL',
+        cols: ['EVENT_UNIQUE_ID', 'CRIME_TYPE', 'PREMISES_TYPE', 'HOUR', 'NEIGHBOURHOOD_158'],
+        row: (a, tz) => ({
+          id: a.EVENT_UNIQUE_ID + a.CRIME_TYPE,
+          case: a.EVENT_UNIQUE_ID,
+          what: a.CRIME_TYPE,
+          place: a.PREMISES_TYPE,
+          when: joined(a.OCC_DATE_AGOL, a.HOUR == null ? '' : `${a.HOUR}:00`, tz),
+          where: (a.NEIGHBOURHOOD_158 || '').replace(/ \(\d+\)$/, ''),
+        }),
       }),
-    }),
+    ),
   },
   {
     id: 'york-region',
@@ -213,20 +218,23 @@ export const CANADA = [
     lag: 2,
     late: 'about 1 day later',
     page: 'https://data.ottawapolice.ca/',
-    terms: none('https://data.ottawapolice.ca/'),
-    note: 'Dots are moved to a nearby crossing. The list starts anew each January. Times are to the hour.',
-    ask: arcgis('https://services7.arcgis.com/2vhcNzw0NfUwAD3d/arcgis/rest/services/CrimeMap_YTD/FeatureServer/8', {
-      time: 'Reported_Date',
-      cols: ['GO_Number', 'Offence_Category', 'Offence_Summary', 'Reported_Hour', 'Intersection'],
-      row: (a, tz) => ({
-        id: a.GO_Number + a.Offence_Category,
-        case: a.GO_Number,
-        what: a.Offence_Category,
-        detail: a.Offence_Summary,
-        when: joined(a.Reported_Date, a.Reported_Hour, tz),
-        where: (a.Intersection || '').replace(', ', ' / '),
+    terms: ['Open Government Licence, Ottawa Police Service', 'https://data.ottawapolice.ca/pages/open-data-licence'],
+    note: 'Dots are moved to a nearby crossing. Times are to the hour. ' + ANEW,
+    ask: overNewYear(
+      'ottawa',
+      arcgis('https://services7.arcgis.com/2vhcNzw0NfUwAD3d/arcgis/rest/services/CrimeMap_YTD/FeatureServer/8', {
+        time: 'Reported_Date',
+        cols: ['GO_Number', 'Offence_Category', 'Offence_Summary', 'Reported_Hour', 'Intersection'],
+        row: (a, tz) => ({
+          id: a.GO_Number + a.Offence_Category,
+          case: a.GO_Number,
+          what: a.Offence_Category,
+          detail: a.Offence_Summary,
+          when: joined(a.Reported_Date, a.Reported_Hour, tz),
+          where: (a.Intersection || '').replace(', ', ' / '),
+        }),
       }),
-    }),
+    ),
   },
   {
     id: 'montreal',
@@ -285,7 +293,8 @@ export const CANADA = [
     coarse: 'day',
     page: item('f6921c5b12e64d17b5cd173cafb23677'),
     terms: ['Halifax Open Data Licence', 'https://data-hrm.hub.arcgis.com/pages/open-data-licence'],
-    note: 'Holds only the last week or so, and five kinds of crime.',
+    holds: 7,
+    note: 'Five kinds of crime only.',
     ask: arcgis('https://services2.arcgis.com/11XBiaBYA9Ep0yNJ/arcgis/rest/services/Crime/FeatureServer/0', {
       time: 'evt_date',
       cols: ['evt_rin', 'rucr_ext_d', 'location'],
@@ -307,7 +316,7 @@ export const CANADA = [
     coarse: 'day',
     page: item('b3e3584e4b0d4f198bb5eefff7c04932'),
     terms: ['Edmonton Police terms, no commercial use', 'https://communitysafetydataportal.edmontonpolice.ca/'],
-    note: 'Holds the last 30 days. Dots are moved to a crossing.',
+    note: 'Dots are moved to a crossing.',
     ask: arcgis('https://services9.arcgis.com/pkzvt2xlZJnPgk1Z/arcgis/rest/services/EPS_OCC_30DAY/FeatureServer/0', {
       time: 'Reported_Date',
       cols: ['OBJECTID', 'Occurrence_Type_Group', 'Occurrence_Category', 'Intersection'],

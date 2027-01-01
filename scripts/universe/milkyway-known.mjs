@@ -112,7 +112,7 @@ export const FAR = {
   IC2599: 2350, // NGC 3324, the Cosmic Cliffs, part of the Carina clouds
   NGC5367: 'Gaia 6114205804964036096', // the brighter one of a pair, CD-39 8581
   NGC6164: 'HD 148937',
-  NGC6188: 1200, // Ara OB1, with NGC 6193
+  NGC6188: 1144, // as far as NGC 6193, whose brightest star HD 150136 makes it glow
   NGC7027: 890, // Masson 1989
   NGC3503: 2900, // Pinheiro and others 2010
   IC4954: 2000, // Racine 1969
@@ -162,7 +162,7 @@ export const FAR = {
   vdB130: 'vdBergh 130',
   NGC2183: 780, // Monoceros R2
   'HII133.712+01.221': 1954, // W3: Xu and others 2006
-  'HII336.515-01.479': 1200, // RCW 108, beside NGC 6188
+  'HII336.515-01.479': 1144, // RCW 108, beside NGC 6188
   'SNRG343.1-02.3': 2600, // as the pulsar B1706-44 beside it: Dodson and Golap 2002
   'SNRG284.3-01.8': 3200, // as its pulsar: Klingler and others 2022; Ruiz and May 1986 have 2900
   'SNRG039.7-02.0': 5500, // W50, blown up by SS 433: Blundell and Bowler 2004

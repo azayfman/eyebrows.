@@ -73,6 +73,7 @@ const whole = async () => {
     r = await p.evaluate(async () => {
       const I = await import('./js/inv/tables.js'),
         F = await import('./js/inv/files.js'),
+        G = await import('./js/inv/model.js'),
         /** What comes of a table, with the columns as they are guessed, or as roles says. */
         of = (t, roles) => {
           const rows = I.rowsOf(t),
@@ -143,6 +144,62 @@ const whole = async () => {
         streets: of('Place,City,Owner\nMain Street,Boston,Acme Ltd\nMain Street,Paris,Kite Ltd'),
         fairs: of('Event,City,Organisation\nSpring fair,Oslo,Acme Ltd\nSpring fair,Oslo,Beta Ltd\nSpring fair,Rome,Kite Ltd'),
         offices: of('Company,City,Owner\nKite Ltd,Oslo,Acme Ltd\nKite Ltd,Rome,Beta Ltd'),
+        // what tells two things apart, and what does not
+        apart: Object.fromEntries(
+          Object.entries({
+            two: {
+              house: 'Building,Address,Owner\nWarehouse,1 Main Street,Acme Ltd\nWarehouse,11 Main Street,Kite Ltd',
+              oak: 'Building,Address,Owner\nWarehouse,"1 Main Street, Springfield",Acme Ltd\nWarehouse,"1 Oak Street, Springfield",Kite Ltd',
+              york: 'Place,City,Owner\nMain Street,York,Acme Ltd\nMain Street,New York,Kite Ltd',
+              niger: 'Place,Country,Owner\nCentral Station,Niger,Acme Ltd\nCentral Station,Nigeria,Kite Ltd',
+              zip: 'Building,Postcode,Owner\nTown hall,1010,Acme Ltd\nTown hall,10100,Kite Ltd',
+              sis: 'Person,LittleSis number,Employer\nJane Roe,13,Acme Ltd\nJane Roe,44,Beta Ltd',
+              sisId: 'Person,LittleSis ID,Employer\nJane Roe,13,Acme Ltd\nJane Roe,44,Beta Ltd',
+              qid: 'Name,QID,Employer\nJane Roe,Q1001,Acme Ltd\nJane Roe,Q2002,Beta Ltd',
+              cik: 'Company,CIK,Owner\nKite Ltd,1001,Acme Ltd\nKite Ltd,2002,Beta Ltd',
+              record: 'Name,Record ID,Employer\nJane Roe,R1,Acme Ltd\nJane Roe,R2,Beta Ltd',
+              born: 'Name,Year born,Employer\nJane Roe,1975,Acme Ltd\nJane Roe,1961,Kite Ltd',
+              dob: 'Name,Date of birth [yyyy-mm-dd],Employer\nJane Roe,1975-01-02,Acme Ltd\nJane Roe,1961-02-03,Kite Ltd',
+              either: 'Name,DOB / Year of birth,Employer\nJane Roe,1975,Acme Ltd\nJane Roe,1961,Kite Ltd',
+              serial: 'Item,Serial number,Owner\nDrone DJI,SN1,Acme Ltd\nDrone DJI,SN2,Kite Ltd',
+            },
+            one: {
+              rows: 'Serial number,Company,Owner\n1,Kite Ltd,Acme Ltd\n2,Kite Ltd,Beta Ltd\n3,Other Ltd,Beta Ltd',
+              records: 'Record number,Name,Phone\n1,Jane Roe,123\n2,Jane Roe,456',
+              payments: 'Company,Recipient,Serial number,Amount\nKite Ltd,Acme Ltd,812,100\nKite Ltd,Beta Ltd,977,200',
+              flags: 'Vessel,Registration,Owner\nEbano,Panama,Acme Ltd\nEbano,Malta,Beta Ltd',
+              usa: 'Place,Country,Owner\nMain Street,USA,Acme Ltd\nMain Street,United States,Beta Ltd',
+              state: 'Place,State,Owner\nBoston,MA,Acme Ltd\nBoston,Massachusetts,Beta Ltd',
+              umlaut: 'Place,City,Owner\nHauptbahnhof,München,Acme Ltd\nHauptbahnhof,Munchen,Beta Ltd',
+              city: 'Place,City,Owner\nMain Street,New York,Acme Ltd\nMain Street,New York City,Kite Ltd',
+              street: 'Building,Address,Owner\nRathaus,Hauptstr. 5,Acme Ltd\nRathaus,Hauptstraße 5,Beta Ltd',
+              more: 'Place,Address,Owner\nTown hall,1 Main St.,Acme Ltd\nTown hall,"1 Main Street, Oslo, Norway",Beta Ltd',
+            },
+          }).map(([k, l]) => [
+            k,
+            Object.entries(l).map(([n, t]) => [n, of(t).nodes.filter((x, _, [f]) => x[1] === f[1]).length]),
+          ]),
+        ),
+        // a list that is brought in twice, or after another one
+        twice: Object.fromEntries(
+          Object.entries({
+            fairs: Array(2).fill('Event,City,Organisation,Visitors\nSpring fair,Oslo,Acme Ltd,\nSpring fair,Rome,Kite Ltd,500'),
+            houses: [
+              'Building,Address,Owner\nWarehouse,1 Main Street,Acme Ltd\nWarehouse,5 High Street,Kite Ltd',
+              'Building,Address,Owner\nWarehouse,5 High Street,Kite Ltd',
+            ],
+          }).map(([k, l]) => {
+            const c = G.tidied({ name: 't' });
+            for (const t of l) {
+              const rows = I.rowsOf(t),
+                body = rows.slice(1),
+                g = I.graphOf(body, rows[0], I.rolesOf(rows[0], body), { name: 'x.csv' });
+              G.within(c, () => G.pour(G.tidied(g.c)));
+            }
+            const where = i => c.nodes.find(n => n.id === i);
+            return [k, c.edges.map(e => `${Object.values(where(e.a).facts)[0]}: ${where(e.b).label}`)];
+          }),
+        ),
         // two columns about one thing: no name may be lost
         owner2: of('Company,Owner name,Owner,Amount\nKite Ltd,Acme Ltd,,5\nKite Ltd,,Jane Roe,7'),
         place2: of('Person,Position,Latitude,Longitude\nJane Roe,Director,,\nJane Roe,,59.9,10.7\nJane Roe,,48.8,2.3'),
@@ -197,6 +254,18 @@ const whole = async () => {
   check('nor is a position in a company beside one on the map', /Director/.test(JSON.stringify(r.place2)) && /48\.8/.test(JSON.stringify(r.place2)), r.place2); // prettier-ignore
   check('a number that only companies have goes to the company', is(facts(r.theirs).map(n => [n[0], Object.keys(n[2]).join()]), [['person', ''], ['org', 'LEI'], ['person', ''], ['org', 'LEI']]), r.theirs); // prettier-ignore
   check('the year of birth beside a manager is that of the one in the list', r.manager.items === 4 && r.manager.nodes[0][2].Born === '1975' && r.manager.nodes[2][2].Born === '1961', r.manager); // prettier-ignore
+  for (const [k, want] of [
+    ['two', 2],
+    ['one', 1],
+  ])
+    for (const [n, m] of r.apart[k])
+      check(`rows of one name are ${want === 2 ? 'two things' : 'one thing'}: ${n}`, m === want, m);
+  check(
+    'a list that is brought in twice crosses nothing',
+    is(r.twice.fairs, ['Oslo: Acme Ltd', 'Rome: Kite Ltd']),
+    r.twice.fairs,
+  );
+  check('and one with only the second house finds that one', is(r.twice.houses, ['1 Main Street: Acme Ltd', '5 High Street: Kite Ltd']), r.twice.houses); // prettier-ignore
   check('two places of one name stay two, each with its state', r.towns2.items === 4 && r.towns2.nodes[0][2].State === 'Illinois' && r.towns2.nodes[2][2].State === 'Massachusetts', r.towns2); // prettier-ignore
   check('every position of a ship is kept with its date', r.ship.items === 1 && r.ship.nodes[0][0] === 'vessel' && /^2021-03-23 \(Position 30, 32\.5\); 2021-03-29 \(Position 31, 32\.6\); 2021-04-01$/.test(r.ship.nodes[0][2].Date) && r.ship.nodes[0][2].Lat === 'n/a', r.ship.nodes); // prettier-ignore
   check('two payments between the same two are both on the link', r.paid.links === 1 && r.paid.edges[0][3].Amount === '5 (Date 2020-01-01); 7 (Date 2020-02-01)' && r.paid.nodes[1][2].Amount === '9', r.paid); // prettier-ignore

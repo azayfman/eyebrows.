@@ -77,7 +77,7 @@ for (const [on, opts] of [
   await p.waitForFunction(() => /Saved to your case/.test(globalThis.TOLD.join()));
   const c = await p.evaluate(async () => {
     const { M } = await import(new URL('js/inv/model.js', document.baseURI));
-    return { nodes: M.c.nodes.map(n => [n.kind, n.label, n.facts]), edges: M.c.edges.map(e => e.label) };
+    return { nodes: M.c.nodes.map(n => [n.kind, n.label, n.facts, n.zoomTo]), edges: M.c.edges.map(e => e.label) };
   });
   const place = c.nodes.find(n => /^41\.88/.test(n[1]));
   check(
@@ -87,6 +87,11 @@ for (const [on, opts] of [
       c.nodes.filter(n => n[0] === 'event' && /near (Testville|Oldtown)/.test(n[1])).length === 2 &&
       c.edges.includes('near'),
     c,
+  );
+  check(
+    `${on}: each keeps how near one has to come to see it, as it does from the map`,
+    c.nodes.filter(n => /near (Testville|Oldtown)/.test(n[1]) && n[3] === 9).length === 2,
+    c.nodes,
   );
   check(`${on}: what was saved is told`, /with 1 number and 2 items/.test(await told(p)), await told(p));
   await q.fill('France');

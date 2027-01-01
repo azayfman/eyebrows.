@@ -834,7 +834,7 @@ export function near(ctx, wish) {
     if (had) [...el.querySelectorAll('.item')].find(b => b.dataset.id === had)?.focus({ preventScroll: true });
   }
   async function open(r) {
-    ctx.go([r.lon, r.lat], 16);
+    ctx.go([r.lon, r.lat], r.s.spot || 16);
     await S.choose(r.s.kind === 'live' ? 'crimelive' : 'crime', r);
   }
   /* "12 daily work, such as patrols; 3 about somebody's health" */
@@ -1164,7 +1164,7 @@ export function happening(ctx) {
     if (had) [...list.querySelectorAll('.item')].find(b => b.dataset.id === had)?.focus({ preventScroll: true });
   }
   async function open(r) {
-    ctx.go([r.lon, r.lat], r.s.spot ? 11 : 14);
+    ctx.go([r.lon, r.lat], Math.min(r.s.spot || 14, 14));
     await S.choose('crimelive', r);
   }
 

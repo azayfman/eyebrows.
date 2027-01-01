@@ -1,6 +1,18 @@
 import { h, set, panel, btn, tabs, facts, link, copy, toast, spinner, compact, regionName } from '../core/dom.js';
 import { get, health } from '../core/net.js';
-import { parseCoords, eitherWay, notAName, onePlace, km, dest, nearestCity, withThe } from '../core/geo.js';
+import {
+  parseCoords,
+  eitherWay,
+  notAName,
+  onePlace,
+  km,
+  dest,
+  nearestCity,
+  nearTo,
+  viewFor,
+  withThe,
+  withWhole,
+} from '../core/geo.js';
 import { geoLink, readGeoLink } from '../core/coords.js';
 import { goHere, here } from '../core/here.js';
 import * as U from '../core/units.js';
@@ -30,11 +42,29 @@ const SEARCHES = ['Photon (OpenStreetMap search)', 'Nominatim (OpenStreetMap sea
   POINT = { 'circle-stroke-color': DARK, 'circle-stroke-width': 2 };
 /** Parts of the app that can start at the pin: [words, address, what to do there], or with an address that takes the place itself. */
 const ELSEWHERE = [
-  ['World map', '#/map/world', async p => (await import('../map/map.js')).worldView().go({ ...p, zoom: 13 })],
+  [
+    'World map',
+    '#/map/world',
+    // all of a country, and a town as it is shown when it is searched there
+    async ({ near, ...p }) => {
+      const [{ worldView }, place] = await Promise.all([import('../map/map.js'), withWhole(p)]);
+      const S = worldView();
+      S.setModule('world'); // opening it later would let go of the place
+      S.go({ zoomTo: near, ...place, zoom: viewFor(near, 13) });
+    },
+  ],
   ['Crimes', '#/map/crime'],
   ['Cameras', '#/cameras'],
   ['Night sky', '#/astro/sky'],
-  ['What is there', '#/investigate/around', async p => (await import('./desk.js')).ask('around', 'place', p.name, p)],
+  [
+    'What is there',
+    '#/investigate/around',
+    async ({ near, ...p }) =>
+      (await import('./desk.js')).ask('around', 'place', p.name, {
+        ...(near !== undefined && { zoomTo: near }),
+        ...(await withWhole(p)),
+      }),
+  ],
 ];
 const tap = () => (matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click');
 
@@ -100,7 +130,7 @@ export function geoTab() {
         goTo(r);
       },
       /** Back to the pin after something large was shown. */
-      back: () => pin && map.flyTo({ center: [pin.lon, pin.lat], zoom: 14 }),
+      back: () => pin && map.flyTo({ center: [pin.lon, pin.lat], zoom: viewFor(pin.near, 14) }),
       /** Paints pieces of the map: where a shadow could have been. */
       area(cells) {
         if (!map) return;
@@ -295,8 +325,9 @@ export function geoTab() {
       );
     const full = x => [x.name, x.sub].filter(Boolean).join(', '),
       use = (x, others) => {
-        share(x);
-        goTo(x);
+        const near = nearTo(x);
+        if (near) share(x); // the middle of a country is no place where another part of the app could start
+        goTo({ ...x, near });
         say(
           h(
             'p',
@@ -338,23 +369,23 @@ export function geoTab() {
   }
   /** Opens another part of the app at the pin. */
   function onward(hash, then) {
-    const { lat, lon, name, own } = pin,
+    const { lat, lon, name, own, near } = pin,
       p = here(),
       // the pin is the place of the app already, and there it has the name that was found for it
       to = p?.by === 'geoint' && p.lat === lat && p.lon === lon ? p : { lat, lon, own, name: name || 'your pin' };
     goHere(to, 'geoint');
-    const place = { lat, lon, own: to.own, name: to.name };
+    const place = { lat, lon, own: to.own, name: to.name, near };
     // where the reader is stands in no address; those parts then offer it with a button
     location.hash = then || to.own ? hash : `${hash}/${lat.toFixed(4)},${lon.toFixed(4)},${encodeURIComponent(to.name)}`;
     then?.(place);
   }
   function goTo(r) {
     drop(r.lat, r.lon, r);
-    map.flyTo({ center: [r.lon, r.lat], zoom: r.zoom || 14 });
+    map.flyTo({ center: [r.lon, r.lat], zoom: r.zoom || viewFor(r.near, 14) });
   }
-  function drop(lat, lon, { name, own } = {}) {
+  function drop(lat, lon, { name, own, near } = {}) {
     if (!map) init();
-    pin = { lat, lon, name, own };
+    pin = { lat, lon, name, own, near };
     pinAt = Date.now();
     tell(null);
     news.off(lat, lon);
@@ -387,12 +418,12 @@ export function geoTab() {
     if (l) {
       // an address this desk wrote names the tab; one from a photo, the graph or the world map does not
       const photo = !l.tab && (l.at !== null || l.dir !== null);
-      share(photo ? { ...l, name: '' } : l); // the name of a photo is none of a place
+      if (l.near !== 0) share(photo ? { ...l, name: '' } : l); // the name of a photo is none of a place
       if (photo || l.at !== null || l.dir !== null) sunny.take({ ...l, name: photo ? l.name || 'the photo' : l.from });
       if (photo) news.day(typeof l.at === 'number' ? new Date(l.at).toISOString().slice(0, 10) : l.at?.slice(0, 10));
       tab = photo ? 'sun' : TABS.some(([id]) => id === l.tab) ? l.tab : tab;
       pick.pick(tab);
-      goTo({ ...l, name: photo ? '' : l.name, zoom: 16 });
+      goTo({ ...l, name: photo ? '' : l.name, zoom: viewFor(l.near, 16) });
       if (l.older) older.look();
       // what was said about the spot before is over in any case
       say(!l.tab && h('p', { class: 'note' }, 'Shown: ', h('b', l.name || `${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}`), '.'));

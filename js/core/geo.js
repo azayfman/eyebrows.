@@ -833,6 +833,16 @@ export async function middleOf({ kind, label, lat, lon }) {
     a = (await areas()).find(a => there(a.lat, a.lon) && a.names.some(n => called.includes(plain(n))));
   return a ? { box: a.box } : null;
 }
+/**
+ * A place of which only the name and the position are known, as S.go() in js/map/map.js takes it: with all of the country or the area
+ * that it stands in the middle of, if it does.
+ */
+export async function withWhole(p) {
+  const wide = await middleOf({ label: p.name, ...p }).catch(() => null);
+  if (!wide) return p;
+  const what = wide.country ? 'country' : 'area';
+  return { ...p, sub: p.sub || what[0].toUpperCase() + what.slice(1), box: wide.box, zoomTo: 0, [what]: true };
+}
 let deeper;
 /* For look-ups that should ask nobody: lesser known places, and the English names of the smaller cities too. */
 async function deepLists() {
@@ -998,6 +1008,10 @@ export const STREET = 15;
  * position is only somewhere in its middle, and less than STREET for a town or a park, which is more than its middle.
  */
 export const nearTo = p => (p.country || p.area ? 0 : p.box ? Math.min(STREET, fitting(p.box)) : p.pop ? 11 : STREET);
+/** The same for something that is so many metres across. Nothing when that is not said. */
+export const across = m => (+m > 0 ? Math.max(0, Math.min(STREET, Math.log2(4e7 / m))) : undefined);
+/** The zoom that shows what has to be seen from so near, for a map that flies there by itself: never more than part of a continent. */
+export const viewFor = (near, most = 12) => Math.max(5, Math.min(most, near ?? most));
 // a box over the date line ends in the east at more than 180
 const within = (b, lat, lon) =>
   (lon < b[0] ? lon + 360 : lon) >= b[0] && (lon < b[0] ? lon + 360 : lon) <= b[2] && lat >= b[1] && lat <= b[3];

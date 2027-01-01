@@ -60,72 +60,107 @@ const SMALL = new Set(
   ),
   // what stands before a number that is a name: “exit 12”, “flight 370”, “CVE-2026-1234”
   NUMBERED =
-    /(?<![\p{L}\p{N}])((?:exits?|junctions?|lines?|routes?|roads?|flights?|trains?|bus|gates?|platforms?|zones?|districts?|wards?|episodes?|parts?|cases?|advisory|bulletin|no|nr|linie|abfahrt|ausfahrt)\.? #?|#|\p{L}{2,5}-)(\d[\d-]*)(?:(?: and | und |, | ?[-–/] ?)(\d+))?(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}])((?:exits?|junctions?|lines?|routes?|roads?|highways?|hwy|interstates?|motorways?|mile(?: ?(?:markers?|posts?))?|flights?|trains?|bus|gates?|platforms?|zones?|districts?|wards?|episodes?|parts?|cases?|incidents?|dockets?|advisory|bulletin|no|nr|linie|abfahrt|ausfahrt)\.? #?|#|[ai]-|\p{L}{2,5}-)(\d[\d-]*)(?:(?: and | und |, | ?[-–/] ?)(\d+))?(?![\p{L}\p{N}])/giu,
+  // the same for houses and flaws: “the 1200 block”, “12 Oak Lane”, “GHSA-aaaa-bbbb-cccc”
+  HOUSES =
+    /(?<![\p{L}\p{N}.,])(\d{1,5})(?= (?!(?:dead|killed|hurt|injured|missing|wounded|people)(?= ))(?:block|(?:\p{Lu}[\p{L}.]* ){1,3}(?:Street|St|Lane|Ln|Road|Rd|Avenue|Ave|Drive|Dr|Way|Court|Ct|Place|Pl|Boulevard|Blvd|Terrace|Close|Crescent))(?!\p{L}))|(?<!\p{L})GHSA(?:-\w{4}){3}/gu,
   isNumber = w => /^[\d.]+$/.test(w),
   // a name: written with a capital, a web address, a number that stands for a thing, or in a script that has no capitals
   isName = w =>
-    !isNumber(w) && (/[.@#]/.test(w) || (/\p{L}/u.test(w) && (w !== w.toLowerCase() || w.toLowerCase() === w.toUpperCase()))),
+    !isNumber(w) && (/[.@#№]/.test(w) || (/\p{L}/u.test(w) && (w !== w.toLowerCase() || w.toLowerCase() === w.toUpperCase()))),
   /** The words of weight in a post, as they are written. */
   weighty = t =>
     String(t || '')
       .replace(/https?:\/\/\S+/g, '')
       .replace(/(\d)(?=\p{Lo})|(\p{Lo})(?=\d)/gu, '$& ') // “3人” is a number too
-      .replace(NUMBERED, (_, x, n, m) => ` #${(x + n + (m ? '-' + m : '')).replace(/[^\p{L}\p{N}-]/gu, '')} `)
-      .split(/(?!(?<=#[\p{L}\p{N}-]*)-)[^\p{L}\p{N}.@#]+/u)
+      .replace(HOUSES, x => ` №${x.replace(/-/g, '')} `)
+      .replace(NUMBERED, (_, x, n, m) => ` №${(x + n + (m ? '-' + m : '')).replace(/[^\p{L}\p{N}-]/gu, '')} `)
+      .replace(/(?<![\p{L}\p{N}])M ?(?=\d\.\d)/gu, 'M') // the strength of an earthquake
+      .split(/(?!(?<=№[\p{L}\p{N}-]*)-)[^\p{L}\p{N}.@#№]+/u)
       .map(w => w.replace(/^\.+|\.+$/g, ''))
       .filter(w => w && !SMALL.has(w.toLowerCase())),
-  /* A page with many things: it is called a list, alerts or news, or shows those of one state. One with a long name is an article. */
+  /* A page with many things: it is called a list, alerts or news, or shows those of one state. */
   LISTS =
-    /^(?:alerts?|warn\p{L}*|news|latest|status|map|karte|list|liste|kev|jobs|updates|feed|incidents|events|reports|advisor(?:y|ies)|bulletins?|victims|catalog(?:ue)?|traffic|verkehr|meldungen|presse|aktuell|today|index|home|releases)$/iu,
+    /^(?:alerts?|warn\p{L}*|news|latest|status|map|karte|list|liste|kev|jobs|updates|feed|incidents|events|reports|advisor(?:y|ies)|bulletins?|victims|catalog(?:ue)?|traffic|verkehr|meldungen|presse|aktuell|today|index|home|releases|log|blotter|outages)$/iu,
+  // in a longer name these say that it has many, and “oslo-storm-latest” is an article
+  MANIFOLD =
+    /^(?:alerts|warnings|warnungen|watches|meldungen|advisories|bulletins|victims|incidents|earthquakes|closures|outages|status|traffic|verkehr)$/iu,
+  BEGINS = /^(?:latest|current|active|recent|aktuelle?|all)$/iu,
   SHOWS = /[?&](?:state|region|county|country|area|zone|land|city|type|category|cat|q|query|search|filter|tag)=/i,
   endOf = a => bare(a.split('?')[0].split('/').slice(1).pop().replace(/\.\p{L}{2,5}$/u, '')).split(' '), // prettier-ignore
-  isList = a => SHOWS.test(a) || (endOf(a).length < 5 && LISTS.test(endOf(a).pop())),
-  /** Whether an address is that of one article: it ends with its headline, a word of it or a number, or it is a short link. */
-  isArticle = (a, texts) => {
-    const end = endOf(a);
-    return (
-      /[/=-]\d{5,}(?:\.\p{L}+)?$/u.test(a) ||
-      /^[^/]+\/(?=\w*\d)\w{3,9}$/.test(a) ||
-      (!a.includes('?') && (end.length > 3 || end.some(w => texts.some(t => t.split(' ').includes(w)))))
-    );
+  isList = a => {
+    const end = endOf(a),
+      last = end.at(-1);
+    if (SHOWS.test(a) || end.some(w => MANIFOLD.test(w)) || (end.length > 1 && BEGINS.test(end[0]))) return true;
+    return LISTS.test(last) && end.length < 5 && (end.length < 2 || !/^(?:latest|updates|today|index|home)$/i.test(last));
   },
+  /** The words of weight in the name of a page that stand in a post too. */
+  named = (a, x) => endOf(a).filter(w => w.length > 2 && !/^\d+$/.test(w) && !SMALL.has(w) && !MANIFOLD.test(w) && x.includes(w)),
+  /** Whether a page is called like an article, and both posts say so. */
+  isHeadline = (a, x, y) => {
+    const both = endOf(a).length > 3 ? named(a, x).filter(w => named(a, y).includes(w)) : [];
+    return both.length > (isList(a) ? 2 : 1);
+  },
+  /** Whether an address is that of one article: a short link, or it ends with a word of it or a number, but not that of a place or a group. */
+  isArticle = (a, x, y) =>
+    /^[^/]+\/(?=\w*\d)\w{3,9}$/.test(a) || // a short link
+    (/[/=-]\d{5,}(?:\.\p{L}+)?$/u.test(a) &&
+      !/(?:zip|postcode|plz|zone|area|region|county|station|group|gang|user|channel|profile)[/=-]\d+$/i.test(a)) ||
+    (!a.includes('?') && (named(a, x).length > 0 || named(a, y).length > 0)),
+  // what is counted when somebody was harmed: with another number it is a newer report of the same
+  HARMED =
+    /kill|dead|death|died|dies|hurt|injur|wound|missing|arrest|victims|evacuat|homes|without power|tote|verletzt|vermisst|死|伤|傷|사망|부상|قتل|قتيل|جرح/iu,
+  OVER = /^(?:cancel\p{L}*|lifted|expired?|ended|reopen\p{L}*|aufgehoben|downgraded|upgraded)$/iu,
+  // the words of a report that a robot writes
+  REPORTS =
+    /^(?:warnings?|warnung|watch|advisory|alert|closed|closure|delays?|outage|earthquake|quake|shooting|crash|collision|burglary|robbery|arrest(?:ed)?|missing|wanted|tornado|fog)$/i,
   /** How many words two posts have in common from their beginning, or from their end. */
   alike = (x, y) => {
     let n = 0;
     while (n < x.length && x[n] === y[n]) n++;
     return n;
   };
-function apart(a, [[one, l], [other, m]]) {
+function apart(a, [[one, l, big], [other, m, large]]) {
   const low = l => l.map(w => w.toLowerCase()),
     [x, y] = [low(l), low(m)],
-    own = (l, y) => l.some(w => isName(w) && !y.includes(w.toLowerCase())),
-    within = (x, y) => ` ${y.join(' ')} `.includes(` ${x.join(' ')} `);
-  // a slip of the pen, or one that says more than the other
+    // in a post without any capitals nobody can tell which words are names
+    plain = !big && !large,
+    own = (l, y) => l.some(w => (isName(w) || (plain && w.length > 3)) && !y.includes(w.toLowerCase())),
+    within = (x, y) => ` ${y.join(' ')} `.includes(` ${x.join(' ')} `),
+    things = l => l.filter(w => w[0] === '№');
+  // a slip of the pen
   if (x.length === y.length && x.every((w, i) => w === y[i] || (w.length > 4 && !isName(l[i]) && oneOff(w, y[i])))) return false;
-  if (within(x, y) || within(y, x)) return false;
-  const rest = (x, y) => x.filter(w => !y.includes(w)),
+  // two flaws, two flights, two houses
+  if (things(x).length && things(y).length && !things(x).some(w => y.includes(w))) return true;
+  if (isHeadline(a, x, y)) return false;
+  const list = isList(a),
+    rest = (x, y) => x.filter(w => !y.includes(w)),
     diff = [...rest(x, y), ...rest(y, x)];
-  if (isList(a)) return !diff.length || !diff.every(w => /^\d+$/.test(w)); // “kills 3” and “kills 5”, but not “M 4.1” and “M 3.2”
-  if (endOf(a).length > 3) return false;
+  // one that says more than the other
+  if (within(x, y) || within(y, x)) return list && diff.some(w => OVER.test(w));
+  // “kills 3” and “kills 5”, but not “M 4.1” and “M 3.2”
+  if (list) return !(diff.length && diff.every(w => /^\d+$/.test(w)) && HARMED.test(one) && HARMED.test(other));
   // the first word has a capital anyway
-  if (!x.some(w => y.includes(w))) return own(l.slice(1), y) && own(m.slice(1), x) && !isArticle(a, [one, other]);
+  if (!x.some(w => y.includes(w))) return own(plain ? l : l.slice(1), y) && own(plain ? m : m.slice(1), x) && !isArticle(a, x, y);
   if (!own(l, y) || !own(m, x)) return false;
+  if (x.some(w => REPORTS.test(w)) && y.some(w => REPORTS.test(w))) return true;
+  if (plain) return Math.min(rest(x, y).length, rest(y, x).length) > x.filter(w => y.includes(w)).length;
   // they begin or end alike, as those of a robot do
   const first = x => x.slice(0, 3),
     same = Math.max(first(x).filter(w => first(y).includes(w)).length, alike(x, y) + alike([...x].reverse(), [...y].reverse()));
   return same > (Math.min(x.length, y.length) < 4 ? 0 : 1);
 }
 function overviews(rows, key) {
-  const all = new Map(); // account and address -> [address, Map(text -> its words of weight)]
+  const all = new Map(); // account and address -> [address, Map(text -> [text, its words of weight, whether it has capitals])]
   for (const r of rows) {
     const a = linkOf(r.link),
       t = bare(r.text || r.t);
     if (!a || !r.who || !t || isOne(a)) continue;
     const k = key(r, a);
     if (!all.has(k)) all.set(k, [a, new Map()]);
-    all.get(k)[1].set(t, weighty(r.text || r.t));
+    all.get(k)[1].set(t, [t, weighty(r.text || r.t), /\p{Lu}/u.test(r.text || r.t)]);
   }
-  return new Set([...all].filter(([, [a, s]]) => s.size > 2 || (s.size > 1 && apart(a, [...s]))).map(x => x[0]));
+  return new Set([...all].filter(([, [a, s]]) => s.size > 2 || (s.size > 1 && apart(a, [...s.values()]))).map(x => x[0]));
 }
 /** One row for everything that says the same or points to the same page: [{ ...first, same: [the others] }], in the given order. */
 export function folded(rows) {

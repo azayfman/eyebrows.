@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { root, checks } from './lib.mjs';
 import { countryFinder } from '../js/fusion/names.js';
-import { analyst } from '../js/fusion/analyst.js';
+import { analyst, pickFor } from '../js/fusion/analyst.js';
 import { SRC, sureOf } from '../js/fusion/read.js';
 import { timeIn } from '../js/fusion/when.js';
 import { inFull, spoken } from '../js/fusion/words.js';
@@ -588,6 +588,26 @@ for (const [q, ...want] of [
   ['earthquakes above 6.5 in Japan', 6.5],
   ['earthquakes above 6 not in Japan', 6.6, 6.1],
   ['earthquakes above 6 yesterday', 6.6, 6.5, 6.1],
+  // ranges, two limits, and without the word
+  ['earthquakes 5.5 to 6.1', 6.1, 5.5],
+  ['earthquakes 5 to 6', 5.5, 5],
+  ['earthquakes 5-6', 5.5, 5],
+  ['5 to 6 earthquakes', 5.5, 5],
+  ['quakes 4.6 to 5', 5, 4.6],
+  ['earthquakes over 5 but under 6', 5.5, 5],
+  ['earthquakes above 5 and below 6.1', 5.5, 5],
+  ['quakes stronger than 5 but weaker than 6', 5.5, 5],
+  ['earthquakes above 6.5 or below 3', 6.6, 6.5, 2.7],
+  ['quakes around 5', 5],
+  ['quakes of about 6.5', 6.6, 6.5],
+  ['M5+', 6.6, 6.5, 6.1, 5.5, 5],
+  ['M6+ Japan', 6.5],
+  ['M 6+', 6.6, 6.5, 6.1],
+  ['magnitude between 5 and 6', 5.5, 5],
+  ['magnitude above 6', 6.6, 6.5, 6.1],
+  ['quake 6 richter', 6.6, 6.5, 6.1],
+  ['largest earthquake', 6.6, 6.5, 6.1, 5.5, 5, 4.6],
+  ['seismic activity above 6', 6.6, 6.5, 6.1],
   ['earthquakes', 6.6, 6.5, 6.1, 5.5, 5, 4.6],
 ]) {
   const a = analyst(q, shakes),
@@ -597,7 +617,10 @@ for (const [q, ...want] of [
 for (const [q, says] of [
   ['earthquakes above 7', /^No earthquake of M 7 or more .*The strongest on the list: M 6\.6\.$/],
   ['any 7.1 quakes?', /^No earthquake of M 7\.1 .*The strongest on the list: M 6\.6\.$/],
-  ['earthquakes below 3', /^1 earthquake below M 3 .*Below M 4\.5 the list only has those in and around the United States/],
+  [
+    'earthquakes below 3',
+    /^1 earthquake below M 3 .*Below M 4\.5 the list is only complete for the United States, from M 2\.5 on/,
+  ],
   ['earthquakes not in Japan', /^Left out, as you asked: “in Japan”\.\n3 earthquakes of M 4\.5 or more/],
   ['headlines without Chewy', /^Left out, as you asked: “Chewy”/],
   ['homes without power', /^(?!Left out)/],
@@ -607,6 +630,330 @@ for (const [q, says] of [
 ]) {
   const a = analyst(q, shakes);
   check(`"${q}" says so`, says.test(a?.t), a?.t);
+}
+
+/* ---- what is to be left out is left out: for every subject and every way of saying it ---- */
+const heads = (feed, l, more = {}) =>
+    l.map(([title, text = '', cc], i) => {
+      const x = item(feed, title, d(12, 31, 1 + i), { text, w: new Set(title.toLowerCase().match(/[\p{L}\d]+/gu)), ...more });
+      return cc ? Object.assign(x, { cc }) : x;
+    }),
+  many = {
+    ...view,
+    items: [
+      ...LISTS,
+      ...heads('news', [
+        ['Russia shells Kharkiv in Ukraine'],
+        ['Parliament of Ukraine passes the budget', 'Kyiv agrees on its spending.'],
+        ['Trump threatens Cuba over drones'],
+        ['Polls open in Ghana', 'The election is the closest in years.'],
+        ['Oil price rises'],
+        ['Israel strikes Gaza City'],
+        ['Brazil win the cup'],
+        ['EU widens sanctions on Russia'],
+        ['Sanctions on Iran bite'],
+        ['Washington lifts sanctions on Syria'],
+        ['Ships seized off Iran'],
+        ['Ships collide near Singapore'],
+      ]),
+      ...[
+        ['Honshu, Japan', 5.5],
+        ['Talca, Chile', 5],
+        ['Adak, Alaska', 4.7],
+        ['Ridgecrest, CA', 4.6],
+        ['Boyolangu, Indonesia', 6.1],
+        ['Fry, Greece', 5.2],
+      ].map(([where, mag], i) =>
+        item('quakes', `M ${mag.toFixed(1)}, 12 km N of ${where}`, d(12, 31, i), {
+          mag,
+          ...(/Alaska|CA$/.test(where) && { cc: [US] }),
+        }),
+      ),
+      ...heads('ransom', [
+        ['Acme Corp named by qilin', 'Manufacturing.', [US]],
+        ['Berger AG named by qilin', 'Technology.', ['Germany']],
+        ['City Clinic named by Akira', 'Healthcare.', [US]],
+        ['Toys Ltd named by Falcon', 'Retail.', ['France']],
+      ]),
+      ...heads('who', [
+        ['Cholera - Sudan'],
+        ['Measles - Bangladesh'],
+        ['Ebola virus disease - Uganda'],
+        ['Avian influenza - United States'],
+        ['Nipah virus infection - India'],
+        ['Dengue - Brazil'],
+      ]),
+      ...heads('volcanoes', [['Etna, Italy: new activity'], ['Ibu, Indonesia: new activity'], ['Sabancaya, Peru: new activity']]),
+      ...heads('outages', [['Internet outage measured in Iran'], ['Internet outage measured in Ghana']]),
+    ],
+  },
+  askMany = q => analyst(q, many) || { t: '', items: [] },
+  names = a => (a.items || []).map(i => i.title),
+  /* a subject, and what is left out of it: the name, a small word that goes with it, what belongs to it, and the word behind "non-" */
+  LEAVE = [
+    ['launches', 'SpaceX', 'by', /^(Falcon|Starship)/, 'SpaceX'],
+    ['launches', 'China', 'from', /^Long March/, 'Chinese'],
+    ['launches', 'Rocket Lab', 'by', /^Electron/, 'Rocket Lab'],
+    ['launches', 'the US', 'from', /^(Falcon|Starship|New Glenn)/, 'US'],
+    ['launches', 'Starlink', 'with', /Starlink/, 'Starlink'],
+    ['launches', 'Florida', 'from', /Amazon Leo 5|Crew-14|Blue Moon/, 'Florida'],
+    ['launches', 'Asia', 'from', /^(Long March|H3)/, 'Asian'],
+    ['launches', 'Falcon 9', 'with', /^Falcon 9/, 'Falcon 9'],
+    ['news on Ukraine', 'Russia', 'about', /Russia/, 'Russian'],
+    ['news on Ukraine', 'the budget', 'about', /budget/, ''],
+    ['earthquakes', 'Japan', 'in', /Japan/, 'Japanese'],
+    ['earthquakes', 'the US', 'in', /Alaska|CA$/, 'American'],
+    ['earthquakes', 'Alaska', 'in', /Alaska/, 'Alaska'],
+    ['earthquakes', 'California', 'in', /CA$/, 'California'],
+    ['earthquakes', 'Europe', 'in', /Greece/, 'European'],
+    ['quakes', 'Asia', 'in', /Japan|Indonesia/, 'Asian'],
+    ['ransomware', 'the US', 'in', /Acme|Clinic/, 'US'],
+    ['ransomware', 'Qilin', 'by', /qilin/, 'Qilin'],
+    ['ransomware', 'Europe', 'in', /Berger|Toys/, 'European'],
+    ['ransomware', 'hospitals', 'in', /Clinic/, 'hospital'],
+    ['outbreaks', 'Africa', 'in', /Sudan|Uganda/, 'African'],
+    ['outbreaks', 'India', 'in', /India/, 'Indian'],
+    ['outbreaks', 'cholera', 'of', /Cholera/, 'cholera'],
+    ['outbreaks', 'the US', 'in', /United States/, 'American'],
+    ['volcanoes', 'Indonesia', 'in', /Indonesia/, 'Indonesian'],
+    ['internet outages', 'Iran', 'in', /Iran/, 'Iranian'],
+    ['sanctions', 'Russia', 'on', /Russia/, 'Russian'],
+    ['sanctions', 'Iran', 'on', /Iran/, 'Iranian'],
+    ['ships', 'Iran', 'near', /Iran/, 'Iranian'],
+  ];
+for (const [about, name, small, own, non] of LEAVE) {
+  const place = /^(from|in|on|near)$/.test(small) && name !== 'hospitals',
+    rest = names(askMany(about)).filter(t => !own.test(t)),
+    bare = name.replace(/^the /, ''),
+    ways = [
+      `not ${small} X`,
+      `that are not ${small} X`,
+      `but not ${small} X`,
+      'but not X',
+      'without X',
+      'except X',
+      'except for X',
+      `except ${small} X`,
+      'other than X',
+      'apart from X',
+      'excluding X',
+      'not including X',
+      ', no X',
+      ...(place ? ['anywhere but X', `everywhere except ${small} X`, 'outside X', 'outside of X'] : []),
+    ].map(w => `${about} ${w.replace('X', name)}`.replace(' ,', ',')),
+    l = [...ways, ...ways.map(w => w.toLowerCase())];
+  if (!/ on /.test(about)) l.push(`all ${about} but ${name}`);
+  if (non) l.push(`non-${non} ${about}`);
+  check(`"${about}" has something with and something without ${name}`, rest.length > 0 && names(askMany(about)).some(t => own.test(t)), names(askMany(about))); // prettier-ignore
+  for (const q of l) {
+    const a = askMany(q),
+      got = names(a),
+      said = a.t.split('\n')[0];
+    check(
+      `"${q}" has nothing of it, all of the others, and says so`,
+      !got.some(t => own.test(t)) &&
+        rest.every(t => got.includes(t)) &&
+        /^Left out, as you asked: /.test(said) &&
+        new RegExp(`“[^”]*${q.startsWith('non-') ? non : bare}[^”]*”`, 'i').test(said),
+      [a.t, got],
+    );
+  }
+}
+/* lists of names, and more than one thing */
+for (const [q, gone, ...says] of [
+  ['launches without SpaceX, China and Rocket Lab', /^(Falcon|Starship|Long March|Electron)/, 'SpaceX', 'China', 'Rocket Lab'],
+  ['launches except SpaceX, China or Rocket Lab', /^(Falcon|Starship|Long March|Electron)/, 'SpaceX', 'China', 'Rocket Lab'],
+  ['launches not by SpaceX, Rocket Lab or Blue Origin', /^(Falcon|Starship|New Glenn|Electron)/, 'by SpaceX', 'Blue Origin'],
+  ['launches excluding China, Japan, and the US', /^(Falcon|Starship|New Glenn|Long March|H3)/, 'China', 'Japan', 'the US'],
+  ['launches neither from China nor by SpaceX', /^(Falcon|Starship|Long March)/, 'from China', 'by SpaceX'],
+  ['launches neither SpaceX nor Rocket Lab', /^(Falcon|Starship|Electron)/, 'SpaceX', 'Rocket Lab'],
+  ['launches except SpaceX/China', /^(Falcon|Starship|Long March)/, 'SpaceX', 'China'],
+  ['launches without SpaceX and without China', /^(Falcon|Starship|Long March)/, 'SpaceX', 'China'],
+  ['earthquakes except Japan, Chile and Greece', /Japan|Chile|Greece/, 'Japan', 'Chile', 'Greece'],
+  ['earthquakes not in Japan, Chile or the US', /Japan|Chile|Alaska|CA$/, 'in Japan', 'Chile', 'the US'],
+  ['outbreaks except Sudan, India and Brazil', /Sudan|India|Brazil/, 'Sudan', 'India', 'Brazil'],
+  ['ransomware without Qilin, France', /qilin|Toys/, 'Qilin', 'France'],
+]) {
+  const a = askMany(q),
+    all = names(askMany(q.split(' ')[0]));
+  check(
+    `"${q}" has none of them, and all of the others`,
+    all.every(t => names(a).includes(t) === !gone.test(t)) && says.every(s => a.t.split('\n')[0].includes(`“${s}”`)),
+    [a.t, names(a)],
+  );
+}
+/* ---- days and weeks that are left out ---- */
+for (const [q, gone] of [
+  ['launches in January except on the 7th', /Amazon Leo 5/],
+  ['launches this month except the 7th', /Amazon Leo 5/],
+  ['launches this month but not on the 7th', /Amazon Leo 5/],
+  ['launches in January except on January 7', /Amazon Leo 5/],
+  ['launches in January not on the 9th', /Weather 2/],
+  ['launches in January except on Fridays', /SatNet 10|Aspera/],
+  ['launches in January except on Friday', /SatNet 10|Aspera/],
+  ['launches in January except weekends', /Weather 2/],
+  ['launches in January except the first week', /Amazon Leo 5/],
+  ['launches in January except before January 10', /Amazon Leo 5|Weather 2/],
+  ['launches in January except this week', /Amazon Leo 5/],
+  ['launches in December except on the 12th', /Starlink Group 1-2/],
+  ['launches in December except the last week', /SatNet 9|Night Owl|Iride/],
+]) {
+  const a = ask(q),
+    month = /December/.test(q) ? 12 : 1,
+    all = LISTS.filter(i => new Date(i.at).getMonth() === month - 1).map(i => i.title);
+  // the 24th is a Thursday of the week before
+  const want = all.filter(t => !(gone.test(t) && !(/last week/.test(q) && /SatNet 9/.test(t))));
+  check(
+    `"${q}" leaves out that day and no other`,
+    /^Left out, as you asked: /.test(a.t) && names(a).length === want.length && want.every(t => names(a).includes(t)),
+    [a.t, names(a)],
+  );
+}
+check('“except the first week” without a month cannot be used, and that is said', /^I could not use “the first week”/.test(ask('launches except the first week').t), ask('launches except the first week').t); // prettier-ignore
+/* ---- what only looks like it ---- */
+for (const [q, says] of [
+  ['Doctors Without Borders', /^(?!Left out)/],
+  ['non-aligned movement', /^(?!Left out)/],
+  ['homes without power', /^(?!Left out)/],
+  ['why has Starship not launched', /^The last launch with “Starship”/],
+  ['which rockets have not launched', /^The next launch: /],
+  ['which missions have not flown yet', /^The next launch: /],
+  ['launches no later than January 15', /^3 launches planned until 15 Jan 2027/],
+  ['launches not before February', /^4 launches planned from 1 Feb 2027 on/],
+]) {
+  check(`"${q}" leaves nothing out`, says.test(ask(q).t), ask(q).t);
+}
+{
+  const news = (title, ...more) => analyst(title, { ...view, items: [...view.items, ...heads('news', [[title], ...more.map(t => [t])])] }); // prettier-ignore
+  for (const title of [
+    'All but one hostage released in Nigeria',
+    'News without borders conference opens in Oslo',
+    'Ceasefire holds except in Khartoum',
+    'Anything but politics: festival opens in Lagos',
+    'Iran says it has never launched a strike on Israel',
+    'Planes that have not flown since Christmas return to service',
+    'Town without water after the storm in Kenya',
+    'Peace plan without Russia is worthless, minister says',
+  ]) {
+    const a = news(title);
+    check(`the headline “${title}” is found as it stands`, a?.items?.[0]?.title === title && !/^Left out/.test(a.t), [a?.t, a?.items?.map(i => i.title)]); // prettier-ignore
+  }
+}
+/* ---- an answer says nothing that its own list, or what was left out, contradicts ---- */
+for (const [q, says, never] of [
+  [
+    'launches from New Zealand except Rocket Lab',
+    /No other planned launch from New Zealand is on the list\. The next of the others: /,
+    /next one of all/,
+  ],
+  [
+    'earthquakes above 6 except in Indonesia',
+    /No other earthquake of M 6 or more .*The strongest of the others: M 5\.5\./,
+    /strongest on the list/,
+  ],
+  ['earthquakes in Iceland except today', /No other earthquake of M 4\.5 or more in Iceland .* other entr/, /in all/],
+  ['launches not in 2027', /No other planned launch is on the list\./, /^No planned/m],
+  ['cyber attacks not ransomware', /^Left out, as you asked: “ransomware”\./, /“Ransomware claims”/],
+]) {
+  const t = askMany(q).t;
+  check(`"${q}" does not contradict itself`, says.test(t) && !never.test(t), t);
+}
+/* ---- "not launched" is only about rockets where the question is ---- */
+for (const q of ['Iran has not launched any missiles', 'Israel has not launched strikes on Gaza', 'Boeing never launched']) {
+  const a = ask(q);
+  check(`"${q}" is not asked as “planned”`, !/planned/.test(a.t) && !a.items?.some(i => i.feed === 'launches'), a.t);
+}
+/* ---- the United States in small letters ---- */
+for (const [q, says] of [
+  ['usa vs china launches', /^Flown .*: the United States 3, China 2\. The United States had more\./],
+  ['launches usa vs china', /^Flown .*: the United States 3, China 2\./],
+  ['who launches more us or china', /^Flown .*: the United States 3, China 2\./],
+  ['who launched more, usa or japan', /^Flown .*: the United States 3, Japan 0\./],
+  ['usa launches', /^The next launch from the United States: /],
+  ['launches outside the us', /^Left out, as you asked: “the US”, \d+ launches\./],
+  ['launches from the us or japan', /^The next launch from the United States or Japan: /],
+  ['tell us the next launch', /^The next launch: /],
+  ['show us launches in january', /^5 launches planned in January 2027/],
+]) {
+  check(`"${q}" is read right`, says.test(ask(q).t), ask(q).t);
+}
+/* ---- two launch sites or payloads, and more small things ---- */
+for (const [q, says, n] of [
+  ['launches from Cape Canaveral or Vandenberg', /“Cape Canaveral”: 2, “Vandenberg”: 1\./, 3],
+  ['launches from Tanegashima or Wenchang', /“Tanegashima”: 1, “Wenchang”: 1\./, 2],
+  ['launches of Starlink or Amazon Leo', /“Starlink”: 1, “Amazon Leo”: 1\./, 2],
+  ['launches by rocket lab and blue origin', /^The next launch of “rocket lab” or “blue origin”: Electron/, 2],
+  ['Starlink vs Amazon Leo launches', /“Starlink” 3, “Amazon Leo” 0/],
+  ['launches by SpaceX or Rocket Lab', /“SpaceX”: 4, “Rocket Lab”: 1\./],
+  ['China launches more satellites than the US', /^Flown since .*: the United States 3, China 2\./m],
+  ['who launches the most rockets', /By company or agency: SpaceX \(3\)/],
+  ['most used rocket', /By rocket: /],
+  ['which launches were not successful', /^No failed launch since 6 Dec 2026/],
+  ['success rate of launches', /^7 of 7 launches since 6 Dec 2026, .* went well, 100 percent\./, 7],
+  ['success rate of SpaceX launches', /^3 of 3 launches with “SpaceX” since 6 Dec 2026/, 3],
+  ['launches in December vs January', /^In December 2026: 7 flown\..*\nIn January 2027: 0 flown, 5 planned\./, 12],
+  ['more launches this year than last year', /^In 2026: 7 flown\..*\nIn 2027: 0 flown, 9 planned\./, 16],
+  ['launches without a fixed date', /^Left out, as you asked: “fixed date”, 13 launches\./, 3],
+  ['India launches 6G', /6G/],
+  ['launches from Europe', /^(?!.*“Europe”)/],
+]) {
+  const a = ask(q);
+  check(`"${q}" is answered`, says.test(a.t) && (n == null || a.items.length === n), [a.t, names(a)]);
+}
+{
+  const launches = [...LISTS, fly('Electron | Lost One', d(12, 30), 'Rocket Lab', 'New Zealand', 'Mahia Peninsula, New Zealand', { status: 'Launch Failure' })], // prettier-ignore
+    a = analyst('which launches were not successful', { ...view, items: launches }),
+    b = analyst('success rate of launches', { ...view, items: launches });
+  check('the launch that failed is the one that was not successful', names(a).join() === 'Electron | Lost One', [a.t, names(a)]);
+  check('it counts in the success rate', /^7 of 8 launches .* went well, 87 percent\./.test(b.t), b.t);
+}
+/* ---- parts of the world ---- */
+for (const [q, want] of [
+  ['outbreaks in Africa', /Sudan|Uganda/],
+  ['outbreaks not in Africa', /Bangladesh|United States|India|Brazil/],
+  ['earthquakes in Europe', /Greece/],
+  ['earthquakes in Asia', /Japan|Indonesia/],
+  ['earthquakes in South America', /Chile/],
+  ['volcanoes in Asia', /Indonesia/],
+]) {
+  const a = askMany(q),
+    all = names(askMany(q.split(' ')[0]));
+  check(`"${q}" are those of its countries`, a.items.length > 0 && all.every(t => names(a).includes(t) === want.test(t)), [a.t, names(a)]); // prettier-ignore
+}
+/* ---- a saved key: what Claude gets is picked out even when a question cannot be worked out ---- */
+{
+  const broken = { ...view, countries: { ...land, named: () => { throw new Error('made up'); } } }, // prettier-ignore
+    log = console.error;
+  console.error = () => {};
+  let l = null;
+  try {
+    l = pickFor('launches', broken);
+  } catch {
+    // stays null
+  }
+  console.error = log;
+  check('a question that fails does not stop what is picked out for Claude', Array.isArray(l), l);
+}
+
+/* ---- a limit that is close is about what comes ---- */
+for (const [q, says] of [
+  ['launches until Sunday', /^No launch is planned until Sunday, 3 Jan 2027\./],
+  ['launches by Friday', /^1 launch planned by Friday, 8 Jan 2027|^No launch is planned by Friday/],
+  ['launches before Friday', /planned before Friday, 8 Jan 2027/],
+  ['launches from the 10th onwards', /^7 launches planned from 10 Jan 2027 on/],
+  ['launches until today', /^7 launches until/],
+  ['launches after Christmas', /^2 launches after 25 Dec 2026/],
+  ['which launches flew until Sunday', /^6 launches until Sunday, 27 Dec 2026/],
+  ['launches on February 29, 2027', /^2 launches planned in February 2027, which has no 29th/],
+  ['launches on Tuesday the 12th', /^No launch is planned on Tuesday, 12 Jan 2027\./],
+  ['launches on the 7th and 9th', /^I only looked at one time, on 7 Jan 2027, and left “on the 9th” out\./],
+]) {
+  check(`"${q}" means the right side of today`, says.test(ask(q).t), ask(q).t);
+}
+{
+  // the weekend after, when it is one already
+  const t = timeIn('next weekend', +new Date(2027, 0, 2, 10));
+  check('“next weekend” on a weekend is the one after', t.ahead.from === +new Date(2027, 0, 9) && t.ahead.to === +new Date(2027, 0, 11), t); // prettier-ignore
 }
 
 const say = t => (t === Infinity ? 'open' : new Date(t).toLocaleDateString('sv'));
@@ -666,6 +1013,21 @@ for (const [q, want] of [
   ['up to 2000 people killed'],
   ['on the 7th fleet'],
   ['launches jan', '2027-01-01 2027-02-01'],
+  // a weekday with its date, and dates that are not there every year
+  ['on tuesday the 12th', '2027-01-12 2027-01-13'],
+  ['launches on friday the 15th', '2027-01-15 2027-01-16'],
+  ['on friday the 13th', '2027-08-13 2027-08-14'],
+  ['on friday, 15 january', '2027-01-15 2027-01-16'],
+  ['on 2027/01/12', '2027-01-12 2027-01-13'],
+  ['on 2027.01.12', '2027-01-12 2027-01-13'],
+  ['on february 29', '2028-02-29 2028-03-01'],
+  ['on february 29, 2027', '2027-02-01 2027-03-01'],
+  ['a week from today', '2027-01-08 2027-01-09'],
+  ['two weeks from tomorrow', '2027-01-16 2027-01-17'],
+  ['around new year', '2026-12-29 2027-01-05'],
+  ['at new year', '2027-01-01 2027-01-02'],
+  ['christmas week', '2027-12-20 2027-12-27'],
+  ['in the week of christmas', '2027-12-20 2027-12-27'],
   ['a march in paris'],
   ['the quarter final'],
   ['the fall of kabul'],

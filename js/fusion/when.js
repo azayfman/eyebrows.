@@ -54,11 +54,53 @@ const spanned = (a, b) => `(${day(a)} to ${day(b - HOUR)})`,
 /* Each rule: a pattern, and what it means: { back, ahead } as [from, to, how to say it]. */
 const RULES = [
   [
-    `\\b${Y}-(\\d\\d)-(\\d\\d)\\b`,
-    m => {
+    `\\b${Y}([-/.])(\\d\\d?)\\2(\\d\\d?)\\b`,
+    ([, y, , m_, d_]) => {
+      const m = [0, y, m_, d_];
+      if (!+m_ || +m_ > 12 || !+d_ || +d_ > new Date(+y, +m_, 0).getDate()) return null;
       const d = at(+m[1], m[2] - 1, +m[3]);
       return both([d, plus(d, 1), `on ${day(d)}`]);
     },
+  ],
+  // a week from today is a day, a week from now can be all of the week
+  [
+    `\\b${N} (day|week|month|year)s? from (?:today|tomorrow)\\b`,
+    (m, now) => {
+      const d = new Date(now),
+        n = Math.round(number(m[1])),
+        k = /tomorrow$/.test(m[0]) ? 1 : 0,
+        t = {
+          day: plus(now, n + k),
+          week: plus(now, 7 * n + k),
+          month: at(d.getFullYear(), d.getMonth() + n, d.getDate() + k),
+          year: at(d.getFullYear() + n, d.getMonth(), d.getDate() + k),
+        }[m[2]];
+      return both([t, plus(t, 1), `on ${day(t)}`]);
+    },
+  ],
+  // Tuesday the 12th: the 12th that is a Tuesday
+  [
+    `\\b(?:on )?(${WEEK.join('|')}),? the (0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)\\b(?! (?:of )?(?:${M}))`,
+    (m, now) => {
+      const d = new Date(now),
+        name = m[1][0].toUpperCase() + m[1].slice(1),
+        days = [...Array(37).keys()]
+          .map(k => at(d.getFullYear(), d.getMonth() + k - 18, +m[2]))
+          .filter(t => new Date(t).getDate() === +m[2] && new Date(t).getDay() === WEEK.indexOf(m[1]))
+          .map(t => [t, plus(t, 1), `on ${name}, ${day(t)}`]),
+        back = days.filter(p => p[0] <= now).at(-1),
+        ahead = days.find(p => p[1] > now);
+      return (back || ahead) && { back: back || ahead, ahead: ahead || back };
+    },
+  ],
+  // the week of Christmas
+  [
+    '\\b(?:in |on |over |during )?(?:the )?(?:christmas week|week of christmas)\\b',
+    (m, now) =>
+      dated(0, now, y => {
+        const a = mondayOf(at(y, 11, 25));
+        return [a, plus(a, 7), `in the week of Christmas, ${day(a)} to ${day(plus(a, 6))}`];
+      }),
   ],
   // 10 to 20 January
   [
@@ -192,7 +234,7 @@ const RULES = [
     },
   ],
   [
-    '\\b(?:(?:on|since|after|before|by|until|till|(around|over)|at) (?:the )?)?(christmas(?: eve| day)?|boxing day|new years? (?:eve|day)|(?<=\\b(?:since|after|before|by|until|till) (?:the )?)new year)\\b',
+    '\\b(?:(?:on|since|after|before|by|until|till|(around|over)|at) (?:the )?)?(christmas(?: eve| day)?|boxing day|new years? (?:eve|day)|(?<=\\b(?:since|after|before|by|until|till|around|over|at|on) (?:the )?)new year)\\b(?!\\W?s |s? (?:eve|day)| (?:attack|truce|ceasefire|honours?|celebrations?|message|speech|address))',
     (m, now) => {
       if (m[0] === 'christmas') return null; // the Christmas market
       const [mon, d] = /^c/.test(m[2])
@@ -298,13 +340,14 @@ const RULES = [
   ],
   ['\\b24 hours\\b|\\btoday\\b|\\btonight\\b|\\bthis (?:morning|afternoon|evening)\\b', (m, now) => span(1, now, '', '24 hours')],
   [
-    '\\b(?:(last|past|previous)|next|this|on the|the|at the)? ?week ?ends?\\b',
+    '\\b(?:(last|past|previous)|(next)|this|on the|the|at the)? ?week ?ends?\\b',
     (m, now) => {
       const d = new Date(now),
         sat = plus(d.setHours(0, 0, 0, 0), -((new Date(now).getDay() + 1) % 7)), // the Saturday that was last, or today
         on = now < plus(sat, 2), // it is the weekend
         of = s => [s, plus(s, 2), `on the weekend, ${day(s)} to ${day(plus(s, 1))}`];
       if (m[1]) return both(of(on ? plus(sat, -7) : sat));
+      if (m[2]) return both(of(plus(sat, 7)));
       return { back: of(sat), ahead: of(on ? sat : plus(sat, 7)) };
     },
   ],
@@ -379,18 +422,25 @@ function ago(n, unit, now) {
 /** Something that comes every year: the last time, or the one going on, and the next. f(year) gives the time in that year. */
 function dated(y, now, f) {
   if (+y) return both(f(+y));
-  const n = new Date(now).getFullYear();
+  const n = new Date(now).getFullYear(),
+    // 29 February is not there every year
+    of = l => l.map(k => f(n + k)).filter(Boolean);
   return {
-    back: [n, n - 1].map(f).find(p => p[0] <= now),
-    ahead: [n, n + 1].map(f).find(p => p[1] > now),
+    back: of([0, -1, -2, -3, -4, -5, -6, -7, -8]).find(p => p[0] <= now),
+    ahead: of([0, 1, 2, 3, 4, 5, 6, 7, 8]).find(p => p[1] > now),
   };
 }
 const oneDay = (d, m, y, now) =>
-    +d <= new Date(2024, month(m) + 1, 0).getDate() && // no 30 February
-    dated(y, now, y => {
-      const t = at(y, month(m), +d);
-      return [t, plus(t, 1), `on ${day(t)}`];
-    }),
+    // 30 February, and 29 February 2027: the month is meant, and it is said that it has no such day
+    +d > new Date(+y || 2024, month(m) + 1, 0).getDate()
+      ? dated(y, now, y => {
+          const l = monthOf(y, month(m));
+          return [l[0], l[1], `${l[2]}, which has no ${+d}${+d === 31 ? 'st' : 'th'}`];
+        })
+      : dated(y, now, y => {
+          const t = at(y, month(m), +d);
+          return new Date(t).getDate() === +d && [t, plus(t, 1), `on ${day(t)}`];
+        }),
   monthOf = (y, m) => {
     const d = new Date(y, m, 1);
     return [+d, at(y, m + 1), `in ${MONTHS[d.getMonth()][0].toUpperCase() + MONTHS[d.getMonth()].slice(1)} ${d.getFullYear()}`];
@@ -593,7 +643,7 @@ function findTime(s, now) {
  * The time in a question in small letters: { back, ahead, words, year }, or null. back is the time meant when the question is about the
  * past, ahead when it is about what comes: { from, to, text }. They only differ where the question leaves it open ("in March",
  * "this week"). words: the words it was written with, left: the question without them. year: it is only a year, which can as well be a name ("the 2026 World Cup").
- * read: dates in figures that could also be read the other way round, as [typed, in words]. also: another time in the question, which is
+ * soon: a limit that is close, so that what comes is meant. read: dates in figures that could also be read the other way round, as [typed, in words]. also: another time in the question, which is
  * not in back and ahead.
  */
 export function timeIn(s, now = Date.now()) {
@@ -605,6 +655,13 @@ export function timeIn(s, now = Date.now()) {
     .replace(/\b(by|until|till|before|through|to) (?:the )?(?:very )?end of (?:the )?(?=(month|year|week)\b)/g, '$1 end of this ')
     .replace(/\b(?:by|until|till|before|through|to) (?:the )?(?:very )?end of (?:the )?/g, 'until ');
   for (const [re, edge] of OTHERWISE) s = s.replace(re, edge);
+  // "on the 12th and 19th" are two days, "on Tuesday, 12 January" is one
+  s = s.replace(/\b(on the \d{1,2}(?:st|nd|rd|th)(?:,? (?:and|or|&)|,)) (?:the )?(?=\d{1,2}(?:st|nd|rd|th)\b)/g, '$1 on the ');
+  const weekdays = [];
+  s = s.replace(
+    new RegExp(`\\b(${WEEK.join('|')}),? (?:the )?(?=${D} (?:of )?${M}\\b|${M} ${D}(?!\\d))`, 'gu'),
+    (_, w) => (weekdays.push(w), ''),
+  );
   /* Another time in what is left of the question, which nothing here looks at: "in January on a Friday". */
   const also = (left, p) => {
     const o = findTime(left.replace(/\s+/g, ' '), now),
@@ -635,7 +692,7 @@ export function timeIn(s, now = Date.now()) {
     });
     return l[0] || l[1] ? [l[0] || l[1], l[1] || l[0]] : null;
   };
-  const wordsOf = l => new Set([...l, ...figures.words].flatMap(w => w.split(/[^\p{L}\p{N}]+/u)).filter(Boolean)),
+  const wordsOf = l => new Set([...l, ...figures.words, ...weekdays].flatMap(w => w.split(/[^\p{L}\p{N}]+/u)).filter(Boolean)),
     read = figures.read,
     both_ = fromTo(s, now);
   if (both_)
@@ -672,7 +729,15 @@ export function timeIn(s, now = Date.now()) {
   let back = turn(t.back, 'back'),
     ahead = edge === 'since' ? back : turn(t.ahead, 'ahead');
   const words = [m[0], one.tail, edge || '', whole ? 'end' : '', ...(exact?.words || [])],
-    out = { year: !!t.year, left: `${one.front} ${one.back}` };
+    out = {
+      year: !!t.year,
+      left: `${one.front} ${one.back}`,
+      // "until Sunday" and "from the 20th on" are about the days that come, when nothing else in the question says otherwise
+      soon:
+        (/^(until|till|by)$/.test(edge || '') && t.ahead[0] > now && t.ahead[1] - now < 32 * DAY) ||
+        (edge === 'before' && new RegExp(`\\b(${WEEK.join('|')})`).test(m[0])) ||
+        (edge === 'asfrom' && t.ahead[0] > now && t.ahead[0] - now < 32 * DAY),
+    };
   // "after January 10 and before January 20": a beginning and an end
   const rest =
       edge && `${one.front.replace(/\b(\w+)(?: the| last| this| next)? ?$/, (x, w) => (w === edge ? '' : x))} ${one.back}`,

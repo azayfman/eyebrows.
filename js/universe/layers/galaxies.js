@@ -520,7 +520,7 @@ export default {
         want ??= (await U.load('galaxies/index.json', 'json')).filter(x => x[1] <= most).map(x => x[0]);
         await Promise.allSettled(
           want.map(async file => {
-            read(await U.load(file, 'buffer', 'later'), true);
+            read(await U.load(file, 'buffer', 'soon'), true);
             want = want.filter(x => x !== file);
             U.emit('more');
           }),

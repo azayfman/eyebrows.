@@ -198,7 +198,7 @@ export default {
     };
     async function more() {
       const n = U.q.name === 'low' ? 1024 : 2048,
-        sheet = await picture(U, `milkyway/disc${n}.webp`, 'later'),
+        sheet = await picture(U, `milkyway/disc${n}.webp`, 'soon'),
         t = new THREE.WebGLRenderTarget(n, n, {
           depthBuffer: false,
           generateMipmaps: true,
@@ -278,7 +278,7 @@ export default {
         old = photo;
       photo = { w: 1e9 }; // only one at a time
       try {
-        photo = await split(U, `milkyway/band${wide(f)}.webp`, 'later');
+        photo = await split(U, `milkyway/band${wide(f)}.webp`, 'soon');
       } catch (e) {
         if ((photo = old)) photo.w = 1e9; // the one that is there will do
         throw e;

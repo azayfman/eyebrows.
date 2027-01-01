@@ -5,6 +5,7 @@ import * as G from './model.js';
 import { clean } from './model.js';
 import { guess, valid, regBase, SAMPLE } from './kinds.js';
 import { byId, pagesLeft } from './lookups.js';
+import { listsOf } from './companies.js';
 import { results } from './results.js';
 import { aboutNumber } from './ships.js';
 import { copyOf, newsint, socmint } from './stream.js';
@@ -440,7 +441,7 @@ function marine(b) {
           h(
             'p',
             { class: 'fine' },
-            `${num(v.length)} ships on the US and UN lists. ${copyOf(s)} Press a row to put it on the graph.`,
+            `${num(v.length)} ships on the sanctions lists of the US, the UN and the UK; the EU keeps its ships in a law and not in its list. ${copyOf(s)} Press a row to put it on the graph.`,
           ),
           filter(
             v,
@@ -450,6 +451,7 @@ function marine(b) {
                 [
                   { t: 'Ship', f: r => r[1] },
                   { t: 'IMO number', f: r => (r[6] || []).find(x => x.startsWith('IMO '))?.slice(4) },
+                  { t: 'Lists', f: r => [...new Set(listsOf(r).map(x => x[0]))].join(', ') },
                   { t: 'Programme', f: r => programmes(r[3]) },
                   { t: 'Also known as', f: r => (r[4] || []).slice(0, 3).join('; ') },
                 ],
@@ -459,14 +461,16 @@ function marine(b) {
                   onpick: r =>
                     toG('vessel', r[1], {
                       facts: {
-                        List: r[0],
+                        List: [...new Set(listsOf(r).map(x => x[0]))].join(', '),
                         Programme: programmes(r[3]),
                         'Also known as': (r[4] || []).join('; '),
                         ...Object.fromEntries(
                           (r[6] || []).map(x => /^(IMO|MMSI|Call sign) (.+)$/.exec(x)?.slice(1)).filter(Boolean),
                         ),
                       },
-                      by: r[0] === 'UN' ? 'UN Security Council' : 'US Treasury OFAC',
+                      by:
+                        { UN: 'UN Security Council', UK: 'UK Foreign Office', EU: 'European Commission' }[r[0]] ||
+                        'US Treasury OFAC',
                     }),
                 },
               ),

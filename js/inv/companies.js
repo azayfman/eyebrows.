@@ -16,7 +16,8 @@ export const notThis = (kind, why) =>
 /** Whether two company names are the same apart from the legal form. */
 export const sameOrg = (a, b) => norm(a) === norm(b) || bare(a) === bare(b);
 
-/* Sanctions rows: [list, name, type, programme, other names, record number, identifiers, details] */
+/* Sanctions rows: [list, name, type, programme, other names, record number, identifiers, details, also].
+   also: the same party on other lists, [[list, record number, programme]] */
 const LISTS = {
   US: ['US sanctions list (OFAC SDN)', id => 'https://sanctionssearch.ofac.treas.gov/Details.aspx?id=' + id],
   'US other': [
@@ -24,7 +25,18 @@ const LISTS = {
     id => 'https://sanctionssearch.ofac.treas.gov/Details.aspx?id=' + id,
   ],
   UN: ['UN Security Council list', () => 'https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list'],
+  UK: [
+    'UK sanctions list',
+    (id, type) =>
+      `https://search-uk-sanctions-list.service.gov.uk/designations/${id}/${{ individual: 'Individual', vessel: 'Ship' }[type] || 'Entity'}`,
+  ],
+  // a record has a number for people and one for its address: "EU.1168.77 (2700)"
+  EU: ['EU sanctions list', id => 'https://data.europa.eu/apps/eusanctionstracker/subjects/' + (/\((\d+)\)/.exec(id)?.[1] || '')],
 };
+/** Every list a row is on: [[list, record number, programme]], the main one first. */
+export const listsOf = r => [[r[0], r[5], r[3]], ...(r[8] || [])];
+const listName = l => LISTS[l]?.[0] || l,
+  numberOf = id => String(id || '').replace(/ \(\d+\)$/, '');
 const listIndex = new WeakMap(); // names worked out once for each copy of the file
 const tidyId = s =>
   String(s)
@@ -49,7 +61,11 @@ export async function listedAddress() {
   const { ids } = indexOfLists((await snap('sanctions')).data);
   return a => {
     const r = ids.get(tidyId(a))?.[0]?.[1];
-    return r ? `${r[1]}, on the ${LISTS[r[0]]?.[0] || r[0]}` : '';
+    return r
+      ? `${r[1]}, on the ${listsOf(r)
+          .map(x => listName(x[0]))
+          .join(', ')}`
+      : '';
   };
 }
 export const validImo = n => /^\d{7}$/.test(n) && [...n.slice(0, 6)].reduce((s, d, i) => s + d * (7 - i), 0) % 10 === +n[6];
@@ -73,7 +89,7 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
       put(
         r,
         5,
-        `Same ${{ Site: 'website', Email: 'email address', Phone: 'phone number', Tail: 'tail number' }[t] || t + (/^(IMO|MMSI)$/.test(t) ? ' number' : /^(Call sign|Mode S)$/.test(t) ? '' : ' address')}`,
+        `Same ${{ Site: 'website', Email: 'email address', Phone: 'phone number', Tail: 'tail number', 'Company-IMO': 'IMO number of a company' }[t] || t + (/^(IMO|MMSI)$/.test(t) ? ' number' : /^(Call sign|Mode S)$/.test(t) ? '' : ' address')}`,
       );
   /* names */
   const byName = !m && !/^(crypto|email|domain|phone)$/.test(kind),
@@ -90,8 +106,10 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
     });
   const hits = [...out].sort((a, b) => b[1][0] - a[1][0]),
     sure = hits.filter(h => h[1][0] === 5).length,
-    date = l => day(parts?.[l] || updated),
-    old = [...new Set(Object.values(parts || { all: updated }))].some(t => Date.now() - Date.parse(t) > 3 * 864e5),
+    dates = ['US', 'UN', 'UK', 'EU'].filter(l => !parts || l in parts).map(l => [l, parts?.[l] || updated]),
+    // one date for all lists, and apart from it those that are older
+    newest = Math.max(...dates.map(x => +new Date(x[1]))),
+    old = dates.filter(x => newest - +new Date(x[1]) > 864e5 || Date.now() - +new Date(x[1]) > 3 * 864e5),
     what = m
       ? `${m[1]?.toUpperCase() || (m[2].length === 7 ? 'IMO' : 'MMSI')} number ${m[2]}`
       : byName
@@ -105,8 +123,9 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
     notes.push('Shares a name with a listed party. A shared name proves nothing by itself: compare birth dates and places.');
   else notes.push(`Not found. Checked ${what}. A different spelling or a missing number can hide a match.`);
   if (hits.length > 12) notes.push(`${hits.length} matches, the closest 12 are shown.`);
+  const own = dates.map(x => 'the ' + x[0]);
   notes.push(
-    `US lists copied ${date('US')}, UN list ${date('UN')}${old ? ' (older than usual)' : ''}. EU, UK and other lists are not included.`,
+    `The lists of ${own.slice(0, -1).join(', ')} and ${own.at(-1)} are copied here every day, last on ${day(newest)}.${old.length ? ` Older than usual: ${old.map(x => `${x[0]} of ${day(x[1])}`).join(', ')}.` : ''} Lists of other countries, such as Switzerland and Canada, are not included.`,
   );
   return {
     items: hits.slice(0, 12).map(([r, [c, how]]) => ({
@@ -115,16 +134,20 @@ export async function watchlists(label, { kind = '', facts = {} } = {}) {
       rel: c === 5 ? 'is on' : 'same name on',
       c: c === 5 ? 3 : 1,
       facts: {
-        List: LISTS[r[0]]?.[0] || r[0],
+        [r[8] ? 'Lists' : 'List']: listsOf(r)
+          .map(x => listName(x[0]))
+          .join('; '),
         Type: r[2],
-        Programme: r[3],
-        'Record number': r[5],
+        Programme: [...new Set(listsOf(r).map(x => (r[8] ? `${x[2]} (${x[0]})` : x[2])))].join('; '),
+        'Record number': listsOf(r)
+          .map(x => (r[8] ? `${x[0]} ${numberOf(x[1])}` : numberOf(x[1])))
+          .join('; '),
         Details: r[7],
         'Numbers and addresses': (r[6] || []).slice(0, 6).join('; '),
         'Also known as': (r[4] || []).slice(0, 6).join('; '),
         Match: how,
       },
-      url: LISTS[r[0]]?.[1](r[5]),
+      url: LISTS[r[0]]?.[1](r[5], r[2]),
     })),
     note: notes.join(' '),
   };

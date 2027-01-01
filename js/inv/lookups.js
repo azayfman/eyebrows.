@@ -1181,8 +1181,8 @@ def(
   'lists',
   ['person', 'org', 'vessel', 'aircraft', 'crypto', 'email', 'domain', 'phone'],
   'Checks',
-  'US and UN sanctions lists',
-  'OFAC, UN',
+  'Sanctions lists of the US, UN, UK and EU',
+  'OFAC, UN, UK Foreign Office, European Commission',
   n => watchlists(n.label, n),
   {
     fits: n => !(n.kind === 'crypto' && isName(n)),
@@ -2050,6 +2050,8 @@ export const outs = n => {
   if (k === 'org')
     o.push(
       ['OpenCorporates', `https://opencorporates.com/companies?q=${q}`],
+      ['OpenSanctions', `https://www.opensanctions.org/search/?q=${q}`],
+      ['Swiss sanctions search', 'https://www.sesam.search.admin.ch/sesam-search-web/pages/search.xhtml?lang=en'],
       ['SEC full-text search', `https://www.sec.gov/edgar/search/#/q=%22${q}%22`],
       ['OCCRP Aleph', `https://aleph.occrp.org/search?q=${q}`],
       ['UK Companies House', `https://find-and-update.company-information.service.gov.uk/search?q=${q}`],
@@ -2059,6 +2061,7 @@ export const outs = n => {
   if (k === 'person')
     o.push(
       ['OpenSanctions', `https://www.opensanctions.org/search/?q=${q}`],
+      ['Swiss sanctions search', 'https://www.sesam.search.admin.ch/sesam-search-web/pages/search.xhtml?lang=en'],
       ['CourtListener', `https://www.courtlistener.com/?q=%22${q}%22`],
       ['LittleSis', `https://littlesis.org/search?q=${q}`],
     );

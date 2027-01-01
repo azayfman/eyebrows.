@@ -309,6 +309,56 @@ check('the cities of the list are in their own countries, and none is at sea', l
       said.same.join() === 'North Korea,Russia,Laos',
     said,
   );
+  /* One set of names everywhere: the card, the search, the lists and the case. */
+  const one = await p.evaluate(async () => {
+    const u = f => import(new URL(f, document.baseURI).href),
+      [g, { regionName }, { LANDCODES }, K] = await Promise.all(
+        ['js/core/geo.js', 'js/core/dom.js', 'js/core/lands.js', 'js/inv/kinds.js'].map(u),
+      ),
+      l = (await g.countries()).filter(c => /^[A-Z]{2}$/.test(c.a2)),
+      bad = { none: l.filter(c => !LANDCODES.includes(c.a2)).map(c => c.a2), list: [], case: [], search: [], typed: [] },
+      first = async q => (await g.localPlaces(q, 3))[0] || {};
+    for (const c of l) {
+      const name = g.commonName(c);
+      if (regionName(c.a2) !== name) bad.list.push([c.a2, name, regionName(c.a2)]);
+      if (K.codeName(c.a2) !== name || K.countryOf(name) !== name) bad.case.push([c.a2, name, K.codeName(c.a2)]);
+      for (const q of [name, c.n]) {
+        const x = await first(q);
+        if (x.name !== name || !x.country) bad.search.push([q, x.name, x.sub]);
+      }
+    }
+    for (const [q, a2] of Object.entries({
+      'Republic of Korea': 'KR',
+      'Czech Republic': 'CZ',
+      Swaziland: 'SZ',
+      Burma: 'MM',
+      Macau: 'MO',
+      'Ivory Coast': 'CI',
+      Türkiye: 'TR',
+      Turkey: 'TR',
+      'Cabo Verde': 'CV',
+      'DR Congo': 'CD',
+    })) {
+      const x = await first(q);
+      if (x.name !== regionName(a2) || K.countryOf(q) !== regionName(a2)) bad.typed.push([q, x.name, K.countryOf(q)]);
+    }
+    return { n: l.length, bad, seoul: (await first('Seoul')).sub, lists: ['CD', 'MO', 'TR', 'BA', 'CI'].map(regionName).join(', '), one: K.keyOf('country', 'Türkiye') === K.keyOf('country', 'Turkey') }; // prettier-ignore
+  });
+  check('a country has one name on the card, in lists, in a case and in the search', one.n > 230 && Object.values(one.bad).every(x => !x.length), one.bad); // prettier-ignore
+  check(
+    'the lists of outages, censorship and air say it like the card',
+    one.lists === "Democratic Republic of the Congo, Macao, Turkey, Bosnia and Herzegovina, Côte d'Ivoire",
+    one.lists,
+  );
+  check('a city is told with that name of its country', one.seoul === 'South Korea', one.seoul);
+  check('a country in an older case is the same one', one.one);
+  {
+    const names = [];
+    for (const f of await fs.readdir(new URL('../js/', import.meta.url), { recursive: true }))
+      if (f.endsWith('.js') && /DisplayNames\(\s*\[?'en'\]?,\s*\{\s*type: 'region'/.test(await fs.readFile(new URL('../js/' + f, import.meta.url), 'utf8')))
+        names.push(f.replaceAll('\\', '/')); // prettier-ignore
+    check('no list asks the browser for the name of a country', names.sort().join() === 'core/lands.js,inv/kinds.js', names);
+  }
   check('the other side of the 180th meridian is not far away', /^Sea near Fiji,|^Open water, Fiji \d0$/.test(names[4]), names);
 }
 check('Crimea is told as claimed by both sides', /claimed by Russia and Ukraine/i.test(lands.Yalta), lands.Yalta);

@@ -2652,6 +2652,22 @@ const jobs = [
     );
     await p.getByRole('tab', { name: 'Near a place' }).tap();
     await t.says(/3 reported crimes/);
+    await fitted();
+    // the board gets a line more while the map is on its way
+    await p.evaluate(() =>
+      S.map.once('movestart', () =>
+        setTimeout(() => {
+          const b = document.querySelector('.board');
+          b.style.minHeight = b.offsetHeight + 16 + 'px';
+        }, 50),
+      ),
+    );
+    await p.getByRole('tab', { name: 'Happening now' }).tap();
+    await t.until(() => document.querySelector('.board').style.minHeight && S.map.getZoom() < 3 && !S.map.isMoving());
+    check('also when the board grows a little meanwhile', await usa.inSight(), await usa.at());
+    await p.evaluate(() => (document.querySelector('.board').style.minHeight = ''));
+    await p.getByRole('tab', { name: 'Near a place' }).tap();
+    await t.says(/3 reported crimes/);
     seen = await fitted();
     check('and after a look at what is happening everywhere', fits(seen), seen);
     const rows = await board

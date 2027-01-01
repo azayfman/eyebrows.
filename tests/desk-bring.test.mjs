@@ -23,7 +23,7 @@ const start = async opts => {
       G.add('person', 'Jane Roe', { facts: { Born: '1975-02-03' }, by: 'You' });
       G.add('person', 'Sam Poe', { by: 'Some register' });
       G.add('domain', 'example.org', { note: 'old note' });
-      G.connect(acme, G.add('place', 'Valletta', { lat: 35.9, lon: 14.51 }), 'located in');
+      G.connect(acme, G.add('place', 'Valletta', { lat: 35.9, lon: 14.51 }), 'located in', { by: 'GLEIF', about: { Since: '2009' } }); // prettier-ignore
       G.changed();
       await G.flush();
       ids.target = G.M.c.id;
@@ -38,6 +38,7 @@ const start = async opts => {
       G.connect(a, jane, 'director', { by: 'Other register', c: 2 });
       G.connect(a, site, 'website');
       G.connect(extra, site, 'about');
+      G.connect(a, G.add('place', 'Valletta', { lat: 35.9, lon: 14.51 }), 'located in', { by: 'Other register', about: { Since: '2011' } }); // prettier-ignore
       a.files = [{ sha: 'aa', name: 'proof.txt' }];
       G.M.c.targets = [site.id];
       G.answer('Who is it?', 'Jane Roe.', 'Claude');
@@ -199,6 +200,12 @@ const hands = on => async () => {
     j.n === 8 && j.qa === 1 && j.summary === 'What was known there.' && j.watched.join() === 'example.org',
     j,
   );
+  const line = await G(p, G => G.M.c.edges.filter(e => e.label === 'located in').map(e => e.facts));
+  check(
+    say('a link that both cases have keeps what each of them says'),
+    line.length === 1 && line[0].Since === '2009' && line[0]['Since (in “Source”)'] === '2011',
+    line,
+  );
   await p.click('#toasts button:text-is("Undo")');
   const u = await now();
   check(say('one Undo takes all of it back'), u.n === 5 && u.qa === 0 && !u.summary && !u.watched.length, u);
@@ -209,7 +216,7 @@ const hands = on => async () => {
   await entry('Duplicate this case');
   await until(p, async () => (await import('./js/inv/model.js')).M.c.name === 'Target (copy)');
   const c = await G(p, async G => (await G.cases()).map(c => `${c.name} ${c.nodes.length}`).sort().join()); // prettier-ignore
-  check(say('the open case can be duplicated, and its copy opens'), c === 'Source 5,Target (copy) 5,Target 5,Third 2', [
+  check(say('the open case can be duplicated, and its copy opens'), c === 'Source 6,Target (copy) 5,Target 5,Third 2', [
     c,
     await G(p, G => [G.M.c.name, G.M.c.id, G.state.ok]),
     await p.innerText('#toasts'),

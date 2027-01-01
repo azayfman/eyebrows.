@@ -3,7 +3,7 @@ import * as G from './model.js';
 import { M, KINDS, kindName, guess } from './model.js';
 import { bring, SAYS } from './bring.js';
 import { detailsIn } from './files.js';
-import { rowsOf, headsIn, rolesOf, detailsOf, isDetail, graphOf, toKind, spot, empty, byFile, ROLES, MOST, LINKS, WIDE } from './tables.js'; // prettier-ignore
+import { rowsOf, headsIn, rolesOf, detailsOf, isDetail, graphOf, together, toKind, spot, empty, byFile, ROLES, MOST, LINKS, WIDE } from './tables.js'; // prettier-ignore
 import { caseName } from './caselist.js';
 // Tables and graph files, brought into a case: lists from a spreadsheet (js/inv/tables.js), GraphML and GEXF, also those that this site
 // has saved itself. All of them become a case that is never stored, and from there on the rules for bringing things from
@@ -115,6 +115,31 @@ function ownLinks(rows, c) {
     });
   }
   return left;
+}
+/** Several links that say the same of the same two, such as payments, as one link that has what each of them says. */
+function oneLink(c) {
+  const all = new Map();
+  for (const e of c.edges) {
+    const k = JSON.stringify([e.a, e.b, e.label]);
+    (all.get(k) || all.set(k, []).get(k)).push(e);
+  }
+  if (all.size === c.edges.length) return;
+  c.edges = [...all.values()].map(([e, ...l]) => {
+    if (!l.length) return e;
+    const facts = together([e, ...l].map(x => Object.entries(x.facts || {}))),
+      once = k => [...new Set([e, ...l].flatMap(x => x[k] || []))],
+      [by, ...more] = [...new Set([...once('by'), ...once('more')])],
+      note = once('note').join('\n');
+    return {
+      ...e,
+      by,
+      ...(more.length && { more }),
+      c: Math.max(...[e, ...l].map(x => x.c)),
+      ...(once('checked').length && { checked: Math.max(...once('checked')) }),
+      ...(Object.keys(facts).length && { facts }),
+      ...(note && { note }),
+    };
+  });
 }
 /* ---- graph files ---- */
 /** GraphML and GEXF, from this site or from another program: { c, loose: links that do not have two ends }. */
@@ -237,6 +262,7 @@ export function graphFile(text, name) {
     c.edges.push(e);
   }
   if (!c.nodes.length) throw new Error(`“${name}” holds no items.`);
+  oneLink(c);
   return { c, loose };
 }
 
@@ -267,6 +293,7 @@ export async function intake(files) {
       loose = 0;
     for (const t of mine.filter(t => starts(t.rows, OWNITEMS))) skipped += ownItems(t.rows, c);
     for (const t of mine.filter(t => starts(t.rows, OWNLINKS))) loose += ownLinks(t.rows, c);
+    oneLink(c);
     own.push({ c, skipped, loose });
   }
   lists.push(...tables.filter(t => !mine.includes(t)));
@@ -300,7 +327,7 @@ export async function intake(files) {
         sum = f => l.reduce((k, x) => k + (f(x) || 0), 0),
         n = sum(x => x.c.nodes.length),
         e = sum(x => x.c.edges.length),
-        [left, loose, many] = ['skipped', 'loose', 'many'].map(k => sum(x => x[k])),
+        [left, loose, many, apart] = ['skipped', 'loose', 'many', 'apart'].map(k => sum(x => x[k])),
         over = n > MOST || e > LINKS || l.some(x => x.over);
       set(
         said,
@@ -313,6 +340,8 @@ export async function intake(files) {
                 loose && `${plural(loose, 'link')} that ${loose === 1 ? 'does' : 'do'} not lead from one item to another ${loose === 1 ? 'is' : 'are'} left out.`, // prettier-ignore
                 many &&
                   `${plural(many, 'name stands', 'names stand')} in several rows: each is one item with all that its rows say.`,
+                apart &&
+                  `${plural(apart, 'name stands', 'names stand')} for more than one item: they differ, or nothing says that they are the same. You can merge them on the graph.`,
               ]
                 .filter(Boolean)
                 .join(' ')
@@ -368,6 +397,7 @@ function columns({ name, rows }, tell) {
     roles,
     chosen, // the columns that the reader has decided about
     picks,
+    again = () => {}, // works out anew whose the details are that the reader has said nothing about
     result;
   const heads = () => Array.from({ length: wide }, (_, i) => (top && rows[0][i]) || ''),
     body = () => (top ? rows.slice(1) : rows),
@@ -381,7 +411,7 @@ function columns({ name, rows }, tell) {
         label,
         h(
           'select',
-          { onchange: e => (pick(e.target.value), work()) },
+          { onchange: e => (pick(e.target.value), again(), work()) },
           h('option', { value: '' }, 'Work it out from each name'),
           Object.keys(KINDS).map(k => h('option', { value: k }, kindName(k))),
         ),
@@ -397,7 +427,7 @@ function columns({ name, rows }, tell) {
   const draw = () => {
     const l = body(),
       hs = heads();
-    roles = rolesOf(hs, l);
+    roles = rolesOf(hs, l, { kind, tokind });
     chosen = new Set();
     set(
       about,
@@ -412,6 +442,7 @@ function columns({ name, rows }, tell) {
     );
     ask.hidden = sure;
     const put = (i, r) => (picks[i].value = roles[i] = r);
+    again = () => detailsOf(hs, l, roles, j => !chosen.has(j), { kind, tokind }).forEach((x, j) => x !== roles[j] && put(j, x));
     picks = roles.map((r, i) =>
       h(
         'select',
@@ -423,8 +454,7 @@ function columns({ name, rows }, tell) {
             // only details can be many: what held this part before becomes a detail
             if (!isDetail(v)) roles.forEach((x, j) => x === v && j !== i && (put(j, 'fact'), chosen.delete(j)));
             roles[i] = v;
-            // whose details the others are depends on what there is
-            detailsOf(hs, l, roles, j => !chosen.has(j)).forEach((x, j) => x !== roles[j] && put(j, x));
+            again(); // whose details the others are depends on what there is
             work();
           },
         },

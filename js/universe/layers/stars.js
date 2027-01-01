@@ -66,7 +66,7 @@ export default {
         at: () => (pl ??= place(U.anchor(anchor || id, at))),
         text: text || `${words(kind, teff)}. ${explain(kind, teff)}`,
         facts: async () => {
-          const span = life(real, teff),
+          const span = life(real, teff, kind),
             q = more ? await more().catch(() => []) : [];
           return [
             ['Distance from the Sun', `${number((far * PC) / LY, 4)} light years`],

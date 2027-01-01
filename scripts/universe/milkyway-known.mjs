@@ -49,8 +49,48 @@ export const GROUPS = [
  */
 export const SPEED = [['W3, W4 and W5', 133, 138.7, 0, 1.75, 1954]];
 
-/** Distances in parsecs of single nebulae, or the HD number of the star or the cluster that lights it. They win over what the catalogues say. */
+/**
+ * Distances in parsecs of single nebulae, or the star (number of Henry Draper or of Hipparcos) or the cluster that lights it. They win over what
+ * the catalogues say. A nebula goes to its star where the star is measured better: by Gaia's third catalogue or, when it is near, by Hipparcos.
+ * Most numbers in the catalogues of nebulae come from the light of the same star or from the speed of the gas and are good to a fifth at best.
+ * Which star it is: Sharpless 1959, Avedisova and Kondratenko 1984, and the paper that is named.
+ */
 export const FAR = {
+  'Sh2-1': 'HD 143018', // Pi Scorpii
+  'Sh2-2': 'HD 153919',
+  'Sh2-7': 'HD 143275', // Delta Scorpii
+  'Sh2-9': 'HD 147165', // Sigma Scorpii
+  'Sh2-10': 'HD 155806',
+  'Sh2-13': 'HD 158186',
+  'Sh2-22': 'HD 162978', // 63 Ophiuchi
+  'Sh2-27': 'HD 149757', // Zeta Ophiuchi
+  'Sh2-29': 'HD 165921',
+  'Sh2-41': 'HD 167771',
+  'Sh2-42': 'HD 166287',
+  'Sh2-44': 'HD 167633',
+  'Sh2-46': 'HD 165319',
+  'Sh2-80': 'HIP 94289', // WR 124, whose own gas it is
+  'Sh2-85': 'HD 177347',
+  'Sh2-92': 'HD 186943', // WR 127
+  'Sh2-126': 'HD 214680', // 10 Lacertae
+  'Sh2-130': 'HD 197911',
+  'Sh2-132': 'HD 211853', // GP Cephei
+  'Sh2-134': 'HD 210839', // Lambda Cephei
+  'Sh2-145': 'HD 213023',
+  'Sh2-150': 'HD 213405',
+  'Sh2-160': 'HD 218323',
+  'Sh2-171': 1050, // three hot stars of Berkeley 59 in Gaia: HIP 139, 172 and 118113
+  'Sh2-202': 1100, // five stars of Camelopardalis OB1 in Gaia: HIP 15063, 15139, 15150, 15584 and 15600
+  'Sh2-205': 'HD 24431',
+  'Sh2-230': 1970, // HD 35633 and HD 35653 in Gaia
+  'Sh2-261': 'HD 41997',
+  'Sh2-263': 'HD 34989',
+  'Sh2-280': 'HD 46573',
+  'Sh2-282': 'HD 47432',
+  IC1274: 'HD 314031',
+  NGC3199: 'HD 89358', // WR 18
+  NGC6726: 'HD 176386',
+  'HII293.613-01.291': 'HD 99897',
   NGC1333: 294, // Ortiz-Leon and others 2018
   IC348: 320,
   IC446: 720, // Monoceros R1, as IC 447
@@ -64,7 +104,6 @@ export const FAR = {
   NGC2282: 1650, // Horner and others 1997
   NGC2316: 1100, // Teixeira and others 2004
   NGC2626: 1000, // Vela Molecular Ridge: Liseau and others 1992
-  NGC3199: 2200, // WR 18 in Gaia
   NGC3247: 4160, // Westerlund 2: Vargas Alvarez and others 2013
   IC2599: 2350, // NGC 3324, the Cosmic Cliffs, part of the Carina clouds
   NGC5367: 670, // Maheswar and others 2004
@@ -85,7 +124,8 @@ export const FAR = {
   'Sh2-12': 1110, // NGC 6383: Cantat-Gaudin and others 2020
   'Sh2-64': 436, // W40: Ortiz-Leon and others 2017
   'Sh2-296': 1180,
-  'Sh2-313': 'HD 112313', // the star of Abell 35
+  'Sh2-310': 1330, // the cluster NGC 2362 in its middle, Tau Canis Majoris
+  'Sh2-313': 'HIP 62905', // LW Hydrae, the star of Abell 35
   'Sh2-142': 2600, // NGC 7380: Chen and others 2011
   'Sh2-237': 2300, // NGC 1931: Lim and others 2015
   'Sh2-3': 1340, // RCW 120: Russeil 2003
@@ -107,12 +147,86 @@ export const FAR = {
   'PNG054.2-03.4': 4600, // the Necklace: Corradi and others 2011
 };
 
+/**
+ * Stars (numbers of Hipparcos) that light a nebula, have thrown it off or were born in it, or that belong to a cluster, and that stand where it
+ * stands: nebula or cluster -> stars. Its distance comes from many stars or from a radio source and is better than theirs. Gaia measures very
+ * bright stars and close pairs badly: Iota Orionis would be twice as far away as the nebula around it, and HD 17520 seven times nearer.
+ */
+export const MOVED = {
+  M8: [88469, 88581], // 9 Sagittarii, HD 165052
+  M16: [89753],
+  M20: [88333], // HD 164492
+  NGC281: [4121],
+  NGC1333: [16243],
+  NGC1980: [26241], // Iota Orionis
+  NGC2071: [27309],
+  NGC2237: [31149, 31303], // HD 46223, HD 46485: Mahy and others 2009
+  NGC2359: [35378], // WR 7
+  NGC3372: [52308, 52444, 52488, 52526, 52628], // WR 22, HD 93028, WR 24, QZ Carinae, HD 93403
+  NGC6726: [93449], // R Coronae Australis
+  IC348: [17465],
+  IC1396: [106886, 106774, 106937], // HD 206267 and two others of Trumpler 37
+  IC1805: [12495],
+  IC1848: [13296, 13308, 13468], // HD 17505, HD 17520, HD 237019
+  IC2944: [56726, 56757, 56890, 56897], // HD 101131, HD 101190, HD 101413, HD 101436
+  IC4628: [82936, 82876], // HD 152723, HD 152623
+  'Sh2-12': [86011, 85985], // HD 159176 and V701 Scorpii in NGC 6383
+  'Sh2-37': [89647],
+  'Sh2-50': [90299], // WR 115
+  'Sh2-54': [89681, 89729], // MY Serpentis and HD 168112 in NGC 6604
+  'Sh2-101': [98418],
+  'Sh2-142': [112470], // DH Cephei
+  'Sh2-155': [113218, 113301],
+  'Sh2-157': [114685, 114695, 114791], // the last is WR 157 in Markarian 50
+  'Sh2-171': [139, 172, 118113],
+  'Sh2-202': [15063, 15139, 15150, 15584, 15600],
+  'Sh2-232': [26889],
+  'Sh2-236': [25103],
+  'Sh2-249': [30015, 30046], // the second is 11 Geminorum
+  'Sh2-252': [29216], // HD 42088; the radio source in it has a parallax of 0.476: Reid and others 2009
+  'Sh2-284': [32327],
+  'Sh2-292': [34116], // HD 53367
+  'Sh2-293': [33868], // GU Canis Majoris
+  'Sh2-295': [33953], // FZ Canis Majoris
+  'Sh2-296': [34234, 34301, 34536, 34612], // V569 Monocerotis, FN Canis Majoris, HD 54662, HD 54879: Fernandes and others 2019
+  'Sh2-297': [34178],
+  'Sh2-310': [35415, 35412], // Tau and 29 Canis Majoris
+  'red-rectangle': [30089],
+  'HII348.691-00.826': [84716], // WR 89 in Havlen-Moffat 1
+  'Alpha Persei Cluster': [15863], // Mirfak
+  'Southern Pleiades': [52419], // Theta Carinae
+  'Ptolemy Cluster': [87472, 87516, 87569, 87616],
+  'Butterfly Cluster': [86468],
+  'NGC 6231': [82676],
+  'NGC 6193': [81702], // HD 150136
+  'NGC 1502': [19270], // SZ Camelopardalis
+  'NGC 1980': [26197, 26199],
+};
+
+/**
+ * Hot stars that only stand in front of a cloud or far behind it, or that are not said to belong to it: nebula -> numbers of Hipparcos. The
+ * builder stops at every other one that stands in the middle of a cloud in our sky and away from it in space, so that somebody looks at it.
+ */
+export const PASSING = {
+  IC4628: [82767],
+  'Sh2-86': [96990],
+  'Sh2-161': [114815, 114904],
+  'Sh2-284': [32300],
+  // three giants of the association Cygnus OB1, and Cygnus OB2 behind other parts of Cygnus X
+  'HII077.402+00.841': [100557, 100600, 100612],
+  'HII080.307+00.721': [101425],
+  'HII080.362+01.212': [101341, 101425],
+  'HII290.714+00.244': [54606],
+  'HII305.789+00.138': [64737],
+};
+
 /** Entries that are something that is there under another number: they only hand on their name. */
 export const SAME = {
   'Sh2-8': 'NGC6334',
   'Sh2-11': 'NGC6357',
   'Sh2-25': 'M8',
   'Sh2-30': 'M20',
+  'Sh2-45': 'M17',
   'Sh2-49': 'M16',
   'Sh2-244': 'M1',
   'Sh2-273': 'NGC2264',
@@ -123,6 +237,7 @@ export const SAME = {
   'Sh2-94': 'SNRG065.3+05.7',
   'Sh2-96': 'SNRG065.3+05.7',
   'Sh2-221': 'SNRG160.9+02.6',
+  'Sh2-229': 'IC405', // the place that Sharpless gives is a sixth of a degree away
   'Sh2-224': 'SNRG166.0+04.3',
   NGC1491: 'Sh2-206',
   NGC6820: 'Sh2-86',
@@ -202,6 +317,9 @@ export const HOME = {
 /** Right ascensions with a slip in the catalogue of pulsars, as the names of the pulsars and the places of their neighbours show. */
 export const SLIPS = { 'J0514-4002E': '05:14:06.7', 'J1431-6328': '14:31:21.23' };
 
+/** Where the place in the catalogue is too rough: this one is thrown off by a star, WR 124, which stands in its middle. */
+export const PLACES = { 'Sh2-80': [287.8786, 16.8606] };
+
 /** Names of clusters that were found by looking into known nebulae: Dutra and Bica 2001, Bica and others 2003, Dutra and others 2003. */
 export const EMBEDDED = /^(DBSB|BDSB|DB2001|CBJC|IRAS|W|Sh2) ?\d/;
 
@@ -242,6 +360,12 @@ export const MEMBERS = {
   'B 30': 'B30',
   'B 35': 'B35',
   'Pismis 24': 'NGC6357',
+  'Pismis-Moreno 1': 'Sh2-140',
+  'Havlen-Moffat 1': 'HII348.691-00.826',
+  'Herbig 1': 'NGC7000', // also CBJC 3b
+  'Dolidze 28': 'Sh2-50',
+  'Collinder 419': 'HD 193322', // its brightest star
+  'Bochum 11': 'NGC3372',
   'Trumpler 15': 'NGC3372',
   'Bochum 10': 'NGC3372',
 };
@@ -277,13 +401,14 @@ export const NAMES = {
   'Sh2-136': ['Ghost Nebula', [], 32, 'Dust with ghostly figures, lit from inside by stars that are just being born.'],
   'Sh2-252': ['Monkey Head Nebula', ['NGC 2174'], 38, 'Seen in pictures the cloud has the profile of a monkey. The young cluster NGC 2175 in its middle makes it glow.'],
   'Sh2-158': ['NGC 7538', [], 34, 'Very heavy stars are being born here. One that still hides in its dust is surrounded by a disc hundreds of times as wide as our solar system.'],
-  'Sh2-171': ['NGC 7822', ['Cosmic Question Mark'], 34, 'A wide cloud around the very young cluster Berkeley 59, one of whose stars is among the hottest within three thousand light years.'],
+  'Sh2-171': ['NGC 7822', ['Cosmic Question Mark'], 34, 'A wide cloud around the very young cluster Berkeley 59, one of whose stars is among the hottest in our part of the Milky Way.'],
   'Sh2-311': ['NGC 2467', ['Skull and Crossbones Nebula'], 32, 'One hot star lights up most of this cloud. Groups of younger stars stand around it.'],
   'Sh2-3': ['RCW 120', ['Green Ring Nebula', 'Gum 58'], 32, 'An almost perfect ring: the light of one hot star has pushed the gas away on all sides. New stars are being born in the rim.'],
   'HII133.712+01.221': ['Westerhout 3', ['W3', 'W3 Main'], 32, 'Beside the Heart Nebula, and hidden behind dust: one of the closest places where many very heavy stars are being born at once.'],
   NGC7129: ['NGC 7129', [], 32, 'A rosebud of dust around a group of stars that are hardly a million years old.'],
   'Sh2-261': ["Lower's Nebula", [], 24, ''],
   'Sh2-106': ['Snow Angel Nebula', ['Celestial Snow Angel'], 38, 'A very young, heavy star sends gas out to both sides. A ring of dust around its middle gives the cloud the shape of an hourglass.'],
+  'Sh2-80': ['M1-67', ['Minkowski 1-67', 'Nebula of WR 124'], 38, 'Gas that the very hot, heavy star WR 124 in its middle has thrown off. It flies apart at more than a hundred thousand kilometres per hour. One day the star will explode.'],
   'Sh2-206': ['Fossil Footprint Nebula', [], 26, ''],
   IC1795: ['Fishhead Nebula', [], 26, ''],
   IC4592: ['Blue Horsehead Nebula', [], 34, 'A wide patch of dust in Scorpius with the head of a horse, blue from the light of the star Nu Scorpii.'],

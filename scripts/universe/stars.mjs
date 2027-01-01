@@ -34,7 +34,7 @@ export function save(path, body, zip = true) {
   return b.length;
 }
 /** Numbers keep only so many binary digits: the rest would be noise that cannot be packed. */
-const short = (v, bits) => {
+export const short = (v, bits) => {
   if (!v) return 0;
   const k = 2 ** (bits - 1 - Math.floor(Math.log2(Math.abs(v))));
   return Math.round(v * k) / k;
@@ -817,9 +817,11 @@ function saveClusters(flocks) {
       const size = c.d * c.wide * DEG,
         half = c.r || Math.max(0.6, Math.min(7, size * 0.36)),
         many = c.stars || Math.round(Math.max(60, Math.min(2500, (c.n || 40) * 2.2)));
+      // the catalogue gives two of them both of their names in one: "Herbig 1,CBJC 3b", "S 242,Sh2 242"
+      const [name, ...also] = [c.name, ...c.also, c.id].flatMap(n => n.split(',').filter(n => !/^S \d/.test(n)));
       return [
-        c.name,
-        [...c.also, c.id].filter((n, i, l) => n !== c.name && l.indexOf(n) === i),
+        name,
+        also.filter((n, i) => n !== name && also.indexOf(n) === i),
         ...place(c.ra, c.dec, c.d),
         c.rank || 14,
         c.text || 0,

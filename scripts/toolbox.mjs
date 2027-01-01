@@ -10,7 +10,7 @@ const FOLDERS =
   SITES =
     /(^|\.)(facecheck\.id|pimeyes\.com|lenso\.ai|surfface\.com|faceseek\.online|thatsthem\.com|lullar\.com|breach\.vip|mugshots\.com|familywatchdog\.us|nsopw\.gov|blackbookonline\.info|bop\.gov|findbyplate\.com|finnik\.nl|truecaller\.com|osint\.industries|melissa\.com|neighbor\.report|insecam\.org|gotinder\.com|databases\.today|dehashed\.com)$/i;
 /** What to know before using a tool. The page reads these by their place in the number. */
-export const MARKS = { account: 1, paid: 2, partly: 4, install: 8, edit: 16, shaky: 32, seen: 64 };
+export const MARKS = { account: 1, paid: 2, partly: 4, install: 8, edit: 16, shaky: 32, seen: 64, silent: 128 };
 export const wanted = (path, n) => {
   let host;
   try {

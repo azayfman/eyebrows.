@@ -226,10 +226,14 @@ await Promise.all([
       r = await tree();
       await p.waitForTimeout(200);
     }
-    check('a website’s connected sites come as a tree below it', r.n === 13 && r.layout === 'tree' && r.below && r.rows > 1, r);
     check(
-      'the button for the tree is the one that is pressed',
-      (await p.getAttribute('button:text-is("Tree")', 'aria-pressed')) === 'true',
+      'a website’s connected sites come as branches below it',
+      r.n === 13 && r.layout === 'branches' && r.below && r.rows > 1,
+      r,
+    );
+    check(
+      'the button for the branches is the one that is pressed',
+      (await p.getAttribute('button:text-is("Branches")', 'aria-pressed')) === 'true',
     );
     // until the last item has come to rest: three looks in a row, because a slow computer may draw nothing between two
     for (let i = 0, was = '', calm = 0; i < 80; i++) {

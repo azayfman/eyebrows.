@@ -9,6 +9,7 @@ const MARKS = [
     [16, 'Fill in the address yourself'],
     [32, 'Works only at times', 'warn'],
     [64, 'The other side may notice', 'warn'],
+    [128, 'Gave no answer when we checked', 'warn'],
   ],
   STEP = 60;
 export function toolsTab() {
@@ -78,7 +79,7 @@ export function toolsTab() {
           about,
           'The list is the ',
           link('OSINT Framework', 'https://osintframework.com/'),
-          ` (MIT licence), copied ${ago(x.updated)}. Highbrow does not run or check these tools. Left out: tools that look up private people, faces, phones or leaked passwords, and cameras that are not meant to be public.`,
+          ` (MIT licence), copied ${ago(x.updated)}. Once a month Highbrow checks that their addresses still work. It does not run or judge these tools. Left out: tools that look up private people, faces, phones or leaked passwords, and cameras that are not meant to be public.`,
         );
         draw();
       })

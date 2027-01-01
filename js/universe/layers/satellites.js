@@ -208,6 +208,7 @@ export default {
       near = new THREE.Group(),
       earth = place(SOL, [0, 0, 0]),
       worker = new Worker(new URL('../small/satworker.js', import.meta.url), { type: 'module' });
+    U.life.signal.addEventListener('abort', () => worker.terminate());
     let rows = [],
       launches = {},
       recs = [],
@@ -692,7 +693,7 @@ export default {
       drawPath(c, f);
       if (bodies.size > 3)
         for (const [it, q] of bodies)
-          if (f.now - q.seen > 5000) {
+          if (f.now - q.seen > U.keep(5000)) {
             near.remove(q.body.group);
             q.body.dispose();
             bodies.delete(it);

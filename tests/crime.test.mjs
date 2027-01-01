@@ -1,7 +1,7 @@
 // The Crime section: looking for reports around a place, with made-up publishers. The real list of publishers is checked for its form.
 /* global S */ // the map, put on the page by start()
 import { readFileSync } from 'node:fs';
-import { checks, serve, browser, context, open, together, phone } from './lib.mjs';
+import { checks, serve, browser, context, open, together, phone, SLOW } from './lib.mjs';
 import { all, layer, placed, question } from '../js/crime/ask.js';
 import { armed, burning, groupOf } from '../js/crime/groups.js';
 import { copied, fireName, portugal, seattle } from '../js/crime/more.js';
@@ -398,6 +398,25 @@ for (const [from, to] of [
     asked.every(u => !/mental/i.test(where(u))),
     asked,
   );
+  asked = [];
+  // 209 squares lie within 5 km of the middle of Phoenix. Its server refuses a question that names them all at once.
+  const squares = Array.from({ length: 209 }, (_, i) => 'BG' + (10 + i)),
+    ring = [[[-112.08, 33.44], [-112.07, 33.44], [-112.07, 33.45], [-112.08, 33.44]]], // prettier-ignore
+    called = await ask('phoenix', {
+      look: async () => ({ features: squares.map(g => ({ attributes: { GRID_NUMBER: g }, geometry: { rings: ring } })) }),
+      get: async u => {
+        asked.push(u);
+        const names = new URL(u).searchParams.get('sql').match(/BG\d+ */g);
+        return { success: true, result: { records: names.slice(0, 1).map(GRID => ({ INCIDENT_NUM: GRID, GRID, CALL_RECEIVED: '12/22/2026 01:05:00 PM' })) } }; // prettier-ignore
+      },
+    });
+  check(
+    'Phoenix: a wide circle is asked for in parts that its server takes, and no square is forgotten',
+    asked.every(u => u.length < 2000) &&
+      new Set(asked.flatMap(u => new URL(u).searchParams.get('sql').match(/BG\d+/g))).size === 209 &&
+      called.length === asked.length,
+    asked.map(u => u.length),
+  );
   const year = 2031,
     title = `Metro Nashville Police Department Calls for Service - ${year}`,
     tables = [],
@@ -658,7 +677,7 @@ const start = async (hash, answers, opts = {}) => {
     window.S = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView();
   });
   const p = s.p,
-    until = (f, arg, ms = 40000) =>
+    until = (f, arg, ms = 40000 * (SLOW > 1 ? 3 : 1)) =>
       p.waitForFunction(f, arg, { timeout: ms }).then(
         () => true,
         () => false,

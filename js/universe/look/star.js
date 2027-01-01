@@ -8,6 +8,7 @@
 import { COMMON, NOISE, dice, heat } from '../glsl.js';
 import { PC } from '../space.js';
 import { RSUN, absOfSize, along, kindOf } from './starkind.js';
+import { lasting } from '../kept.js';
 
 const SPOTS = 14,
   REACH = 4.5; // radii: how far the corona is drawn
@@ -268,9 +269,9 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
     lean = new THREE.Quaternion().setFromUnitVectors(Z, axis),
     turn = new THREE.Quaternion();
   if (!ball) {
-    ball = new THREE.SphereGeometry(1, Math.max(96, U.q.seg), Math.max(48, U.q.seg / 2));
+    ball = lasting(new THREE.SphereGeometry(1, Math.max(96, U.q.seg), Math.max(48, U.q.seg / 2)));
     ball.rotateX(Math.PI / 2);
-    square = new THREE.PlaneGeometry(2, 2);
+    square = lasting(new THREE.PlaneGeometry(2, 2));
   }
   const make = (code, own, extra) =>
       new THREE.ShaderMaterial({
@@ -353,6 +354,7 @@ export function starBody(U, { id = '', r = RSUN, teff = 5772, seed = id, kind, a
       light.value = (6 * (1 - near) ** 2 + 1 + gold * 0.35 + (kind === 'white' || kind === 'wind' ? 0.8 : 0)) * dark;
       share.value = by;
       body.visible = rho > 0.5 * dpr;
+      if (rho > 30 * dpr) U.stir(12); // its surface boils
       air.visible = rho > 1.5 * dpr;
       if (arches) arches.visible = rho > 45 * dpr;
       if (air.visible) {

@@ -144,7 +144,10 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
       // slowly to the east, a little faster than the ground
       S.uCloudTurn.value = (((f.d * 0.018) % 1) + 1) % 1;
       uniforms.uTexel.value = 1 / map.width();
-      uniforms.uInside.value = Math.hypot(...eye) < A ? 1 : 0;
+      const high = Math.hypot(...eye);
+      uniforms.uInside.value = high < A ? 1 : 0;
+      // lightning on the night side
+      if (high < A * 20 && eye[0] * s.sun.x + eye[1] * s.sun.y + eye[2] * s.sun.z < high * 0.2) U.stir(12);
       ground.group.visible = map.ready();
       if (ground.group.visible) ground.update(eye, Math.max(0.05, Math.hypot(...eye) - A), f);
       for (const m of ground.group.children) m.renderOrder = 3;

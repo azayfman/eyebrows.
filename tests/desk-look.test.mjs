@@ -1,0 +1,338 @@
+// What the graph looks like from afar, links that can be changed, questions with a condition, and what only shares a name.
+import { serve, browser, context, open, checks, together, phone, SLOW } from './lib.mjs';
+const { check, done } = checks('desk-look'),
+  { base, close } = await serve(),
+  br = await browser();
+const start = async opts => {
+  const ctx = await context(br, opts);
+  // writes down how large the words and how wide the lines come out on the screen
+  await ctx.addInitScript(() => {
+    const C = CanvasRenderingContext2D.prototype,
+      { fillText, stroke, clearRect } = C,
+      zoom = c => c.getTransform().a / (Math.min(2, devicePixelRatio) || 1);
+    window.seen = { names: [], lines: [] };
+    C.clearRect = function (...a) {
+      window.seen = { names: [], lines: [], dashes: 0 };
+      return clearRect.apply(this, a);
+    };
+    C.fillText = function (t, ...a) {
+      window.seen.names.push([t, parseFloat(/([\d.]+)px/.exec(this.font)[1]) * zoom(this)]);
+      return fillText.call(this, t, ...a);
+    };
+    C.stroke = function (...a) {
+      if (!a.length) window.seen.lines.push(this.lineWidth * zoom(this));
+      if (this.getLineDash().length) window.seen.dashes++;
+      return stroke.apply(this, a);
+    };
+  });
+  const { p, errs } = await open(ctx, base, '#/investigate/graph');
+  await p.waitForSelector('.gcan canvas', { timeout: 20000 });
+  return { ctx, p, errs };
+};
+/** A net of so many companies, spread out evenly, and shown as a whole. */
+const net = (p, many) =>
+  p.evaluate(async many => {
+    const G = await import('./js/inv/model.js');
+    await G.fresh();
+    const w = Math.ceil(Math.sqrt(many * 1.6)),
+      l = Array.from({ length: many }, (_, i) =>
+        Object.assign(G.add('org', `Company number ${i} Ltd`, { by: 'Register' }), {
+          x: (i % w) * 165,
+          y: Math.floor(i / w) * 120,
+        }),
+      );
+    l.slice(1).forEach((n, i) => G.connect(l[Math.floor(i / 5)], n, 'owns', { by: 'Register', c: 1 + (i % 3) }));
+    G.M.c.hand = true;
+    const id = G.M.c.id;
+    G.changed();
+    await G.fresh();
+    await G.open(id); // opened again, everything stays where it is
+    // as many pictures as it takes to have all names and lines on it
+    for (let was, i = 0; i < 40 && !(was === window.seen.names.length && was); i++) {
+      was = window.seen.names.length;
+      await new Promise(r => setTimeout(r, 300));
+    }
+    return window.seen;
+  }, many);
+
+/** Asks again and again until the answer fits, and gives the last one. */
+const until = async (ask, fits, seconds = 8) => {
+  let a = await ask();
+  for (const end = Date.now() + seconds * 1000 * SLOW; !fits(a) && Date.now() < end; a = await ask())
+    await new Promise(r => setTimeout(r, 100));
+  return a;
+};
+const jobs = [
+  /* from afar */
+  async () => {
+    const { ctx, p, errs } = await start();
+    for (const [many, least] of [
+      [30, 20],
+      [120, 25],
+      [500, 8], // hardly any room is left between so many: the most linked ones have their names
+    ]) {
+      const s = await net(p, many),
+        small = Math.min(...s.names.map(x => x[1])),
+        thin = Math.min(...s.lines);
+      check(`${many} items: names are at least 12 px high`, s.names.length >= least && small > 11.9, [s.names.length, small]);
+      check(`${many} items: lines are at least 0.75 px wide`, thin >= 0.74, thin);
+      check(`${many} items: a name match is still dotted`, s.dashes > 0, s.dashes);
+      if (many === 500)
+        check(
+          'the most linked item has its name',
+          s.names.some(x => x[0].startsWith('Company number 1 ')),
+          s.names.slice(0, 5),
+        );
+    }
+    check('from afar without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
+  /* on a phone */
+  async () => {
+    const { ctx, p, errs } = await start(phone);
+    const s = await net(p, 66),
+      small = Math.min(...s.names.map(x => x[1])),
+      size = () => p.evaluate(() => document.querySelector('.gcan').getBoundingClientRect().height),
+      was = await size();
+    check('phone: names that fit are written, 11 px high', s.names.length >= 10 && small > 10.9, [s.names.length, small]);
+    check('phone: the picture has more than half of the screen', was > 330, was);
+    check('phone: the arrangements are one button', !(await p.locator('.gbar .seg').isVisible()));
+    await p.locator('.laym').tap();
+    await p.locator('.menu button:has-text("Circle")').tap();
+    const how = await until(
+      () => p.evaluate(async () => (await import('./js/inv/model.js')).M.c.layout),
+      x => x === 'circle',
+    );
+    check('phone: and its menu arranges', how === 'circle', how);
+    await p.locator('.fullb').tap();
+    const full = await until(size, x => x > 560);
+    check('phone: full screen gives the picture nearly all of it', full > 560, full);
+    await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js');
+      G.pick([G.M.c.nodes[0].id]);
+    });
+    await p.locator('.selbar button:text-is("Details")').tap();
+    const out = await until(
+      async () => [await size(), await p.locator('.itemnote').isVisible()],
+      ([x, y]) => x === was && y,
+    );
+    check('phone: Details leads out of it to the item', out[0] === was && out[1], [was, out]);
+    check('phone without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
+  /* links */
+  async () => {
+    const { ctx, p, errs } = await start();
+    await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js');
+      const at = ['Acme Ltd', 'Beta Ltd'].map((l, i) => Object.assign(G.add('org', l), { x: i * 300, y: 0 }));
+      G.connect(at[0], at[1], 'linked to', { c: 1, by: 'Register', via: 'reg', about: { From: '2015' } });
+      G.M.c.hand = true;
+      const id = G.M.c.id;
+      G.changed();
+      await G.fresh();
+      await G.open(id);
+    });
+    const box = await p.locator('.gcan canvas').boundingBox(),
+      d = p.locator('dialog');
+    await until(
+      async () => {
+        await p.mouse.click(box.x + box.width / 2 - 20, box.y + box.height / 2 - 5); // near the line, between the two
+        await p.waitForTimeout(200);
+        return d.isVisible();
+      },
+      x => x,
+    );
+    check('a press on a line opens a form for it', /Change this link/.test(await d.innerText()));
+    await d.locator('label:has-text("Words on the link") input').fill('director of');
+    await d.locator('label:has-text("How sure") select').selectOption('3');
+    await d.locator('label:has-text("I checked this") input').check();
+    await d.locator('label:has-text("other way round") input').check();
+    await d.locator('label:has-text("Until") input').fill('sometime');
+    await d.locator('textarea').fill('Seen in the yearbook');
+    await d.locator('button:text-is("Save")').click();
+    check('a date that cannot be read is told', /not a date/.test(await d.innerText()));
+    await d.locator('label:has-text("Until") input').fill('2020');
+    await d.locator('button:text-is("Save")').click();
+    await d.waitFor({ state: 'detached' });
+    const e = await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js'),
+        { put2graph } = await import('./js/inv/jobs.js'),
+        e = G.M.c.edges[0],
+        out = {
+          say: `${G.node(e.a).label} ${e.label} ${G.node(e.b).label}`,
+          c: e.c,
+          by: G.sources(e),
+          f: { ...e.facts },
+          note: e.note,
+          sure: G.sureOf(e),
+        };
+      // the lookup runs again
+      put2graph(
+        G.find('org', 'Acme Ltd'),
+        { items: [{ kind: 'org', label: 'Beta Ltd', rel: 'linked to', c: 1, about: { From: '2015', Until: '2017' } }] },
+        { id: 'reg', src: 'Register' },
+      );
+      G.changed();
+      return { ...out, after: G.M.c.edges.map(e => [e.label, e.c, e.facts.Until]) };
+    });
+    check(
+      'a press on a line changes its words, sureness, dates, note and direction, and keeps its source',
+      e.say === 'Beta Ltd director of Acme Ltd' &&
+        e.c === 3 &&
+        e.by.join() === 'Register' &&
+        e.f.From === '2015' &&
+        e.f.Until === '2020' &&
+        e.note === 'Seen in the yearbook' &&
+        /checked by you/.test(e.sure),
+      e,
+    );
+    check(
+      'the lookup that gave it does not draw it a second time or change it back',
+      JSON.stringify(e.after) === '[["director of",3,"2020"]]',
+      e.after,
+    );
+    // from the row, and away with a way back
+    await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js');
+      G.pick([G.find('org', 'Acme Ltd').id]);
+    });
+    await p.click('.lline button:text-is("Change")');
+    await p.click('dialog button:text-is("Remove link")');
+    const none = await p.evaluate(async () => (await import('./js/inv/model.js')).M.c.edges.length);
+    await p.click('#toasts button:text-is("Undo")');
+    const one = await p.evaluate(async () => (await import('./js/inv/model.js')).M.c.edges.length);
+    check('the row of a link opens the form too, and a removed link comes back with Undo', none === 0 && one === 1, [none, one]);
+    check('links without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
+  /* the side: note first, and not a wall of links */
+  async () => {
+    const { ctx, p, errs } = await start();
+    await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js');
+      const a = G.add('org', 'Acme Ltd');
+      for (let i = 0; i < 60; i++) G.add('org', `Daughter ${i} Ltd`, { by: 'Register' }, { node: a, rel: 'owns' });
+      G.changed();
+      G.pick([a.id]);
+    });
+    await p.waitForSelector('.lline');
+    const y = await p.evaluate(() => {
+      const top = document.querySelector('.seltitle').getBoundingClientRect(),
+        note = document.querySelector('.itemnote').getBoundingClientRect();
+      return [
+        note.top - top.bottom,
+        document.querySelectorAll('.lline').length,
+        document.querySelector('.seltitle').closest('.panel').offsetHeight,
+      ];
+    });
+    check('the note is right under the name, with 8 links at first', y[0] < 30 && y[1] === 8 && y[2] < 1400, y);
+    await p.click('button:text-is("Show all 61"), button:text-is("Show all 60")');
+    check('and the rest with one press', (await p.locator('.lline').count()) === 60);
+    check('side without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
+  /* questions with a condition, and what only shares a name */
+  async () => {
+    const { ctx, p, errs } = await start();
+    const r = await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js'),
+        { plain } = await import('./js/inv/questions.js'),
+        { events } = await import('./js/inv/timeline.js'),
+        { itemRows } = await import('./js/inv/files.js');
+      const main = G.add('org', 'Acme AG');
+      const add = (kind, label, facts, rel, c, by = 'Register') => G.add(kind, label, { facts, by }, { node: main, rel, c });
+      add('org', 'ACME AS (Oslo, NO)', { 'Entity status': 'Active', Registered: '1990-01-02' }, 'may be', 1);
+      add('org', 'Acme Norge (Norway 123)', { 'Entity status': 'Inactive', Registered: '1991-01-02' }, 'may be', 1);
+      const bank = add('org', 'Acme Bank', { Country: 'Germany', Founded: '1950-01-02' }, 'owns', 3);
+      add('person', 'Ann Example', {}, 'has director', 3, 'LittleSis');
+      const bob = add('person', 'Bob Example', { Employer: 'Bayer AG' }, 'has director', 3);
+      G.connect(bob, bank, 'worked at', { c: 2, by: 'Wikidata' });
+      G.changed();
+      const q = {};
+      for (const t of [
+        'Which companies are in Norway?',
+        'What companies are inactive?',
+        'List persons who worked at Bayer',
+        'How many people are linked by LittleSis?',
+        'Which companies are in Peru?',
+        'Which companies were founded after 2020?',
+        'Which companies are in Germany or Norway?',
+        'How many companies are there?',
+        'Which companies are not in Norway?',
+      ])
+        q[t] = plain(t);
+      return {
+        q,
+        dates: events().map(e => [e.iso, e.unsure]),
+        rows: itemRows(G.M.c).map(x => [x[2], x.at(-1)]),
+        n: G.unsure().size,
+      };
+    });
+    const { q } = r,
+      a = Object.values(q);
+    check(
+      '“in Norway” counts only those of which it is known, by name or by its letters',
+      /^2 of 4 items.*mention “norway”/i.test(a[0].t) && a[0].sure && !/Bank/.test(a[0].t),
+      a[0],
+    );
+    check('“inactive” is searched in the details', /^1 of 4/.test(a[1].t) && /Norge/.test(a[1].t), a[1]);
+    check('“worked at Bayer”', /^1 of 2/.test(a[2].t) && /Bob/.test(a[2].t), a[2]);
+    check('“linked by LittleSis” looks at the sources', /^1 of 2/.test(a[3].t), a[3]);
+    check(
+      'a word that nothing is known about gives no number that looks like an answer',
+      a[4].sure === false && /not answered/.test(a[4].t),
+      a[4],
+    );
+    check('“after 2020” is said to be left out, and Claude is asked', a[5].sure === false && /after/.test(a[5].t), a[5]);
+    check('“or” takes either', /^3 of 4/.test(a[6].t), a[6]);
+    check('a plain count stays a plain count', /^4 items/.test(a[7].t) && a[7].sure, a[7]);
+    check('“not” is never answered the wrong way round as if it were sure', a[8].sure === false, a[8]);
+    check(
+      'dates and rows of companies that only share the name are marked',
+      r.n === 2 && r.dates.filter(x => x[1]).length === 2 && r.rows.filter(x => /not confirmed/.test(x[1])).length === 2,
+      r,
+    );
+    await p.evaluate(() => {
+      location.hash = '#/investigate/case';
+    });
+    await p.click('.casetab [role=tab]:text-is("Timeline")');
+    const out = p.locator('.caseout'),
+      tick = out.locator('label:has-text("only share a name") input');
+    await tick.waitFor();
+    const t1 = await out.innerText();
+    await tick.check();
+    const t2 = await until(
+      () => out.innerText(),
+      t => /1990-01-02/.test(t),
+    );
+    check(
+      'the timeline leaves them out until asked, and marks them then',
+      !/1990-01-02/.test(t1) && /1950-01-02/.test(t1) && /1990-01-02[\s\S]*Not confirmed/i.test(t2),
+      [t1, t2],
+    );
+    await p.click('.casetab [role=tab]:text-is("Report")');
+    const r1 = await p.innerText('.report');
+    await out.locator('label:has-text("With name matches") input').check();
+    const r2 = await until(
+      () => p.innerText('.report'),
+      t => /1990-01-02/.test(t),
+    );
+    check(
+      'and so does the report',
+      /2 items are left out/.test(r1) &&
+        !/1990-01-02/.test(r1.split('Timeline')[1] || '') &&
+        /ACME AS \(Oslo, NO\) \(not confirmed/.test(r2) &&
+        /1990-01-02/.test(r2),
+      r1.slice(0, 1500),
+    );
+    check('questions without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
+];
+let broken = '';
+await together(jobs, e => (broken += e.stack));
+check('nothing broke off', !broken, broken);
+await br.close();
+close();
+done();

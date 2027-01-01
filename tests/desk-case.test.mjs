@@ -259,7 +259,10 @@ await Promise.all([
     const main = await p.innerText('.report');
     check(
       'report: the short one says what is missing',
-      /30 of 45 items/.test(main) && /history are left out/.test(main) && !/Filler 39/.test(main),
+      /30 of 44 items/.test(main) &&
+        /1 item is left out here, because it only shares a name/.test(main) &&
+        /history are left out/.test(main) &&
+        !/Filler 39/.test(main),
       main.slice(0, 900),
     );
     await p.emulateMedia({ media: 'print' });

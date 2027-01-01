@@ -1,6 +1,6 @@
 import { fold } from '../core/dom.js';
 import { parseCoords } from '../core/coords.js';
-import { STATES } from '../core/geo.js';
+import { STATES, km } from '../core/geo.js';
 import { snap } from '../core/net.js';
 // What kinds of item there are, how to tell them apart, and when two texts mean the same thing.
 export const KINDS = {
@@ -165,7 +165,8 @@ export function siteOf(address) {
 }
 
 /* ---- working out what was typed ---- */
-const COUNTRIES = new Map(); // folded name -> the usual English name
+const COUNTRIES = new Map(), // folded name -> the usual English name
+  CODES = new Map(); // the usual English name -> its two letters
 {
   let names;
   try {
@@ -179,7 +180,10 @@ const COUNTRIES = new Map(); // folded name -> the usual English name
       for (const b of A) {
         const c = a + b,
           n = /^(EU|EZ|UN|ZZ|XA|XB|QO|SU|DD|YU|FX|TP|ZR|BU|AN|CS|NT|DY|HV|RH|VD|YD|UK)$/.test(c) ? null : names.of(c);
-        if (n && !COUNTRIES.has(fold(n))) COUNTRIES.set(fold(n), n);
+        if (n && !COUNTRIES.has(fold(n))) {
+          COUNTRIES.set(fold(n), n);
+          CODES.set(n, c);
+        }
       }
   for (const [n, c] of [
     ['usa', 'US'],
@@ -208,6 +212,8 @@ const COUNTRIES = new Map(); // folded name -> the usual English name
 }
 /** The usual English name of a country, or '' when the text is not one. */
 export const countryOf = s => COUNTRIES.get(fold(s).replace(/^the /, '')) || '';
+/** Its two letters, such as NO. */
+export const codeOf = s => CODES.get(countryOf(s)) || '';
 const TOWNS = new Set(Object.values(STATES).map(fold)); // US states now, larger cities once their list is here
 TOWNS.delete('georgia'); // the country
 let towns;
@@ -224,7 +230,7 @@ export const learnPlaces = (wait = 2500) =>
 const SMALL = 'van|von|der|den|de|la|le|bin|ibn|al|el|da|di|do|dos|du|del|della|ter|ten|zu|af|av|y|e|bint|abu|ben',
   NAME = new RegExp(`^\\p{Lu}[\\p{L}'’.-]*(?:\\s(?:(?:${SMALL})\\s)*\\p{Lu}[\\p{L}'’.-]*){1,4}$`, 'u'),
   FORM =
-    /\b(inc|incorporated|llc|llp|ltd|limited|corp|corporation|company|gmbh|plc|pty|sarl|srl|spa|kft|oyj|technologies|bank|group|university|college|institute|ministry|department|agency|foundation|association|holdings?|partners|ventures|industries|airlines|council|committee|commission|authority|police|church|party|union|organi[sz]ation|bureau|office|trust|fund|court|embassy|hospital|museum)\b\.?/i,
+    /\b(inc|incorporated|llc|llp|ltd|limited|corp|corporation|company|gmbh|plc|pty|sarl|srl|spa|kft|oyj|aktiengesellschaft|gesellschaft|aktiebolag|aktieselskab|aksjeselskap|technologies|bank|group|university|college|institute|ministry|department|agency|foundation|association|holdings?|partners|ventures|industries|airlines|council|committee|commission|authority|police|church|party|union|organi[sz]ation|bureau|office|trust|fund|court|embassy|hospital|museum)\b\.?/i,
   FORM_CASED = /(?:^|\s)(?:AG|AB|AS|ASA|A\/S|SE|BV|B\.V\.|NV|N\.V\.|SA|S\.A\.|LP|KG|OY|Oy|SpA|Co|Co\.)$/,
   // words that start topics and titles but not people's names
   WORDS = new Set(
@@ -510,6 +516,74 @@ export function keyOf(kind, label) {
       return s.toLowerCase();
   }
 }
+
+/* ---- one thing or two ----
+   A name alone does not say that two things are the same. Their numbers, years of life, positions and dates do. */
+/** Details that belong to one thing only: equal ones make two items the same, whatever they are called. */
+const NUMBERS =
+  /^(LEI|Company number|Wikidata number|SEC number|ORCID|LittleSis number|FDIC number|IMO|IMO number|MMSI|Registration number|Record number)$/i;
+const tidyNo = (k, v) =>
+  /^orcid$/i.test(k)
+    ? /(\d{4}-){3}\d{3}[\dX]/i.exec(v)?.[0].toUpperCase() || ''
+    : String(v)
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]/gu, '');
+// a second source’s answer stands under “Born (its name)”
+const plainKey = k => k.replace(/ \(.*\)$/, '');
+/** The numbers of an item as ["LEI", value] pairs. */
+export const numbersOf = facts =>
+  Object.entries(facts || {}).flatMap(([k, v]) => {
+    const p = plainKey(k),
+      n = NUMBERS.test(p) && tidyNo(p, v);
+    return n ? [[p.toLowerCase(), n]] : [];
+  });
+const valuesOf = (facts, name) =>
+  Object.entries(facts || {})
+    .filter(([k]) => plainKey(k) === name)
+    .map(([, v]) => readDate(v)?.iso.slice(0, 10))
+    .filter(Boolean);
+// “1961” and “1961-05-02” may be one birthday
+const fits = (a, b) => {
+  const n = Math.min(a.length, b.length);
+  return a.slice(0, n) === b.slice(0, n);
+};
+const PLACED = /^(place|event|topic|org|document|note)$/;
+/** Whether something that both say makes them one: an equal number, or the same birthday. */
+export function agree(a, b) {
+  const own = new Set(numbersOf(a.facts).map(x => x.join('|')));
+  if (own.size && numbersOf(b.facts).some(x => own.has(x.join('|')))) return true;
+  return a.kind === 'person' && valuesOf(a.facts, 'Born').some(x => valuesOf(b.facts, 'Born').some(y => fits(x, y)));
+}
+/**
+ * What makes two things of one name different, in words such as “born 1961 and 1984”, or ''. a, b: { kind, facts, lat, lon }.
+ * far: from how many km on two positions are two places. part: a day and an hour of that day are no difference.
+ */
+export function differ(a, b, { far = 1, part = false } = {}) {
+  if (agree(a, b)) return '';
+  if (a.kind === 'person')
+    for (const [k, w] of [
+      ['Born', 'born'],
+      ['Died', 'died'],
+    ]) {
+      const [x, y] = [valuesOf(a.facts, k), valuesOf(b.facts, k)];
+      if (x.length && y.length && !x.some(p => y.some(q => fits(p, q)))) return `${w} ${x[0]} and ${y[0]}`;
+    }
+  const no = new Map(numbersOf(a.facts));
+  for (const [k, v] of numbersOf(b.facts))
+    if (no.has(k) && no.get(k) !== v)
+      return `different ${k === 'lei' ? 'LEI' : k.replace(/^(imo|mmsi|sec|fdic|orcid)\b/, x => x.toUpperCase())}`;
+  if (a.kind === 'event') {
+    const [x, y] = [dayOf(a.facts), dayOf(b.facts)];
+    if (x && y && x !== y && !(part && fits(x, y))) return `${x.replace('T', ' ')} and ${y.replace('T', ' ')}`;
+  }
+  if (PLACED.test(a.kind) && a.lat != null && b.lat != null) {
+    const d = km(+a.lat, +a.lon, +b.lat, +b.lon);
+    if (d > far) return `${d < 10 ? d.toFixed(1) : Math.round(d).toLocaleString('en-US')} km apart`;
+  }
+  return '';
+}
+/** The day, or day and time, of an event. */
+const dayOf = facts => (facts?.Date ? readDate(facts.Date)?.iso || String(facts.Date) : '');
 /** True when two words differ by at most one letter. */
 export function oneOff(a, b) {
   if (a === b) return true;
@@ -528,6 +602,8 @@ export function doubles(nodes, apart = []) {
     put = (a, b, why) => {
       const k = pairKey(a.id, b.id);
       if (a === b || seen.has(k)) return;
+      // what is known to be two things is no double, however alike the names are
+      if (a.kind === b.kind && differ(a, b, { far: 50, part: true })) return;
       seen.add(k);
       out.push([a, b, why]);
     },
@@ -537,11 +613,23 @@ export function doubles(nodes, apart = []) {
         const k = key(n);
         if (!k) continue;
         const l = m.get(k) || m.set(k, []).get(k);
-        for (const o of l) put(o, n, why);
+        // of many that share one name each is only held against the first ones
+        for (const o of l.slice(0, 20)) put(o, n, why);
         l.push(n);
       }
     },
     of = k => nodes.filter(n => n.kind === k);
+  // the surest reason first, because each pair is listed once
+  for (const k of ['org', 'person', 'place', 'event', 'topic', 'vessel']) {
+    const m = new Map();
+    for (const n of of(k))
+      for (const [t, v] of numbersOf(n.facts)) {
+        const l = m.get(t + v) || m.set(t + v, []).get(t + v);
+        for (const o of l) put(o, n, `Same ${t.replace(/^(lei|imo|mmsi|sec|fdic|orcid)\b/, x => x.toUpperCase())}`);
+        l.push(n);
+      }
+  }
+  for (const k of ['person', 'org', 'place', 'event', 'topic', 'vessel']) group(of(k), n => keyOf(k, n.label), 'Same name');
   group(of('org'), n => bare(n.label), 'Same name apart from the legal form');
   group(of('person'), n => words(n.label).split(' ').sort().join(' '), 'Same words in another order');
   group(
@@ -608,4 +696,17 @@ export function readDate(text) {
     );
   if (!Number.isFinite(at) || (d && new Date(at).getUTCDate() !== +d)) return null;
   return { at, iso };
+}
+/**
+ * The time of something as an item keeps it: 2026-12-31 or 2026-12-31 10:05 UTC. at: a Date, a number of milliseconds or a text.
+ * Midnight on the dot is how sources write a day without a time. '' when it cannot be read.
+ */
+export function dateText(at) {
+  if (at == null || at === '') return '';
+  const d = typeof at === 'number' || at instanceof Date ? new Date(at) : null;
+  if (d && !Number.isFinite(+d)) return '';
+  const iso = d ? d.toISOString().slice(0, 16) : readDate(at)?.iso;
+  if (!iso) return '';
+  // ten seconds past midnight is a time of day
+  return iso.length < 16 || (iso.endsWith('T00:00') && !(d && +d % 864e5)) ? iso.slice(0, 10) : iso.replace('T', ' ') + ' UTC';
 }

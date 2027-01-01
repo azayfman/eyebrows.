@@ -52,6 +52,7 @@ export function makeSound(U) {
     a.air.gain.setTargetAtTime(v * 0.9, now, 0.5);
     for (const [o, base] of a.tones) o.frequency.setTargetAtTime(base * (1 + v * 0.5), now, 0.8);
   });
+  U.life.signal.addEventListener('abort', () => a?.c.close());
   return {
     ok: !!Ctx,
     play(yes) {

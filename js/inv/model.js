@@ -458,8 +458,14 @@ export const back = () => goBack(undo, redo),
 /** Everyone who said that this item or link is there, or gave one of its details. */
 export const sources = x => [...new Set([x.by, ...(x.more || []), ...Object.values(x.said || {}).flat()])];
 const also = (x, by) => {
-  if (by && by !== x.by && !x.more?.includes(by)) x.more = [...(x.more || []), by];
+  if (!by || by === x.by || x.more?.includes(by)) return;
+  if (partOf(x.by, by)) x.by = by;
+  else x.more = [...(x.more || []).filter(w => !partOf(w, by)), by];
 };
+/* Lookups that ask several sources once gave all their names for everything they found, as in “OFAC, UN, UK Foreign Office”. Now
+   each detail names its own, and takes the place of such a list. */
+const partOf = (all, by) =>
+  String(all).includes(', ') && all !== by && all.split(', ').some(w => w === by || by.startsWith(w + ' '));
 /** Words for how sure a link is. */
 export const sureName = c => ({ 3: 'Certain', 2: 'Likely' })[c] || 'Name match only';
 export const sureOf = e =>
@@ -617,6 +623,7 @@ export function putFact(n, key, value, by = 'You') {
   if (!given(value)) return false;
   const v = text(value);
   n.said ||= {};
+  if (n.said[key]?.some(w => partOf(w, by))) n.said[key] = [...new Set(n.said[key].map(w => (partOf(w, by) ? by : w)))];
   // “1970” after “1970-05-01” says the same with less: the full date stays
   if (/^\d{4}(-\d\d)?$/.test(v) && String(n.facts[key]).startsWith(v + '-')) {
     n.said[key] = [...new Set([...(n.said[key] || []), by])];
@@ -931,7 +938,7 @@ export function refused(i, by) {
       ...numbersOf(i.facts).flatMap(([t, v]) => m.numbers.get(`${i.kind}|${t}|${v}`) || []),
       ...(m.names.get(nameKey(i.kind, i.label)) || []).filter(q => !differ({ ...q, kind: i.kind }, x, { far: 30 })),
     ];
-  return hit.some(q => (q.match && i.rel === 'may be') || q.by.includes(by));
+  return hit.some(q => (q.match && i.rel === 'may be') || q.by.some(w => w === by || partOf(w, by)));
 }
 /** Joins items into the first one. Nothing is lost: other names, answers that differ, sources, position and "watched" all move over. */
 export function merge(ids) {

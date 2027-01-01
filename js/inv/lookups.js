@@ -37,6 +37,7 @@ export { SITES, posts, postCounts, newsAbout, hashtag, TONGUES } from './account
      about  details of the link itself, such as the years
      on     { kind, label, rel }: the item this one hangs on, when that is not the item that was looked up
      by     the source, when it differs from the lookup's
+   from   the source of a detail, { name of the detail: source }, and by the source of all of it, where a lookup asks several
    failed: [{ site, error }] sources that did not answer, so that the gap is told and not taken for "nothing found". */
 const dnsAsk = async (t, name, type) => {
   const r = await t.ask('Google Public DNS', `https://dns.google/resolve?name=${Q(name)}&type=${type}`);
@@ -285,9 +286,10 @@ def('behind', ['domain'], 'Website', 'Who is behind it, and where it runs', 'Wik
         org &&
         `${org}${FRONT.test(org) ? ', which stands in front of many websites and hides where this one really is' : area && `, about ${area}`}`,
     },
+    from: { 'Behind it': 'Wikidata', 'Runs at': 'ipwho.is' },
     items: [
-      ...(who?.items || []),
-      org && { kind: 'org', label: org, rel: 'runs on computers of', c: 2, about: { Area: area } },
+      ...(who?.items || []).map(i => ({ by: 'Wikidata', ...i })),
+      org && { kind: 'org', label: org, rel: 'runs on computers of', c: 2, by: 'ipwho.is', about: { Area: area } },
     ].filter(Boolean),
     note: who
       ? `Wikidata, which anybody can edit, names this as its official website${who.more ? `; ${plural(who.more, 'other entry', 'other entries')} there name it as well` : ''}.`
@@ -868,6 +870,7 @@ def('mentions', ['domain'], 'News and posts', 'Who links to it', 'Hacker News, B
   });
   return {
     facts: { 'Newest Bluesky posts linking to it': b && (b.posts.length > 24 ? '25 or more' : b.posts.length) },
+    from: { 'Newest Bluesky posts linking to it': 'Bluesky' },
     items: here.slice(0, 6).map(h => ({
       kind: 'url',
       label: h.url,
@@ -1785,6 +1788,7 @@ def('state', ['country'], 'Public record', 'Censorship and network size', 'OONI,
       'Secure web servers': servers && `${num(Math.round(servers.value))} (${servers.date})`,
       'Censorship incidents (OONI)': s && num(r.length),
     },
+    from: { 'People online': 'World Bank', 'Secure web servers': 'World Bank', 'Censorship incidents (OONI)': 'OONI' },
     items: r.slice(0, 6).map(x => ({
       kind: 'event',
       label: x.t,
@@ -1810,18 +1814,13 @@ def('state', ['country'], 'Public record', 'Censorship and network size', 'OONI,
 });
 
 /* ---- weaknesses, money, transport ---- */
+const KEV = 'CISA known exploited list';
 def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRST, CISA', async (n, t) => {
   const id = n.label.toUpperCase(),
     [a, e, k] = await Promise.all([
       t.or404(t.ask('CVE list (MITRE)', 'https://cveawg.mitre.org/api/cve/' + Q(id))),
       t.soft('EPSS (FIRST)', t.ask('EPSS (FIRST)', 'https://api.first.org/data/v1/epss?cve=' + Q(id))),
-      t.soft(
-        'CISA known exploited list',
-        t.ask(
-          'CISA known exploited list',
-          'https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json',
-        ),
-      ),
+      t.soft(KEV, t.ask(KEV, 'https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json')),
     ]),
     x = k?.vulnerabilities.find(v => v.cveID === id),
     used = !k ? 'Not known: the CISA list did not answer' : x ? `Yes, listed ${day(x.dateAdded)}` : 'Not on the CISA list',
@@ -1831,6 +1830,7 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
   if (!a)
     return {
       facts: x ? { 'Used in real attacks': used } : {},
+      from: { 'Used in real attacks': KEV },
       note: 'No security flaw with this number has been published. The number may be reserved, or have a typing slip.',
     };
   const c = a.containers.cna,
@@ -1857,6 +1857,8 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
       'Not affected': list(hit.safe, 8),
       'In short': short((c.descriptions?.find(q => /^en/.test(q.lang)) || c.descriptions?.[0])?.value, 400),
     },
+    by: 'CVE list (MITRE)',
+    from: { 'Chance of attack, 30 days': 'EPSS (FIRST)', 'Used in real attacks': KEV },
     items: makers.slice(0, 6).map(m => ({
       kind: 'org',
       label: m.name,

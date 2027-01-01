@@ -170,6 +170,57 @@ const jobs = [
     await ctx.close();
     check('choosing: no errors', !errs.length, errs.join(' | '));
   },
+  /* who said what, in new cases and in old ones */
+  async () => {
+    const { ctx, p } = await start();
+    const r = await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js'),
+        { put2graph } = await import('./js/inv/jobs.js'),
+        n = G.add('org', 'Example Works'),
+        old = G.add('org', 'Example Trading');
+      put2graph(
+        n,
+        {
+          facts: { 'US sites under environmental law': '490', Other: 'x' },
+          from: { 'US sites under environmental law': 'EPA ECHO' },
+          by: 'openFDA',
+          items: [{ kind: 'list', label: 'A ruling', rel: 'named in', c: 2, by: 'Find Case Law (UK)' }],
+        },
+        { id: 'records', src: 'FDIC, openFDA, EPA, Find Case Law' },
+      );
+      // a case from before: all four names for a detail of one of them
+      G.putFact(old, 'US sites under environmental law', '480', 'FDIC, openFDA, EPA, Find Case Law');
+      G.putFact(old, 'US sites under environmental law', '490', 'EPA ECHO');
+      G.M.c.no = [
+        { id: 'a', t: 1, names: [['list', 'US: EXAMPLE']], facts: {}, by: ['OFAC, UN, UK Foreign Office, European Commission'] },
+      ];
+      return {
+        n: n.said,
+        from: G.sources(n),
+        old: [old.facts, old.said],
+        away: [
+          G.refused({ kind: 'list', label: 'US: EXAMPLE', rel: 'same name on' }, 'OFAC'),
+          G.refused({ kind: 'list', label: 'US: EXAMPLE', rel: 'same name on' }, 'ICIJ'),
+        ],
+      };
+    });
+    check(
+      'each detail names the source that gave it',
+      r.n['US sites under environmental law'].join() === 'EPA ECHO' &&
+        r.n.Other.join() === 'openFDA' &&
+        !r.from.some(x => /, /.test(x)),
+      r.from,
+    );
+    check(
+      'a joined name in an old case gives way to the right one',
+      r.old[0]['US sites under environmental law'] === '490' &&
+        Object.keys(r.old[0]).length === 1 &&
+        r.old[1]['US sites under environmental law'].join() === 'EPA ECHO',
+      r.old,
+    );
+    check('what was refused before stays away', r.away[0] === true && r.away[1] === false, r.away);
+    await ctx.close();
+  },
   /* none of them, and back again */
   async () => {
     const { ctx, p } = await start(phone);

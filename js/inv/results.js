@@ -531,11 +531,11 @@ export function results(title) {
         // the officers of a company that may be this one are no surer than the company
         const over = i.on && g.rows.find(r => r.i.kind === i.on.kind && r.i.label === i.on.label),
           c = i.c in SURE ? i.c : 2;
-        g.rows.push({ i, id, g, key, src: i.by || L.src, over: over?.i.label, sure: Math.min(c, over?.sure ?? c) });
+        g.rows.push({ i, id, g, key, src: i.by || r.by || L.src, over: over?.i.label, sure: Math.min(c, over?.sure ?? c) });
       };
     g.rows = [];
     g.facts = filled(r.facts);
-    g.from = r.from || {};
+    g.from = r.from || (r.by && r.by !== L.src ? Object.fromEntries(g.facts.map(([k]) => [k, r.by])) : {});
     g.route = r.route;
     g.note = r.note || '';
     g.deeper = r.deeper;

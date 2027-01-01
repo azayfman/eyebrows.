@@ -1279,7 +1279,8 @@ check('it is known which server answered', /^[\w.-]+$/.test(osm.server || ''), o
         const said = [],
           b = { getWest: () => w, getEast: () => e, getNorth: () => n, getSouth: () => s },
           d = await m.LAYERS.surv.view.load(b, 14, { signal: new AbortController().signal, say: t => said.push(t) }),
-          l = d.rows.map((_, i) => d.get(i));
+          { get } = d, // on its own, as the list of what is in view uses it
+          l = d.rows.map((_, i) => get(i));
         return { n: d.n, l: l.map(x => [x.title, x.run || '', x.id]), dirs: d.dirs, mode: d.mode, said, box: !!d.box };
       },
       [mods, w, e, s, n],

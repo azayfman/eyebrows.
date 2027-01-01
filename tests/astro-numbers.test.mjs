@@ -4,6 +4,7 @@ import path from 'node:path';
 import { checks, root } from './lib.mjs';
 import { JPL } from './astro-jpl.mjs';
 import * as E from '../js/astro/ephem.js';
+import { moonAt } from '../js/astro/night.js';
 import {
   SHOWER_YEAR,
   events,
@@ -21,6 +22,46 @@ const { check, done } = checks('astro-numbers'),
   worst = l => Math.max(...l),
   utc = s => Date.parse(s + 'Z'),
   minutes = (a, b) => Math.abs(a - b) / 6e4;
+
+/* how bright the planets are, from JPL Horizons (APmag) */
+for (const [id, ...l] of [
+  ['mercury', 0.989, -0.369, 3.322, -1.295],
+  ['venus', -3.913, -4.418, -4.189, -4.565],
+  ['mars', -2.862, -1.244, 0.13, -0.129],
+  ['jupiter', -1.719, -2.744, -2.171, -2.409],
+  ['saturn', 0.115, 1.054, 1.13, 0.732],
+  ['uranus', 5.78, 5.668, 5.804, 5.622],
+  ['neptune', 7.714, 7.77, 7.827, 7.763],
+  ['pluto', 13.928, 14.541, 14.557, 14.604],
+]) {
+  const off = ['2003-08-28', '2024-12-31', '2025-03-20', '2027-01-01'].map(
+    (s, i) => E.bright(id, E.days(utc(s + 'T00:00'))) - l[i],
+  );
+  check(`${id} is as bright as JPL says`, worst(off.map(Math.abs)) < 0.1, off);
+}
+/* how the Moon stands over a place, from JPL Horizons: the point of it below the eye, the point below the Sun, and the lean of its north pole */
+for (const [s, lat, lon, eye, sun, pole] of [
+  ['2026-08-20T22:00', 40.4, -3.7, [2.55, 7.61], [83.96, 0.07], 10.54],
+  ['2027-01-15T20:00', 40.4, -3.7, [-8.26, -5.8], [82.47, -0.72], -21.11],
+  ['2026-08-28T04:13', 40.4, -3.7, [-5.41, -0.17], [-4.55, -0.11], -19.75],
+  ['2027-02-20T20:00', -33.9, 18.4, [3.11, 0.33], [4.75, 0.33], 19.14],
+]) {
+  const d = E.days(utc(s)),
+    K = E.sky(d, { lat, lon }),
+    { Z, S, axes } = moonAt(d, K),
+    dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    at = v => [Math.atan2(dot(v, axes[1]), dot(v, axes[0])) / E.RAD, Math.asin(dot(v, axes[2])) / E.RAD],
+    look = Z.map(x => -x),
+    east = cross(K.turn([0, 0, 1]), look),
+    up = cross(look, east),
+    lean = Math.atan2(dot(axes[2], east), dot(axes[2], up)) / E.RAD;
+  check(
+    `the Moon shows the right side and leans as it should (${s})`,
+    apart(at(Z), eye) < 0.05 && apart(at(S), sun) < 0.05 && Math.abs(lean - pole) < 0.3,
+    [at(Z), at(S), lean],
+  );
+}
 
 /* planets and moons. The page says these limits, so they must hold (see ACCURACY in js/astro/objects.js) */
 for (const [id, l] of Object.entries(JPL.planets)) {

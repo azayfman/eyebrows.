@@ -516,6 +516,32 @@ export const ringTilt = d =>
     fromEarth('saturn', d).map(x => -x),
     RING,
   );
+/** Brightness 1 AU from Sun and Earth, by the angle between them in degrees (Mallama and Hilton 2018, what the almanacs use). */
+const SHINE = {
+  mercury: a => -0.613 + a * (0.06328 + a * (-1.6336e-3 + a * (3.3644e-5 + a * (-3.4265e-7 + a * (1.6893e-9 - a * 3.0334e-12))))),
+  venus: a =>
+    a < 163.7
+      ? -4.384 + a * (-1.044e-3 + a * (3.687e-4 + a * (-2.814e-6 + a * 8.938e-9)))
+      : 236.05828 + a * (-2.81914 + a * 8.39034e-3),
+  mars: a => (a <= 50 ? -1.601 + a * (0.02267 - a * 1.302e-4) : -0.367 + a * (-0.02573 + a * 3.445e-4)),
+  jupiter: a => -9.395 + a * (-3.7e-4 + a * 6.16e-4),
+  saturn(a, d) {
+    const open = Math.sin(Math.abs(ringTilt(d)) * RAD); // the rings are a large part of its light
+    return -8.914 - 1.825 * open + 0.026 * a - 0.378 * open * Math.exp(-2.25 * a);
+  },
+  uranus: a => -7.15 + a * (6.587e-3 + a * 1.045e-4),
+  // it became brighter between 1980 and 2000
+  neptune: (a, d) => -6.89 - 0.11 * Math.max(0, Math.min(1, (d + 7305) / 7305)),
+  pluto: a => -1.01 + 0.03 * a,
+};
+/** Magnitude of a planet as seen from the Earth: the smaller, the brighter. */
+export function bright(id, d) {
+  const v = fromEarth(id, d),
+    s = helio(byId(id), d),
+    far = Math.hypot(...v),
+    sun = Math.hypot(...s);
+  return SHINE[id](angle(v, s), d) + 5 * Math.log10(far * sun);
+}
 
 /* ---- paths of spacecraft and asteroids ---- */
 /**

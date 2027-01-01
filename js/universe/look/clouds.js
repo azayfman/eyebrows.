@@ -18,6 +18,8 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
           'uCloud1',
           'uCloudMix',
           'uCloudTurn',
+          'uCloudDay',
+          'uCloudDayMix',
           'uPx',
           'uTime',
           'uSun',
@@ -70,7 +72,7 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
         vFragDepth = max(vFragDepth - uNearer, 1e-3); }`,
       fragmentShader: `#include <common>
         #include <logdepthbuf_pars_fragment>
-        centroid varying vec3 vN, vQ; centroid varying float vR; uniform sampler2D uCloud0, uCloud1; uniform float uCloudMix, uCloudTurn, uPx, uTime, uR, uTexel, uRound, uInside;
+        centroid varying vec3 vN, vQ; centroid varying float vR; uniform sampler2D uCloud0, uCloud1, uCloudDay; uniform float uCloudMix, uCloudTurn, uCloudDayMix, uPx, uTime, uR, uTexel, uRound, uInside;
         uniform vec3 uAt, uEye, uFar, uSun, uLight, uAirCam;
         ${AIR}${DETAIL}${ECLIPSE}${BARE}
         #ifdef QUICK
@@ -79,7 +81,11 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
           #define PIC(t) textureGrad(t, uv, gx, gy).r
         #endif
         float gLod;
-        float cover(vec2 uv, vec2 gx, vec2 gy){ float c = PIC(uCloud1); return uCloudMix < 1. ? mix(PIC(uCloud0), c, uCloudMix) : c; }
+        float cover(vec2 uv, vec2 gx, vec2 gy){
+          float c = PIC(uCloud1); if (uCloudMix < 1.) c = mix(PIC(uCloud0), c, uCloudMix);
+          if (uCloudDayMix > 0.) { uv.x += uCloudTurn; c = mix(c, textureGrad(uCloudDay, uv, gx, gy).r, uCloudDayMix); } // the clouds of the day do not move
+          return c;
+        }
         void main(){
           #include <logdepthbuf_fragment>
           vec3 n = normalize(vN), eye = uEye - vQ; float dist = length(eye), left_ = bare(n); if (left_ <= .003) discard; vec3 V = eye / dist, rnd = vec3(1., 1., uRound), P = normalize((uAt + vQ) * rnd) * vR / rnd;
@@ -144,7 +150,7 @@ export function makeClouds(U, surface, { a, c, high = 7 }) {
       const map = surface.extra[2];
       // slowly to the east, a little faster than the ground
       S.uCloudTurn.value = (((f.d * 0.018) % 1) + 1) % 1;
-      uniforms.uTexel.value = 1 / map.width();
+      uniforms.uTexel.value = 1 / (S.uCloudDayMix.value > 0.5 ? surface.day.width() : map.width());
       const high = Math.hypot(...eye);
       uniforms.uInside.value = high < A ? 1 : 0;
       // from afar the ball of the clouds is so coarse that mountains, and the ground between its corners, would cut holes into it: it counts

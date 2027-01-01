@@ -1,6 +1,7 @@
 import { plural } from '../core/dom.js';
 import * as G from './model.js';
 import { M, KINDS, kindName } from './model.js';
+import { risky } from './risky.js';
 // The open case on the world map: all its items with a position, and the links between them as lines. The layer "My case" of the map and
 // the file for Google Earth are both made of this.
 const MANY = 6; // an item that is linked with more places than this would only draw a web
@@ -109,7 +110,7 @@ export async function caseLayer() {
         text: n.note || '',
         source: G.sources(n).join(', '),
         inCase: n.id, // it is there already, so the card offers the graph and not to save it again
-        links: [['Source page', n.url]],
+        links: risky(c)(n.url) ? [] : [['Source page', n.url]],
       };
     },
   };
@@ -128,6 +129,8 @@ export async function showCase(ids) {
   const [w, s, e, n] = boxOf(l);
   // one place, or several in one street, from a height that shows the town
   if (e - w < 0.02 && n - s < 0.02) S.fly([(w + e) / 2, (s + n) / 2], 12);
+  // places all over the world do not fit on one side of the globe
+  else if (e - w > 170) S.fly([(w + e) / 2, (s + n) / 2], 1.8);
   else S.fit([w, s, e, n]);
   return l.length;
 }

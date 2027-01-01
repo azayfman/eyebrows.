@@ -357,6 +357,10 @@
   color: var(--dim);
   font-size: 13px;
 }
+/* a date in a column */
+.oneline {
+  white-space: nowrap;
+}
 /* a name that can be looked up */
 .aslink {
   appearance: none;
@@ -403,11 +407,12 @@
   }
   .tbl.cards .sort {
     min-height: 40px;
+    font-family: var(--body, inherit);
   }
   .tbl.cards tbody tr {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: 3px 14px;
     margin: 0 0 8px;
     padding: 10px 12px;

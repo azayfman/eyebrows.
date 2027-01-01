@@ -177,7 +177,7 @@ const jobs = [
       return l;
     });
     await B.locator('.seltitle:text-is("Alpha Ltd")').waitFor();
-    await B.locator('summary:text-is("Add or change a detail")').click();
+    await B.locator('summary:text-is("Add a detail")').click();
     await B.locator('input[aria-label="Name of the detail"]').fill('LEI');
     await B.locator('input[aria-label="Detail"]').fill('half a num');
     await p.locator('input[aria-label="Find on the graph"]').focus();

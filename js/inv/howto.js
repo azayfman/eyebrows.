@@ -44,7 +44,7 @@ const PARTS = [
       ['Watch', 'Looks it up again now and then, and tells you what changed.'],
       ['Merge', 'Makes one item of two that are the same thing. Undo takes it back.'],
       ['Pin', 'Keeps it where you put it.'],
-      ['Hide', 'Takes it out of sight. “Show hidden” under the graph brings it back.'],
+      ['Hide item', 'Takes it out of sight. “Show hidden” under the graph brings it back.'],
       ['Delete', 'Puts it into the bin for 30 days.'],
       ['Attach evidence', 'Photos and documents that belong to it. They stay on this device.'],
     ],

@@ -1,12 +1,12 @@
-import { h, set, panel, btn, facts, link, ago, when, copy, modal, plural, toast } from '../core/dom.js';
+import { h, set, panel, btn, fold, link, ago, when, copy, modal, plural, toast } from '../core/dom.js';
 import { geoLink } from '../core/coords.js';
 import * as G from './model.js';
 import { M, bus, KINDS, kindName, node } from './model.js';
 import { LOOKUPS, byId, outs } from './lookups.js';
-import { jobs, lookup, plan, running, MOST } from './jobs.js';
+import { askAgain, jobs, lookup, plan, running, MOST } from './jobs.js';
 import { sureTag } from './case.js';
 import { linkForm } from './linkform.js';
-import { kindWord, pairKey } from './kinds.js';
+import { kindWord, landInWords, pairKey } from './kinds.js';
 import { candidates, choose, chooser, telling } from './chooser.js';
 import { draft, drafted } from './drafts.js';
 import { attach, detach, proofList } from './proof.js';
@@ -239,9 +239,89 @@ export function itemSide(V, act) {
         btn('Merge', () => askMerge(s), 'sm', { 'data-k': 'merge' }),
         btn('Hide the rest', () => act.only(s), 'sm', { 'data-k': 'only' }),
       ],
-      btn('Hide', () => act.hide(s), 'sm', { 'data-k': 'hide' }),
+      btn(s.length > 1 ? 'Hide items' : 'Hide item', () => act.hide(s), 'sm', { 'data-k': 'hide' }),
       btn('Delete', () => G.remove(s.map(q => q.id)), 'sm bad', { 'data-k': 'del' }),
     );
+  /** Writes a detail of an item, or takes it away when there is no value. */
+  function saveDetail(m, key, val) {
+    G.step(`the detail “${key}”`);
+    if (val) {
+      m.facts[key] = val;
+      (m.said ||= {})[key] = ['You'];
+    } else {
+      delete m.facts[key];
+      delete m.said?.[key];
+    }
+    document.activeElement.blur();
+    G.changed();
+  }
+  /* The name of a detail as it stands on the item, also when it is typed a little differently. */
+  const plain = k => fold(k).replace(/[\s_-]+/g, ' ').trim(), // prettier-ignore
+    sameDetail = (n, k) => Object.keys(n.facts).find(x => x === k) || Object.keys(n.facts).find(x => plain(x) === plain(k));
+  /** The details of an item. Each can be changed or removed where it stands. */
+  function details(n, bad) {
+    const row = ([k, v]) => {
+      const dd = h('dd'),
+        key = draftOf(n, 'fact ' + k),
+        shown = () =>
+          set(
+            dd,
+            piece(() => [web(v) ? pageLink(`${hostOf(v)} (other site)`, v, {}, bad) : String(landInWords(k, v)), said(n, k)]),
+            btn('', () => edit().focus(), 'ghost sm pen', {
+              'aria-label': `Change ${k}`,
+              title: 'Change or remove',
+              'data-k': 'd ' + k,
+            }),
+          ),
+        edit = () => {
+          const i = h('textarea', {
+              value: String(v),
+              'aria-label': k,
+              rows: Math.min(6, 1 + Math.floor(String(v).length / 30)),
+            }),
+            kept = draft(key, { i }),
+            write = val => {
+              const m = node(n.id);
+              kept.drop();
+              if (!m || val === String(v)) return shown();
+              saveDetail(m, k, val);
+            },
+            f = h(
+              'form',
+              {
+                class: 'col',
+                onsubmit: e => {
+                  e.preventDefault();
+                  write(i.value.trim());
+                },
+              },
+              i,
+              h(
+                'div',
+                { class: 'row' },
+                btn('Save', null, 'sm hot', { type: 'submit' }),
+                btn('Remove', () => write(''), 'sm bad', { type: 'button' }),
+                btn('Cancel', () => (kept.drop(), shown()), 'sm ghost', { type: 'button' }),
+              ),
+            );
+          i.onkeydown = e => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              f.requestSubmit();
+            } else if (e.key === 'Escape') {
+              e.stopPropagation();
+              kept.drop();
+              shown();
+            }
+          };
+          set(dd, f);
+          return i;
+        };
+      drafted(key) ? edit() : shown();
+      return [h('dt', k), dd];
+    };
+    return h('dl', { class: 'facts own' }, Object.entries(n.facts).map(row));
+  }
   /** A form for a detail the person knows. It has the last word over what a source says. */
   function detailForm(n) {
     const k = h('input', {
@@ -253,7 +333,13 @@ export function itemSide(V, act) {
       v = h('input', { placeholder: 'Detail (empty removes it)', 'aria-label': 'Detail' }),
       kept = draft(draftOf(n, 'detail'), { k, v });
     k.onchange = () => {
-      if (!v.value && n.facts[k.value] != null) v.value = n.facts[k.value];
+      const was = sameDetail(n, k.value);
+      if (!was) return;
+      k.value = was;
+      if (v.value) return;
+      v.value = n.facts[was];
+      // what is there is chosen, so that typing takes its place and does not go behind it
+      setTimeout(() => document.activeElement === v && v.select());
     };
     return h(
       'form',
@@ -262,21 +348,12 @@ export function itemSide(V, act) {
         style: { margin: '6px 0' },
         onsubmit: e => {
           e.preventDefault();
-          const key = k.value.trim().slice(0, 80),
-            val = v.value.trim(),
-            m = node(n.id);
-          if (!key || !m) return k.focus();
-          G.step(`the detail “${key}”`);
-          if (val) {
-            m.facts[key] = val;
-            (m.said ||= {})[key] = ['You'];
-          } else {
-            delete m.facts[key];
-            delete m.said?.[key];
-          }
+          const m = node(n.id),
+            typed = k.value.trim().slice(0, 80);
+          if (!typed || !m) return k.focus();
           kept.drop();
-          document.activeElement.blur();
-          G.changed();
+          // “entity status” is the detail “Entity status” that is there already, and no second one
+          saveDetail(m, sameDetail(m, typed) || typed, v.value.trim());
         },
       },
       k,
@@ -510,13 +587,8 @@ export function itemSide(V, act) {
         M.c.targets.includes(n.id) && h('span', { class: 'tag good' }, 'Watched'),
         n.hide && h('span', { class: 'tag' }, 'Hidden'),
       ),
-      facts(
-        Object.entries(n.facts).map(([k, v]) => [
-          k,
-          piece(() => [web(v) ? pageLink(`${hostOf(v)} (other site)`, v, {}, bad) : String(v), said(n, k)]),
-        ]),
-      ),
-      h('details', { class: 'grp', open: drafted(draftOf(n, 'detail')) }, h('summary', 'Add or change a detail'), detailForm(n)),
+      details(n, bad),
+      h('details', { class: 'grp', open: drafted(draftOf(n, 'detail')) }, h('summary', 'Add a detail'), detailForm(n)),
       h(
         'p',
         { class: 'fine' },
@@ -533,6 +605,7 @@ export function itemSide(V, act) {
           { class: 'fine warn' },
           `Not fully checked: ${miss.map(([id, m]) => `${byId(id)?.name || id} (${m.part ? 'in part' : 'no answer'})`).join(', ')}. The gaps do not mean that there is nothing.`,
         ),
+      miss.length > 0 && askMissing([n]),
       actions([n]),
       h(
         'div',
@@ -593,12 +666,33 @@ export function itemSide(V, act) {
       colours([n]),
     );
   }
+  /** Asks once more what gave no answer, or only part of one. */
+  const askMissing = s => {
+    const l = s.flatMap(n => Object.keys(n.miss || {}).map(id => [n.id, id])),
+      busy = l.some(([i, id]) => running(i, id));
+    return (
+      l.length > 0 &&
+      btn(
+        busy
+          ? 'Asking again…'
+          : l.length === 1
+            ? 'Ask this again'
+            : s.length > 1
+              ? `Ask again what gave no answer (${l.length})`
+              : 'Ask these again',
+        () => askAgain(l),
+        'sm',
+        { disabled: busy, 'data-k': 'again' },
+      )
+    );
+  };
   let all = null; // the item whose links are all listed
   function several(s) {
     set(
       selB,
       h('h3', { class: 'seltitle' }, `${s.length} items`),
       h('p', { class: 'note' }, s.slice(0, 12).map(G.nameOf).join(', ') + (s.length > 12 ? ` and ${s.length - 12} more` : '')),
+      askMissing(s),
       actions(s),
       colours(s),
     );

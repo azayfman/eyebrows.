@@ -1,4 +1,4 @@
-import { csv, day, download, modal, h, plural, toast } from '../core/dom.js';
+import { csv, day, download, keepFile, modal, h, plural, toast } from '../core/dom.js';
 import { idb, casesOpen } from '../core/store.js';
 import { proofText } from './proof.js';
 import * as G from './model.js';
@@ -233,7 +233,7 @@ export async function saveMenu(c, picture) {
           ['items.csv', csv(itemRows(c))],
           ['links.csv', csv(linkRows(c))],
         ]);
-        save(file(c) + '.zip', blob, 'application/zip');
+        if (!(await keepFile(file(c) + '.zip', blob))) return toast('Nothing was saved.');
         copied(c);
         toast('Saved. “Open a file” puts this copy back, evidence included.');
       }),
@@ -243,7 +243,8 @@ export async function saveMenu(c, picture) {
       s: 'JSON',
       run: guard(async () => {
         await G.flush();
-        save(file(c) + '.json', clean(c));
+        if (!(await keepFile(file(c) + '.json', new Blob([clean(c)], { type: 'application/json' }))))
+          return toast('Nothing was saved.');
         if (!n) copied(c);
         toast(n ? `Saved without the ${plural(n, 'evidence file')} of this case. The full copy has them.` : 'Saved');
       }),

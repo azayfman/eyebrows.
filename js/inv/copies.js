@@ -1,4 +1,4 @@
-import { h, set, btn, modal, plural, ago, when, download, pickFile, toast } from '../core/dom.js';
+import { h, set, btn, modal, plural, ago, when, keepFile, pickFile, toast } from '../core/dom.js';
 import { idb, get as pref, put, caseLock, casesOpen } from '../core/store.js';
 import * as G from './model.js';
 import { bus } from './model.js';
@@ -68,7 +68,7 @@ export async function saveAll(pass) {
   toast('Preparing the copy…');
   const now = mark(),
     { blob, at, cases, files } = await packAll(pass);
-  download(`highbrow-${new Date(at).toISOString().slice(0, 10)}.zip`, blob, 'application/zip');
+  if (!(await keepFile(`highbrow-${new Date(at).toISOString().slice(0, 10)}.zip`, blob))) return toast('Nothing was saved.');
   put(KEY, { at, of: Object.fromEntries(cases.map(c => [c.id, at])), mark: now });
   bus.dispatchEvent(new Event('copied'));
   toast(

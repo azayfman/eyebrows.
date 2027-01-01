@@ -96,6 +96,74 @@
   min-height: 0;
   padding: 8px 12px;
 }
+/* the details of an item, each with a pencil to change it */
+.facts.own {
+  align-items: baseline;
+}
+.facts.own dd {
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+.facts.own dd > :not(.pen) {
+  min-width: 0;
+}
+.facts.own form {
+  flex: 1;
+}
+.facts.own textarea {
+  min-height: 0;
+  width: 100%;
+}
+.pen {
+  flex: none;
+  align-self: center;
+  margin: -3px 0 -3px auto;
+  padding: 3px 7px;
+  opacity: 0.6;
+}
+.pen:hover,
+.pen:focus-visible {
+  opacity: 1;
+}
+.pen::before {
+  content: '';
+  width: 15px;
+  height: 15px;
+  background: currentcolor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M2.5 13.5l.8-3.4 7.4-7.4a1.4 1.4 0 0 1 2 0l.6.6a1.4 1.4 0 0 1 0 2l-7.4 7.4z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+/* the list on a phone: each item is a card with what tells most */
+@media (max-width: 600px) {
+  .listv .tbl.cards td:is([data-t='Links'], [data-t='Source'], [data-t='Added']) {
+    display: none;
+  }
+  .listv .tbl.cards td:first-child {
+    order: -2;
+    flex: none;
+    align-self: center;
+  }
+  .listv .tbl.cards td:first-child label {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin: -8px -8px -8px -10px;
+  }
+  .listv .tbl.cards td.head {
+    flex: 1 0 calc(100% - 60px);
+    align-self: center;
+  }
+  .listv .tbl.cards td[data-t='Details'] {
+    flex: 1 0 100%;
+    overflow-wrap: anywhere;
+  }
+  .listv .tbl.cards td:is([data-t='Kind'], [data-t='Details'])::before {
+    content: none;
+  }
+}
 .listv input[type='checkbox'] {
   width: 17px;
   height: 17px;
@@ -779,6 +847,11 @@
     background: #120e1af2;
     -webkit-mask-image: none;
     mask-image: none;
+  }
+  .btn.pen {
+    min-width: 40px;
+    min-height: 40px;
+    margin-block: -10px;
   }
   .desk.graph > .sheet button {
     flex: 1 0 auto;

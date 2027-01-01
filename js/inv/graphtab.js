@@ -265,32 +265,10 @@ export function graphTab() {
     const s = M.sel.has(n.id) ? chosen() : [n],
       many = s.length > 1,
       fit = forKind(n.kind).filter(l => s.some(q => l.kinds.includes(q.kind) && l.fits(q)));
+    const head = { head: many ? `${s.length} items` : G.nameOf(n) };
     menu(x, y, [
-      { head: many ? `${s.length} items` : G.nameOf(n) },
-      ...fit.slice(0, 7).map(l => ({
-        t: l.name,
-        s: s.some(q => running(q, l.id))
-          ? 'Running'
-          : s.every(q => q.miss?.[l.id])
-            ? 'Not complete'
-            : s.every(q => q.done?.[l.id])
-              ? 'Done'
-              : l.src,
-        run: () =>
-          ask(
-            s.filter(q => l.kinds.includes(q.kind) && l.fits(q) && !running(q, l.id)),
-            l.id,
-          ),
-      })),
-      fit.length > 0 && {
-        t: 'More lookups…',
-        run: () =>
-          askAll(
-            s,
-            ALL.filter(l => s.some(q => l.kinds.includes(q.kind))),
-          ),
-      },
-      { head: 'Change' },
+      head,
+      fit.length > 0 && { t: 'Look up…', s: num(fit.length), run: () => lookMenu() },
       { t: 'Select linked', run: () => act.linked(s) },
       { t: V.several() ? 'Stop selecting several' : 'Select several', run: () => several(!V.several()) },
       { t: s.every(q => q.pin) ? 'Unpin' : 'Pin in place', run: () => act.pin(s) },
@@ -304,9 +282,38 @@ export function graphTab() {
       many && s.some(q => q.lat != null) && { t: 'Show on the map', run: () => onMap(s) },
       !many && n.kind === 'place' && { t: 'Everything around it', run: () => aroundIt(n) },
       { t: s.every(q => M.c.targets.includes(q.id)) ? 'Stop watching' : 'Watch in this case', run: () => act.watch(s) },
-      { t: 'Hide', run: () => act.hide(s) },
+      { t: many ? 'Hide items' : 'Hide item', run: () => act.hide(s) },
       { t: 'Delete', run: () => G.remove(s.map(q => q.id)) },
     ]);
+    /** The lookups have a menu of their own, or what can be done with the item itself would stand below them, out of sight. */
+    function lookMenu() {
+      menu(x, y, [
+        head,
+        ...fit.map(l => ({
+          t: l.name,
+          s: s.some(q => running(q, l.id))
+            ? 'Running'
+            : s.every(q => q.miss?.[l.id])
+              ? 'Not complete'
+              : s.every(q => q.done?.[l.id])
+                ? 'Done'
+                : l.src,
+          run: () =>
+            ask(
+              s.filter(q => l.kinds.includes(q.kind) && l.fits(q) && !running(q, l.id)),
+              l.id,
+            ),
+        })),
+        {
+          t: 'Run several…',
+          run: () =>
+            askAll(
+              s,
+              ALL.filter(l => s.some(q => l.kinds.includes(q.kind))),
+            ),
+        },
+      ]);
+    }
   }
   async function picture() {
     try {
@@ -475,7 +482,7 @@ export function graphTab() {
         btn('Link', () => askLink(chosen()), 'sm', { disabled: s.length < 2 }),
         btn('Merge', () => askMerge(chosen()), 'sm', { disabled: s.length < 2 }),
         s.some(n => n.lat != null) && btn('On the map', () => onMap(chosen()), 'sm'),
-        btn('Hide', () => act.hide(chosen()), 'sm', { disabled: !s.length }),
+        btn(s.length > 1 ? 'Hide items' : 'Hide item', () => act.hide(chosen()), 'sm', { disabled: !s.length }),
         btn('Delete', () => G.remove([...M.sel]), 'sm bad', { disabled: !s.length }),
         (compact() || whole) &&
           btn(
@@ -521,7 +528,7 @@ export function graphTab() {
         },
       });
       ticks.set(n.id, i);
-      return h('span', { 'data-id': n.id }, i);
+      return h('label', { 'data-id': n.id }, i); // a larger mark to press on a phone
     };
     set(
       listV,
@@ -541,7 +548,7 @@ export function graphTab() {
         ? table(
             [
               { t: '', f: tick },
-              { t: 'Item', f: n => G.nameOf(n), sort: n => n.label },
+              { t: 'Item', head: true, f: n => G.nameOf(n), sort: n => n.label },
               { t: 'Kind', f: n => kindName(n.kind), sort: n => kindName(n.kind) },
               { t: 'Links', n: 1, f: n => G.linked(n.id).size, sort: n => G.linked(n.id).size },
               { t: 'Surest link', f: n => sureOf(n), sort: n => best(n) },
@@ -557,7 +564,7 @@ export function graphTab() {
               },
             ],
             l,
-            { onpick: n => G.pick([n.id]), max: len, label: 'Items' },
+            { onpick: n => G.pick([n.id]), max: len, label: 'Items', cards: true },
           )
         : h('p', { class: 'note' }, q ? 'No item fits these words.' : 'Nothing is on the graph yet.'),
     );

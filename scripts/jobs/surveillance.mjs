@@ -115,7 +115,9 @@ export const surveillance = {
     min: 3000,
     // rows may have a sixth field, the live video, a seventh, 1 when that was off, and an eighth, the date of a picture older than a day.
     // Since 6 each owner has a pace and cameras of one name are told apart
-    v: 6, // since 5 the pictures themselves are looked at (picture.mjs): a list made without that, however new, does not replace this one
+    // since 5 the pictures themselves are looked at (picture.mjs), since 7 two of one name are told apart by what their owners say: a
+    // list made without that, however new, does not replace this one
+    v: 7,
     limit: 14 * 60e3,
     run: roadCameras,
   },
@@ -126,7 +128,7 @@ export const surveillance = {
     min: 200,
     // rows have an area as their ninth field and may have the date of the picture as their tenth, and as their eleventh 1 when they stand
     // only somewhere in their park
-    v: 5, // since 4 as with the cameras above
+    v: 6, // since 4 as with the cameras above, since 6 with those that are shown on a page elsewhere
     limit: 12 * 60e3,
     run: viewCameras,
   },

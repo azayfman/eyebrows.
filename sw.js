@@ -121,6 +121,7 @@ const FILES = [
   'js/inv/rdap.js',
   'js/inv/registers.js',
   'js/inv/toolbox.js',
+  'js/inv/versions.js',
   'js/inv/video.js',
   'js/inv/wallets.js',
   'js/map/air.js',

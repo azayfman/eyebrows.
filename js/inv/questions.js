@@ -255,6 +255,10 @@ function isOther(x, prep) {
 /** Whether a name is that of a person, and something on the graph that is no place has it. */
 const isSomebody = x =>
   isGiven(capital(x)) && M.c.nodes.some(n => !/^(?:place|country)$/.test(n.kind) && ` ${words(n.label)} `.includes(` ${x} `));
+/** Whether a word is the name of somebody on the graph, and no item says it as its place: “emails from Siena”. */
+const isSender = x =>
+  M.c.nodes.some(n => /^(?:person|email|username|account)$/.test(n.kind) && spaced(`${n.label} ${n.facts.From || ''}`).includes(` ${x} `)) &&
+  !M.c.nodes.some(n => [[n, '', n.label], ...Object.entries(n.facts).map(f => [n, ...f])].some(p => spaced(placeIn(p) ? p[2] : '').includes(` ${x} `))); // prettier-ignore
 /** The town whose name ends with “city” and begins at this word, as { n: how many words, x: its name }, or null. Without the word it is
  * something else: “Jersey City” is not in Jersey, and not all of Mexico is “Mexico City”. “Quebec City” is called Quebec. */
 function cityAt(l, i) {
@@ -364,6 +368,15 @@ const placeNames = s =>
   s
     .replace(/ washington(?: the)? district of columbia(?= )| (?:washington )?d ?c(?= )/g, ' district of columbia')
     .replace(/ new york new york(?= )/g, ' city of new york new york')
+    // two countries are called so
+    .replace(
+      /(?<= (?:in|from|near)(?: the)?) congo(?! (?:kinshasa|brazzaville) )(?= )/g,
+      ` ${['CG', 'CD'].map(c => words(codeName(c))).join(' or ')}`,
+    )
+    .replace(
+      / (\p{L}{3,}) congo(?= )/gu,
+      (all, x) => ` ${x} ${words(['CG', 'CD'].map(codeName).find(y => lies(x, y) === true) || 'congo')}`,
+    )
     .replace(/ (\p{L}+) \1(?= )/gu, (all, x) => (isLand(x) && calledCity(x) ? ` city of ${x} ${x}` : all))
     .replace(/ new york city(?= )| (?:the )?city of new york(?= )| (?:nyc|n y c)(?: new york)?(?= )/g, ' city of new york')
     .replace(
@@ -377,7 +390,7 @@ const placeNames = s =>
  * is asked about it, home, birth or from }. Names of countries, states and towns stay together, and so do a town with its country and
  * several places in a row: see isPlace. places: names of places on the graph.
  */
-function conditions(rest, places = []) {
+function conditions(rest, places = [], sent = false) {
   const l = rest.trim().split(/ +/).filter(Boolean),
     w = [],
     off = [],
@@ -389,8 +402,14 @@ function conditions(rest, places = []) {
     at = (i, f) => [5, 4, 3, 2, 1].map(n => ({ n, x: l.slice(i, i + n).join(' ') })).find(({ n, x }) => i + n <= l.length && f(x)),
     /** The place whose name begins at this word: { n: how many words, x: its name }. asked: it stands after “in”. */
     placeAt = (i, asked) => {
+      const x = placeOrName(i, asked);
+      return sent && asked && prep === 'from' && x?.n === 1 && !sizeOf(x.x) && isSender(l[i]) && !nextLand(i + 1) ? null : x;
+    },
+    placeOrName = (i, asked) => {
       const city = asked && cityAt(l, i);
       if (city) return city;
+      const nyc = asked && at(i, x => alsoCalled(x).some(e => e.own.has('new york city')));
+      if (nyc) return { n: nyc.n, x: 'city of new york' }; // “Nueva York”
       const state = at(i, x => (asked ? IN_BRITAIN.test(x) : x === 'northern ireland') || STATE.test(x) || x === 'city of new york' || (x.includes(' ') && (STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)))),
         land = state || landAt(l, i),
         // “Monaco di Baviera” is Munich
@@ -772,7 +791,7 @@ const leftOver = l => (l.length ? `\nNot used, because it cannot be worked out b
 const saying = (l, skip) => l.filter(x => x && !EMPTY.has(x) && !skip.has(x));
 // who or what is linked most
 const MOST =
-  / (?:most (?:linked|connected|important|links|connections|ties)|(?:linked|connected) (?:the )?most|best connected|central|key (?:player|players|item|items)) /;
+  / (?:most (?:linked|connected|important|links|connections|ties)|(?:linked|connected) (?:the )?most|best connected|(?<! (?:in|from|of|at|near|around|to)(?: the)? )central|key (?:player|players|item|items)) /;
 /* What an item has of a kind can also stand in its details: a company has its address there, and seldom as an item of its own. */
 const ADDRESS = /^(?!.*\b(?:e ?mail|mail|web|internet|ip|mac|wallet)\b).*\baddress(?:es)?\b/i,
   IN_DETAILS = {
@@ -1436,6 +1455,7 @@ function worked(q) {
             .join(' '),
         ),
         spots.map(n => words(n.label)),
+        ks.some(x => /^(?:email|phone|username|account|document|file)$/.test(x)),
       ),
       asked,
     },

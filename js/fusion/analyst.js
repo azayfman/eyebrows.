@@ -285,10 +285,7 @@ export function analyst(q, x, no = '') {
     !topic && !no && byRocket(s, { names, words: () => toFind(named('launches'), true).map(fold), time, items: x.items, now });
   if (byName) topic = named('launches');
   // "earthquakes in Europe" are those in its countries. In the news "European Commission" is a name like any other
-  const areas = (topic ? x.countries.areas(q) : []).filter(
-      // the EU launches plans and missions, and no rockets
-      a => topic[0] !== 'launches' || a.name !== 'European Union' || /\bfrom (the )?(eu|european union)\b/.test(s),
-    ),
+  const areas = topic ? x.countries.areas(q) : [],
     somewhere = lands.length + areas.length > 0;
   if (areas.length) {
     regions = regions.filter(r => !areas.some(a => a.said === r));

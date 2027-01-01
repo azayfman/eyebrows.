@@ -1008,6 +1008,39 @@ for (const [q, want] of [
     all = names(askMany(q.split(' ')[0]));
   check(`"${q}" are those of its countries`, a.items.length > 0 && all.every(t => names(a).includes(t) === want.test(t)), [a.t, names(a)]); // prettier-ignore
 }
+/* ---- the EU: rockets that start there, and what the EU itself launches ---- */
+for (const [q, ...want] of [
+  ['EU launches', 'Ariane 62 | Galileo L15'],
+  ['EU rocket launches', 'Ariane 62 | Galileo L15'],
+  ['eu rocket launches', 'Ariane 62 | Galileo L15'],
+  ['Launches in the EU', 'Ariane 62 | Galileo L15'],
+  ['launches by the EU', 'Ariane 62 | Galileo L15'],
+  ['launches from the EU', 'Ariane 62 | Galileo L15'],
+  ['European Union launches', 'Ariane 62 | Galileo L15'],
+  ['next EU launch', 'Ariane 62 | Galileo L15'],
+  ['When does the EU launch next?', 'Ariane 62 | Galileo L15'],
+  ['EU launch schedule', 'Ariane 62 | Galileo L15'],
+  ['EU launches in February', 'Ariane 62 | Galileo L15'],
+  ['EU launches Galileo satellites', 'Ariane 62 | Galileo L15'],
+  ['EU launches in December', 'Vega-C | Iride 1'],
+  ['last EU launch', 'Vega-C | Iride 1'],
+]) {
+  const a = ask(q);
+  check(`"${q}" are the rockets that start in the EU`, names(a).join() === want.join() && !/has “E/i.test(a.t), [a.t, names(a)]); // prettier-ignore
+}
+for (const q of [
+  'EU launches mission',
+  'EU launches mission to the Red Sea',
+  'eu launches naval mission',
+  'European Union launches mission in the Red Sea',
+  'African Union launches mission in Somalia',
+  'EU mission launches in Armenia',
+  'EU launches strategy for AI',
+  'EU launches probe into Meta',
+]) {
+  const a = ask(q);
+  check(`"${q}" is about no rocket`, !a.items?.some(i => i.feed === 'launches'), [a.t, names(a)]);
+}
 /* ---- a saved key: what Claude gets is picked out even when a question cannot be worked out ---- */
 {
   const broken = { ...view, countries: { ...land, named: () => { throw new Error('made up'); } } }, // prettier-ignore

@@ -4,7 +4,7 @@ import { marks, whereabouts } from '../look/marks.js';
 import { others, shell } from '../look/shell.js';
 import { EDGE, threads } from '../look/threads.js';
 import { MPC, SOL, fromRaDec, place } from '../space.js';
-import { gaze } from './galaxies.js';
+import { focus, gaze } from './galaxies.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 
@@ -81,7 +81,7 @@ export default {
         const d = whereabouts(U, cam),
           // next to a galaxy there is only a hint of it; it becomes the scene some hundred million light years away from everything
           out = clamp(Math.log10(Math.max(1e-9, gaze.apart) / 6));
-        web.draw(f, cam, (0.02 + 0.68 * out * out * (3 - 2 * out)) * gaze.open);
+        web.draw(f, cam, (0.02 + 0.68 * out * out * (3 - 2 * out)) * gaze.open, focus);
         // next to a galaxy out there it must not outshine it
         light.draw(cam, d, clamp((d / EDGE - 0.3) / 0.6) ** 1.5 * (0.03 + 0.97 * clamp(Math.log10(gaze.apart / 4) / 1.3)));
         quasars.draw(f, gaze.open);

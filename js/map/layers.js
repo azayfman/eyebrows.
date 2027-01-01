@@ -1087,7 +1087,7 @@ export const GROUPS = [
       heavy: true,
       name: 'Phone cells',
       color: '#9be564',
-      note: 'What phones connect to, from OpenCelliD. One mast has many cells: one for each network, band and direction. Those heard only once or twice are left out',
+      note: 'What phones connect to, from OpenCelliD. One mast has many cells: one for each network, band and direction.',
       load: grid('cells', 'phone cells', 'Move closer to see each mast.', 12),
       view: { from: 11.5, load: async b => (await import('./cells.js')).cellsHere(b) },
     },
@@ -2073,6 +2073,7 @@ export const GROUPS = [
     },
     {
       id: 'warneu',
+      heavy: true,
       name: 'Severe weather (Europe)',
       color: '#9d6bff',
       note: 'What the weather services of 39 countries warn for, passed on by MeteoAlarm. Some warnings start later',

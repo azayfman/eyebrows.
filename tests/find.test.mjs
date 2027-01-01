@@ -1,8 +1,29 @@
 // The search at the top: places, screens, map layers, the Universe, websites and companies from one box, on a computer and a phone.
+import fs from 'node:fs/promises';
 import { serve, browser, context, open, checks, phone } from './lib.mjs';
 const { base, close } = await serve(),
   br = await browser(),
   { check, done } = checks('find');
+
+// a tab that is added to a board, to Investigate or to the Fusion Center can be found by its name
+{
+  const { SCREENS, BOARDTABS } = await import('../js/find-names.js'),
+    known = new Set([...SCREENS, ...BOARDTABS.map(b => b.slice(2))].map(s => s[0])),
+    tabs = async (file, from, to) => {
+      const s = await fs.readFile(new URL('../' + file, import.meta.url), 'utf8'),
+        i = s.indexOf(from);
+      return i < 0 ? [] : [...s.slice(i, s.indexOf(to, i)).matchAll(/\['\w+', '([^']+)'/g)].map(m => m[1]);
+    },
+    all = [
+      ...(await tabs('js/map/boards.js', "crimes = board('Crime'", '\n};')),
+      ...(await tabs('js/inv/desk.js', 'const TABS = [', '\n];')),
+      ...(await tabs('js/fusion/fusion.js', "['over', 'Overview']", 'filter(Boolean)')),
+    ],
+    // found under another name, or a part of a screen that is found
+    other = ['Near a place', 'Happening now', 'Overview', 'Ask', 'Search'],
+    lost = all.filter(n => !known.has(n) && !other.includes(n));
+  check('every tab can be found by its name', all.length > 40 && !lost.length, [all.length, lost]);
+}
 
 const asked = [],
   answers = {
@@ -230,6 +251,58 @@ for (const [on, opts] of [
     await p.evaluate(() => location.hash === '#/investigate/network' && document.activeElement.matches('.desk form input')),
     await p.evaluate(() => location.hash + ' ' + document.activeElement.outerHTML.slice(0, 200)),
   );
+  // every one of them, on one of the two
+  if (on === 'computer')
+    for (const [name, right] of [
+      [
+        'earthquakes',
+        () =>
+          [...document.querySelectorAll('.lay')].some(
+            x => /^Earthquakes/.test(x.textContent) && x.querySelector('input').checked,
+          ),
+      ],
+      ['live camera', () => location.hash === '#/cameras' && document.querySelector('.camhead')],
+      [
+        'crimes near',
+        () => /^#\/map\/crime/.test(location.hash) && document.querySelector('.board:not([hidden]) .crimeboard input'),
+      ],
+      [
+        'stands out',
+        () =>
+          /^#\/fusion\/over/.test(location.hash) &&
+          document.querySelector('.tabs [aria-selected=true]')?.textContent === 'Overview',
+      ],
+      ['sky above', () => location.hash === '#/astro/sky' && document.querySelector('#astroplace')],
+      [
+        'Saturn',
+        () =>
+          /^#\/astro\/universe/.test(location.hash) &&
+          document.querySelector('.astro button[aria-pressed=true]')?.textContent === 'Universe',
+      ],
+      ['company', () => location.hash === '#/investigate/corporate' && document.activeElement.matches('.desk form input')],
+      [
+        'photo was taken',
+        () => location.hash === '#/investigate/geoint' && /pin/.test(document.querySelector('.desk')?.textContent),
+      ],
+      [
+        'plate readers',
+        () =>
+          location.hash === '#/map/surveillance' &&
+          /Plan a route|Route/.test(document.querySelector('.board:not([hidden])')?.textContent),
+      ],
+    ]) {
+      await p.click('#top button[aria-label="Help"]');
+      await p.click(`dialog .tries button:has-text("${name}")`);
+      const ok = await p.waitForFunction(right, null, { timeout: 30000 }).then(
+        () => true,
+        () => false,
+      );
+      check(
+        `to try: “${name}” opens what it says`,
+        ok,
+        await p.evaluate(() => location.hash + ' ' + document.querySelector('#view').innerText.slice(0, 200)),
+      );
+    }
   await p.click('#top button[aria-label="Help"]');
   const t = await p.innerText('dialog[open]');
   check(

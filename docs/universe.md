@@ -116,6 +116,7 @@ Anything that can be named, found and flown to:
   r: 58232,                // radius in km (of a galaxy or nebula: half its size)
   view: 3e5,               // distance in km for a good look, when 4 r is not one
   parent: 'sun', colour: '#e8d8b0',
+  area: 'ball',            // only for what has no edge (a void, an arm): it keeps its ring and name while chosen. 'line': no ring, it has a line
   text: 'One or two plain sentences.',
   facts: d => [['Distance', '…']], // may be async
   made: 'The surface is generated from its size and temperature.',

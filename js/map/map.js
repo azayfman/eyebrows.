@@ -1026,8 +1026,14 @@ function build() {
     const x = d.get(i);
     return {
       ...x,
-      // for a case: who published it, and when a moving thing was there
-      by: x.source || (d.mode === 'yours' ? '' : d.source) || x.layer || LAYERS[id].name,
+      // for a case: who published it, and when a moving thing was there. A layer of many publishers names them all: then it is the one
+      // who runs this very thing
+      by:
+        x.source ||
+        (x.run && d.source?.includes(x.run) ? x.run : d.mode === 'yours' ? '' : d.source) ||
+        x.layer ||
+        LAYERS[id].name,
+      home: d.url,
       moves: d.moves,
       moment: x.seen || (d.moves && ((d.mode === 'copy' && d.asOf) || d.updated)),
       layer: x.layer || `${d.source || LAYERS[id].name}${d.updated && d.mode === 'copy' ? ', copy from ' + ago(d.updated) : ''}`,

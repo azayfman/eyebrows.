@@ -197,13 +197,23 @@ const jobs = [
     const zoom = await p.evaluate(() => S.map.getZoom());
     await row.hover();
     await p.mouse.wheel(0, 150);
-    await sleep(400);
+    await until(p, () => document.querySelector('.pills').scrollLeft > 100).catch(() => {});
     const wheeled = await left();
     check('the mouse wheel moves the row', wheeled > 100, wheeled);
     check('and not the map', (await p.evaluate(() => S.map.getZoom())) === zoom);
+    // pressed only while the row stands still: it glides, and the arrow goes as soon as the end is reached
+    const still = async () => {
+      for (let was = -1, is = await left(); was !== is; is = await left()) {
+        was = is;
+        await sleep(300);
+      }
+    };
+    await still();
     for (let i = 0; i < 12 && (await p.locator('.push.right').isVisible()); i++) {
+      const was = await left();
       await p.locator('.push.right').click();
-      await sleep(600);
+      await until(p, x => document.querySelector('.pills').scrollLeft > x, was);
+      await still();
     }
     const end = await row.evaluate(r => r.scrollLeft + r.clientWidth >= r.scrollWidth - 5);
     check('the arrow goes on to the last button and then leaves', end && !(await p.locator('.push.right').isVisible()));

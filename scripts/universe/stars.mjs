@@ -524,6 +524,8 @@ function named(hyg, own) {
     }
   for (const l of parts.values()) if (l.length > 1) l.sort((a, b) => a.v - b.v).forEach((s, i) => (s.part = 'ABCDEF'[i]));
   for (const s of hyg) if (s.con === 'Cen' && /^Alp-/.test(s.bayer)) [s.bayer, s.part] = ['Alp', s.hip === 71683 ? 'A' : 'B'];
+  // the Trapezium has its letters from west to east
+  for (const s of hyg) s.part = { 26220: 'A', 26221: 'C', 26224: 'D' }[s.hip] || s.part;
   const byHip = new Map(hyg.filter(s => s.hip).map(s => [s.hip, s])),
     byGaia = new Map(hyg.filter(s => s.gaia).map(s => [s.gaia, s])),
     more = [],
@@ -543,6 +545,7 @@ function named(hyg, own) {
     const s = byHip.get(h.hip) || byGaia.get(h.gaia);
     let id;
     if (s?.hip && s.d) {
+      if (h.note) s.note ||= h.note; // or its other names would be lost
       id = 'star:' + s.hip;
       s.host = h.host;
     } else {

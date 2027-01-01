@@ -76,7 +76,7 @@ export async function others() {
         sub: `The strongest is ${LEVEL[l[0][0]].toLowerCase()}`,
         kind: 'Weather warnings of a country',
         facts: l.map(([level, event, count, until, places]) => [
-          event,
+          cap(event),
           h(
             'div',
             h('div', `${num(count)}, ${LEVEL[level].toLowerCase()}, the last until ${when(until)}`),

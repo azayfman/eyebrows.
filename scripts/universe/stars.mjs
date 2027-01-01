@@ -11,6 +11,7 @@ import { kelvinOfGaia, kelvinOfType, ordinary } from '../../js/universe/look/sta
 import { kelvin } from '../../js/universe/glsl.js';
 import { CON, names } from './stars-names.mjs';
 import { FIGURES } from './stars-figures.mjs';
+import { heatOf } from './stars-heat.mjs';
 import { BALLS, INSIDE, OPEN, TURNED } from './stars-clusters.mjs';
 import { EXTRA, LATE, NOTES, PAIRS, PLACED, TYPES } from './stars-text.mjs';
 
@@ -237,7 +238,7 @@ export async function gather(dir, skip = new Map()) {
         if (s.gaia) continue; // the second light of a double star that Hipparcos counts as one
         s.gaia = c[0];
         s.teff = +c[7] || 0;
-        s.col = col;
+        s.col = c[6] === '' ? null : col;
         // for very bright stars Gaia is no better than Hipparcos
         if (d && (!s.d || (g > 4 && +c[4] < 0.25))) {
           s.d = d;
@@ -464,7 +465,8 @@ async function stars(dir) {
   for (const f of ['stars', 'ids']) rmSync(join(OUT, 'stars', f), { recursive: true, force: true });
   // v: goes into the addresses of the files; raise it whenever they change, or a stored file meets an index that does not fit it
   // out: [cube, row] of the stars of LATE, which the layer does not draw from there
-  const index = { v: 2, n: 0, files: [], cubes: [], out: [] };
+  // as: star -> where its distance comes from when it has not been measured: 'nebula', 'cluster' (it stands as far away as that) or 'guess'
+  const index = { v: 2, n: 0, files: [], cubes: [], out: [], as: {} };
   let done = new Uint8Array(n),
     bytes = 0;
   TIER.forEach((tier, t) => {
@@ -506,7 +508,6 @@ async function stars(dir) {
     flush();
     console.log(`${tier.name}: ${ids.length} stars, ${all.length} cubes`);
   });
-  save('core/stars-index.json', JSON.stringify(index), false);
   console.log(`${index.n} stars in ${index.cubes.length} cubes and ${index.files.length} files, ${(bytes / 1e6).toFixed(1)} MB`);
   const byHip = new Map(hyg.filter(s => s.hip).map(s => [s.hip, s]));
   for (const [hip, name, w, text] of NOTES) {
@@ -515,8 +516,13 @@ async function stars(dir) {
     s.note = { ...w, name, text };
     if (w.d) s.d = w.d;
   }
-  for (const [hip, d] of Object.entries(PLACED)) if (byHip.has(+hip)) byHip.get(+hip).d = d;
-  core(hyg);
+  for (const [hip, d] of Object.entries(LOST)) if (byHip.get(+hip).d === d) index.as['star:' + hip] = 'guess';
+  for (const [hip, [d, as]] of Object.entries(PLACED)) {
+    byHip.get(+hip).d = d;
+    if (as) index.as['star:' + hip] = as;
+  }
+  save('core/stars-index.json', JSON.stringify(index), false);
+  core(hyg, spectra(dir));
   named(hyg, own);
 }
 
@@ -622,14 +628,29 @@ function named(hyg, own) {
 }
 const place = (ra, dec, d) => fromRaDec(ra, dec, d).map(x => +x.toPrecision(8));
 
-/** The stars of HYG, exact, in one file. */
-function core(hyg) {
+/** What Gaia reads in the spectra of the stars of Hipparcos: number -> { fit, lines, hot, sort }, see stars-heat.mjs. */
+export function spectra(dir) {
+  const got = new Map();
+  for (const file of readdirSync(join(dir, 'gaia'))
+    .filter(f => /^lines-.*csv$/.test(f))
+    .sort())
+    for (const r of table(join(dir, 'gaia', file)))
+      got.set(+r.hip, { fit: +r.teff_gspphot, lines: +r.teff_gspspec, hot: +r.teff_esphs, sort: r.spectraltype_esphs });
+  return got;
+}
+/**
+ * The stars of HYG, exact, in one file. The temperatures in it are those of the first version, mostly from the colour. What is known better
+ * (stars-heat.mjs) stands in a small file of its own: the large one would otherwise be in Git once more.
+ */
+function core(hyg, read) {
   const list = hyg.filter(s => s.hip && s.d).sort((a, b) => a.hip - b.hip),
     n = list.length,
     f = new Float32Array(n * 3),
     v = new Int16Array(n),
     t = new Uint16Array(n),
-    hip = new Uint16Array(n); // steps from one number to the next
+    hip = new Uint16Array(n), // steps from one number to the next
+    better = [], // number, temperature in tens of degrees
+    unsure = [];
   list.forEach((s, i) => {
     fromRaDec(s.ra, s.dec, s.d).forEach((x, k) => (f[k * n + i] = short(x, 17)));
     v[i] = Math.round(s.v * 100);
@@ -646,7 +667,18 @@ function core(hyg) {
         5800,
     );
     hip[i] = s.hip - (i ? list[i - 1].hip : 0);
+    const heat = heatOf({ ...s, col: s.col ?? null }, read.get(s.hip));
+    if (s.note?.t) return;
+    if (Math.abs(Math.log(heat.t / t[i])) > Math.log(1.15)) better.push([s.hip, Math.round(heat.t / 10)]);
+    if (!heat.sure) unsure.push(s.hip);
   });
+  // (steps here as well, and the same kind of numbers side by side: that packs better)
+  const steps = l => l.map((h, i) => h - (l[i - 1] || 0));
+  const small = save(
+    'core/stars-heat.json.gz',
+    JSON.stringify({ hip: steps(better.map(b => b[0])), t: better.map(b => b[1]), unsure: steps(unsure) }),
+  );
+  console.log(`${better.length} of them with a better temperature, ${unsure.length} without one, ${(small / 1e3).toFixed(0)} kB`);
   const head = Buffer.alloc(4);
   head.writeUInt32LE(n);
   const size = save('core/stars-hip.bin.gz', Buffer.concat([head, planes([f, v, t, hip])]));

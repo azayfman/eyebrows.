@@ -179,6 +179,18 @@ check('a nebula gets the same look every time', String(lookOf('Sh2-101', 'hii'))
       // the Squid is a cloud of its own in the middle of the Bat
       .filter(([a]) => a !== 'Flying Bat Nebula');
   check('no glowing cloud lies on a nebula that is there already', firm.length > 2000 && !onTop.length, onTop);
+  // two clouds of Sharpless are shed skins that the catalogue with the distances of Gaia does not have. An old list also names these three others
+  const sort = (n, kind) => neb.list.filter(r => r[0] === 'Sh2-' + n && r[3] === kind),
+    [near, far] = [sort(68, 4)[0], sort(179, 4)[0]];
+  check(
+    'Sharpless 68 and 179 are shed skins at the distance of their catalogue',
+    Math.abs(near?.[6] - 403) < 20 && Math.abs(far?.[6] - 8132) < 900 && near[8] < 1.5 && far[8] < 1.5,
+    [near, far],
+  );
+  check(
+    'and real clouds of gas are not taken for one',
+    [80, 128, 313].every(n => sort(n, 0).length === 1),
+  );
   check('and each has a name', !neb.list.some(r => [r[1], ...r[2]].some(n => !n.trim())));
   check('no name is cut off', !neb.list.some(r => [r[1], ...r[2]].some(n => /\([^)]*$/.test(n))));
   const call = Object.entries({

@@ -1182,23 +1182,7 @@ export function happening(ctx) {
   });
   draw();
   // most of these services are in North America
-  S.ready.then(() => {
-    if (!wide.on) return;
-    let lat = 38;
-    const phone = compact(),
-      zoom = phone ? 1.7 : 2.7;
-    if (phone) {
-      // the board covers the lower part, so the globe is turned until these services lie in the middle of what stays in sight
-      const { clientWidth: w, clientHeight: t } = map.getContainer(),
-        c = S.covered(),
-        // it grows as the calls come in; on a phone held sideways it stands beside the map
-        up = w > t ? 0 : t / 2 - (c.top + t - Math.max(c.bottom, t * 0.69)) / 2,
-        radius = (512 * 2 ** zoom) / (2 * Math.PI);
-      lat -= (Math.asin(Math.min(0.65, up / radius)) * 180) / Math.PI;
-      map.setPadding({ top: 0, left: 0, right: 0, bottom: 0 }); // or the room that was kept free for a circle would count as well
-    }
-    map.flyTo({ center: [-95, lat], zoom, duration: 1200 });
-  });
+  S.ready.then(() => wide.on && ctx.look([-95, 38], compact() ? 1.7 : 2.7));
   const turned = () => wide.on && el.isConnected && draw();
   matchMedia(COMPACT).addEventListener('change', turned, { signal: ctx.signal });
   addEventListener('hb:sides', turned, { signal: ctx.signal });

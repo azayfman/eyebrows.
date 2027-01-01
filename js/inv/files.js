@@ -1,5 +1,5 @@
 import { csv, day, download, modal, h, plural, toast } from '../core/dom.js';
-import { idb } from '../core/store.js';
+import { idb, casesOpen } from '../core/store.js';
 import { proofText } from './proof.js';
 import * as G from './model.js';
 import { KINDS, kindName } from './model.js';
@@ -288,6 +288,7 @@ export async function openFile(f) {
   } catch {
     throw new Error(NOTCASE);
   }
+  await casesOpen();
   if (!(await G.load(o))) return false;
   await G.flush();
   const id = G.M.c.id,

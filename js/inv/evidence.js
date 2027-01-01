@@ -232,7 +232,7 @@ export const bytes = n =>
 /** The file that the Evidence room shows next, by its fingerprint. */
 export const wanted = { sha: '' };
 /** Evidence of one case, newest first. */
-export const evidenceOf = async id => (await idb.all('files')).filter(f => f.case === id).sort((a, b) => b.at - a.at);
+export const evidenceOf = async id => (await idb.files(id)).sort((a, b) => b.at - a.at);
 
 const safe = s => {
   const t = s

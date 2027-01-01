@@ -48,7 +48,8 @@ const street = p => ({
   ],
   text: 'Move closer to see each photo.',
 });
-const photo = p => ({
+/** What there is to say about one photo. p: its properties, as the map tiles have them. */
+export const photo = p => ({
   title: kind(p),
   sub: 'Taken ' + day(p.ts?.slice(0, 10)),
   kind: kind(p),

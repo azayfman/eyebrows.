@@ -18,7 +18,8 @@ export const arrange = (list, offAt, hidden) =>
       ];
 /**
  * turn(id, on): shows or hides one. all(): hides everything, or brings back what was hidden that way.
- * update(list, hidden): list of { id, name, color, on, text }; hidden: the ids that "Hide all" took away, if it did.
+ * update(list, hidden): list of { id, name, color, sign, on, text }; sign: what stands in place of its colour; hidden: the ids that "Hide all" took away, if it did.
+ * An item with act is no layer but a button after the one before it: { id, name, says, icon, on: true, act }. act() runs when it is pressed.
  * offer(text, f): one more button before all others, which is no layer: f() runs when it is pressed. Without a text it goes away.
  */
 export function strip({ turn, all }) {
@@ -49,12 +50,13 @@ export function strip({ turn, all }) {
       c = h('span', { class: 'c' }),
       b = h(
         'button',
-        { type: 'button', class: 'pill', onclick: () => turn(id, b.getAttribute('aria-pressed') !== 'true') },
+        { type: 'button', class: 'pill', onclick: () => (m.act ? m.act() : turn(id, b.getAttribute('aria-pressed') !== 'true')) },
         h('i'),
         n,
         c,
-      );
-    return { b, n, c };
+      ),
+      m = { b, n, c };
+    return m;
   };
   /* The ends melt away where there is more to see behind them. */
   const ends = () => {
@@ -105,10 +107,19 @@ export function strip({ turn, all }) {
         }
       for (const l of list) {
         const m = made.get(l.id) || made.set(l.id, button(l.id)).get(l.id);
+        m.n.textContent = l.name;
+        if (l.act) {
+          m.act = l.act;
+          m.b.classList.add('play');
+          m.b.firstChild.textContent = l.icon;
+          m.b.title = l.says;
+          m.b.setAttribute('aria-label', l.says);
+          continue;
+        }
         m.b.style.setProperty('--lc', l.color);
+        if (l.sign) m.b.style.setProperty('--lm', l.sign);
         m.b.setAttribute('aria-pressed', l.on);
         m.b.title = `${l.on ? 'Hide' : 'Show'} ${l.name}`;
-        m.n.textContent = l.name;
         m.c.textContent = !l.on ? '' : typeof l.text === 'number' ? num(l.text) : l.text || '';
       }
       // in the order of the list; what is in its place already is left alone, so that it keeps the focus

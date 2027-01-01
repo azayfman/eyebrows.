@@ -146,6 +146,12 @@ jobs:
           path: data/cells
           key: cells-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: cells-
+      # The same for the security cameras one by one, which change once a week
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/surv
+          key: surv-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: surv-
       # A source that fails keeps its older copy, and the site is published anyway. The script stops itself after 25 minutes;
       # should it hang, this step ends after 35 and what was ready by then is published.
       - id: data
@@ -158,7 +164,7 @@ jobs:
       - if: steps.data.outputs.changed != 'no'
         run: |
           rm -f data/*.new
-          rm -rf data/cells.new
+          rm -rf data/cells.new data/surv.new
           mkdir -p stored
           cp data/*.json stored/
       - if: steps.data.outputs.changed != 'no'
@@ -173,6 +179,12 @@ jobs:
         with:
           path: data/cells
           key: cells-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: steps.data.outputs.surv == 'new'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/surv
+          key: surv-${{ github.run_id }}-${{ github.run_attempt }}
       - id: site
         run: |
           mkdir _site

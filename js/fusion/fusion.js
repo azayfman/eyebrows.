@@ -448,7 +448,7 @@ export async function fusion() {
       w.select(
         {
           ...x,
-          facts: [['When', when(x.at)], ['How sure', SURE[x.c][0]], ...(x.facts || [])],
+          facts: [['When', x.said || when(x.at)], ['How sure', SURE[x.c][0]], ...(x.facts || []).filter(f => f[0] !== 'When')],
           source: x.src,
           back: ['Back to the Fusion Center', '#/fusion/' + S.tab],
         },
@@ -511,7 +511,7 @@ export async function fusion() {
           'span',
           { class: 's' },
           tag(x.c),
-          ` ${saidBy(x)}, ${ago(x.at)}${x.lat != null ? ', on the map' : ''}${x.hit ? `, because of ${x.hit.map(w => `“${w}”`).join(' and ')}` : ''}`,
+          ` ${saidBy(x)}, ${x.said || ago(x.at)}${x.lat != null ? ', on the map' : ''}${x.hit ? `, because of ${x.hit.map(w => `“${w}”`).join(' and ')}` : ''}`,
           newTag(x),
         ),
       ],
@@ -1188,7 +1188,7 @@ export async function fusion() {
                 h(
                   'div',
                   { class: 'fine' },
-                  `${plural(e.count, 'item')}, copied ${ago(e.updated)}, ${rhythm(e)}${e.asOf ? `. Data from ${e.asOf}` : ''}`,
+                  `${plural(e.count, 'item')}, copied ${ago(e.updated)}, ${rhythm(e)}${e.asOf ? `. Data from ${day(e.asOf)}` : ''}`,
                 ),
                 supplier(e),
                 about(e),
@@ -1203,7 +1203,7 @@ export async function fusion() {
                     f: r => [
                       ago(r.e.updated),
                       h('div', { class: 'fine' }, rhythm(r.e)),
-                      r.e.asOf && h('div', { class: 'fine' }, 'Data from ' + r.e.asOf),
+                      r.e.asOf && h('div', { class: 'fine' }, 'Data from ' + day(r.e.asOf)),
                     ],
                     sort: r => +new Date(r.e.updated),
                   },

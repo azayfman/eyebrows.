@@ -414,7 +414,7 @@ export function analyst(q, x, no = '') {
       with_ =
         names.length || rest.length ? ` with ${wordy([...names.map(n => `“${n.say}”`), ...(rest.length ? [said] : [])])}` : '',
       line = i =>
-        `${i.title}, ${i.loose ? `around ${day(i.at)}, day not fixed yet` : when(i.at)}${/failure/i.test(i.status || '') ? `, ${i.status.toLowerCase()}` : ''}`,
+        `${i.title}, ${i.loose ? `${i.said || `around ${day(i.at)}`}, day not fixed yet` : i.said || when(i.at)}${/failure/i.test(i.status || '') ? `, ${i.status.toLowerCase()}` : ''}`,
       next = plan.find(fits) || plan[0];
     // “What did Apple launch in China?” is about something else
     if ((byName || !SPACE.test(s)) && rest.length && !pool.some(fits)) return analyst(q, x, 'launches');

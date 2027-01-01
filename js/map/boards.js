@@ -21,9 +21,11 @@ import {
   fold,
   toDate,
 } from '../core/dom.js';
+import { keepBtn } from '../core/keep.js';
 import { get, snap } from '../core/net.js';
 import { get as pref, put } from '../core/store.js';
 import { lineChart, bars, tiles, countBy } from '../core/charts.js';
+import { dist } from '../core/units.js';
 import { borders, countries, countryAt, byCode, STATES } from '../core/geo.js';
 import {
   FLED,
@@ -33,6 +35,7 @@ import {
   aidPlans,
   ioda,
   looked,
+  makersOf,
   newestFirst,
   openAppeals,
   outageDrops,
@@ -40,7 +43,8 @@ import {
   paidShare,
   unreadWords,
 } from './layers.js';
-import { maker, countNames } from './names.js';
+import { launchSort, launchState, launchTime } from './launch.js';
+import { countNames, maker, runKey } from './names.js';
 import {
   LONGEST,
   SIZE,
@@ -57,6 +61,7 @@ import {
   weakName,
 } from './outages.js';
 import { routePlanner } from './route.js';
+import { forCase, stamp } from './send.js';
 import { wall } from './wall.js';
 import { kp } from './glow.js';
 
@@ -93,13 +98,47 @@ function slot() {
 /** One of several answers: what f makes of it, or a line that says it did not come. Never an empty spot. */
 const part = (p, name, f) => (p.reason ? h('p', { class: 'err' }, `${name} did not load: ${plain(p.reason)}`) : f(p.value));
 
-/* A board is a panel with tabs under the map. Each tab returns DOM, maybe later. */
+/* The same small button in every row, and on a phone every row is a card. keep(row) gives what js/core/keep.js puts into a case. */
+const list = (cols, rows, { keep, ...o } = {}) =>
+  table(
+    [
+      ...cols.filter(Boolean),
+      keep && {
+        t: 'Case',
+        f: (r, i) =>
+          keepBtn(() => keep(r, i), {
+            label: 'Save',
+            cls: 'sm ghost',
+            a: { title: 'Save to case', 'aria-label': 'Save to case' },
+          }),
+      },
+    ].filter(Boolean),
+    rows,
+    { cards: true, ...o },
+  );
+/* A thing of a layer, as the map itself would save it. */
+const thing = r => forCase(r, Number.isFinite(r.lat) && Number.isFinite(r.lon) ? [r.lon, r.lat] : undefined);
+/* The facts that are there, in words. */
+const known = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== '' && v !== false));
+/* The name of a company, a website or a network: a press looks it up. */
+const look = async (tab, kind, text) => {
+    location.hash = '#/investigate/' + tab;
+    (await import('../inv/desk.js')).ask(tab, kind, text);
+  },
+  lookup = (tab, kind, text, words = text) =>
+    text &&
+    h('button', { type: 'button', class: 'aslink', title: 'Look up ' + text, onclick: () => look(tab, kind, text) }, words);
+const company = name => lookup('corporate', 'org', name);
+
+/* A board is a panel with tabs under the map. Each tab returns DOM, maybe later. On a phone it covers the map, except for a tab with
+   true as its fourth part, which shows something on the map at the same time. */
 function board(title, list) {
   return ctx => {
     const body = slot(),
       first = list.find(t => t[0] === ctx.tab)?.[0] || pref('tab.' + title, list[0][0]);
     const open = (id, arg) => {
       put('tab.' + title, id);
+      ctx.tall(!list.find(t => t[0] === id)?.[3]);
       body.fill(() => (list.find(t => t[0] === id) || list[0])[2](ctx, arg));
     };
     const fb = btn(
@@ -107,7 +146,7 @@ function board(title, list) {
       () => {
         fb.textContent = ctx.full() ? 'Show map' : 'Full size';
       },
-      'sm ghost',
+      'sm ghost fullbtn',
     );
     const p = panel(title, body.el, { hide: false, actions: [fb, btn('Hide board', ctx.hide, 'sm ghost')] });
     const t = tabs(
@@ -207,7 +246,23 @@ async function agencies(ctx) {
     vendor = data.vendor.map(maker),
     // states are kept as two letters, people type the name
     text = data.rows.map(x => fold(`${x[1]} ${x[2]} ${x[3]} ${STATES[x[3]] || ''} ${data.vendor[x[6]]} ${vendor[x[6]]}`)),
-    out = h('div');
+    out = h('div'),
+    item = x => ({
+      title: x[1],
+      sub: data.tech[x[0]],
+      text: x[7],
+      facts: [
+        ['Technology', data.tech[x[0]]],
+        ['Vendor', vendor[x[6]]],
+        ['Place', `${x[2]}, ${STATES[x[3]] || x[3]}`],
+        ['Position', x[4] == null ? 'Not known' : 'Middle of the town or county, not the device'],
+      ],
+      lat: x[4],
+      lon: x[5],
+      links: [['Source', x[8]]],
+      send: ['org', x[1]],
+      source: 'EFF Atlas of Surveillance',
+    });
   const go = () => {
     const s = fold(q.value);
     put('agq', q.value.trim());
@@ -215,37 +270,20 @@ async function agencies(ctx) {
     set(
       out,
       h('p', { class: 'note' }, plural(r.length, 'record')),
-      table(
+      list(
         [
           { t: 'Agency', f: x => x[1], sort: x => x[1] },
           { t: 'Place', f: x => `${x[2]}, ${x[3]}`, sort: x => x[3] + x[2] },
           { t: 'Technology', f: x => data.tech[x[0]] },
-          { t: 'Vendor', f: x => vendor[x[6]], sort: x => vendor[x[6]] },
+          { t: 'Vendor', f: x => company(vendor[x[6]]), sort: x => vendor[x[6]] },
           { t: 'What is known', f: x => x[7] },
           { t: '', f: x => link('Source', x[8]) },
         ],
         r,
         {
           max: 150,
-          onpick: x =>
-            fly(
-              ctx,
-              {
-                title: x[1],
-                sub: data.tech[x[0]],
-                text: x[7],
-                facts: [
-                  ['Vendor', vendor[x[6]]],
-                  ['Place', `${x[2]}, ${STATES[x[3]] || x[3]}`],
-                  ['Position', x[4] == null ? 'Not known' : 'Middle of the town or county, not the device'],
-                ],
-                lat: x[4],
-                lon: x[5],
-                links: [['Source', x[8]]],
-                send: ['org', x[1]],
-              },
-              10,
-            ),
+          onpick: x => fly(ctx, item(x), 10),
+          keep: x => thing(item(x)),
         },
       ),
     );
@@ -268,9 +306,9 @@ async function agencies(ctx) {
 async function makers() {
   const s = await snap('alpr'),
     { data } = s,
-    brand = data.brand.map(maker),
+    brand = makersOf(data),
     us = data.rows.filter(r => r[0] > 24 && r[0] < 50 && r[1] > -125 && r[1] < -66).length,
-    runs = countNames(data.rows, r => data.op[r[4]]);
+    runs = countNames(data.rows, r => data.op[r[4]], '', runKey);
   return h(
     'div',
     { class: 'col' },
@@ -370,7 +408,7 @@ async function outages(ctx, arg) {
           h('h3', `Past drops here, last ${back === 365 ? 'year' : back + ' days'}, largest first`),
           part(ev, 'The list of past drops', ({ drops, usual, unread, left }) => [
             drops.length
-              ? table(
+              ? list(
                   [
                     { t: 'Started', f: x => when(x.start * 1e3), sort: x => x.start },
                     {
@@ -383,7 +421,24 @@ async function outages(ctx, arg) {
                     { t: 'Size', f: x => weakName(x) || sizeName(x), sort: x => (weakName(x) ? -1 : sizeStep(x)) },
                   ],
                   drops,
-                  { max: 25 },
+                  {
+                    max: 25,
+                    keep: x => ({
+                      kind: 'event',
+                      label: `Internet drop in ${landName(cc)}, ${day(x.start * 1e3)}`,
+                      at: x.start * 1e3,
+                      facts: known({
+                        Country: landName(cc),
+                        Started: stamp(x.start * 1e3),
+                        Lasted: x.duration >= LONGEST ? 'Two weeks or more' : lasted(x.duration),
+                        'Seen in': SIGNALS[x.datasource] || x.datasource,
+                        'Fell by up to': percent(x.deep),
+                        Size: weakName(x) || sizeName(x),
+                      }),
+                      url: `https://ioda.inetintel.cc.gatech.edu/country/${cc}`,
+                      from: 'IODA, Georgia Tech',
+                    }),
+                  },
                 )
               : h('p', { class: 'note' }, `No drops of its own recorded in the last ${back === 365 ? 'year' : back + ' days'}.`),
             left > 0 &&
@@ -486,11 +541,11 @@ async function censorship() {
         r = cases.filter(x => !t || fold([x.t, x.d, ...x.tags, ...x.cc.map(regionName)].join(' ')).includes(t));
       set(
         out,
-        table(
+        list(
           [
             { t: 'Started', f: x => day(x.s), sort: x => x.s },
             { t: 'Where', f: x => x.cc.map(regionName).join(', ') },
-            { t: 'What happened', f: x => h('div', h('b', x.t), h('div', { class: 'fine' }, x.d)) },
+            { t: 'What happened', head: true, f: x => h('div', h('b', x.t), h('div', { class: 'fine' }, x.d)) },
             {
               t: 'Ended',
               f: x => (x.e ? day(x.e) : h('span', { class: 'tag' }, 'No end given')),
@@ -499,6 +554,21 @@ async function censorship() {
             { t: '', f: x => link('Report', 'https://explorer.ooni.org/findings/' + (x.slug || x.id)) },
           ],
           r,
+          {
+            keep: x => ({
+              kind: 'event',
+              label: x.t,
+              at: x.s,
+              facts: known({
+                Countries: x.cc.map(regionName).join(', '),
+                Started: stamp(x.s),
+                Ended: stamp(x.e) || 'No end given',
+              }),
+              url: 'https://explorer.ooni.org/findings/' + (x.slug || x.id),
+              from: 'OONI',
+              note: x.d,
+            }),
+          },
         ),
       );
     };
@@ -539,6 +609,18 @@ export function v4size(blocks) {
   }
   return n;
 }
+/* RIPE lists a network twice when it stands on one side in some routes and the side is not clear in others: one line for each. */
+export function neighbours(list) {
+  const m = new Map();
+  for (const x of list) {
+    const e = m.get(x.asn) || m.set(x.asn, { asn: x.asn, power: 0, left: 0, right: 0 }).get(x.asn);
+    e.power += x.power;
+    if (x.type in e) e[x.type] += x.power;
+  }
+  return [...m.values()]
+    .map(e => ({ ...e, type: e.left > e.right ? 'left' : e.right ? 'right' : '' }))
+    .sort((a, b) => b.power - a.power);
+}
 async function networks() {
   const q = input('Network number, address or name: AS13335, 1.1.1.1 or Cloudflare', pref('netq', 'AS13335')),
     out = slot(),
@@ -550,7 +632,14 @@ async function networks() {
       if (v) q.value = v;
       put('netq', q.value.trim());
       return out.fill(() => find(q.value.trim()));
-    };
+    },
+    net = (as, name, more) => ({
+      kind: 'asn',
+      label: as,
+      facts: known({ Name: name, ...more }),
+      url: 'https://stat.ripe.net/' + as,
+      from: 'RIPEstat',
+    });
   async function find(v) {
     if (!v) throw new Error('Type a network number, an address or a name first.');
     if (/^(as)?\s*\d+$/i.test(v)) return show('AS' + v.replace(/\D/g, ''));
@@ -564,18 +653,22 @@ async function networks() {
     if (l.length === 1) return show(l[0].value);
     return [
       h('p', { class: 'note' }, `${plural(l.length, 'network')} with that name. Choose one.`),
-      table(
+      list(
         [
           { t: 'Number', f: x => x.value },
           { t: 'Name', f: x => x.description || x.label },
         ],
         l,
-        { onpick: x => go(x.value) },
+        { onpick: x => go(x.value), keep: x => net(x.value, x.description || x.label) },
       ),
     ];
   }
   async function show(as) {
     const [a, p, n] = await Promise.all([ask('as-overview', as), ask('announced-prefixes', as), ask('asn-neighbours', as)]),
+      near = neighbours(n.neighbours),
+      // the numbers say nothing to most people. Without the names the list still stands
+      named = near.length ? await ask('as-names', near.slice(0, 100).map(x => 'AS' + x.asn).join()).then(j => j.names || {}, () => ({})) : {}, // prettier-ignore
+      side = { left: 'Usually a provider or a peer', right: 'Usually a customer' },
       pre = p.prefixes.map(x => x.prefix),
       v4 = pre.filter(x => !x.includes(':'));
     return [
@@ -584,22 +677,34 @@ async function networks() {
         [num(v4.length), 'IPv4 blocks'],
         [num(pre.length - v4.length), 'IPv6 blocks'],
         [big(v4size(v4)), 'IPv4 addresses'],
-        [num(n.neighbour_counts?.unique ?? n.neighbours.length), 'direct neighbours'],
+        [num(near.length), 'direct neighbours'],
       ]),
+      h(
+        'div',
+        { class: 'row' },
+        keepBtn(() => net(as, a.holder, { 'IPv4 blocks': num(v4.length), 'IPv6 blocks': num(pre.length - v4.length), 'Direct neighbours': num(near.length) })), // prettier-ignore
+        btn('Look it up', () => look('network', 'asn', as), 'sm'),
+      ),
       h(
         'div',
         { class: 'cols2' },
         h(
           'div',
           h('h3', 'Strongest neighbours'),
-          table(
+          list(
             [
-              { t: 'Network', f: x => btn('AS' + x.asn, () => go('AS' + x.asn), 'sm ghost') },
-              { t: 'Side', f: x => ({ left: 'Upstream', right: 'Downstream' })[x.type] || 'Unclear' },
+              {
+                t: 'Network',
+                f: x => [
+                  btn('AS' + x.asn, () => go('AS' + x.asn), 'sm ghost'),
+                  named[x.asn] && h('div', { class: 'fine' }, named[x.asn]),
+                ],
+              },
+              { t: 'Side', f: x => side[x.type] || 'Not clear' },
               { t: 'Seen on routes', n: 1, f: x => num(x.power) },
             ],
-            n.neighbours.sort((x, y) => y.power - x.power),
-            { max: 12 },
+            near,
+            { max: 12, keep: x => net('AS' + x.asn, named[x.asn], { [`Side of ${as}`]: side[x.type] || 'Not clear' }) },
           ),
         ),
         h(
@@ -742,6 +847,21 @@ async function devices(ctx) {
   const box = slot(),
     sub = { search, weak, ports, watch },
     show = (id, a) => box.fill(async () => sub[id](a)),
+    address = d => ({
+      kind: 'ip',
+      label: d.ip,
+      facts: known({
+        'Open ports': d.ports?.join(', ') || 'None seen',
+        Names: d.names?.join(', '),
+        Network: d.asn && `AS${d.asn} ${d.org}`,
+        Area: d.place,
+        'Possible weaknesses': d.cves?.join(', '),
+        'Checked at': stamp(d.at),
+        Change: d.diff,
+      }),
+      url: 'https://internetdb.shodan.io/' + d.ip,
+      from: 'Shodan InternetDB',
+    }),
     t = tabs(
       [
         ['search', 'Search'],
@@ -777,14 +897,22 @@ async function devices(ctx) {
         return [
           h('h3', { style: { color: 'var(--text)', fontSize: '17px' } }, v),
           facts([
-            ['Network', d.asn && `AS${d.asn} ${d.org}`],
+            ['Network', d.asn && lookup('network', 'asn', 'AS' + d.asn, `AS${d.asn} ${d.org}`)],
             ['Area', d.place],
-            ['Names', d.names.join(', ')],
+            [
+              'Names',
+              d.names.length > 0 &&
+                h(
+                  'div',
+                  { class: 'row' },
+                  d.names.map(n => lookup('network', 'domain', n)),
+                ),
+            ],
             ['Labels', d.tags.join(', ')],
             ['Software', d.cpes.join(', ')],
           ]),
           d.ports.length
-            ? table(
+            ? list(
                 [
                   { t: 'Open port', n: 1, f: p => p },
                   { t: 'Usually', f: p => PORTS[p] || 'Not a common port' },
@@ -820,6 +948,7 @@ async function devices(ctx) {
           h(
             'div',
             { class: 'row', style: { marginTop: '9px' } },
+            keepBtn(() => address(d)),
             btn(
               'Watch this address',
               () => {
@@ -879,6 +1008,13 @@ async function devices(ctx) {
           src: 'CISA known exploited list',
           ttl: 36e5,
         }).then(j => j.vulnerabilities);
+    const weakness = (id, more) => ({
+      kind: 'cve',
+      label: id,
+      facts: known(more),
+      url: 'https://www.cve.org/CVERecord?id=' + id,
+      from: 'CISA known exploited list',
+    });
     async function one(id) {
       const [a, e, l] = await Promise.allSettled([
         get('https://cveawg.mitre.org/api/cve/' + id, { src: 'CVE list (MITRE)', ttl: 36e5 }),
@@ -912,7 +1048,19 @@ async function devices(ctx) {
               .join(', '),
           ],
         ]),
-        link('Full record', 'https://www.cve.org/CVERecord?id=' + id),
+        h(
+          'div',
+          { class: 'row' },
+          keepBtn(() =>
+            weakness(id, {
+              Title: n.title,
+              Severity: m && `${m.baseScore} (${(m.baseSeverity || '').toLowerCase()})`,
+              'Used in real attacks': k && `Listed ${day(k.dateAdded)}`,
+              'What to do': k?.requiredAction,
+            }),
+          ),
+          link('Full record', 'https://www.cve.org/CVERecord?id=' + id),
+        ),
       ];
     }
     async function many(v) {
@@ -922,17 +1070,24 @@ async function devices(ctx) {
           .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
       return [
         h('p', { class: 'note' }, `${num(r.length)} security flaws known to be used in attacks, newest first.`),
-        table(
+        list(
           [
             { t: 'Listed', f: x => day(x.dateAdded) },
             { t: 'Number', f: x => x.cveID },
             { t: 'Product', f: x => `${x.vendorProject} ${x.product}` },
-            { t: 'Security flaw', f: x => x.vulnerabilityName },
+            { t: 'Security flaw', head: true, f: x => x.vulnerabilityName },
             { t: 'Ransomware', f: x => (x.knownRansomwareCampaignUse === 'Known' ? h('span', { class: 'tag bad' }, 'Yes') : '') },
           ],
           r,
           {
             max: 80,
+            keep: x =>
+              weakness(x.cveID, {
+                Title: x.vulnerabilityName,
+                Product: `${x.vendorProject} ${x.product}`,
+                'Used in real attacks': `Listed ${day(x.dateAdded)}`,
+                'What to do': x.requiredAction,
+              }),
             onpick: x => {
               q.value = x.cveID;
               go();
@@ -958,7 +1113,7 @@ async function devices(ctx) {
     return h(
       'div',
       h('p', { class: 'note' }, 'What the common ports are for, and how often they turned up in your searches.'),
-      table(
+      list(
         [
           { t: 'Port', n: 1, f: x => x[0] },
           { t: 'Used for', f: x => x[1] },
@@ -976,7 +1131,7 @@ async function devices(ctx) {
       set(
         out,
         w.length
-          ? table(
+          ? list(
               [
                 { t: 'Address', f: x => x.ip },
                 { t: 'Ports', f: x => x.ports.join(', ') || 'None' },
@@ -997,6 +1152,7 @@ async function devices(ctx) {
                 },
               ],
               w,
+              { keep: address },
             )
           : h(
               'p',
@@ -1063,15 +1219,15 @@ async function quakes(ctx) {
       h(
         'div',
         h('h3', 'Strongest this week'),
-        table(
+        list(
           [
             { t: 'M', n: 1, f: r => r.m?.toFixed(1) ?? '?', sort: r => r.m },
-            { t: 'Where', f: r => r.raw.properties.place },
-            { t: 'Depth', n: 1, f: r => (r.z == null ? '' : r.z.toFixed(0) + ' km'), sort: r => r.z },
+            { t: 'Where', head: true, f: r => r.raw.properties.place },
+            { t: 'Depth', n: 1, f: r => (r.z == null ? '' : dist(r.z)), sort: r => r.z },
             { t: 'When', f: r => ago(r.at), sort: r => r.at },
           ],
           m.sort((a, b) => b.m - a.m),
-          { max: 30, onpick: r => fly(ctx, r) },
+          { max: 30, onpick: r => fly(ctx, r), keep: thing },
         ),
       ),
       h('div', h('h3', 'How many each day'), bars(byDay)),
@@ -1101,16 +1257,23 @@ async function spaceWx() {
 }
 async function launches(ctx) {
   const { rows } = await layerRows('launches');
-  return table(
+  return list(
     [
-      { t: 'When', f: r => h('div', when(r.raw.net), h('div', { class: 'fine' }, ago(r.raw.net))), sort: r => r.raw.net },
-      { t: 'Launch', f: r => r.title },
-      { t: 'By', f: r => r.run },
+      {
+        t: 'When',
+        f: r => {
+          const { words, off } = launchTime(r.raw);
+          return h('div', words, off && h('div', { class: 'fine' }, off));
+        },
+        sort: r => launchSort(r.raw),
+      },
+      { t: 'Launch', head: true, f: r => r.title },
+      { t: 'By', f: r => company(r.run) },
       { t: 'From', f: r => r.raw.pad?.location?.name },
-      { t: 'State', f: r => r.raw.status?.abbrev },
+      { t: 'State', f: r => launchState(r.raw) },
     ],
     rows,
-    { onpick: r => fly(ctx, r) },
+    { onpick: r => fly(ctx, r), keep: thing },
   );
 }
 /* ---------- economy ---------- */
@@ -1131,7 +1294,7 @@ async function shipping(ctx) {
   return h(
     'div',
     { class: 'cols2' },
-    table(
+    list(
       [
         { t: 'Strait or canal', f: r => r.title, sort: r => r.title },
         { t: 'Ships a day', n: 1, f: r => r.w.toFixed(1), sort: r => r.w },
@@ -1143,7 +1306,7 @@ async function shipping(ctx) {
         },
       ],
       l,
-      { onpick: pick },
+      { onpick: pick, keep: thing },
     ),
     out,
   );
@@ -1167,6 +1330,7 @@ async function money() {
     const d = Object.entries(fx.value.rates),
       last = d.at(-1)[1],
       first = d[0][1];
+    const change = c => `${last[c] >= first[c] ? '+' : ''}${((last[c] / first[c]) * 100 - 100).toFixed(1)}%`;
     const pick = c =>
       set(
         out,
@@ -1177,18 +1341,28 @@ async function money() {
         }),
       );
     pick('EUR');
-    t = table(
+    t = list(
       [
         { t: 'Currency', f: c => c },
         { t: 'For 1 US dollar', n: 1, f: c => last[c].toFixed(3) },
         {
           t: 'Dollar over 6 months',
           n: 1,
-          f: c => `${last[c] >= first[c] ? '+' : ''}${((last[c] / first[c]) * 100 - 100).toFixed(1)}%`,
+          f: change,
         },
       ],
       Object.keys(last),
-      { onpick: pick },
+      {
+        onpick: pick,
+        keep: c => ({
+          kind: 'topic',
+          label: `US dollar in ${c}, ${day(d.at(-1)[0])}`,
+          facts: { 'For 1 US dollar': `${last[c]} ${c}`, 'Dollar over 6 months': change(c) },
+          at: d.at(-1)[0],
+          url: 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html',
+          from: 'European Central Bank, through Frankfurter',
+        }),
+      },
     );
   }
   const N = { bitcoin: 'Bitcoin', ethereum: 'Ethereum', solana: 'Solana', 'tether-gold': 'Gold, one ounce (token)' };
@@ -1281,14 +1455,27 @@ async function fires(ctx) {
     h(
       'div',
       h('h3', `Fires by country, the 24 hours before the copy from ${ago(s.updated)}`),
-      table(
+      list(
         [
           { t: 'Country', f: x => x.c, sort: x => x.c },
           { t: 'Spots', n: 1, f: x => num(x.n), sort: x => x.n },
           { t: 'Heat', n: 1, f: x => num(Math.round(x.p)) + ' MW', sort: x => x.p },
         ],
         l,
-        { max: 40, onpick: x => ctx.go([x.top[1], x.top[0]], 6) },
+        {
+          max: 40,
+          onpick: x => ctx.go([x.top[1], x.top[0]], 6),
+          keep: x => ({
+            kind: 'event',
+            label: `Fires, ${x.c}, ${day(s.updated)}`,
+            at: s.updated,
+            lat: x.top[0],
+            lon: x.top[1],
+            facts: { 'Hot spots in 24 hours': num(x.n), 'Heat, all together': `${num(Math.round(x.p))} MW`, Position: 'The spot with the most heat' }, // prettier-ignore
+            url: 'https://firms.modaps.eosdis.nasa.gov/',
+            from: s.source,
+          }),
+        },
       ),
     ),
     h(
@@ -1328,14 +1515,24 @@ async function air(ctx) {
       h(
         'div',
         h('h3', 'By country, middle reading of its sensors'),
-        table(
+        list(
           [
             { t: 'Country', f: x => x[0], sort: x => x[0] },
             { t: 'µg/m³', n: 1, f: x => x[1].toFixed(1), sort: x => x[1] },
             { t: 'Sensors', n: 1, f: x => num(x[2]), sort: x => x[2] },
           ],
           l,
-          { max: 12, label: 'Air by country' },
+          {
+            max: 12,
+            label: 'Air by country',
+            keep: x => ({
+              kind: 'country',
+              label: x[0],
+              facts: { 'Fine dust (PM2.5), middle reading': `${x[1].toFixed(1)} µg/m³`, Sensors: num(x[2]), 'Measured at': stamp(Date.now()) }, // prettier-ignore
+              url: 'https://sensor.community/',
+              from: 'Sensor.Community',
+            }),
+          },
         ),
         h(
           'p',
@@ -1349,14 +1546,14 @@ async function air(ctx) {
         h('h3', 'Large cities with the most dust now, from a model'),
         towns
           ? [
-              table(
+              list(
                 [
                   { t: 'City', f: r => r.raw[0], sort: r => r.raw[0] },
                   { t: 'Country', f: r => regionName(r.raw[1]), sort: r => regionName(r.raw[1]) },
                   { t: 'µg/m³', n: 1, f: r => num(Math.round(r.raw[4])), sort: r => r.raw[4] },
                 ],
                 towns.rows.sort((a, b) => b.raw[4] - a.raw[4]),
-                { max: 12, label: 'Air in cities', onpick: r => fly(ctx, r, 8) },
+                { max: 12, label: 'Air in cities', onpick: r => fly(ctx, r, 8), keep: thing },
               ),
               h(
                 'p',
@@ -1392,6 +1589,7 @@ async function drought() {
   );
 }
 /* ---------- government ---------- */
+const award = x => 'https://www.usaspending.gov/award/' + encodeURIComponent(x.generated_internal_id);
 async function spending() {
   const q = input('Company or organisation, such as Palantir', pref('gov.q', 'Palantir')),
     out = slot(),
@@ -1453,18 +1651,34 @@ async function spending() {
                     { fmt: usd },
                   ),
                 ),
-                table(
+                list(
                   [
-                    { t: 'Paid to', f: x => x['Recipient Name'], sort: x => x['Recipient Name'] },
+                    { t: 'Paid to', f: x => company(x['Recipient Name']), sort: x => x['Recipient Name'] },
                     { t: 'Amount', n: 1, f: x => usd(x['Award Amount']), sort: x => x['Award Amount'] },
                     { t: 'For', f: x => cut(x.Description, 130) },
                     { t: 'Since', f: x => day(x['Start Date']), sort: x => x['Start Date'] },
                     {
                       t: '',
-                      f: x => link('Open', 'https://www.usaspending.gov/award/' + encodeURIComponent(x.generated_internal_id)),
+                      f: x => link('Open', award(x)),
                     },
                   ],
                   r,
+                  {
+                    keep: x => ({
+                      kind: 'document',
+                      label: `US contract ${x['Award ID']}, ${x['Recipient Name']}`,
+                      at: x['Start Date'],
+                      facts: known({
+                        'Paid to': x['Recipient Name'],
+                        Amount: `$${num(x['Award Amount'])}`,
+                        'Paid by': x['Awarding Agency'],
+                        Since: x['Start Date'],
+                      }),
+                      url: award(x),
+                      from: 'USAspending',
+                      note: cut(x.Description, 600),
+                    }),
+                  },
                 ),
               ),
             ]
@@ -1492,24 +1706,40 @@ async function notices() {
       put('fr.q', v);
       return out.fill(async () => {
         const j = await get(
-          'https://www.federalregister.gov/api/v1/documents.json?per_page=40&order=newest&conditions[term]=' +
-            encodeURIComponent(v),
-          { src: 'Federal Register', ttl: 18e5 },
-        );
+            'https://www.federalregister.gov/api/v1/documents.json?per_page=40&order=newest&conditions[term]=' +
+              encodeURIComponent(v),
+            { src: 'Federal Register', ttl: 18e5 },
+          ),
+          offices = x => x.agencies.map(a => a.name || a.raw_name).join(', ');
         return [
           h(
             'p',
             { class: 'note' },
             `${plural(j.count, 'document')}, newest first${j.count > 40 ? '. The first 40 are listed' : ''}.`,
           ),
-          table(
+          list(
             [
               { t: 'Date', f: x => day(x.publication_date) },
               { t: 'Type', f: x => x.type },
-              { t: 'Title', f: x => h('div', link(x.title, x.html_url), h('div', { class: 'fine' }, cut(x.abstract, 200))) },
-              { t: 'Agency', f: x => x.agencies.map(a => a.name || a.raw_name).join(', ') },
+              {
+                t: 'Title',
+                head: true,
+                f: x => h('div', link(x.title, x.html_url), h('div', { class: 'fine' }, cut(x.abstract, 200))),
+              },
+              { t: 'Agency', f: offices },
             ],
             j.results || [],
+            {
+              keep: x => ({
+                kind: 'document',
+                label: x.title,
+                at: x.publication_date,
+                facts: known({ Type: x.type, Agency: offices(x), Published: x.publication_date, Number: x.document_number }),
+                url: x.html_url,
+                from: 'Federal Register',
+                note: cut(x.abstract, 600),
+              }),
+            },
           ),
         ];
       });
@@ -1529,13 +1759,25 @@ async function notices() {
 }
 /* ---------- humanitarian ---------- */
 async function outbreaks() {
-  return table(
+  return list(
     [
       { t: 'Date', f: x => day(x.at), sort: x => x.at },
-      { t: 'Notice', f: x => h('div', link(x.title, x.url), h('div', { class: 'fine' }, cut(x.text, 260))) },
+      { t: 'Notice', head: true, f: x => h('div', link(x.title, x.url), h('div', { class: 'fine' }, cut(x.text, 260))) },
       { t: 'Countries', f: x => x.places.map(c => c.n).join(', ') || 'None named' },
     ],
     await outbreakNotices(),
+    {
+      keep: x => ({
+        kind: 'event',
+        label: x.title,
+        at: x.at,
+        facts: known({ Countries: x.places.map(c => c.n).join(', '), Published: stamp(x.at) }),
+        url: x.url,
+        from: 'World Health Organization',
+        note: cut(x.text, 600),
+        ...(x.places.length === 1 && { lat: x.places[0].y, lon: x.places[0].x }),
+      }),
+    },
   );
 }
 async function appeals() {
@@ -1550,7 +1792,7 @@ async function appeals() {
       [big(sum('amount_funded')) + ' CHF', 'received'],
       [big(sum('num_beneficiaries')), 'people to reach'],
     ]),
-    table(
+    list(
       [
         { t: 'Appeal', f: x => x.name, sort: x => x.name },
         {
@@ -1581,6 +1823,24 @@ async function appeals() {
         { t: 'Until', f: x => day(x.end_date), sort: x => x.end_date },
       ],
       r,
+      {
+        keep: x => ({
+          kind: 'event',
+          label: `Red Cross appeal: ${x.name}`,
+          at: x.start_date,
+          facts: known({
+            Countries: x.at.map(c => c.n).join(', '),
+            'Asked for': +x.amount_requested && `${num(+x.amount_requested)} CHF`,
+            Received: +x.amount_requested && `${num(+x.amount_funded)} CHF`,
+            'People to reach': +x.num_beneficiaries && num(+x.num_beneficiaries),
+            Until: stamp(x.end_date),
+            Code: x.code,
+          }),
+          url: x.event ? `https://go.ifrc.org/emergencies/${x.event}` : 'https://go.ifrc.org/',
+          from: 'IFRC GO',
+          ...(x.at.length === 1 && { lat: x.at[0].y, lon: x.at[0].x }),
+        }),
+      },
     ),
   );
 }
@@ -1632,7 +1892,7 @@ async function plans() {
         [usd(sum('revisedRequirements')), 'asked for'],
         [usd(sum('got')), 'received'],
       ]),
-    table(
+    list(
       [
         { t: 'Plan', f: p => link(name(p), 'https://fts.unocha.org/plans/' + p.id), sort: name },
         { t: 'Where', f: p => (places(p).length > 3 ? `${places(p).length} countries` : places(p).join(', ')) },
@@ -1644,6 +1904,21 @@ async function plans() {
         { t: 'At first', n: 1, f: p => some(p.origRequirements), sort: p => p.origRequirements },
       ].filter(Boolean),
       l.sort((a, b) => b.revisedRequirements - a.revisedRequirements),
+      {
+        keep: p => ({
+          kind: 'document',
+          label: `UN aid plan: ${name(p)}`,
+          facts: known({
+            Where: places(p).join(', '),
+            Year: p.years?.map(q => q.year).join(', ') || p.y,
+            'Asked for': some(p.revisedRequirements),
+            Received: !part && usd(p.got),
+            'Figures of': stamp(Date.now()),
+          }),
+          url: 'https://fts.unocha.org/plans/' + p.id,
+          from: 'OCHA Financial Tracking Service',
+        }),
+      },
     ),
     h('p', { class: 'fine' }, link('OCHA Financial Tracking Service', 'https://fts.unocha.org/')),
   );
@@ -1654,14 +1929,14 @@ const named = () =>
     /^#\/map\/crime\/now$/.test(location.hash) ? 'now' : /^#\/map\/crime\/./.test(location.hash) ? 'near' : undefined,
   crime = f => async (ctx, arg) => (await import('../crime/board.js'))[f](ctx, arg),
   crimes = board('Crime', [
-    ['near', 'Near a place', crime('near')],
-    ['now', 'Happening now', crime('happening')],
-    ['areas', 'Covered places', crime('areas')],
+    ['near', 'Near a place', crime('near'), true],
+    ['now', 'Happening now', crime('happening'), true],
+    ['areas', 'Covered places', crime('areas'), true],
   ]);
 export const BOARDS = {
   crime: ctx => crimes({ ...ctx, tab: ctx.tab || named() }),
   surveillance: board('Surveillance', [
-    ['route', 'Plan a route', routePlanner],
+    ['route', 'Plan a route', routePlanner, true],
     ['watch', 'Watch cameras', wall],
     ['flocked', 'Have I been flocked', flocked],
     ['agencies', 'Police forces', agencies],

@@ -78,7 +78,7 @@
   "v": 2
  },
  "cables": {
-  "updated": "2026-12-30T01:44:21.266Z",
+  "updated": "2027-01-01T05:25:00.296Z",
   "source": "TeleGeography Submarine Cable Map",
   "url": "https://www.submarinecablemap.com/",
   "group": "daily",
@@ -86,7 +86,8 @@
   "count": 715,
   "ok": true,
   "note": "Routes are drawn for looks: they show which places a cable joins, not where it lies on the sea floor.",
-  "bytes": 341560
+  "bytes": 457313,
+  "v": 2
  },
  "ooni": {
   "updated": "2026-12-30T01:44:21.823Z",
@@ -512,6 +513,18 @@
   "ok": true,
   "note": "Launches are often put off, by hours or by months.",
   "bytes": 1359
+ },
+ "devices": {
+  "updated": "2027-01-01T05:28:34.819Z",
+  "source": "OpenStreetMap",
+  "url": "https://wiki.openstreetmap.org/wiki/Tag:man_made=surveillance",
+  "group": "daily",
+  "every": 24,
+  "count": 6099,
+  "ok": true,
+  "asOf": "2027-01-01",
+  "note": "Only what volunteers have mapped, so many are missing.",
+  "bytes": 276109
  },
  "lastyear": {
   "updated": "2027-01-01T05:00:19.061Z",

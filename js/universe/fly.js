@@ -8,6 +8,8 @@ const NORTH = [0, 0, 1],
   RATE = 1, // how much of the free space ahead one flies through in a second, at the ordinary speed
   FAR = 3e23, // km a second; the oldest light is some seconds away at this speed
   EDGE = 1.5e11, // parsecs from the Sun; the oldest light is a ball of 1.4e10, and one can stand well outside of it
+  HEAD = 2.3, // radians a second: never a whip, the head turns and rolls no faster than one would like to look
+  COAST = 0.22, // seconds in which an earlier movement fades when a flight begins
   SOFT = 1e10, // km; what is larger is no ball with a surface (a galaxy, a nebula, a cluster), so one may fly into it
   MOVE = { KeyW: [0, 0, -1], KeyS: [0, 0, 1], KeyA: [-1, 0, 0], KeyD: [1, 0, 0], KeyE: [0, 1, 0], KeyQ: [0, -1, 0] },
   LOOK = {
@@ -64,6 +66,7 @@ export function makeFly(U) {
     ride = null, // { item, a, p, d, out }: what carries the camera along
     trip = null, // the flight that is under way
     turning = null, // the item that fly.look turns to
+    righting = 0, // seconds for getting calmly upright again, after a flight that did not end as it was meant to
     circling = 0, // 0 to 1: how much of the slow circle around the chosen thing is on
     circle = false,
     warp = 0,
@@ -555,6 +558,7 @@ export function makeFly(U) {
     if (!t) return;
     settle();
     if (!ok && t.back) been.push(t.back); // he did not get there, so that is still where he was before
+    righting = ok && !turning ? 0 : 4;
     if (!ok && fast > 0) {
       // go on in the same direction and slow down softly
       const v = V(...way).applyQuaternion(cam.q.clone().invert());
@@ -635,7 +639,7 @@ export function makeFly(U) {
           -1,
         );
     }
-    return { off, up: u || (typeof item.up === 'function' ? item.up(d) : item.up) || (low ? out : NORTH) };
+    return { off, up: unit(u || (typeof item.up === 'function' ? item.up(d) : item.up) || (low ? out : NORTH)) };
   }
   /**
    * Starts a flight. goal: { item, at(d): place of the camera on a day, up, b: free space there }, and on the way back also { q: the way
@@ -683,7 +687,10 @@ export function makeFly(U) {
         walls.push({ item: w, r: w.r, keep, at: w.at.bind(w) });
       }
     const way_ = route({ d, start, end: goal.at, mids: chain, walls, a, b: goal.b });
-    trip = { ...goal, route: way_, t: 0, drift, coast, chain };
+    drift.splice(0, 3, ...coast.map(v => v * COAST)); // where the rest of the earlier movement will lead
+    const head = heads(way_, goal, d);
+    drift.fill(0);
+    trip = { ...goal, route: way_, t: 0, drift, coast, chain, head };
     trip.promise = new Promise(r => (trip.done = r));
     U.target = T || null;
     turning = null;
@@ -694,12 +701,68 @@ export function makeFly(U) {
     U.wake(way_.T * 1000 + 500);
     return trip.promise;
   }
+  /**
+   * How the head turns on a flight, worked out as it begins, and from its end: there the goal is in the middle and stands upright.
+   * From that picture backwards the look follows the goal, and it only rolls along gently. Nobody can say what is upright while the
+   * goal passes straight above, and who tries to stay so is whirled around there. What is missing at the start, the turn towards the
+   * goal and the roll in one, is made up with what the other movement leaves of HEAD.
+   * Gives { d: the day it is for, h: seconds from one to the next, q: the ways to look }.
+   */
+  function heads(way, goal, d) {
+    const { T } = way,
+      n = Math.ceil(T / 0.05),
+      h = T / n,
+      soft = t => smooth(-0.1, 0.7, t), // nothing begins with a jerk
+      now = cam.q.clone(),
+      was = up,
+      q = [],
+      by = [0],
+      to = goal.item ? t => unit(between(way.at(t, d).at, goal.item.at(d))) : homeward(goal, d, T);
+    if (goal.up) up = goal.up;
+    cam.q.copy(goal.q || U.facing(to(T), up));
+    q[n] = cam.q.clone();
+    for (let i = n - 1, pace = 0; i >= 0; i--) {
+      // at first most of it belongs to the turn of the head, later it may all be for the goal
+      pace = Math.min(pace + 9 * h, (i < n / 2 ? 0.7 : 0.92) * HEAD * soft(i * h));
+      pace = Math.min(pace, (aim(to(i * h), ease(h, 0.1), pace * h) * ease(h, 0.1)) / h);
+      straighten(h, 0.2 * HEAD * h * Math.min(soft(i * h), soft((n - i) * h)));
+      q[i] = cam.q.clone();
+      by[i + 1] = q[i].angleTo(q[i + 1]);
+    }
+    cam.q.copy(now);
+    up = was;
+    const miss = q[0].clone().invert().multiply(now),
+      ax = V(miss.x, miss.y, miss.z).multiplyScalar(miss.w < 0 ? -1 : 1);
+    let left = 2 * Math.atan2(ax.length(), Math.abs(miss.w));
+    ax.normalize();
+    for (let i = 0; i <= n; i++) {
+      const t = i * h;
+      if (i) left -= limit(HEAD * h * soft(t) - by[i], 0, left * ease(h, Math.min(0.18, (T - t) / 3 + 1e-3)));
+      q[i].multiply(turnBy.setFromAxisAngle(ax, left));
+    }
+    // no corners, where the goal sways to one side and then to the other
+    for (let k = 0; k < 4; k++) for (let i = 1; i < n; i++) q[i].slerp(q[i - 1].clone().slerp(q[i + 1], 0.5), 0.5);
+    return { d, h, q };
+  }
+  /** Where one looks on the way back: first where one flies, and then as one looked there. In a short time not all that far around. */
+  function homeward(goal, d, T) {
+    const end = V(0, 0, -1).applyQuaternion(goal.q),
+      go = V(...unit(rel(goal.at(d)), [end.x, end.y, end.z])),
+      a = end.angleTo(go),
+      most = Math.min(a, 1.2 * Math.max(0, T - 1.5)),
+      ax = a > 3.1 ? V(...up) : end.clone().cross(go).normalize(),
+      from = Math.max(0, Math.min(0.45 * T, T - 0.9 * most));
+    return t => {
+      const v = end.clone().applyAxisAngle(ax, most * (1 - smooth(from, T, t)));
+      return [v.x, v.y, v.z];
+    };
+  }
   function travel(f) {
     const t = trip;
     // what was left of an earlier movement fades while the new one begins
     if (length(t.coast) > 0) {
       for (let i = 0; i < 3; i++) t.drift[i] += t.coast[i] * f.dt;
-      const k = Math.exp(-f.dt / 0.22);
+      const k = Math.exp(-f.dt / COAST);
       t.coast = t.coast.map(v => (Math.abs(v * k) > 1e-6 ? v * k : 0));
     }
     t.t += f.dt;
@@ -719,10 +782,8 @@ export function makeFly(U) {
     // where the way leads: from the last picture to this one, without what the things themselves moved
     const line = between(t.route.at(Math.max(0, t.t - Math.max(f.dt, 0.02)), f.d).at, t.route.at(t.t, f.d).at);
     if (length(line) > 0) way = unit(line);
-    const u = t.t / T,
-      // how much of a rush it is, seen from both ends, and whether one looks where one flies
-      here = Math.min(g.X * D + t.route.a, g.Y * D + t.route.b),
-      dir = t.item ? unit(rel(t.item.at(f.d))) : unit(rel(t.at(f.d)), ahead());
+    // how much of a rush it is, seen from both ends, and whether one looks where one flies
+    const here = Math.min(g.X * D + t.route.a, g.Y * D + t.route.b);
     if (t.up)
       up = unit(
         plus(
@@ -732,24 +793,20 @@ export function makeFly(U) {
         ),
         t.up,
       );
-    if (t.q && u > 0.45) {
-      const k = smooth(0.45, 0.95, u);
-      cam.q.slerp(t.q, u > 0.97 ? 1 : ease(f.dt, 0.9 - 0.8 * k));
-    } else {
-      // never a whip: the head turns no faster than one would like to look
-      const most = 2.3 * f.dt,
-        k = ease(f.dt, 1 / (0.2 + 5.5 * smooth(0, 0.16, u) + 10 * smooth(0.6, 0.95, u))),
-        by = Math.min(aim(dir, k, most * smooth(-0.2, 0.7, t.t)) * k, most);
-      // both together neither: it rolls with what the turn has left, but in time to stand upright at the end
-      t.tilt = straighten(
-        f.dt * 2.4 * smooth(0.05, 0.3, u),
-        Math.max(Math.sqrt(most * most - by * by), (1.5 * Math.abs(t.tilt || 0) * f.dt) / Math.max(T - t.t - 0.5, 0.2)),
-      );
+    const { d, h, q } = t.head,
+      i = Math.min(Math.floor(t.t / h), q.length - 2),
+      look = q[i].clone().slerp(q[i + 1], Math.min(1, t.t / h - i));
+    // what the things themselves have moved since that day
+    if (t.item && f.d !== d) {
+      const then = unit(between(t.route.at(t.t, d).at, t.item.at(d)));
+      look.premultiply(turnBy.setFromUnitVectors(V(...then), V(...unit(rel(t.item.at(f.d))))));
     }
+    cam.q.rotateTowards(look, HEAD * f.dt);
     t.rush = smooth(0.2, 0.9, fast / here) * smooth(0.5, 0.95, dot(way, ahead()));
     if (t.t >= T) {
-      if (t.q) cam.q.copy(t.q);
-      else aim(unit(rel(t.item.at(f.d))), 1);
+      // while time runs fast the goal may have whirled around so quickly that the head comes after it
+      if (t.item && cam.q.angleTo(look) > 0.01) turning = t.item;
+      else cam.q.copy(look);
       fast = 0;
       if (t.item) board(t.item, f, true);
       else if (t.beside) board(t.beside, f, true);
@@ -889,17 +946,23 @@ export function makeFly(U) {
     busy = 0;
     carry(f);
     sound(f);
-    if (trip) {
-      if (length(wish().go) < 0.02) travel(f);
+    const flew = !!trip;
+    if (flew) {
+      // a look with the controller may have ended it just now
+      if (length(wish().go) < 0.02 && trip) travel(f);
       busy = 1;
     }
     if (!trip) {
       manual(f);
-      if (turning) {
+      if (turning && !flew) {
         const pl = turning.at(f.d);
         busy = 1;
-        straighten(f.dt * 2);
-        if (!pl || aim(unit(rel(pl)), ease(f.dt, 0.22)) < 1e-3) turning = null;
+        straighten(f.dt * 2, 0.35 * HEAD * f.dt);
+        if (!pl || aim(unit(rel(pl)), ease(f.dt, 0.22), 0.9 * HEAD * f.dt) < 1e-3) turning = null;
+      }
+      if (righting > 0 && !flew) {
+        righting = rolled || Math.abs(straighten(f.dt * 2, 0.35 * HEAD * f.dt)) < 1e-3 ? 0 : righting - f.dt;
+        busy = 1;
       }
       const round = circle && U.chosen && seen(U.chosen, f);
       circling += ((round ? 1 : 0) - circling) * ease(f.dt, 1.2);
@@ -907,7 +970,7 @@ export function makeFly(U) {
         rotate(up, 0.055 * circling * f.dt, round.at);
         U.wake();
       }
-      horizon(f);
+      if (!flew) horizon(f); // a flight ends with exactly the picture it was meant to end with
       // never inside anything, also when a planet comes along while time runs fast
       keepOut(seen(f.room.item, f));
       if (U.chosen && U.chosen !== f.room.item) keepOut(seen(U.chosen, f));
@@ -924,6 +987,7 @@ export function makeFly(U) {
     fast = 0;
     held = 0;
     warp = 0;
+    righting = 0;
     rolled = false;
     up = NORTH;
     ride = null;
@@ -946,7 +1010,7 @@ export function makeFly(U) {
     if (ok) {
       fresh(U.days());
       stand(U.chosen, U.days());
-      up = to.up || NORTH;
+      up = unit(to.up || NORTH);
     }
     return ok;
   };

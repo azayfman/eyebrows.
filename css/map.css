@@ -257,6 +257,7 @@
   right: calc(355px + var(--ctls, 45px)); /* beside the map's own buttons, clear of the legend on the left */
   z-index: 6;
   max-width: 300px;
+  max-height: calc(100% - 78px - var(--credits, 24px)); /* in a low window a long message scrolls rather than reach the credits */
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -274,8 +275,10 @@
 }
 .mapnote {
   border-color: var(--warn);
+  overflow: auto;
 }
 .measurebox {
+  flex: none;
   width: 250px;
   max-width: 100%;
   box-sizing: border-box;
@@ -360,6 +363,7 @@
     left: 8px;
     right: 8px;
     max-width: none;
+    max-height: none;
     align-items: stretch;
     bottom: calc(64px + var(--credits, 24px) + env(safe-area-inset-bottom)); /* above the credits and the scale */
   }
@@ -377,9 +381,6 @@
   .mapview .maplibregl-ctrl-attrib.maplibregl-compact-show {
     box-sizing: border-box;
     max-width: calc(100vw - 130px);
-  }
-  .maplibregl-ctrl-group .ctl-globe {
-    display: block;
   }
 }
 /* A phone held sideways has room beside the map, not under it: cards, lists, the board and the ruler stand at the side. The same rule
@@ -457,11 +458,8 @@
     width: 260px;
     max-height: calc(100% - 108px - env(safe-area-inset-bottom)); /* down to the tabs */
   }
-  .mapnote {
-    overflow: auto;
-  }
-  .measurebox {
-    flex: none;
+  .mapview:has(.maplibregl-compact-show) > .says {
+    max-height: calc(100% - 116px - var(--credits, 24px) - env(safe-area-inset-bottom)); /* or to the open credits */
   }
 }
 @media print {
@@ -766,9 +764,8 @@
   background: #b78ef626;
   border-radius: 10px;
 }
-/* ---- only where the top of the page has no room for "Reset map" ---- */
+/* ---- the button for the whole globe: a globe ---- */
 .ctl-globe {
-  display: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' fill='none' stroke='%23eee' stroke-width='1.6'%3E%3Ccircle cx='14.500' cy='14.500' r='8.500'/%3E%3Cpath d='M6 14.500h17M14.500 6c-5.500 5-5.500 12 0 17 5.500-5 5.500-12 0-17'/%3E%3C/svg%3E")
     center no-repeat;
 }

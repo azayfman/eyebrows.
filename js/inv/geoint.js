@@ -392,7 +392,7 @@ export function geoTab() {
   /** The address that shows the same again. Where the reader is stands in no address; it comes back from the memory of the app. */
   const addressOf = p => {
     const { name: from, ...sun } = sunny.state(),
-      name = parseCoords(p.name || '') ? '' : p.name; // a position says nothing that is not there already
+      name = parseCoords(p.name || '', { alone: true }) ? '' : p.name; // a position says nothing that is not there already
     return geoLink({ ...p, ...sun, name, from, tab });
   };
   /** Keeps the pin, the tab and the time in the address, so that a reload shows them again and the address can be passed on. */

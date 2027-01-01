@@ -918,7 +918,7 @@ export function keyOf(kind, label) {
     case 'country':
     case 'topic':
       // positions differ by their minus signs and decimals, which words() would drop
-      return /\d/.test(s) && parseCoords(s) ? parseCoords(s).join() : words(s) || s;
+      return (/\d/.test(s) && parseCoords(s, { alone: true })?.join()) || words(s) || s;
     default:
       return s.toLowerCase();
   }

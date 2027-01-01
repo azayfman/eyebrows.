@@ -34,77 +34,84 @@ const faint = p =>
   });
 
 await together(
-  /* nobody chose anything */
-  async () => {
-    const c = await context(br, { colorScheme: 'light' }),
-      { p, errs } = await open(c, base, '#/fusion');
-    await p.waitForSelector('#view .panel');
-    const s = await state(p);
-    check('dark is what one gets, also on a device with a light look', !s.light && s.bar === '#0b0910' && s.scheme === 'dark', s);
-    await p.evaluate(() => dispatchEvent(new Event('hb:settings')));
-    const choice = p.getByRole('combobox', { name: 'Dark or light' });
-    await choice.waitFor();
-    check('Settings says so', (await choice.inputValue()) === 'dark');
-    await choice.selectOption('light');
-    const l = await state(p);
-    check('Light changes the page at once', l.light && l.scheme === 'light' && l.bar === '#ffffff' && l.page !== s.page, l);
-    await choice.selectOption('device');
-    check('as the device has it: light here', (await state(p)).light);
-    await p.emulateMedia({ colorScheme: 'dark' });
-    check('and dark when the device changes', await p.waitForFunction(() => !document.documentElement.classList.contains('light')).then(() => true, () => false)); // prettier-ignore
-    await choice.selectOption('light');
-    await choice.selectOption('dark');
-    check('Dark is as it was', JSON.stringify(await state(p)) === JSON.stringify(s), await state(p));
-    check('and leaves nothing behind', (await p.evaluate(() => localStorage.getItem('hb.look'))) === null);
-    check('no errors when the look changes', !errs.length, errs);
-    await c.close();
-  },
-  /* chosen before: there before the app itself has started, and every word can be read */
-  ...[
-    ['desktop', {}],
-    ['phone', phone],
-  ].map(([name, size]) => async () => {
-    const c = await context(br, { ...size, kept: true }),
-      { p, errs } = await open(c, base, '#/fusion');
-    await p.evaluate(() => localStorage.setItem('hb.look', '"light"'));
-    await p.addInitScript(() =>
-      document.addEventListener(
-        'readystatechange',
-        () => (window.early ??= document.documentElement.classList.contains('light')),
-      ),
-    );
-    for (const hash of [
-      '#/fusion',
-      '#/cameras',
-      '#/astro/solar',
-      '#/investigate/case',
-      '#/investigate/graph',
-      '#/investigate/corporate',
-    ]) {
-      await p.goto(`${base}?${hash.length}${hash}`);
+  [
+    /* nobody chose anything */
+    async () => {
+      const c = await context(br, { colorScheme: 'light' }),
+        { p, errs } = await open(c, base, '#/fusion');
       await p.waitForSelector('#view .panel');
-      await p.waitForSelector('#loading', { state: 'detached' });
+      const s = await state(p);
+      check(
+        'dark is what one gets, also on a device with a light look',
+        !s.light && s.bar === '#0b0910' && s.scheme === 'dark',
+        s,
+      );
+      await p.evaluate(() => dispatchEvent(new Event('hb:settings')));
+      const choice = p.getByRole('combobox', { name: 'Dark or light' });
+      await choice.waitFor();
+      check('Settings says so', (await choice.inputValue()) === 'dark');
+      await choice.selectOption('light');
+      const l = await state(p);
+      check('Light changes the page at once', l.light && l.scheme === 'light' && l.bar === '#ffffff' && l.page !== s.page, l);
+      await choice.selectOption('device');
+      check('as the device has it: light here', (await state(p)).light);
+      await p.emulateMedia({ colorScheme: 'dark' });
+      check('and dark when the device changes', await p.waitForFunction(() => !document.documentElement.classList.contains('light')).then(() => true, () => false)); // prettier-ignore
+      await choice.selectOption('light');
+      await choice.selectOption('dark');
+      check('Dark is as it was', JSON.stringify(await state(p)) === JSON.stringify(s), await state(p));
+      check('and leaves nothing behind', (await p.evaluate(() => localStorage.getItem('hb.look'))) === null);
+      check('no errors when the look changes', !errs.length, errs);
+      await c.close();
+    },
+    /* chosen before: there before the app itself has started, and every word can be read */
+    ...[
+      ['desktop', {}],
+      ['phone', phone],
+    ].map(([name, size]) => async () => {
+      const c = await context(br, { ...size, kept: true }),
+        { p, errs } = await open(c, base, '#/fusion');
+      await p.evaluate(() => localStorage.setItem('hb.look', '"light"'));
+      await p.addInitScript(() =>
+        document.addEventListener(
+          'readystatechange',
+          () => (window.early ??= document.documentElement.classList.contains('light')),
+        ),
+      );
+      for (const hash of [
+        '#/fusion',
+        '#/cameras',
+        '#/astro/solar',
+        '#/investigate/case',
+        '#/investigate/graph',
+        '#/investigate/corporate',
+      ]) {
+        await p.goto(`${base}?${hash.length}${hash}`);
+        await p.waitForSelector('#view .panel');
+        await p.waitForSelector('#loading', { state: 'detached' });
+        const bad = await faint(p);
+        check(`${name}: every word can be read in the light look, ${hash}`, !bad.length, bad);
+      }
+      check(`${name}: light is there before the app starts`, (await p.evaluate(() => window.early)) === true);
+      const dark = await p.evaluate(() => {
+        location.hash = '#/investigate/graph';
+        return new Promise(r => setTimeout(r, 300)).then(() => getComputedStyle(document.querySelector('.gwrap')).color);
+      });
+      check(`${name}: the graph stays dark, with light words`, dark === 'rgb(241, 238, 246)', dark);
+      await p.evaluate(() => dispatchEvent(new Event('hb:settings')));
+      await p.locator('dialog[open]').waitFor();
       const bad = await faint(p);
-      check(`${name}: every word can be read in the light look, ${hash}`, !bad.length, bad);
-    }
-    check(`${name}: light is there before the app starts`, (await p.evaluate(() => window.early)) === true);
-    const dark = await p.evaluate(() => {
-      location.hash = '#/investigate/graph';
-      return new Promise(r => setTimeout(r, 300)).then(() => getComputedStyle(document.querySelector('.gwrap')).color);
-    });
-    check(`${name}: the graph stays dark, with light words`, dark === 'rgb(241, 238, 246)', dark);
-    await p.evaluate(() => dispatchEvent(new Event('hb:settings')));
-    await p.locator('dialog[open]').waitFor();
-    const bad = await faint(p);
-    check(`${name}: Settings can be read too`, !bad.length, bad);
-    await p.emulateMedia({ media: 'print' });
-    check(
-      `${name}: on paper the graph has no dark ground either`,
-      (await p.evaluate(() => getComputedStyle(document.querySelector('.gwrap')).getPropertyValue('--ink').trim())) === '#fff',
-    );
-    check(`${name}: no errors in the light look`, !errs.length, errs);
-    await c.close();
-  }),
+      check(`${name}: Settings can be read too`, !bad.length, bad);
+      await p.emulateMedia({ media: 'print' });
+      check(
+        `${name}: on paper the graph has no dark ground either`,
+        (await p.evaluate(() => getComputedStyle(document.querySelector('.gwrap')).getPropertyValue('--ink').trim())) === '#fff',
+      );
+      check(`${name}: no errors in the light look`, !errs.length, errs);
+      await c.close();
+    }),
+  ],
+  e => check('no step breaks off', false, e.stack),
 );
 await br.close();
 await close();

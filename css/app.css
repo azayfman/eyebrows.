@@ -1166,6 +1166,14 @@ body:has(.astro.whole) .hello {
 .sugg .note {
   margin: 6px 10px;
 }
+/* to whom the words go stays in sight under a long list */
+.sugg .whom {
+  position: sticky;
+  bottom: -6px;
+  margin: 4px -6px -6px;
+  padding: 8px 16px;
+  background: var(--panel2);
+}
 /* the search at the top: at the right edge of the window there is only room to the left, so its list ends where the box ends */
 .goto.top .sugg {
   left: auto;

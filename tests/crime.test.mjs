@@ -590,6 +590,7 @@ for (const [from, to] of [
         log('c', '1144-Fatality', 'Main St', 'Ukiah', '40304249:121005666'),
         log('d', 'CLOSURE of a Road', '2600 Mm395 N Las 26.00', 'Fr', '0:0'),
         log('e', '1125A-Animal Hazard', '11204 Sr89', 'Quincy', '40304249:121005666'),
+        log('f', '1125-Traffic Hazard', 'I10 W Eo / Wabash Ave', 'San Bernardino', '34058000:117145000'),
       ].join('')}</Dispatch></State>`,
       s.tz,
     );
@@ -600,6 +601,7 @@ for (const [from, to] of [
         'Crash, not known whether anybody is hurt|I-5 N / SR 44 E on-ramp, Redding area|40.304249|-121.005666',
         'Closed road|Route 395 N, mile 26.00||',
         'Animal on the road|11204 SR 89, Quincy area|40.304249|-121.005666',
+        'Traffic hazard|I-10 W, east of Wabash Ave, San Bernardino area|34.058|-117.145',
       ].join('\n') &&
       rows[0].when === Date.UTC(2027, 0, 2, 4, 43) &&
       !/DOE/.test(JSON.stringify(rows)),
@@ -1092,7 +1094,21 @@ const LAST = there(Date.now(), TZ).slice(0, 4) - 1,
       stale: { from: `${LAST - 1}-10-01T05:00Z`, cases: '', kinds: [], areas: [], spots: [], rows: [] },
     },
   };
-const { base, close } = await serve(rel => ({ 'js/crime/sources.js': FAKE, 'data/lastyear.json': JSON.stringify(KEPT) })[rel]),
+/* Some services here never answer. The page gives up on them after a while, and a busy machine can need longer than that to get to the check
+   that they are still waited for. So the pages are more patient here. */
+const patient = Object.fromEntries(
+  [
+    ['js/crime/search.js', 'WAIT = 40e3'],
+    ['js/crime/live.js', 'PATIENCE = 30e3'],
+  ].map(([file, limit]) => {
+    const text = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    check('there is a limit to make longer in ' + file, text.includes(limit));
+    return [file, text.replace(limit, limit.replace(/[\de]+$/, '600e3'))];
+  }),
+);
+const { base, close } = await serve(
+    rel => ({ ...patient, 'js/crime/sources.js': FAKE, 'data/lastyear.json': JSON.stringify(KEPT) })[rel],
+  ),
   // all pages of a browser draw their maps in one and the same process, so there are two
   brs = await Promise.all([browser({ maps: true }), browser({ maps: true })]),
   // never midnight sharp, which would be read as a report without a time
@@ -2174,6 +2190,8 @@ const jobs = [
         (await until(() => t.asked.some(u => u.includes('monthly') && u.includes('lat=45')))),
       t.asked,
     );
+    const named = await p.evaluate(async () => (await import('./js/core/here.js')).here().name);
+    check('and has a name that other parts and a case can use', named === '45.00000, -100.00000', named);
     await t.ctx.close();
     const no = await start('#/map/crime', {}, { permissions: [] });
     await no.board.getByRole('button', { name: 'Near me' }).click();

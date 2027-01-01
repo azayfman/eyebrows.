@@ -71,7 +71,18 @@ const code = pts => {
   }
   return s;
 };
-const way = (pts, time) => ({ legs: [{ shape: code(pts) }], summary: { time, length: 10 } }),
+const way = (pts, time) => ({
+    legs: [
+      {
+        shape: code(pts),
+        maneuvers: [
+          { instruction: 'Drive east on County Road 7.', length: 9.9, begin_shape_index: 0 },
+          { instruction: 'You have arrived at your destination.', length: 0, begin_shape_index: pts.length - 1 },
+        ],
+      },
+    ],
+    summary: { time, length: 10 },
+  }),
   straight = [
     [X(0), 40],
     [X(50), 40],
@@ -137,9 +148,47 @@ const jobs = [
     const t = await board.innerText();
     check(
       'readers that look at the road or at an unknown side count, others do not',
-      /2 readers\s*Fastest way/.test(t) && /2 readers fewer for 5 more minutes/.test(t),
+      /2 readers\s*Fastest way/.test(t) && /2 readers fewer than on the fastest way, for 5 min more/.test(t),
       t,
     );
+    /* the answer is in sight, not somewhere under the edge of the board */
+    const inSight = sel =>
+      until(
+        p,
+        sel => {
+          const box = document.querySelector('.board').getBoundingClientRect(),
+            r = document.querySelector(sel)?.getBoundingClientRect();
+          return r && r.top >= box.top && r.bottom <= Math.min(box.bottom, innerHeight);
+        },
+        sel,
+      );
+    check('the answer is in sight without scrolling', await inSight('.board .ways'));
+    /* on to the app that leads one on the road */
+    const href = name => board.getByRole('link', { name }).getAttribute('href'),
+      google = new URL(await href(/Google Maps/)),
+      apple = new URL(await href(/Apple Maps/)),
+      north = l => l.length > 0 && l.every(x => +x.split(',')[0] > 40.0005);
+    check(
+      'other apps are led over the quiet way, not only to its end',
+      north((google.searchParams.get('waypoints') || '').split('|')) && north(apple.searchParams.getAll('waypoint')),
+      [google.href, apple.href],
+    );
+    const [file] = await Promise.all([p.waitForEvent('download'), board.getByRole('button', { name: /GPX/ }).click()]);
+    check('the way can be saved as a file', /Smalltown.*\.gpx$/.test(file.suggestedFilename()), file.suggestedFilename());
+    check('the turns are listed', /Drive east on County Road 7/.test(await board.locator('.turns').textContent()));
+    /* the fastest way can be chosen, and the quiet one again */
+    const drawn = () =>
+        p.evaluate(async () => (await S.map.getSource('route-quiet').getData()).features[0].geometry.coordinates.length),
+      tile = name => board.locator('.ways .tile', { hasText: name });
+    check('the quietest way is the chosen one', (await tile('Quietest way').getAttribute('aria-pressed')) === 'true');
+    await tile('Fastest way').click();
+    check(
+      'pressing the fastest way chooses it',
+      (await tile('Fastest way').getAttribute('aria-pressed')) === 'true' && (await drawn()) === straight.length,
+      await board.innerText(),
+    );
+    await tile('Quietest way').click();
+    check('and the quietest way comes back', (await drawn()) === detour.length, await drawn());
     check('it says which places it used', /A: Smalltown/.test(t) && /Nebraska/.test(t), t);
     check('it offers the other places of that name', /Or:/.test(t) && /Ohio/.test(t), t);
     check('the router is told which spots to keep off', asked.at(-1).exclude_locations.length === 2, asked.at(-1));

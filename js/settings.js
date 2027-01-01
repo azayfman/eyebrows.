@@ -53,6 +53,11 @@ export function show(at) {
       location.host,
       ' could read keys kept without a lock. On GitHub Pages that means every site of the same account.',
     ),
+    only = h(
+      'p',
+      { class: 'note' },
+      'The passphrase locks the keys only. Cases and evidence are not locked, see “What others can see”.',
+    ),
     relayMsg = h('p', { class: 'note', role: 'status' }),
     keyMsg = h('p', { class: 'note', role: 'status' }),
     shMsg = h('p', { class: 'note', role: 'status' }),
@@ -63,6 +68,7 @@ export function show(at) {
   const showHow = () => {
     passF.hidden = locked || how.value !== 'pass';
     risk.hidden = how.value !== 'open';
+    only.hidden = how.value !== 'pass';
   };
   how.onchange = showHow;
   showHow();
@@ -356,6 +362,7 @@ export function show(at) {
       ),
     how,
     passF,
+    only,
     risk,
     h(
       'div',
@@ -381,7 +388,23 @@ export function show(at) {
       'Every source that is asked sees your internet address, as any website does, and the web address of this page: ',
       h('b', location.host),
       /\.github\.io$/.test(location.host) ? ', which holds the name of the GitHub account. ' : '. ',
-      'So a service you ask about a website, a company or an e-mail address can tell which site the question came from. The browser adds this by itself and no page can leave it out. What you type goes only to the sources that are named with each search. The README says how to get a neutral address.',
+      'So a service you ask about a website, a company or an e-mail address can tell which site the question came from. The browser adds this by itself and no page can leave it out. What you type goes only to the sources that are named with each search.',
+    ),
+    h(
+      'p',
+      { class: 'note', style: { marginTop: '8px' } },
+      h('b', 'Cases, evidence and settings lie open in this browser.'),
+      ' Whoever uses it on this device can read them. So could any other page on ',
+      location.host,
+      /\.github\.io$/.test(location.host) ? ', which means every site of the same GitHub account. ' : '. ',
+      'The passphrase locks the keys only.',
+    ),
+    h(
+      'p',
+      { class: 'note', style: { marginTop: '8px' } },
+      'A neutral web address that nothing else uses keeps other pages out, and tells the sources nothing about you: ',
+      link('how to get one', 'https://github.com/azayfman/eyebrows./blob/main/README.md#what-the-sources-see'),
+      '.',
     ),
     h('h3', 'Save or move everything'),
     copies,

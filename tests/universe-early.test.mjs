@@ -5,23 +5,28 @@ const { check, done } = checks('universe-early');
 
 // files that wait until the test lets them go
 const LATE = {
-  galaxies: 'data/universe/core/galaxies.json.gz',
-  nebulae: 'data/universe/core/milkyway-nebulae.json.gz',
-  satellites: 'data/orbiting.json',
-  towns: 'data/cities.json',
+  // whatever else has names that begin with an M and a number
+  galaxies: [
+    'data/universe/core/galaxies.json.gz',
+    'data/universe/core/stars-clusters.json.gz',
+    'data/universe/small/comets.json.gz',
+  ],
+  nebulae: ['data/universe/core/milkyway-nebulae.json.gz'],
+  satellites: ['data/orbiting.json'],
+  towns: ['data/cities.json'],
 };
 const br = await browser({ maps: true }),
   SPACE = 'canvas.space';
 /** A universe whose late files are held back. arrive(name) lets one of them go. */
 async function early(hash, opts) {
   const gates = Object.fromEntries(
-      Object.entries(LATE).map(([k, file]) => {
+      Object.entries(LATE).map(([k, files]) => {
         let go;
-        return [k, { file, free: new Promise(r => (go = r)), go }];
+        return [k, { files, free: new Promise(r => (go = r)), go }];
       }),
     ),
     site = await serve(async rel => {
-      await Object.values(gates).find(g => g.file === rel)?.free;
+      await Object.values(gates).find(g => g.files.includes(rel))?.free;
     }),
     ctx = await context(br, { reducedMotion: 'reduce', ...opts });
   await ctx.addInitScript(() => {
@@ -141,6 +146,7 @@ async function list() {
   check('a number that is not here yet is not called unknown', await u.says('“M1” is not here yet'), await u.text());
   u.arrive('galaxies');
   await u.rest();
+  await u.says('Sombrero');
   check('first comes what there is', /Sombrero/.test(await first()), await first());
   await u.p.keyboard.press('ArrowDown');
   const mine = await marked();

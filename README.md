@@ -79,7 +79,7 @@ A neutral address cures this, and gives the site a storage of its own that no ot
 
 ## Where your work is stored
 
-Cases, evidence and settings are saved in your browser only, on that one device. Clearing the browser's data deletes them, so export what matters.
+Cases, evidence and settings are saved in your browser only, on that one device. Clearing the browser's data deletes them, so export what matters. They are not locked: whoever uses that browser can read them, and so can any other site at the same web address. The passphrase in Settings locks the keys only; they lock themselves again when the tab closes, after four hours without a touch, or when you press “Lock the keys now”. Use an address that nothing else uses, as described above, and lock the device itself.
 
 - **Everything in one file:** "Save everything to a file" in Settings (and "Save everything" on the graph and the Case desk) puts every case with its evidence, your watch words, starred cameras, saved places, layers and other settings into one ZIP. "Load from a file" in Settings puts it back, also on another device: you choose what to take, a newer case is never written over, and lists are joined with those that are there. What suits only one device, such as “Save data”, the level of detail in the Universe or 3D mountains, stays as it is on each. Keys and the relay address come along only if you ask for it, locked with a passphrase. Highbrow says when changes have not been copied for two weeks; you can choose another time.
 - **Deleted by mistake:** what you delete from a case, and whole cases, stay in the Bin for 30 days.

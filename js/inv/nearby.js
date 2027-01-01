@@ -4,6 +4,7 @@ import { h, set, btn, link, plural, spinner, table } from '../core/dom.js';
 import { km, compass } from '../core/geo.js';
 import * as U from '../core/units.js';
 import { overpass, osmLink } from '../map/layers.js';
+import { draft } from './drafts.js';
 import { bearing, dist } from './geotools.js';
 
 /* group: [what OpenStreetMap calls it, many, one]. "a|b" is one of these, "&" both of these. */
@@ -140,6 +141,7 @@ export function nearTool(X) {
     o = h('div', { role: 'status' }),
     moved = h('div', { role: 'status' }),
     found = dots(X, 'found', '#57e0a5');
+  draft('geoint|near', { sl, r });
   let turn = 0,
     from = null, // where the search was made
     stop = null;
@@ -297,6 +299,8 @@ export function spotTool(X) {
           h('option', { value: '?' }, 'Something else…'),
         );
       sl.value = value;
+      draft('geoint|spots|' + label, { sl, free });
+      free.hidden = sl.value !== '?';
       sl.onchange = () => {
         free.hidden = sl.value !== '?';
         if (!free.hidden) free.focus();
@@ -326,6 +330,7 @@ export function spotTool(X) {
     ),
     o = h('div', { role: 'status' }),
     found = dots(X, 'spots', '#b98cff');
+  draft('geoint|spots|far', { r });
   let turn = 0,
     stop = null,
     list = [],

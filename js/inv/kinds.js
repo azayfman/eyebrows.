@@ -982,7 +982,7 @@ export function keyOf(kind, label) {
    A name alone does not say that two things are the same. Their numbers, years of life, positions and dates do. */
 /** Details that belong to one thing only: equal ones make two items the same, whatever they are called. */
 const NUMBERS =
-  /^(LEI|Company number|Wikidata number|SEC number|ORCID|LittleSis number|FDIC number|IMO|IMO number|MMSI|MMSI number|Registration number|Record number|Registration|Tail number|Number plate|VIN|Serial number)$/i;
+  /^(LEI|Company number|Wikidata number|SEC number|ORCID|LittleSis number|FDIC number|IMO|IMO number|MMSI|MMSI number|Registration number|Record number|Registration|Tail number|Number plate|VIN|Serial number|EIN|SIREN|KRS|OGRN|CNPJ|KvK|CVR|ABN|ACN|UEN|HR[AB])$/i;
 const ALIKE = {
   imo: 'imo number',
   'mmsi number': 'mmsi',
@@ -1005,13 +1005,29 @@ const REGISTERED = /^(registration|tail)/i,
   // the serial number beside a person or a company is that of a row, a payment or a paper
   // and a registration beside a person that of a car, or for an event
   NOT_THEIRS = { person: /^(serial|registration$)/i, org: /^serial/i };
+const numberKeys = new Map(), // the name of a detail -> that of the number it is, or ''
+  numberKey = k => {
+    let p = numberKeys.get(k);
+    if (p === undefined) {
+      p = plainKey(k);
+      if (!NUMBERS.test(p)) p = '';
+      if (numberKeys.size > 5000) numberKeys.clear();
+      numberKeys.set(k, p);
+    }
+    return p;
+  };
 /** The numbers of an item as ["LEI", value] pairs. kind: what the item is, if that is known. */
-export const numbersOf = (facts, kind = '') =>
-  Object.entries(facts || {}).flatMap(([k, v]) => {
-    const p = plainKey(k),
-      n = NUMBERS.test(p) && !(REGISTERED.test(p) && !MARKED.test(v)) && !NOT_THEIRS[kind]?.test(p) && tidyNo(p, v);
-    return n ? [[ALIKE[p.toLowerCase()] || p.toLowerCase(), n]] : [];
-  });
+export const numbersOf = (facts, kind = '') => {
+  const out = [];
+  // a list can have thousands of things of one name, and each of them is held against all the others
+  for (const k in facts) {
+    const p = numberKey(k);
+    if (!p || (REGISTERED.test(p) && !MARKED.test(facts[k])) || NOT_THEIRS[kind]?.test(p)) continue;
+    const n = tidyNo(p, facts[k]);
+    if (n) out.push([ALIKE[p.toLowerCase()] || p.toLowerCase(), n]);
+  }
+  return out;
+};
 const valuesOf = (facts, name) =>
   Object.entries(facts || {})
     .filter(([k]) => plainKey(k) === name)

@@ -651,13 +651,16 @@ export const byHand = n => n.by === 'You' || !!n.more?.includes('You');
 function match(kind, label, o = {}, from) {
   const m = index(),
     x = { kind, facts: { ...o.like, ...o.facts }, lat: o.lat, lon: o.lon };
-  for (const [t, v] of numbersOf(x.facts, kind)) {
+  const numbers = numbersOf(x.facts, kind);
+  for (const [t, v] of numbers) {
     const n = m.numbers.get(`${kind}|${t}|${v}`)?.find(n => !o.not?.has(n.id));
     if (n) return { n, twins: [] };
   }
-  const like = (m.names.get(nameKey(kind, label)) || []).filter(
-    n => !o.not?.has(n.id) && !differ(n, x, { far: o.far, where: o.where && spotOf }),
-  );
+  // without a number, two in different spots are two whatever else they say: that is quickly told for thousands of one name
+  const elsewhere = n => o.where && !numbers.length && (n.lat == null || x.lat == null) && Array.isArray(spotOf(n, x)),
+    like = (m.names.get(nameKey(kind, label)) || []).filter(
+      n => !o.not?.has(n.id) && !elsewhere(n) && !differ(n, x, { far: o.far, where: o.where && spotOf }),
+    );
   if (kind === 'person' && from?.node && o.by !== 'You') {
     // a register names a person: that is only the one we know when something besides the name says so
     const here = like.find(

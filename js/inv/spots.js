@@ -6,16 +6,34 @@ import { STATES } from '../core/geo.js';
 import { alsoCalled, codeName, countryOf, given, plainKey, regionsOf, townsCalled, townsNamed, words } from './kinds.js';
 
 const set = s => new Set(s.split(' ')),
+  /* What stands above the words that say where something lies, in the languages that lists are often in. */
   LIES = {
-    street: /^(address|street|adresse|stra(ß|ss)e)$/i,
-    land: /^(country|land|pays)$/i,
-    state: /^(state|province)$/i,
-    town: /^(town|city|ort|stadt)$/i,
-    zip: /^(post ?code|zip( ?code)?|plz)$/i,
+    street:
+      /^((street|full|postal) address|address|street|adresse|anschrift|stra(ß|ss)e|rue|calle|direcci[oó]n|indirizzo|endere[cç]o|adres|adress|location|venue|ubicaci[oó]n|lieu|lugar|luogo)$/i,
+    land: /^(country|land|pays|pa[ií]s|paese|kraj)$/i,
+    state: /^(state|province|bundesland|kanton|canton|oblast|provinz|provincia|d[eé]partement)$/i,
+    town: /^(town|city|ort|stadt|municipality|village|settlement|locality|ville|commune|ciudad|citt[aà]|cidade|miasto|gemeinde|kommune|comune|municipio|localit[eé]|localidad|plaats|stad)$/i,
+    zip: /^(post ?code|zip( ?code)?|plz|postal ?code|postleitzahl|code postal|c[oó]digo postal|postnummer)$/i,
     region: /^region$/i,
-    county: /^county$/i,
-    district: /^district$/i,
+    county: /^(county|landkreis|kreis)$/i,
+    district: /^(district|borough|suburb|neighbou?rhood|bezirk|stadtteil|arrondissement|quartier|barrio)$/i,
+    no: /^((house|street|building) ?(no\.?|nr\.?|num(ber)?)|haus ?(nummer|nr\.?))$/i,
+    unit: /^(unit|flat|apartment|apt\.?|suite|room|floor|etage|stockwerk|wohnung|zimmer|hangar|plot)( ?(no\.?|nr\.?|num(ber)?))?$/i,
+  },
+  kinds = new Map(), // the name of a detail -> what it says of these
+  kindOf = key => {
+    let t = kinds.get(key);
+    if (t === undefined) {
+      const x = plainKey(key).replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1 $2').replace(/[_\s]+/g, ' ').trim(); // prettier-ignore
+      t = Object.keys(LIES).find(k => LIES[k].test(x)) || '';
+      if (kinds.size > 5000) kinds.clear();
+      kinds.set(key, t);
+    }
+    return t;
   };
+/** Whether a detail of this name says where something lies. before: the name of the one before it: “Nr.” behind “Straße” is the house. */
+export const saysWhere = (key, before = '') => !!kindOf(key) || isHouse(key, before);
+export const isHouse = (key, before) => /^(nr|no|n[°º]|number|num[eé]ro|n[uú]mero|nummer)\.?$/i.test(key) && kindOf(before) === 'street'; // prettier-ignore
 
 /* ---- countries and states, however they are written ---- */
 /* Codes of three letters that do not begin with the two of the country: “CHE” is Switzerland, where “CH” is the beginning of China’s. */
@@ -387,71 +405,97 @@ function parsed(kind, v) {
   else {
     o = empty();
     if (kind === 'land') o.lands = [landOf(v) || words(v)];
-    else if (kind === 'state' || kind === 'region') o[kind + 's'] = [...statesOf(v).map(s => s[0]), words(v)];
+    else if (kind === 'state') o.states = [...statesOf(v).map(s => s[0]), words(v)];
+    else if (kind === 'region') o.regions = [...statesOf(v).map(s => s[0]), plainArea(v)];
     else if (kind === 'zip') o.zips = [zipOf(v.trim())];
     else if (kind === 'town') behind(v.split(/[,;\n]/), o, true);
-    else o[kind] = [words(v)];
+    else if (kind === 'no') o.houses = [words(v).replaceAll(' ', '')];
+    else o[kind] = [plainArea(v)];
   }
   if (read.size > 20000) read.clear();
   read.set(k, o);
   return o;
 }
-/** All that an item says about where it lies: [[what it is, the text, taken apart]]. */
-const said = facts => {
-  const out = [];
-  for (const [k, v] of Object.entries(facts || {})) {
-    if (!given(v)) continue;
-    const key = plainKey(k);
-    for (const t in LIES) if (LIES[t].test(key)) out.push([t, String(v), parsed(t, String(v))]);
+/** “Kent” for “Kent County” and “County Kent”. */
+const plainArea = v =>
+    words(v).replace(/^(?:county|district|region|landkreis|kreis) (?=\p{L})| (?:county|district|region|oblast)$/u, ''),
+  PLAIN = ['lands', 'states', 'regions', 'county', 'district', 'houses', 'zips', 'towns'],
+  known = new WeakMap(); // the details of an item -> { n: how many, of: the ones that say where, is: what they say }
+/**
+ * All that the details of an item say about where it lies, or null: { streets: [[text, taken apart]], units: {name: value}, and under
+ * each of PLAIN [[what, text]] }. One detail can hold several texts, when it stood in several rows: “1 Main Street; 1 Main Street, York”.
+ */
+function said(facts) {
+  if (!facts) return null;
+  const names = Object.keys(facts),
+    had = known.get(facts);
+  if (had && had.n === names.length && had.of.every(([k, v]) => facts[k] === v)) return had.is;
+  const of = [];
+  let is = null;
+  for (const k of names) {
+    const t = kindOf(k);
+    if (!t || !given(facts[k])) continue;
+    of.push([k, facts[k]]);
+    is ||= { streets: [], units: {}, ...Object.fromEntries(PLAIN.map(p => [p, []])) };
+    if (t === 'unit') {
+      // “5” and “B”, but not “kg”
+      if (/\d|^\s*\p{L}\s*$/u.test(facts[k])) is.units[words(plainKey(k))] = words(facts[k]);
+      continue;
+    }
+    let l = String(facts[k]).split('; ');
+    if (t === 'street' && l.filter(x => address(x).street).length < 2) l = [l.join(', ')]; // “1 Main Street; York; UK” is one
+    // what stood beside each of them in the list: “York (Owner Acme Ltd); York, UK (Owner Kite Ltd)”
+    if (l.length > 1 && l.every(x => x.endsWith(')'))) l = l.map(x => x.replace(/ \([^()]*(?:\([^()]*\)[^()]*)*\)$/, ''));
+    for (const v of l) {
+      if (!v.trim()) continue;
+      const o = parsed(t, v);
+      if (t === 'street') is.streets.push([v, o]);
+      for (const p of PLAIN) for (const x of o[p] || []) is[p].push([x, v]);
+    }
   }
-  return out;
-};
-const sameZip = (x, y) =>
-    x === y ||
-    // “SW1A” is the beginning of “SW1A 2AA”, and nine figures have four more behind five
-    (/^[a-z]/.test(x + y) && (x.startsWith(y) || y.startsWith(x))) ||
-    (x.length + y.length === 14 && (x.startsWith(y) || y.startsWith(x)) && /^\d+$/.test(x + y)),
-  starts = (x, y) => `${x} `.startsWith(y + ' ') || `${y} `.startsWith(x + ' ');
+  known.set(facts, { n: names.length, of, is });
+  return is;
+}
+const is = (x, y) => x === y,
+  sameZip = (x, y) => {
+    if (x === y) return true;
+    const [s, l] = x.length < y.length ? [x, y] : [y, x];
+    if (!l.startsWith(s)) return false;
+    // “SW1A” is the first half of “SW1A 2AA”, and nine figures have four more behind five
+    return /^\d+$/.test(l) ? s.length === 5 && l.length === 9 : s === l.slice(0, -3) || (/^\d{4}[a-z]{2}$/.test(l) && s.length === 4);
+  },
+  one = (l, m, same) => l.some(p => m.some(q => same(p[0], q[0]))),
+  /* One thing that both say after the other, and how two of it are compared. */
+  STEPS = [['lands', is], ['states', is], ['regions', is], ['county', is], ['district', is], ['houses', is], ['zips', sameZip]]; // prettier-ignore
 /**
  * Whether two places, or two events, of one name lie in one spot as far as their details say: true, false, or null when they say
  * nothing about it that can be compared. Gives the two texts when they are different: [v, w].
  */
 export function spotOf(a, b) {
   if (!/^(place|event)$/.test(a.kind)) return null;
-  const [l, m] = [said(a.facts), said(b.facts)];
-  if (!l.length || !m.length) return null;
-  const all = (l, k) => l.flatMap(([t, v, o]) => (o[k] || []).map(x => [x, v, t])),
-    /** Compares one thing that both say. Gives the texts when none of one is among those of the other. */
-    other = (k, same, pick = x => x) => {
-      const [x, y] = [all(l, k), all(m, k)];
-      if (!x.length || !y.length) return null;
-      found = true;
-      return pick(x).some(p => y.some(q => same(p[0], q[0]))) || pick(y).some(p => x.some(q => same(p[0], q[0])))
-        ? null
-        : [x[0][1], y[0][1]];
-    };
+  const l = said(a.facts),
+    m = l && said(b.facts);
+  if (!m) return null;
   let found = null;
-  for (const [t, v, o] of l)
-    if (t === 'street')
-      for (const [u, w, p] of m)
-        if (u === 'street') {
-          if (!sameStreet(o, p)) return [v, w];
-          found = true;
-        }
-  const is = (x, y) => x === y;
-  const first =
-    other('lands', is) ||
-    other('states', is) ||
-    other('regions', starts) ||
-    other('county', starts) ||
-    other('district', starts) ||
-    other('zips', sameZip);
-  if (first) return first;
-  const [x, y] = [all(l, 'towns'), all(m, 'towns')],
-    same = (p, q) => sameTown(p[0], q[0]);
+  for (const [k, same] of STEPS) {
+    if (!l[k].length || !m[k].length) continue;
+    if (!one(l[k], m[k], same)) return [l[k][0][1], m[k][0][1]];
+    found = true;
+  }
+  for (const k in l.units)
+    if (k in m.units) {
+      if (l.units[k] !== m.units[k]) return [`${k} ${l.units[k]}`, `${k} ${m.units[k]}`];
+      found = true;
+    }
+  for (const [v, o] of l.streets)
+    for (const [w, p] of m.streets) {
+      if (v !== w && !sameStreet(o, p)) return [v, w];
+      found = true;
+    }
+  const [x, y] = [l.towns, m.towns];
   if (!x.length || !y.length) return found;
   // the first town of one has to be among those of the other: two towns of one county are two. And “Ashford, Kent” and “Ashford,
   // Middlesex” are two, because each says something that the other one does not
-  const one = (y.some(q => same(x[0], q)) || x.some(p => same(p, y[0]))) && !parted(x, y, same);
-  return one || [x[0][1], y[0][1]];
+  const first = y.some(q => sameTown(x[0][0], q[0])) || x.some(p => sameTown(p[0], y[0][0]));
+  return (first && !parted(x, y, (p, q) => sameTown(p[0], q[0]))) || [x[0][1], y[0][1]];
 }

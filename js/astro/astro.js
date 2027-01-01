@@ -363,7 +363,7 @@ export async function astro() {
     pickDate.value = field(S.t);
     written = pickDate.value;
   }
-  for (const e of ['hb:units', 'hb:shown']) addEventListener(e, () => showFacts()); // also when units were chosen elsewhere
+  addEventListener('hb:shown', () => showFacts()); // the units may have been chosen on another screen
   function setT(t) {
     S.t = Math.max(RANGE[0], Math.min(RANGE[1], +t));
     S.live = false;
@@ -394,7 +394,8 @@ export async function astro() {
     eventKey = '';
     showEvents(true);
     showNear(true);
-    if (S.sel) detail();
+    sayNote(); // only the words: a button beside them may have the keyboard
+    showFacts();
   });
   let shownAt = 0;
   whileShown(el, 250, () => {
@@ -937,6 +938,8 @@ export async function astro() {
   /* ---- right: what is selected ---- */
   let factsB = h('div'),
     aboutB = h('p', { class: 'note', hidden: true }),
+    noteB = h('p', { class: 'note' }),
+    sayNote = () => {}, // writes the sentence about it, in the units of the reader
     sub = 'facts';
   function select(id) {
     if (id === S.sel && id) return selP.show();
@@ -952,6 +955,7 @@ export async function astro() {
     if (!o) return set(selB, h('p', { class: 'note' }, 'Click a planet, a spacecraft or a star, or pick one from the list.'));
     factsB = h('div');
     aboutB = h('p', { class: 'note', hidden: true });
+    noteB = h('p', { class: 'note' });
     const { type, x } = o,
       note =
         (type === 'craft' ? story(x) : x.note) ||
@@ -993,10 +997,12 @@ export async function astro() {
         if (t === 'pics') pictures(body, id, () => S.sel === id && sub === 'pics');
         else set(body, factsB, links);
       };
+    sayNote = () => (noteB.textContent = local(note));
+    sayNote();
     set(
       selB,
       h('h3', { class: 'big' }, O.nameOf(id)),
-      h('p', { class: 'note' }, local(note)),
+      noteB,
       aboutB,
       h(
         'div',

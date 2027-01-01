@@ -1380,6 +1380,11 @@ span.thumb {
   min-width: 130px;
 }
 @media (max-width: 600px) {
+  /* room for a whole file, down to Save and Delete */
+  .desk > .stack > .panel.fill.evlist {
+    max-height: 84vh;
+    max-height: 84dvh;
+  }
   .evlist .tbl.cards td.head .owners {
     display: flex;
     font-weight: 400;

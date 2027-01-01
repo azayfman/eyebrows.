@@ -294,6 +294,14 @@ const whole = async () => {
             courts: 'Firma,HRB,Amtsgericht\nAcme GmbH,HRB 1234,Köln\nKite GmbH,HRB 1234,Bonn',
             employer: 'Contact,EIN,City\nAnn Lee,12-3456789,Dayton\nBob Ray,12-3456789,Dayton',
             buildings: 'Building,EIN\nDepot,12-3456789\nWarehouse,12-3456789',
+            staff:
+              'Name,EIN,City\nBegona Vidal,12-3456789,Dayton\nOluwaseun Ade,12-3456789,Dayton\nTamsin Thwaite,12-3456789,Dayton',
+            crew: 'Name,Company number\nHeike Braun,123\nTorsten Vogt,456\nSilke Hahn,789',
+            firms:
+              'Name,EIN\nBlue Harbor Trading,12-3456789\nWells Fargo,98-7654321\nWells Fargo Bank,98-7654321\nApple,45-1234567',
+            noNumber: 'Company,SIREN\nAcme Bolts,n/a\nKite Logistics,N/A\nRocket Lab,pending 2024\nApple,0\nSiemens AG,unknown',
+            noShip: 'Ship,IMO number\nEver Given,unknown\nMaersk Alabama,unknown\nNordic Star,0000000',
+            plates: 'Vehicle,Number plate\nFord Focus,BADGER\nFord Focus ST,BADGER\nVW Golf,not known\nAudi A4,not known',
             arrests: 'Event,Location,Number,Source\nArrests,Kyiv,12,Police\nArrests,Kyiv,15,Court',
             phones: 'Place,Address,Number,Contact\nDepot,1 Mill Lane,+44 7700 900123,Ann Lee',
             houses: 'Building,Straße,Nr.,Eigentümer\nLager,Hauptstraße,5,Acme GmbH\nLager,Hauptstraße,7,Kite GmbH',
@@ -397,6 +405,12 @@ const whole = async () => {
   check('two firms with one number at two German courts are two', made.courts[0] === 2, made.courts);
   check('two people with the number of one employer are two, and people', made.employer[0] === 2 && made.employer[2][0] === 'person', made.employer); // prettier-ignore
   check('and so are two buildings of one firm', made.buildings[0] === 2, made.buildings);
+  check('people whose names the app does not know are people beside the number of their firm', made.staff[0] === 3 && made.staff[2][0] === 'person', made.staff); // prettier-ignore
+  check('and a list of people is one, each beside a number of its own', made.crew[0] === 3 && made.crew[2][0] === 'person', made.crew); // prettier-ignore
+  check('a list of firms is one of firms, and one firm under two names is one', made.firms[0] === 3 && made.firms[2][0] === 'org', made.firms); // prettier-ignore
+  check('firms whose number nobody knows are not one firm', made.noNumber[0] === 5, made.noNumber);
+  check('nor are such ships one ship', made.noShip[0] === 3, made.noShip);
+  check('two cars with one plate are one, and two without are two', made.plates[0] === 3, made.plates);
   check('a number beside a location is no house', made.arrests[1] === 1 && !('House number' in made.arrests[2][2]), made.arrests);
   check('nor is a telephone number', !('House number' in made.phones[2][2]), made.phones);
   check('a number beside a street is', made.houses[1] === 2 && made.houses[2][2]['House number'] === '5', made.houses);

@@ -303,7 +303,8 @@ function closest(lat, lon, d) {
   });
   return [town, d];
 }
-const codeOf = town => town && (PART[town[1]] || town[1]);
+/** The country that a row of cities() is in: Réunion is a part of France. */
+export const codeOf = town => town && (PART[town[1]] || town[1]);
 function findCountry(lat, lon) {
   const g = grid(),
     sure = g.isles
@@ -531,29 +532,56 @@ export function patch(lat, lon, row) {
 let parts;
 /**
  * Gives f(row of cities()) -> the name of the city that it is only a part of, as Kreuzberg is of Berlin, or ''. With a place, f(row, lat,
- * lon) is also '' where the part is the closest row, but the place lies in another town: Riverside beside a part of Jurupa Valley.
+ * lon), it is the town around that place where the row is the closest one: Chicago at its airport beside Bensenville, or '' where that is
+ * simply the closest town that is not the city.
  */
 export async function partOf() {
   if (!parts) {
     const { DISTRICTS } = await import('./districts.js'),
       of = new Map();
     for (const l of DISTRICTS.trim().split('\n')) {
-      const [city, cc, all] = l.split('|');
+      const [city, cc, all, towns] = l.split('|');
       for (const x of all.split(';')) {
         const [, name, lat, lon, not] = x.match(/^([^@~]+)(?:@([^/~]+)(?:\/([^~]+))?)?(?:~(.+))?$/),
           k = `${name}|${cc}`;
-        of.set(k, [...(of.get(k) || []), { city, lat, lon, not }]);
+        of.set(k, [...(of.get(k) || []), { city, lat, lon, not, towns }]);
       }
     }
     const close = (a, b) => !a || Math.abs(a - b) < 0.011;
     parts = (c, lat, lon) => {
       const x = of.get(`${c[0]}|${c[1]}`)?.find(x => close(x.lat, c[3]) && close(x.lon, c[4])),
         at = x?.not && lat !== undefined && patch(lat, lon, c);
-      return !x || (at && x.not.match(/../g).includes(at)) ? '' : x.city;
+      // "Gh0HghIh1Hi": gh is in the closest town, and then the numbers of others, each with its squares: hg, hh and ih, hi
+      for (const [, n, all] of (at && x.not.matchAll(/(\d*)(\D+)/g)) || [])
+        if (new RegExp(at[0].toUpperCase() + '[a-o]*' + at[1]).test(all)) return n && x.towns.split(';')[n];
+      return x?.city || '';
     };
   }
   return parts;
 }
+let mixed;
+/**
+ * Whether the closest city can be in another country than a place, by squares of an eighth of a degree. It is only so in one of fifty, and
+ * the exact borders, which tell, are a hundred times as large.
+ */
+async function nearBorder(lat, lon) {
+  if (!mixed) {
+    const { ACROSS, PART } = await import('./across.js'),
+      squares = new Set();
+    let at = 0;
+    // "1rC": leave out 1r squares, in base 36, and take three
+    for (const [, skip, take] of ACROSS.matchAll(/([0-9a-z]*)([A-Z])/g)) {
+      at += parseInt(skip || '0', 36);
+      for (let n = take.charCodeAt(0) - 64; n--;) squares.add(at++);
+    }
+    mixed = { squares, PART };
+  }
+  const { squares, PART } = mixed;
+  return squares.has(Math.floor((lat + 90) * PART) * 360 * PART + Math.floor(((lon + 540) % 360) * PART));
+}
+/* Towns on both sides of a border of which the list has only the larger one, and the country of the other: in Rheinfelden in Switzerland the
+   closest city is the one of that name across the bridge, and not Riehen, which is 11 km away. */
+const TWIN = { 'Rheinfelden|DE': 'CH' };
 let north; // the cities from south to north
 /**
  * The closest city in the bundled list (places of 15,000 people or more), however far away it is: d is in km, to its middle. In a part
@@ -587,20 +615,27 @@ export async function nearestCity(lat, lon) {
       return b && { name: b[0], cc: b[1], st: b[2], d: bd, row: b };
     },
     cityOf = near => {
-      if (!near || !part(near.row)) return near;
-      const whole = part(near.row, lat, lon),
-        city = whole && closest(c => c[0] === whole && c[1] === near.cc && !part(c)),
+      const of = near && part(near.row),
+        whole = near && part(near.row, lat, lon);
+      if (!of && !whole) return near;
+      const city = closest(c => (whole ? c[0] === whole : c[0] !== of) && c[1] === near.cc && !part(c)),
         // far outside of the part nobody noted where the city ends: it is still likely, unless another town is much closer
-        next = (!city || near.d > 14) && closest(c => c[1] === near.cc && !part(c));
+        next = near.d > 14 && whole === of && closest(c => c[1] === near.cc && !part(c));
       return (next && !(city?.d < 1.5 * next.d) ? next : city) || near;
     },
     near = closest();
   let city = cityOf(near);
-  if (!towns || !fine || !more) await borders().catch(() => {});
-  const land = towns && countryAt(lat, lon)?.a2;
+  // the borders are 2.7 MB, so they are only fetched where they can matter
+  let sure = towns && fine && more;
+  if (near && !sure && (near.d > 100 || (await nearBorder(lat, lon).catch(() => true))))
+    sure = await borders().then(
+      () => true,
+      () => false,
+    );
+  const land = sure && countryAt(lat, lon)?.a2;
   if (near && land && land !== '-99' && land !== codeOf(near.row)) {
     const own = cityOf(closest(c => codeOf(c) === land, Math.min(near.d * 2 + 10, near.d + 20)));
-    if (own) city = own;
+    if (own && !(TWIN[`${near.name}|${near.cc}`] === land && own.d > 3 * near.d)) city = own;
     else city.over = land;
   }
   delete city?.row;

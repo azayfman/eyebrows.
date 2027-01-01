@@ -2796,6 +2796,37 @@ check(
   'csvObjects reads quotes, commas and line breaks inside a field',
   csvObjects('a,b\n"x, ""y""\nz",2\n')[0].a === 'x, "y"\nz',
 );
+/* towns: what GeoNames has in the wrong place is corrected by number, and a copy made with other corrections is made anew */
+{
+  const town = (id, name, lat, lon, cc, pop) =>
+      [id, name, '', '', lat, lon, 'P', 'PPL', cc, '', '', '', '', '', pop, ''].join('\t'),
+    { data, extra } = await run('cities', [
+      [
+        'cities15000.zip',
+        zipped(
+          [
+            town(202061, 'Kigali', -1.94995, 30.05885, 'RW', 1132686),
+            town(1854255, 'Ōkubo-naka', 34.4045, 135.34087, 'JP', 43763),
+            town(1, 'Example', 10.1234, 20.5678, 'TD', 20000),
+          ].join('\n'),
+        ),
+      ],
+    ]),
+    out = await fs.mkdtemp(path.join(os.tmpdir(), 'hb-cities-')),
+    due = async copy => {
+      await fs.writeFile(path.join(out, 'cities.json'), JSON.stringify({ data, ...copy }));
+      return !!(await jobs.cities.missing(out));
+    };
+  same('towns: each is where its centre is, and not in the middle of its area', data, [
+    ['Kigali', 'RW', '', -1.95, 30.059, 1132686],
+    ['Kumatori', 'JP', '', 34.401, 135.356, 43763],
+    ['Example', 'TD', '', 10.123, 20.568, 20000],
+  ]);
+  check('towns: a copy with the corrections of today stays', !(await due(extra)) && /^\w{12}$/.test(extra.corrected), extra);
+  check('towns: one with others is made anew', (await due({})) && (await due({ corrected: 'older' })));
+  await fs.rm(out, { recursive: true, force: true });
+}
+
 /* orbits: the newest from any place, and who lent it is named */
 {
   const day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 23),

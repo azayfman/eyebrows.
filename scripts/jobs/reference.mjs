@@ -1,5 +1,7 @@
 // Jobs for lists that hardly change: countries, towns, ports, airports, power plants and the stars one sees.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { DAY, csvObjects, get, placed, plain, portwatch, r, unzipFirst } from '../helpers.mjs';
 import { borders } from '../copies.mjs';
 import { anyTagged, findOSM, findSites, tagged } from '../osm.mjs';
@@ -23,6 +25,10 @@ export function oneEach(rows) {
   }
   return [...by.values()];
 }
+
+/** What is corrected in the list of GeoNames, and a mark of that text for the copies made with it. */
+const corrections = () => fs.readFile(new URL('./geonames.json', import.meta.url), 'utf8'),
+  mark = text => createHash('sha256').update(text).digest('hex').slice(0, 12);
 
 export const reference = {
   countries: {
@@ -85,8 +91,15 @@ export const reference = {
     // of one of their quarters, as in Japan and China, have their own, those that it has in the wrong place are where they are, a few have
     // the right number of people, and none is there twice (geonames.json, by number, see districts.mjs)
     v: 5,
-    async run() {
-      const { names, places, people, twice } = JSON.parse(await fs.readFile(new URL('./geonames.json', import.meta.url), 'utf8'));
+    // a copy made with other corrections is made anew with the next run, and not only after the 90 days. So the copy in the repository
+    // need not change for a few rows: each version of it would stay there for ever (docs/universe.md, Size)
+    missing: async out =>
+      JSON.parse(await fs.readFile(path.join(out, 'cities.json'), 'utf8').catch(() => '{}')).corrected !==
+      mark(await corrections()),
+    async run({ extra }) {
+      const text = await corrections(),
+        { names, places, people, twice } = JSON.parse(text);
+      extra.corrected = mark(text);
       const t = unzipFirst(await get('https://download.geonames.org/export/dump/cities15000.zip', { as: 'buffer' })).toString(
         'utf8',
       );

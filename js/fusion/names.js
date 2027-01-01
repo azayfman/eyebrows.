@@ -159,7 +159,7 @@ const strip = s =>
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /* America alone is the United States for those who ask, and not where it only belongs to a name. */
-const AMERICA = "(?<!(?<!\\p{L})(?:bank of|voice of|captain|miss|copa) )america(?!'s (?:cup|got talent))";
+const AMERICA = "(?<!(?<!\\p{L})(?:bank of|voice of|captain|miss|copa)[ -])(?<!\\p{L}-)america(?! latina|'s (?:cup|got talent))";
 /* Parts of the world, as people and headlines call them: [how they are called, the continent of the map file or the countries]. */
 const AREAS = [
     ['africa|african|africans', 'Africa'],
@@ -169,7 +169,7 @@ const AREAS = [
     ['north america|north american|north americans', 'North America'],
     ['south america|south american|south americans', 'South America'],
     ['the americas', 'North America', 'South America'],
-    ['latin america|latin american|latin americans', 'South America', 'MX GT BZ HN SV NI CR PA CU DO HT PR'],
+    ['latin america|latin american|latin americans|america latina', 'South America', 'MX GT BZ HN SV NI CR PA CU DO HT PR'],
     ['central america|central american', 'GT BZ HN SV NI CR PA'],
     ['caribbean', 'CU DO HT PR JM BS BB TT GD LC VC KN DM AG AI AW CW SX MF BL VI VG TC KY MS'],
     ['middle east|middle eastern', 'BH CY EG IR IQ IL JO KW LB OM PS QA SA SY TR AE YE'],
@@ -228,7 +228,11 @@ export function countryFinder(list) {
       }),
     ),
     area = new RegExp(
-      `(?<![\\p{L}\\p{N}])(${[...areas.keys()].sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}\\p{N}])`,
+      // MERS has the Middle East in its name wherever it breaks out
+      `(?<![\\p{L}\\p{N}])(${[...areas.keys()]
+        .sort((a, b) => b.length - a.length)
+        .join('|')
+        .replaceAll(' ', '[ -]')})(?![\\p{L}\\p{N}]| respiratory)`,
       'giu',
     );
   /** Every country name in a text, as { said, key, land }. */
@@ -265,7 +269,10 @@ export function countryFinder(list) {
         .map(x => ({ ...x, names: [x.key, OTHER[x.key]].filter(Boolean), code: state.get(x.key) })),
     /** Parts of the world that a text names: [{ said, key, name, lands: the countries there, as a set }]. */
     areas: text =>
-      [...strip(text).matchAll(area)].map(m => ({ said: m[0], key: m[0].toLowerCase(), ...areas.get(m[0].toLowerCase()) })),
+      [...strip(text).matchAll(area)].map(m => {
+        const key = m[0].toLowerCase().replace('-', ' ');
+        return { said: m[0], key, ...areas.get(key) };
+      }),
     /** Names that hold a country's name and are none, as the question writes them: Latin America, the Indian Ocean. */
     regions: text => [...strip(text).matchAll(re)].map(m => m[0]).filter(w => map.get(w.toLowerCase()) === null),
     /** The text without country names, for looking at the other words. */

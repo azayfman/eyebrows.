@@ -58,7 +58,7 @@ const read = p =>
         peek: t('summary .peek'),
         open: b.open,
         firms: [...b.querySelectorAll('.firm > b')].map(x => x.textContent),
-        shown: [...b.querySelectorAll('.leaf .look')].map(x => x.textContent),
+        shown: [...b.querySelectorAll('.leaf .look .nm')].map(x => x.textContent),
       };
     }),
   );
@@ -90,10 +90,10 @@ await Promise.all([
     check('and shown in full on request', (await read(p)).find(b => b.title === 'Links to').shown.length === 23);
     check('no canvas behind it', await p.evaluate(() => document.querySelector('.gcan').hidden));
 
-    await p.click('.leaf .look:text-is("cdn.pictures.net")');
+    await p.click('.leaf .nm:text-is("cdn.pictures.net")');
     check(
       'a name selects its item and stays marked',
-      (await p.getAttribute('.leaf .look:text-is("cdn.pictures.net")', 'aria-pressed')) === 'true' &&
+      (await p.getAttribute('.leaf .look:has(.nm:text-is("cdn.pictures.net"))', 'aria-pressed')) === 'true' &&
         (await p.textContent('.seltitle')).includes('cdn.pictures.net'),
     );
     await p.fill('input[aria-label="Find on the graph"]', 'partner-c');
@@ -139,8 +139,15 @@ await Promise.all([
         size: Math.min(...[...document.querySelectorAll('.branches *')].map(x => parseFloat(getComputedStyle(x).fontSize))),
         out: r.filter(x => x.right > innerWidth).length,
         wide: document.documentElement.scrollWidth <= innerWidth + 1,
+        // the frame of a chosen name goes around the small line under it, and cuts through nothing
+        cut: [...document.querySelectorAll('.branch[open] .leaf .fine')].filter(x => {
+          const [a, b] = [x, x.closest('.look')].map(x => x?.getBoundingClientRect());
+          return !b || a.top < b.top || a.bottom > b.bottom;
+        }).length,
+        lines: document.querySelectorAll('.branch[open] .leaf .fine').length,
       };
     });
+    check('the frame of a name holds its small line too', m.lines > 3 && !m.cut, m);
     check('a tap opens a branch: names of a readable size that a finger can hit', m.open && m.low >= 40 && m.size >= 12 && !m.out && m.wide, m); // prettier-ignore
     await p.evaluate(async () => {
       const G = await import('./js/inv/model.js');
@@ -150,6 +157,36 @@ await Promise.all([
     await p.waitForFunction(() => document.querySelectorAll('.branch').length === 8);
     check('what was opened stays open when something is added', (await read(p))[2].open);
     check('the phone without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  })(),
+  (async () => {
+    /* the number of pages left today, in a form that stays open */
+    const heads = { 'x-rate-limit-limit': '5', 'x-rate-limit-remaining': '2', 'x-rate-limit-reset': String(Math.floor(Date.now() / 1000) + 3600) }, // prettier-ignore
+      ctx = await context(br, {
+        answers: {
+          ...answers,
+          'api.microlink.io': {
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify(answers['api.microlink.io']),
+            headers: { 'access-control-expose-headers': Object.keys(heads).join(', '), ...heads },
+          },
+        },
+      }),
+      { p } = await open(ctx, base, '#/investigate/graph'),
+      form = p.locator('details[data-recipe="sites"]');
+    await form.locator('summary').click();
+    const before = await form.textContent();
+    await form.locator('input').fill('big-site.org');
+    await form.getByRole('button', { name: 'Start' }).click();
+    const counted = await form
+      .filter({ hasText: /can be read for 2 more sites today \(5 a day\)/ })
+      .waitFor({ timeout: 20000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check('an open form counts down when a page was opened', /for 5 sites a day/.test(before) && counted, [before, await form.textContent()]); // prettier-ignore
     await ctx.close();
   })(),
   (async () => {

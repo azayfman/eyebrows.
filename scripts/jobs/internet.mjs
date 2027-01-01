@@ -190,14 +190,19 @@ export const internet = {
         await get('https://raw.githubusercontent.com/lockfale/OSINT-Framework/master/public/arf.json', { timeout: 60e3 }),
       );
       if (rows.length < 600) throw new Error(`Only ${rows.length} tools were read`);
-      const seen = await checkTools(rows.map(x => x[1])),
-        here = rows.filter(x => !seen?.gone.has(x[1])),
-        // address -> the first day on which it gave no answer
-        before = prev?.data.silent || {},
+      const seen = await checkTools(rows.map(x => x[1]));
+      // the older copy knows more than a list in which everything that is gone stands again
+      if (!seen && prev) throw new Error('so few of the pages answered that the fault must be on this side');
+      // address -> the first day on which it gave no answer
+      const before = prev?.data.silent || {},
         today = new Date().toISOString().slice(0, 10),
-        silent = seen ? Object.fromEntries([...seen.silent].map(u => [u, before[u] || today])) : before;
-      // once can happen to anybody; weeks later still no answer is worth a word
-      for (const x of here) if (Date.now() - Date.parse(silent[x[1]]) > 20 * DAY) x[5] |= MARKS.silent;
+        silent = seen ? Object.fromEntries([...seen.lost, ...seen.silent].map(u => [u, before[u] || today])) : before,
+        weeks = u => Date.now() - Date.parse(silent[u]) > 20 * DAY,
+        // a site that nobody could find last month and nobody can find now is not coming back
+        here = rows.filter(([, u]) => !seen?.gone.has(u) && !(seen?.lost.has(u) && weeks(u)));
+      // where nobody can open it that is said at once; a page that gave no answer may only dislike programs, so that is said
+      // when it is still silent weeks later
+      for (const x of here) if (seen?.lost.has(x[1]) || weeks(x[1])) x[5] |= MARKS.silent;
       // a tool names its subject by the place in the list, and a subject may have lost its last tool
       const used = groups.filter((_, i) => here.some(x => x[3] === i)),
         place = groups.map(g => used.indexOf(g));

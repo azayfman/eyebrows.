@@ -25,6 +25,8 @@ export function globeZoom(wide, lat, eye) {
 export function buttonRoom(el, box, below) {
   const corner = box.querySelector('.maplibregl-ctrl-top-right');
   return () => {
+    for (const g of corner.children) g.hidden = false;
+    corner.firstChild.classList.remove('short');
     const { left, height, width } = box.getBoundingClientRect(),
       groups = [...corner.children],
       end = corner.getBoundingClientRect().right - left,
@@ -34,9 +36,7 @@ export function buttonRoom(el, box, below) {
       at = g => g.getBoundingClientRect(),
       over = g => at(g).bottom - at(box).top > low + 1;
     corner.style.bottom = height - low + 4 + 'px';
-    corner.classList.remove('short');
-    for (const g of groups) g.hidden = false;
-    if (over(groups[0])) corner.classList.add('short'); // only plus and minus
+    if (over(groups[0])) groups[0].classList.add('short'); // only plus and minus
     const most = compact() && el.dataset.sheet && low < height * 0.9 ? 1 : 2,
       columns = [...new Set(groups.filter(g => g.offsetWidth).map(g => Math.round(at(g).right)))].sort((a, b) => b - a);
     const away = groups.filter(g => over(g) || columns.indexOf(Math.round(at(g).right)) >= most);

@@ -73,6 +73,12 @@ const cover = p =>
     }
     return over;
   });
+/* Whether nothing lies over anything else, or soon. */
+const clear = async p => {
+  for (const end = Date.now() + 8000 * SLOW; Date.now() < end; await p.waitForTimeout(150))
+    if (!(await cover(p)).length) return true;
+  return false;
+};
 /* How wide the whole globe is drawn, and how much of the smaller side of the free part that is. */
 const globe = p =>
   p.evaluate(() => {
@@ -86,6 +92,13 @@ const globe = p =>
     return { wide: Math.round(wide), part: +(wide / Math.min(w - c.left - c.right, t - c.top - low)).toFixed(3) };
   });
 const large = g => Math.abs(g.part - 0.85) < 0.025;
+/* Waits until the globe is as large as it should be and gives its size. */
+const settled = async p => {
+  let g;
+  for (const end = Date.now() + 12000 * SLOW; Date.now() < end; await p.waitForTimeout(200))
+    if (large((g = await globe(p))) && !(await p.evaluate(() => S.map.isMoving()))) break;
+  return g;
+};
 
 const SIZES = [
   ['a phone', { ...phone, viewport: { width: 390, height: 844 } }],
@@ -106,17 +119,15 @@ const jobs = [
     const { ctx, p, errs } = await start('#/map/world', opts);
     await still(p);
     await until(p, () => S.data.gdacs);
-    check(`${what}: nothing on the map covers anything else`, await until(p, () => S.el.style.getPropertyValue('--ctls')) && !(await cover(p)).length, await cover(p)); // prettier-ignore
-    await until(p, () => !S.map.isMoving());
-    const first = await globe(p);
+    check(`${what}: nothing on the map covers anything else`, await clear(p), await cover(p)); // prettier-ignore
+    const first = await settled(p);
     check(`${what}: the whole globe fills about 85 % of what is free`, large(first), first);
     // somewhere close by, and back
     const narrow = await p.evaluate(() => getComputedStyle(document.querySelector('.ctl-globe')).display !== 'none');
     await p.evaluate(() => S.map.jumpTo({ center: [139, 52], zoom: 15 }));
     if (narrow) await p.getByRole('button', { name: 'The whole globe' }).click();
     else await p.getByRole('button', { name: 'Reset map' }).click();
-    await until(p, () => S.map.getZoom() < 5 && !S.map.isMoving());
-    const back = await globe(p),
+    const back = await settled(p),
       mid = await p.evaluate(() => S.map.getCenter().wrap());
     check(`${what}: one press brings the whole globe back`, large(back), back);
     check(
@@ -127,9 +138,8 @@ const jobs = [
     // the ruler, and the key of the country colours
     await p.evaluate(() => document.querySelector('.ctl-measure').click());
     await p.waitForSelector('.measurebox', { state: 'visible' });
-    await until(p, () => document.querySelector('.ctl-measure').offsetWidth);
-    await p.waitForTimeout(300);
-    check(`${what}: the ruler covers nothing`, !(await cover(p)).length, await cover(p));
+    await p.evaluate(() => (document.querySelector('.mapnote').hidden = false)); // and a message at the same time
+    check(`${what}: the ruler covers nothing`, await clear(p), await cover(p));
     check(`${what}: no errors`, !errs.length, errs);
     await ctx.close();
   }),
@@ -195,9 +205,8 @@ const jobs = [
     await still(p);
     await p.setViewportSize({ width: 844, height: 390 });
     await until(p, () => S.map.getContainer().clientWidth === 844);
-    const ok = await until(p, () => !S.map.isMoving() && S.map.getZoom() < 1.1);
-    const turned = await globe(p);
-    check('a phone that is turned shows the whole globe as large as fits again', ok && large(turned), turned);
+    const turned = await settled(p);
+    check('a phone that is turned shows the whole globe as large as fits again', large(turned), turned);
     await ctx.close();
     const near = await start('#/map/world/@48.86,2.35,12z', { viewport: { width: 1280, height: 800 } });
     await still(near.p);

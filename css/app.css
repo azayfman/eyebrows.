@@ -2090,7 +2090,7 @@ main {
 .mapview .maplibregl-ctrl-top-right > * {
   flex: none;
 }
-.maplibregl-ctrl-top-right.short .maplibregl-ctrl-group > :not(.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out) {
+.maplibregl-ctrl-group.short > :not(.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out) {
   display: none;
 }
 .mapview .maplibregl-ctrl-bottom-right {

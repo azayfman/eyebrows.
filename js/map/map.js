@@ -100,6 +100,7 @@ function build() {
   const box = h('div', { class: 'canvas' }),
     hint = h('div', { class: 'hint', hidden: true }),
     notice = h('div', { class: 'mapnote', role: 'status', hidden: true }),
+    says = h('div', { class: 'says' }, notice), // below each other, however many lines one of them has
     voice = h('div', { class: 'vh', 'aria-live': 'polite' }),
     el = h(
       'div',
@@ -107,7 +108,7 @@ function build() {
       box,
       h('div', { class: 'cross', 'aria-hidden': 'true' }),
       hint,
-      notice,
+      says,
       voice,
     );
   const { own: wasHome, whole: wasWhole, ...lastView } = pref('camera', {}),
@@ -248,7 +249,7 @@ function build() {
       'aria-pressed': 'false',
       onclick: () => tool.toggle(),
     });
-  el.append(tool.el);
+  says.append(tool.el);
   const viewBtn = h('button', {
     type: 'button',
     class: 'ctl-view',
@@ -2024,20 +2025,11 @@ function build() {
   Object.assign(S, { panels, covered });
   /* The map's own buttons stand clear of all that, and of the credits and the ruler. */
   const credits = box.querySelector('.maplibregl-ctrl-attrib'),
-    setButtons = buttonRoom(el, box, () => [...panels(), ...[credits, tool.el, notice].map(over).filter(Boolean)]);
+    setButtons = buttonRoom(el, box, () => [...panels(), ...[credits, says].map(over).filter(Boolean)]);
   let tidying = 0;
   const tidy = () => (tidying ||= requestAnimationFrame(() => ((tidying = 0), setButtons()))),
     sizes = new ResizeObserver(tidy); // a card grows while its words come in
-  for (const x of [
-    side,
-    right,
-    selP,
-    boardEl,
-    credits,
-    tool.el,
-    notice,
-    ...box.querySelector('.maplibregl-ctrl-top-right').children,
-  ])
+  for (const x of [side, right, selP, boardEl, credits, says, ...box.querySelector('.maplibregl-ctrl-top-right').children])
     sizes.observe(x);
   const NONE = { top: 0, left: 0, right: 0, bottom: 0 },
     share = () => parseFloat(getComputedStyle(el).getPropertyValue('--board')) / 100 || 0.46;

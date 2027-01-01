@@ -250,13 +250,22 @@
 .canvas.measuring .maplibregl-canvas {
   cursor: crosshair !important;
 }
-.mapnote,
-.measurebox {
+/* a message of the map, and the ruler below it */
+.says {
   position: absolute;
   top: 10px;
   right: calc(355px + var(--ctls, 45px)); /* beside the map's own buttons, clear of the legend on the left */
   z-index: 6;
   max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.mapnote,
+.measurebox {
+  pointer-events: auto;
   background: var(--float);
   border: 1px solid var(--line2);
   border-radius: 16px;
@@ -268,14 +277,14 @@
 }
 .measurebox {
   width: 250px;
+  max-width: 100%;
+  box-sizing: border-box;
 }
-.sidehid .mapnote,
-.sidehid .measurebox {
+.sidehid .says {
   right: calc(15px + var(--ctls, 45px));
 }
 @media (max-width: 1100px) {
-  .mapnote,
-  .measurebox {
+  .says {
     right: calc(307px + var(--ctls, 45px));
     max-width: 200px;
   }
@@ -289,16 +298,10 @@
 .measurebox .row {
   margin-top: 7px;
 }
-.mapnote:not([hidden]) ~ .measurebox {
-  top: 84px;
-}
 /* below the row of buttons, not over it */
-@media (min-width: 861px) and (min-height: 501px) {
-  .mapview:has(.strip:not([hidden])) :is(.mapnote, .measurebox) {
+@media (min-width: 861px) {
+  .mapview:has(.strip:not([hidden])) > .says {
     top: 54px;
-  }
-  .mapview:has(.strip:not([hidden])) .mapnote:not([hidden]) ~ .measurebox {
-    top: 128px;
   }
 }
 .ctl-measure {
@@ -351,24 +354,20 @@
     max-height: 38vh;
     overflow: auto;
   }
-  .measurebox,
-  .mapnote,
-  .sidehid .measurebox,
-  .sidehid .mapnote {
+  .says,
+  .sidehid .says {
     top: auto;
     left: 8px;
     right: 8px;
-    width: auto;
     max-width: none;
+    align-items: stretch;
     bottom: calc(88px + env(safe-area-inset-bottom));
   }
-  .mapnote:not([hidden]) ~ .measurebox {
-    top: auto;
-    bottom: 180px;
+  .measurebox {
+    width: auto;
   }
   /* a sheet over the map needs the room */
-  .mapview:not([data-sheet='']) > .mapnote,
-  .mapview:not([data-sheet='']) > .measurebox {
+  .mapview:not([data-sheet='']) > .says {
     display: none;
   }
   .boardbtn {
@@ -441,19 +440,20 @@
   .mapview[data-sheet='layers'] .legendbox {
     left: calc(var(--beside) + 10px);
   }
-  .measurebox,
-  .mapnote,
-  .sidehid .measurebox,
-  .sidehid .mapnote {
+  .says,
+  .sidehid .says {
     top: 56px;
     bottom: auto;
     left: auto;
     right: calc(8px + var(--ctls, 54px));
-    width: 220px;
+    width: 260px;
+    max-height: calc(100% - 108px - env(safe-area-inset-bottom)); /* down to the tabs */
   }
-  .mapnote:not([hidden]) ~ .measurebox {
-    top: auto;
-    bottom: calc(52px + env(safe-area-inset-bottom));
+  .mapnote {
+    overflow: auto;
+  }
+  .measurebox {
+    flex: none;
   }
 }
 @media print {

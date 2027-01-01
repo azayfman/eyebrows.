@@ -5,7 +5,7 @@ import { STATES } from '../core/geo.js';
 import { snap } from '../core/net.js';
 import { all, arcgis, inside, layer } from './ask.js';
 import { NONE, item, none } from './terms.js';
-import { american, dated, moment } from './time.js';
+import { american, dated, moment, there } from './time.js';
 
 const NY = 'America/New_York',
   CHI = 'America/Chicago',
@@ -278,6 +278,47 @@ const copy = name => async q => {
   q.made = madeOf(await snap('calls'), name);
   return stored(name);
 };
+/* ---- lists that start anew every January. So that a question of January for the last 30 days does not get five, scripts/lastyear.mjs keeps
+   the last three months of a year in a small file. ---- */
+/** The rows of one publisher in that file, in the form in which its own ask() gives them. */
+export const unpacked = ({ from, cases, kinds, areas, spots, rows }) =>
+  rows.map(([n, hours, kind, spot]) => {
+    const [what, place, detail] = kinds[kind],
+      [lat, lon, area] = spots[spot];
+    return {
+      id: cases + n + what,
+      case: cases + n,
+      what,
+      place,
+      detail,
+      when: Date.parse(from) + hours * 36e5,
+      lat,
+      lon,
+      where: areas[area],
+    };
+  });
+/** ask: what gives the running year. own: the same without the file, for the script that makes it. */
+export const overNewYear = (name, ask) =>
+  Object.assign(
+    async q => {
+      const rows = await ask(q),
+        year = +there(Date.now(), q.tz).slice(0, 4),
+        begin = moment(`${year}-01-01`, q.tz);
+      if (q.since >= begin) return rows;
+      try {
+        const kept = (await snap('lastyear')).data[name];
+        if (!kept.from.startsWith(year - 1)) throw new Error('The file is of another year');
+        // in the first days the publisher may still have the old year as well
+        const had = new Set(rows.map(r => r.case));
+        return [...rows, ...unpacked(kept).filter(r => r.when >= q.since && r.when < begin && !had.has(r.case))];
+      } catch {
+        q.partly = true;
+        return rows;
+      }
+    },
+    { own: ask },
+  );
+
 /** Crimes that a city publishes with an address and without a position. */
 export const reports = name => async () => copied(await snap('reports'), name, 72);
 

@@ -11,6 +11,7 @@
 //   lag     how many days the newest reports are usually behind. late: the same in words, after "published". coarse: 'day' or 'month'
 //           when it gives no time of day. hours: for calls that arrive here more than an hour after they were made, how
 //           many that can be. daily: true when the list is only renewed once a day
+//   holds   how many days its list goes back, where that is less than the 90 that can be asked for. It is said beside the number
 //   exact   true: it gives exact addresses, which are rounded here
 //   spot    'area': only an area is named, and the dot stands in its middle. slack: km that this dot may stand outside the circle
 //   wide    km around the place that are always asked for, where little happens within a smaller circle

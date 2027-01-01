@@ -253,6 +253,8 @@ export const PAST =
     `\\b(?<!\\b(?:this|the|last) )past (?=(?:the )?(?:\\d{1,2}(?:st|nd|rd|th)|\\d{1,2} \\p{L}{3,9}(?<!days|hours|weeks|months|years)|${MONTHS.join('|')})\\b)`,
     'gu',
   ),
+  // "in the last week of January" says nothing about what was
+  OF_MONTH = /\b(last|final) (\w+ )?(week|day)s? (of|in)\b/g,
   /* "What is launching?", "Does India launch?", "Who launches?", "Are there launches?": the present tense, which is also about what comes. */
   PRESENT =
     /\b(launching|lifting off|taking off|flying)\b|\b(do|does|can|could|should|would|might) (?!you\b|we\b|i\b).*\b(launch|fly|lift|blast|start|take)\b|\b(what|who|which)( (rockets?|countr(y|ies)|nations?|compan(y|ies)|else))? (launch(es)?|fl(y|ies)|lifts? off)\b|\b(is|are) there\b|\bgoing (up|to (launch|fly))\b/;
@@ -443,7 +445,7 @@ export function launches({ s, x, now, names, rest, terms, byName, time, today, h
     to = plan.at(-1)?.at, // and as far ahead
     order = orderIn(time ? time.left : s),
     // "the last launch in January" can still lie ahead: there "last" is the order and not the time
-    tense = order && !order.next && time ? time.left.replace(ORDERS, ' ') : s.replace(PASSED, ' after '),
+    tense = order && !order.next && time ? time.left.replace(ORDERS, ' ') : s.replace(PASSED, ' after ').replace(OF_MONTH, ' '),
     before = (PAST.test(tense) && !COMING.test(tense)) || lost || /\bsuccess|\bsucceeded/.test(s),
     knows = (l, p) => l.some(i => within(i, p)),
     present = !before && PRESENT.test(tense),

@@ -44,7 +44,7 @@ Rangpur|BD|Kotwali/Mosque Rangpur/Rangpuras/Rongpur
 Dhaka|BD|Daaka/Daca/Dacca/Daka/Dakah/Dakk/Dakka/Dakkae/Dakke/Dako/Deka/Dgaka/Dəkkə/Mujib City/Ntaka/Ntakka
 Mohammadpur|BD|Mahammadpur/Mokhammadpur/Muhammadpur
 Gazipur|BD|Jaydebpur/Joydebpur/Joydeypur
-Chattogram|BD|Cattagram/Cetagons/Chitagong/Chittagong/Chittagong Ghat/Chottogram/Chytagong/Citagaon/Citagong/Citagonga/Citagongas/Citagongo/Cittaqonq/Cottogram/Csittagong/Islamabad/Tsitankon'nk
+Chattogram|BD|Cattagram/Cetagons/Chitagong/Chittagong/Chittagong Ghat/Chottogram/Chytagong/Citagaon/Citagong/Citagonga/Citagongas/Citagongo/Cittaqonq/Cottogram/Csittagong/Tsitankon'nk
 Khulna|BD|Hulna/Kkhelna/Kkhulna/Kulna/Kulno/Xulna
 Mirpur Model Thana|BD|Mirpur Model Tana
 Liège|BE|L'ezh/Leck/Leodic/Leodicum/Leodium/Lidje/Liegi/Liego/Lieja/Liex/Liez/Liezh/Lige/Lijezh/Ljez/Ljeza/Ljezas/Luettich/Luik/Luttich/Lutych/Luuk/Suguru
@@ -62,22 +62,22 @@ Santa Cruz de la Sierra|BO|Santa Cruz da Serra
 La Paz|BO|A Paz/Chukiyawu/Chuqi Yapu/Chuqiyapu/La Pas/La Pasas/Lapasa/Pax
 Cochabamba|BO|Kocabamb/Kocabamba/Kochabamba/Kuchawampa/Quchapampa
 Teresina|BR|Poti/Tehrehzina/Terezina/Theresina/Therezina/Vila Nova do Poti
-São Luís|BR|Maranham/Maranhao/San Luis/San Luisas/Sao Louis/Sao Luiz/Sao Luiz de Maranhao/Sao Luiz do Maranhao/Saun Luis
-Recife|BR|Arrecife/Fernambucum/Mauricea/Pernambuco/Recifo/Rehsifi/Resife/Resifi
+São Luís|BR|San Luis/San Luisas/Sao Louis/Sao Luiz/Sao Luiz de Maranhao/Sao Luiz do Maranhao/Saun Luis
+Recife|BR|Arrecife/Fernambucum/Mauricea/Recifo/Rehsifi/Resife/Resifi
 Natal|BR|Natalo
 Maceió|BR|Macayo/Macejo/Macelo/Masejas/Masejo/Maseyo
 Macapá|BR|Makapa
-João Pessoa|BR|Fredericia/Parahiba/Parahyba/Paraiba/Zhoao Pesoa/Zoan Pesoa/Zoao Pesoa
-Fortaleza|BR|Ceara/Fartaleza/Fortalaetia/Fortalezae/Fortalezo
-Belém|BR|Belemo/Belen/Belena/Belenas/Bethlehem/Para/Vele
+João Pessoa|BR|Fredericia/Zhoao Pesoa/Zoan Pesoa/Zoao Pesoa
+Fortaleza|BR|Fartaleza/Fortalaetia/Fortalezae/Fortalezo
+Belém|BR|Belemo/Belen/Belena/Belenas/Vele
 Uberlândia|BR|Uberlandija
 Sorocaba|BR|Sorokaba
 São Paulo|BR|Sampa/San Paolo/San Paul ed Brasil/San Paulas/San Paulo/San Paulu/San Paulu du Brasili/San Pauluw/San Pawlo/San Polo del Braxil/San Poulo/Sanpaulu/Sao Paolo/Saun Paulu/Sawo Palo/Urbs Paulistana
 São José dos Campos|BR|SJCampos/San Zoze dos Kamposas/Sao Zhose dos Kampos/Sao Zhoze dos Kampos/Vale Paraiba/Vale do Paraiba
 São Bernardo do Campo|BR|SBCampo
-Salvador|BR|Bahia/Baia/Sal'vador/Salvadora/Salvadoras/Salvadoro/Sao Salvador/Soteropolis
+Salvador|BR|Sal'vador/Salvadora/Salvadoras/Salvadoro/Sao Salvador/Soteropolis
 Rio de Janeiro|BR|Rio d Janeiro/Rio de Janeiru/Rio de Janero/Rio de Janeyro/Rio de Zaneiras/Rio de Zaneiros/Rio de Zaneyro/Rio de Zhaneiro/Rio de Zhanejro/Rio nte Tzaneiro/Riodezaneiro/Riu de Janeiro/Riu de Janeiru/Riviethe de Janvyi/Urbs Fluminensis
-Ribeirão Preto|BR|Entre Rios/Ribeiran Pretas/Ribejrao Preto
+Ribeirão Preto|BR|Ribeiran Pretas/Ribejrao Preto
 Porto Alegre|BR|Porto Alegri/Porto Alenkre/Portualegri/Portus Alacer/Puerto Alegre
 Osasco|BR|Osasku
 Nova Iguaçu|BR|Nova Iguassu/Nova Iguasu
@@ -162,7 +162,7 @@ Zhangye|CN|Campichu/Changyen/Chzhanue/Dzhanie/Ganzhou/Kanchow/Truong Dich/Zhanue
 Zibo|CN|Czybo/Dzubo/Truy Bac/Zhangdian
 Anyang|CN|Ahn Yang/An Duong/An'jan/An'jang/Anjan/Anjang/Anjangas/Changteh/Changten/Dengtalu/Zhangde
 Zaozhuang|CN|Czaochzhuan/Tao Trang/Tsaochwang/Tssaochwang
-Kunshan|CN|Con Son/Kun'shan'/Kunsan/Kunsanas/Yushan/Yushan Zhen
+Kunshan|CN|Kun'shan'/Kunsan/Kunsanas/Yushan Zhen
 Yunfu|CN|Jun'fu/Van Phu/Wanfow
 Yuncheng|CN|Anyi/Anyihsien/Jun'chehn/Juncheng/Van Thanh/Yun'chen/Yun’chen
 Yulin|CN|Jujlin'/Ngoc Lam/Watlam/Yoglinz
@@ -281,7 +281,7 @@ Wuchuan|CN|Meilu/Muiluk/Uchuan'
 Maoming|CN|Chaozhou/Mau Danh
 Ma’anshan|CN|Ma'anshan/Ma'anshan Shi/Maan'shan'
 Luzhou|CN|Khehfehj/Lo Chau/Luchow/Luchzhou/Ludzhou/Ludzou/Lutsjou
-Luoyang|CN|Honan/Honanfu/Lac Duong/Lajan/Lojan/Lojan shaary/Lojang/Louogian'nk/Luojan/Luojang/Luojangas/Luojango
+Luoyang|CN|Honanfu/Lac Duong/Lajan/Lojan/Lojan shaary/Lojang/Louogian'nk/Luojan/Luojang/Luojangas/Luojango
 Luohe|CN|Lokheh/Luokhe/Thap Ha
 Luancheng|CN|Luan'chehn/Luan'chen/Luan’chen/Lwanchenghsien
 Lu’an|CN|Liuanchow/Lu'an/Lu'an Shi/Luan'
@@ -328,7 +328,7 @@ Huaibei|CN|Hoai Bac/Huaibejus/Huajbej/Huaybey/Khuajbehj/Khuajbej
 Hongkou|CN|Hongkew/Khunkou
 Heze|CN|Caozhou/Ha Trach/Hotseh/Khece/Khehczeh/Ts'aochow/Tsaochowfu/Ts’aochow
 Heshan|CN|Ijan/Yiyang/Yiyang Shi
-Hengyang|CN|Hanh Duong/Henan/Henchow/Hengchow/Hengchowfu/Hengjang/Hengjangas/Khehnujan/Khengjang/Khunjan/Xengyang shehiri
+Hengyang|CN|Hanh Duong/Henchow/Hengchow/Hengchowfu/Hengjang/Hengjangas/Khehnujan/Khengjang/Khunjan/Xengyang shehiri
 Hengshui|CN|Hanh Thuy/Khehnshuj/Khengshuej/Khenshuy
 Hefei|CN|Chefei/Hefej/Hefejo/Hefejus/Hefey/Heyfey/Hofej/Hop Phi/Hozfeiz/Khefej/Khehfehj/Khufej/Luchow/Luchowfu/Lunchow
 Hebi|CN|Hac Bich/Hopitsi/Khebi/Khehbi
@@ -421,7 +421,7 @@ Hondlon|CN|Khundlun
 Qingshan|CN|Cinshan'
 E’zhou|CN|E'zhou/E'zhou Shi/Ezhou/Wuchang
 Panzhihua|CN|Pan'chzhikhua
-Zhongshan|CN|Chzhunshan'/Dzungshan/Jongshen shehiri/Trung Son/Xiangshan/Zongsan
+Zhongshan|CN|Chzhunshan'/Dzungshan/Jongshen shehiri/Trung Son/Zongsan
 Changshu|CN|Chanshu
 Hezhou|CN|Ha Chau/Hohcouh/Khehchzhou
 Zhu Cheng City|CN|Chzhuchehn
@@ -521,7 +521,7 @@ Duisburg|DE|Disburga/Duisboerj/Duisbourg/Duisburch/Duisburgas/Duisburgo/Duisbör
 Dresden|DE|Drazdany/Drazgany/Drehzdehn/Dresda/Dresdenas/Dresdeno/Dresdn/Drezda/Drezden/Drezdene/Drezno/Drjezdzany
 Dortmund|DE|Dortmundas/Dortmunde/Dortmundi/Dortmundo/Dueoerpm/Düörpm/Ntortmount/Throtmenni/Tremonia
 Darmstadt|DE|Darmshhat/Darmshtadi/Darmshtadt/Darmshtat/Darmstadium/Darmstat/Darmstatas/Darmstate/Darmundestadt/Ntarmstat
-Chemnitz|DE|Chemnicas/Chemnicium/Hemnica/Kamenica/Kamjenica/Kemnic/Kemnits/Khemnic/Saska Kamenice
+Chemnitz|DE|Chemnicas/Chemnicium/Hemnica/Kamjenica/Kemnic/Kemnits/Khemnic/Saska Kamenice
 Bremen|DE|Brehmehn/Brehmen/Brema/Bremenas/Bremene/Bremeni/Bremeno/Bremy/Byen Bremen
 Braunschweig|DE|Braounsvaich/Braunshvajg/Braunshvejg/Braunshweyg/Braunsveiga/Braunsveigas/Bronswiek/Brunsvicum/Brunsvik/Brunswick/Brunswik/Brunswyck/Brunswyk/Brunszwik
 Bonn|DE|Bona/Boni/Bonna/Bono/Vonni
@@ -620,7 +620,7 @@ Rennes|FR|Condate Redonum/Rehn/Renas/Renes/Reneso/Renn Shehiri/Renna/Roazhon
 Reims|FR|Durocortorum/Rehjms/Reimsa/Reimsas/Reimso/Rejms/Remes/Rems/Rens/Reyms/Rheims
 Paris 16 Passy|FR|Passi/Passy/XVIe
 Paris|FR|Baariis/Bahliz/Baris/Bariz/Lutece/Lutetia/Lutetia Parisorum/Paarys/Palika/Paname/Pantruche/Paraeis/Paras/Paries/Parigge/Pariggi/Parighji/Parigi/Pariis/Pariisi/Pariizu/Parij/Parijs/Parisi/Parixe/Pariz/Parize/Parizh/Parizh'/Parizo/Parizs/Parys/Paryz/Paryzh/Paryzius/Paräis
-Nice|FR|Nica/Nicaea/Nicc/Nicca/Niccae/Nicea/Nico/Nikaia/Nis/Nisa/Nissa/Nissa Maritima/Nitza/Niza/Nizza
+Nice|FR|Nica/Nicc/Nicca/Niccae/Nico/Nikaia/Nisa/Nissa/Nissa Maritima/Nitza/Niza/Nizza
 Nantes|FR|Nanti/Nanto/Naoned/Portus Namnetus
 Montpellier|FR|Manpel'e/Monpel'e/Monpele/Monpelie/Monpelje/Monpeljeo/Monpelye/Monspessulanus/Montpelhier/Montpeller/Montpelyier
 Paris 20 Ménilmontant|FR|Menil'montan/Menilmontant/XXe
@@ -754,7 +754,7 @@ South Tangerang|ID|Tangerang Selatan
 Dublin|IE|Baile Atha Cliath/Ciuda de Dublin/Dablin/Diblin/Difelin/Divlyn/Doublino/Dublina/Dublinas/Dublini/Dublino/Dublinu/Dueblin/Dulenn/Dulyn/Dyflinn/Eblana
 Cork|IE|Corc/Corcagia/Corcaigh/Corkee/Kork/Korka/Korkas/Korkig
 South Dublin|IE|Comte de Dublin Sud/Condado de Dublin Sur/Condau de Dublin Sur/Contea di South Dublin/Divlyn Yiass/Dublin Poludniowy/Dublin South/Dublin Sud/Jizni Dublin/Juzhni Dablin/Juzhnyj Dublin/Juzni Dublin/Pietu Dublinas/Pivdennij Dublin/Swydd De Dulyn
-Jerusalem|IL|Aelia Capitolina/Al Quds/Ariel/Baitul Maqdis/Baitulmuqaddis/Bajtul Makudis/Cherusalem/Djeruzalem/El Kuds/El Quds esh Sherif/Erusagem/Erusalim/Geruesalem/Gerusalem/Gerusalemme/Gierusalemme/Girusalemmi/Herusale/Herusalem/Hierosolyma/Hierousalem/Hierusalem/Hiruharama/IJerusalem/Iarusaileim/Iebous/Iebus/Ierosolyma/Ierousalem/Ierousalimu/Ierusalem/Ierusalema/Ierusalim/Ir David/Iyerusalim/Jarusalen/Jeriwsalem/Jerozale/Jerozolema/Jerozolima/Jerusalemi/Jerusalemo/Jerusalemu/Jerusalen/Jerusalim/Jeruusalemm/Jeruzale/Jeruzalem/Jeruzaleme/Jeruzalim/Jeruzsalem/Jorsala/Jorsalir/Kouds/Kudues/Kudus/Moria/Morias/Orcalim/Orselim/Quddus/Qudus/Queds/Qüds/Salem/Sion/Solyma/Urselim/Urshalim/Urusalim/Xerusalen/Yerusalem/Yerusalemi/Yerusalemu/Yerushalayim/Yerusəlim/Yirushalayim/Zion
+Jerusalem|IL|Aelia Capitolina/Al Quds/Baitul Maqdis/Baitulmuqaddis/Bajtul Makudis/Cherusalem/Djeruzalem/El Kuds/El Quds esh Sherif/Erusagem/Erusalim/Geruesalem/Gerusalem/Gerusalemme/Gierusalemme/Girusalemmi/Herusale/Herusalem/Hierosolyma/Hierousalem/Hierusalem/Hiruharama/IJerusalem/Iarusaileim/Iebous/Iebus/Ierosolyma/Ierousalem/Ierousalimu/Ierusalem/Ierusalema/Ierusalim/Ir David/Iyerusalim/Jarusalen/Jeriwsalem/Jerozale/Jerozolema/Jerozolima/Jerusalemi/Jerusalemo/Jerusalemu/Jerusalen/Jerusalim/Jeruusalemm/Jeruzale/Jeruzalem/Jeruzaleme/Jeruzalim/Jeruzsalem/Jorsala/Jorsalir/Kouds/Kudues/Kudus/Orcalim/Orselim/Quddus/Qudus/Queds/Qüds/Solyma/Urselim/Urshalim/Urusalim/Xerusalen/Yerusalem/Yerusalemi/Yerusalemu/Yerushalayim/Yerusəlim/Yirushalayim/Zion
 Warangal|IN|Ekasila Nagaram/Orugallu/Varangal/Varangalas
 Visakhapatnam|IN|Vaisakhapattanam/Visakhapatnamas/Vishakapatnam/Vishakhapatanam/Vishakhapatnam/Vishakkhapatnam/Vizag/Vizag City/Vizagapatam/Vizagapatnam
 Vijayawada|IN|Bejawada/Bezawada/Bezwada/Vidzajavada/Vidzhajavada/Vidzsajavada/Vijajauada/Vijayavada/Widzajawada
@@ -819,7 +819,7 @@ Gorakhpur|IN|Gorakhpuras/Gorakkhpur/Gorakpur/Gorakpura/Goruckpur/Korakhpur/Nkora
 Ghāziābād|IN|Gaziabad/Gaziabade/Gazijabad/Ghazibad
 Guwahati|IN|Gauhati/Gaukhati/Guvahati/Guvahatis/Guvakhati
 Faridabad|IN|Faridabadas/Faridabado/Farydabad
-Erode|IN|Brod/Irodu/Periyar
+Erode|IN|Irodu/Periyar
 Dombivali|IN|Dombivli
 Dhārāvi|IN|Bombay Dharavi/Dkharavi
 Dhanbad|IN|Dhanabad/Dhanbaid/Dkhanbad
@@ -870,14 +870,14 @@ Shiraz|IR|Chimaz/Chiraz/Schiras/Sheroz/Shyraz/Siraz/Siraza/Sirazas/Sirazo/Sjiraz
 Rasht|IR|Raixt/Rascht/Rasjt/Rast/Rasto/Raszt/Reshh/Resht/Rest/Restas/Rəşt
 Qom|IR|Ghom/Goyman/Homo/Kom/Kum/Kum shaary/Kumas/Qum
 Orūmīyeh|IR|Orumieh/Ourmia/Reza'iyeh/Rezaeyeh/Rezaiyye/Rezā’īyeh/Rizaiyeh/Urmia/Urmija/Urmiya/Urmiye/Urumija/Urumiyeh
-Mashhad|IR|Alexandria/Masant/Masat/Maschhad/Mashad/Mashado/Mashkhad/Masyhad/Maxhad/Meixad/Meshed/Mesheda/Meshedas/Meshkhed/Meszhed/Mexed/Məshəd/Sanaabad
+Mashhad|IR|Masant/Masat/Maschhad/Mashad/Mashado/Mashkhad/Masyhad/Maxhad/Meixad/Meshed/Mesheda/Meshedas/Meshkhed/Meszhed/Mexed/Məshəd/Sanaabad
 Kermanshah|IR|Bahtaran/Bakhtaran/Bit Hamban/Kampanda/Karmisin/Kermaansjaah/Kermansah/Kermansaho/Kermanschah/Kermanshahan/Kermanshakh/Kirmansah/Kirmasan/Province de Kermanshah/Provinco Kermansah/Qahremanshahr/Qirmisin
 Kerman|IR|Carmana/Kermanas/Kermano/Kermon/Kirman/Kirmon
 Karaj|IR|Heredi/Karadj/Karadje/Karadsch/Karadz/Karadzs/Karago/Karatz/Karej/Kerec/Keredi/Keredzas/Keredzh/Kerezh/Kərəc/Leredi
 Hamadān|IR|Ecbatana/Hamedan/Khamadan
 Arāk|IR|Arok/Ehrak/Soltanabad/Sultanabad
 Ahvaz|IR|Ahvaza/Ahvazas/Ahvazo/Ahvoz/Ahwas/Ahwaz/Akhvaz/Akhvaz shaary/Axvaz/Ehvaz/Naseri/Nasiri/Əhvaz
-Isfahan|IR|Aspadana/Esfahan/Esfahano/Esfehan/Espahan/Gabai/Gay/Isbahan/Isfachan/Isfahana/Isfahanas/Isfahanum/Isfahon/Isfakhan/Isfehan/Ispahan/Iszfahan/Spahan/Yahudiya/Yspyhan
+Isfahan|IR|Aspadana/Esfahan/Esfahano/Esfehan/Espahan/Gabai/Isbahan/Isfachan/Isfahana/Isfahanas/Isfahanum/Isfahon/Isfakhan/Isfehan/Ispahan/Iszfahan/Spahan/Yahudiya/Yspyhan
 Zahedan|IR|Dowzdab/Duzdab/Duzdap/Zahedanas/Zahedano/Zahidan/Zaidan/Zakhedan
 Reggio Calabria|IT|Reggio de Calabre/Reggio de Calabria/Reggio di Calabria/Regio/Regio de Calabria/Rhegium/Riggiu Calabbria
 Palermo|IT|Palerma/Palermas/Palerme/Palermu/Panormus
@@ -906,7 +906,7 @@ New Kingston|JM|Nev Kingston
 Kingston|JM|Kin'nkston/Kingstono
 Irbid|JO|Arbela/Irbidas/Irbido
 Zarqa|JO|Az Zarqa'/Az Zarqā’/Kalaat el Zerka/Qal'at az Zarqa'/Zarka/Zerka
-Amman|JO|Ama/Aman/Amanas/Amani/Amano/Amans/Ammana/Ammon/Philadelphia/Rabbah/Rabbath Ammon
+Amman|JO|Ama/Aman/Amanas/Amani/Amano/Amans/Ammana/Rabbah/Rabbath Ammon
 Yokohama|JP|Iokogama/Jakagama/Jokohama/Jokohamo/Jokokhama
 Utsunomiya|JP|Ucunomija
 Tokyo|JP|Edo/Tochiu/Tocio/Tokija/Tokijas/Tokio/Toquio
@@ -963,7 +963,7 @@ Changwon|KR|Cangvonas/Cangvono/Cchangwon/Ch'angwon/Changuon/Chanvon/Chkhangvon/C
 Al Aḩmadī|KW|Ahmad/Ahmadi/Ahmedi/Al Aħmadi/El Ahmedi
 Aktobe|KZ|Aktioube/Aktiube/Aktiubinsk/Aktjubinsk/Aktoebe/Aktubinsk/Aktyubinsk/Aqtobe/Aqtoebe/Ukhtiubinskii
 Shymkent|KZ|Chimkent/Chymken/Chymkent/Cimkent/Schymkent/Shimkent/Simkent/Simkenta/Simkento/Sjimkent/Sjymkent/Somkent/Symkent/Symkentas/Szymkent/Tsjimkent/Ximkent/Xymkent/Çimkənd
-Astana|KZ|Akmola/Akmolins'k/Akmolinsk/Aqmola/Astano/Asztana/Bozok/Cilinograd/Ostona/Qaraotkel/Tselinograd
+Astana|KZ|Akmolins'k/Akmolinsk/Astano/Asztana/Bozok/Cilinograd/Ostona/Qaraotkel/Tselinograd
 Almaty|KZ|Almaato/Almata/Almati/Almato/Vernyj/Vernyy/Virnij/Werny
 Vientiane|LA|Bientian/Fanhyiengh/Nakhon Viangchan/V'ent'jan/Venc'jan/Vent'jan/Ventjan/Ventyan/Vianchan/Viang chan/Viangchan/Vien Can/Vien Chang/Vienciana/Vieng Quy/Viengchan/Viengtjan/Vientane/Vientianas/Vientijan/Vientjan/Vientyan/Vijentijan/Vjencana/Vjentiano/Vjentjan/Vyantyan/Vyentyan/Wiang Chan/Wiangcan/Wien Tsjan/Wientian/Wyentyan
 Beirut|LB|Baeyrut/Bairut/Bayrut/Beiriut/Beiroet/Beirot/Beirots/Beirout/Beiruta/Beirutas/Beirute/Bejrut/Bejrut oshs'/Bejruti/Bejruto/Berut/Berytos/Berytus/Bewout/Beyrouth/Beyrut/Birut
@@ -980,8 +980,8 @@ Oujda|MA|Oudja/Oudjda/Ouja/Ucda/Udzda/Udzhda/Ugda/Ujda/Uzhda/Wadzda/Wejda
 Meknes|MA|Mekinez
 Marrakesh|MA|Marakes/Marakesh/Marakeso/Maraksh/Marrakech/Marrakesch/Marrakesz/Marraqueix/Marraquexe/Marrokesh/Merrakex/Morocco City
 Fes|MA|Fez
-Casablanca|MA|Ad Dar al Bayda/Ad Dar al Bayda'/Ad Dār al Bayḑā’/Anafi/Anfa/Casa Branca/Casabranca/Darul Baidha/Ed Dar el Baida/Kasablank/Kasablanka/Kasablankae/Kazablanka/Kazablanko/Kazamplan'ka/Tigemmi Tamellalt/White House
-Agadir|MA|Agadair/Agadiras/Agadyr/Ankantir/Irhir/Santa Cruz
+Casablanca|MA|Ad Dar al Bayda/Ad Dar al Bayda'/Ad Dār al Bayḑā’/Anafi/Anfa/Casa Branca/Casabranca/Darul Baidha/Ed Dar el Baida/Kasablank/Kasablanka/Kasablankae/Kazablanka/Kazablanko/Kazamplan'ka/Tigemmi Tamellalt
+Agadir|MA|Agadair/Agadiras/Agadyr/Ankantir/Irhir
 Chisinau|MD|Kischinew/Kiscinev/Kishinef/Kishinehu/Kishinev/Kishiniv/Kishinjov/Kisinaou/Kisinev/Kisineva/Kisinevo/Kisiniovas/Kisinjev/Kisinov/Kisinyov/Kisyneu/Kiszyniow
 Antananarivo|MG|Antananarifo/Antananarivu/Antananariwo/Antananaryvas/Antananaryvu/Antananarywa/Antenenerivo/Tana/Tananaribe/Tananarive
 Bamako|ML|Bamaco/Bamakas/Bamaku/Bamakɔ/Bammaco/Bammako/Mpamako
@@ -995,7 +995,7 @@ Nouakchott|MR|Naevakjut/Nawakshot/Nawakszut/Nouakchat/Nouaksot/Nouaxot/Nuakchot/
 Lilongwe|MW|Lilon'nkoue/Lilonguee/Lilongve/Lilongveh/Lilongvo/Lilongüe/Lilonhue/Lilonqve
 Blantyre|MW|Blantair/Blantairas/Blantajer/Blantajr/Blantajur/Blantire/Blantjiro/Kapeni
 Álvaro Obregón|MX|Obergen Villa/Obrogen Villa/San Angel/Villa Obregon
-Gustavo Adolfo Madero|MX|Guadalupe/Guadalupe Hidalgo/Gustavo A. Madero/Villa Madero
+Gustavo Adolfo Madero|MX|Guadalupe Hidalgo/Gustavo A. Madero/Villa Madero
 Tuxtla|MX|Gutierrez/Tochtlan Gutierrez/Touxtla Nkoutierres/Tukstla Gutijerez/Tustla/Tustla Gutieres/Tustla Gutjeresas
 Tlalpan|MX|Delegacion Tlalpan/Tlalpam
 Tlalnepantla|MX|Tlanepantla de baz
@@ -1006,7 +1006,7 @@ Naucalpan de Juárez|MX|Naoukalpan/Nauhcalpan Juarez/Naukal'pan/Naukalpan/Naukal
 Mérida|MX|Emerita/Meryda
 Heroica Matamoros|MX|Matamoros
 Iztapalapa|MX|Delegacion Iztapalapa/Delegazione Iztapalapa/Istapalapa/Ixtapalapa/Iztaoalaoa/Iztapalapan
-Ecatepec de Morelos|MX|Ecatepec Morelos/Ekatepek de Morelos/Ekatepeko/Morelos/San Cristobal/San Cristobal Ecatepec
+Ecatepec de Morelos|MX|Ecatepec Morelos/Ekatepek de Morelos/Ekatepeko/San Cristobal Ecatepec
 Coyoacán|MX|Kojoakan
 Ciudad Nezahualcoyotl|MX|Cd. Neza/Cd. Nezahualcoyotl/Nesahualkojotlis/Nesaual'kojotl'/Netzahualcoyotl/Neza/Nezahualcoyotl/Nezahualkojotlo
 Mexico City|MX|Cdmx/Cita du Messicu/Citta del Messico/Ciutat de Mexic/Grad Mexico/Mehiko/Mekhiko/Meksikas/Meksiko/Meksiko Siti/Meksikurbo/Meksyk/Mexico D.F./Mexico DF/Mexico by/Mexicopolis/Mexiko/Mexiko Hiria/Nkoyo/Pole tou Mexikou/Valle de Mexico
@@ -1016,7 +1016,7 @@ Cuauhtémoc|MX|Kuaukhtemok
 Zapopan|MX|Sapapan/Sapopan/Sapopanas/Sapopano/Tzapopan
 Torreón|MX|Toreon/Toreonas
 Tlaquepaque|MX|San Pedro Tlaquepaque/Tlakepake
-Tijuana|MX|Tia Juana/Tichouana/Tichuana/Tihuana/Tijuano/Tikhuana/Tikhuanae/Tixuana/Tykhuana/Zaragoza
+Tijuana|MX|Tia Juana/Tichouana/Tichuana/Tihuana/Tijuano/Tikhuana/Tikhuanae/Tixuana/Tykhuana
 San Luis Potosí|MX|San Louis Potosi
 Saltillo|MX|Sal'til'jo/Sal'til'o/Saltil'o/Saltilo
 Santiago de Querétaro|MX|Kepetapo/Keretaro/Queretaro/Queretaro City/Queretarum/Santiago Tlachco/Santiago nte Keretaro/Santiagu di Queretaro/Santijago de Keretaro/Santjago de Keretaras/Santjago de Keretaro
@@ -1037,7 +1037,7 @@ Kampung Larkin Lama|MY|Larkin
 Pelentong|MY|Kangkar Plintong/Pelentung/Plentong/Plintong
 Johor Bahru|MY|Baru/Bharu/Dzhokhor Bakhru/Dzohor Baru/Dzokhor Bakhru/Jahore Bahru/Johor Baharu/Johore/Johore Bahru/Johore Baru/Johore Bharu
 Shah Alam|MY|Sa Alam/Sach Alamas/Sahalama/Shakh Alam
-Kota Kinabalu|MY|Jesselton/Kinabalu
+Kota Kinabalu|MY|Jesselton
 Ipoh|MY|Ipoha/Ipohas/Ipokh
 Malacca|MY|Malaca/Malaka/Malakka/Melaka
 Petaling Jaya|MY|Petaling Dzhaja
@@ -1094,10 +1094,9 @@ Eindhoven|NL|Aintchofen/Ajndkhoven/Ajntoven/Ehjndkhoven/Ehjndkhoven khot/Eindhov
 Breda|NL|Bredo/Brehda/Brenta
 Arnhem|NL|Arecanum/Arnem/Arnema/Arnheim/Arnhemas/Arnhemia/Arnhim/Gemeen Arnem
 Amsterdam|NL|Aemstelredamme/Aemsterdam/Amestelledamme/Amesterda/Amesterdam/Amesterdao/Amistardam/Amseutereudam/Amstadem/Amstardam/Amstedam/Amstehrdam/Amsteladamum/Amstelodamum/Amstelodhamon/Amsterdama/Amsterdamas/Amsterdame/Amsterdami/Amsterdamo/Amsterdams/Amsterdamu/Amsterdan/Amsterntam/Amsterodam/Amstyerdam/Amstɛrɩdam/Amsut'erudam/Amszterdam/Amusitedan/Amusuterudamu/Damsko/Mokum/Mokum Aleph
-Amsterdam Nieuw-West|NL|New West
 Trondheim|NO|Drontheim/Kaupangen/Kommun Trondheim/Nidaros/Nidrosia/THrandheimur/Troandin/Trondheimas/Trondhjem/Trondkhajm/Trondkhejm/Trongejm/Tronheima/Tronkhejm/Trontchaim/Truondheims
 Stavanger|NO|Stafangur/Stavangera/Stavenger
-Oslo|NO|Asloa/Christiania/Kristiania/Ohoro/Osla/Oslas/Oslu
+Oslo|NO|Asloa/Kristiania/Ohoro/Osla/Oslas/Oslu
 Bergen|NO|Bargen/Berga/Bergena/Bergenas/Bergeno/Bergn/Bernken/Birgon/Bjoergvin/Björgvin
 Pokhara|NP|Pakhra/Pokara/Pokhra/Pokkhara
 Kathmandu|NP|Catmandu/Catmandum/Kantipur/Kantipura/Katemandu/Kathmandau/Kathmandou/Katmando/Katmandoe/Katmandou/Katmandu/Katmanduo/Katmantou/Khatmandu
@@ -1109,8 +1108,8 @@ Chiclayo|PE|Chiclaium/Chiklajo/Chiklayu/Chyklaja/Ciklajus
 Lima|PE|Limae/Limaq/Lime/Limma/Limo/Lioma
 Callao|PE|El Callao/Kajao/Kal'jaa/Kal'jao/Kalao/Kaljao/Kallao/Kallaw/Kalyao/Regio de Callao
 Arequipa|PE|Arecipa/Arehkipa/Arekip/Arekipa/Arekipo/Arikipa/Ariqipa
-Zamboanga|PH|Burleigh School/Syudad han Zamboanga
-Taguig|PH|Santa Ana/Tagig
+Zamboanga|PH|Syudad han Zamboanga
+Taguig|PH|Tagig
 Quezon City|PH|Kezon Siti/Kezonurbo/Q.C
 Paranaque City|PH|Paranakue
 Manila|PH|Mainile/Manilae/Manilla/Manillah/Manille/Manilo/Manyl/Maynila/Menila
@@ -1124,7 +1123,7 @@ Sukkur|PK|Sukur/Sukuras/Szukkur
 Sialkot|PK|Sialkotas/Sialkote/Sijalkot/Sijalkoto
 Shekhupura|PK|Qila Sheikhupura/Sekhupura/Sheikhu Pura/Sheikhupura/Sheikkhupura/Shekkhupura
 Sargodha|PK|Sargoda/Sargodkha
-Sahiwal|PK|Montgomery/Sahivalas/Sakhival
+Sahiwal|PK|Sahivalas/Sakhival
 Rawalpindi|PK|Ralalpindi/Ravalpindi/Ravalpindis/Ravalpindo/Ravalpindzi/Ravalpinti
 Rahim Yar Khan|PK|Bahim Yar Khan/Ragim Jar Khan/Rahim Jar Han/Rahimjar Khan/Rahimjarhan/Rahimyar Khan/Rakhijar Khan/Rakhimujarkhan
 Quetta|PK|Ketta/Kotah/Kueta/Kveta/Kveto/Kvetta/Kwatah/Kweta/Shal/Shalkot
@@ -1146,7 +1145,7 @@ Battagram|PK|Batagram/Batgram/Batgran
 Bannu|PK|Banu
 Bahawalpur|PK|Bakhavalpura
 Arifwala|PK|Arifvala
-Warsaw|PL|Barsobia/Phoenix City/Varsa/Varsava/Varsavia/Varsavja/Varsawa/Varshava/Varshavae/Varsja/Varso/Varsova/Varsovia/Varsovie/Varsovio/Varssavi/Varsuva/Warsawa/Warschau/Warskou/Warszaw/Warszawa/Wawa/Wwa
+Warsaw|PL|Barsobia/Varsa/Varsava/Varsavia/Varsavja/Varsawa/Varshava/Varshavae/Varsja/Varso/Varsova/Varsovia/Varsovie/Varsovio/Varssavi/Varsuva/Warsawa/Warschau/Warskou/Warszaw/Warszawa/Wawa/Wwa
 Rzeszów|PL|Jesuv/Reichshof/Resov/Resovia/Rjashiv/Rjeshov/Rzeshoo/Rzeszuw/Rzheshuv/Zesouf/Zesova/Zesuv/Zesuvas/Zhehshau/Zheshev/Zheshov/Zheshuv/Җeshuv
 Radom|PL|Radam/Radoma/Radomas/Radum/Rantom
 Olsztyn|PL|Allenshteyn/Allenstein/Alnasteini/Ol'shtin/Ol'shtyn/Olshtin/Olshtyn/Olstin/Olstyn/Olstynas
@@ -1173,12 +1172,12 @@ Bielsko-Biala|PL|Biala/Byala
 Lisbon|PT|Felicitas Julia/Liospoin/Lisabon/Lisabona/Lisboa/Lisbona/Lisbonne/Lisbono/Lisbonum/Lisimba/Lissabon/Lisszabon/Lizboa/Lizbon/Lizbona/Lizpon/Olisipo/Olissipo
 Porto|PT|Oporto/Portu/Portus Cale
 Braga|PT|Bracara Augusta/Mpranka
-Asunción|PY|Asounsion/Asounsyon/Asounthion/Assumptio/Assuncao/Assuncion/Asunciono/Asuns'jon/Asuns'on/Asunsaun/Asunsion/Asunsjon/Asunsjona/Asunsjonas/Asunson/Asunsyon/Asunsyun/Gunung Berapi Asuncion/Paraguay
-Târgu Mureş|RO|Marosvasarhely/Muresh/Nai Muark/Neumarkt/Neumarkt am Mieresch/Novum Forum Siculorum/Targu Muresh/Tirgu Mures/Turgu Muresh/Turgul Mures/Vasarhely
+Asunción|PY|Asounsion/Asounsyon/Asounthion/Assumptio/Assuncao/Assuncion/Asunciono/Asuns'jon/Asuns'on/Asunsaun/Asunsion/Asunsjon/Asunsjona/Asunsjonas/Asunson/Asunsyon/Asunsyun/Gunung Berapi Asuncion
+Târgu Mureş|RO|Marosvasarhely/Muresh/Nai Muark/Neumarkt am Mieresch/Novum Forum Siculorum/Targu Muresh/Tirgu Mures/Turgu Muresh/Turgul Mures/Vasarhely
 Timişoara|RO|Freidorf/Kendetelep/Szabadfalu/Temeschburg/Temeschwar/Temesvar/Temesvarinum/Temeswar/Temishvar/Temisoara/Temisvar/Timishoara/Timisvar
 Ploieşti|RO|Ploeshh/Ploesht'/Ploeshti/Ploesti/Ploeszti/Plojesht
 Oradea|RO|Aradzja/Gran Varadino/Grosswardein/Groysvardeyn/Nagyvarad/Oradae/Oradeas/Oradi/Oradia/Oradja/Oradja khot/Oradä/Orantea/Varad/Varadija/Varadin/Varadinum/Varat/Veliki Varadin/Velky Varadin/Wardein
-Iaşi|RO|Copou/Eas/Galata/Iasio/Iassium/Ilasi/Jas/Jasai/Jash/Jasi/Jassenmarkt/Jassi/Jassy/Jasy/Jaszvasar/Munteni/Pacurari/Pacuret/Podgoria/Socol/Socola/Yas/Yashi/Yasi/Yassi/Yassy
+Iaşi|RO|Copou/Eas/Iasio/Iassium/Ilasi/Jas/Jasai/Jash/Jasi/Jassenmarkt/Jassi/Jassy/Jasy/Jaszvasar/Munteni/Pacurari/Pacuret/Podgoria/Socol/Socola/Yas/Yashi/Yasi/Yassi/Yassy
 Galaţi|RO|Galac/Galacis/Galacz/Galats/Galatz/Galaz/Kalas/Nkalatsi
 Craiova|RO|Croiova/Kraiov/Kraiova/Krajova/Krajova khot/Krajowa
 Constanţa|RO|Constanca/Constancia/Constantia/Constantza/Constanza/Costansa/Costanza/Kanstanca/Kjustendzha/Koestence/Konstanca/Konstancae/Konstanco/Konstansa/Konstanta/Konstantsa/Konstantza/Konstanza/Kuestence/Kustenja/Kustenje/Kustenji/Kyustendja/Köstence/Küstence/Tomis
@@ -1193,7 +1192,7 @@ Voronezh|RU|Voronej/Voronejo/Voroneza/Voronezas/Voronezj/Voronjez/Woronesch/Woro
 Volgograd|RU|Caricin/Caricyn/Estalingrado/Stalingrad/Stalingrado/Staljingrad/Tsaritsyn/Valgagrad/Vl'gogradu/Volgograda/Volgogradas/Volgogrado/Volgogradum/Volnkonkrant/Volqoqrad/Wolgograd/Zarizyn
 Ulyanovsk|RU|Chemper/Oeljanofsk/Oeljanovsk/Oulianofsk/Oulianovsk/Oulyanovsk/Owlyanovsk/Sember/Simbir/Simbirsk/Sinbirsk/Ul'janausk/Ul'janovs'k/Ul'janovsk/Ul'sk/Ul'yanovsk/Ulanovsk/Ulianovsk/Uljanovsk/Uljanovska/Uljanovskas/Uljanovsko/Uljanovszk/Uljanowsk/Uljanowska am Wolga/Ul’yanovsk
 Ufa|RU|Ephu/Oefa/Oufa/Ouffa/Owfa/Uffa/Upo
-Tolyatti|RU|Stavropol'/Stavropol’/Stawropol/Tal'jaci/Togliatti/Togliattigrad/Tol'jatti/Tol'yatti/Tolati/Toliati/Toliatti/Toljati/Toljatis/Toljatti/Tolyati/Tol’yatti
+Tolyatti|RU|Tal'jaci/Togliatti/Togliattigrad/Tol'jatti/Tol'yatti/Tolati/Toliati/Toliatti/Toljati/Toljatis/Toljatti/Tolyati/Tol’yatti
 Saratov|RU|ISaratov/Saratau/Saratof/Saratova/Saratovas/Saratovia/Saratovu/Saratow/Saratu/Saratuovs/Saretow/Sarytau/Szaratov
 Saint Petersburg|RU|Agia Petroupole/Betuyrbukh/Leningrad/Leningrado/Lenjingrad/Peterburg/Peterburgo/Peterburi/Petersburg/Petrapilis/Petrograd/Petrogrado/Petrohrad/Petropolis/Pietari/Piiteri/Piter/SPb/Saint Petersbourg/San Petersburgo/San Pietroburgo/San Pietruburgu/Sankt Peitersbuerg/Sankt Peterburg/Sankt Peterburgas/Sankt Petersburg/Sankt Peterzburg/Sanktpeterburga/Sant Petersburg/Sant Petersburgo/Santa Peterburg/Sao Petersburgo/Sint Petersbork/St Petersburg/St. Petersburg/Szentpetervar
 Samara|RU|Kuibyschew/Kuibyshev/Kujbyshev/Kuybyshev/Samar khot/Samarae/Samare/Samarga/Samaro/Szamara
@@ -1231,7 +1230,7 @@ Tabuk|SA|Gabouk/Tabouk/Tabukas/Tabuuk/Taebuk/Tebuek/Tebuk
 Sulţānah|SA|Sultanakh
 Najrān|SA|Nacran/Nadzhran/Najraan/Necran
 Makkah|SA|A Meca/La Meca/La Mecca/La Mecque/Macoraba/Maekkae/Meca/Mecca/Mecka/Meice/Meka/Mekao/Meke/Mekka/Mekkah/Mekke/Mekko/Məkkə
-Jeddah|SA|Chidda/Cidda/Ciddae/Cidde/Ciddə/Djedda/Djeddah/Djidda/Dschidda/Dzeda/Dzedda/Dzhida/Dzhidda/Dzhiddae/Dzhiddat/Dzhidde/Dzhyda/Dzida/Dzidd/Dzidda/Dzsidda/Dzudda/Gedda/Gidda/Gido/Iedda/Jaddah/Jida/Jidda/Jiddah/Jidde/Judah/Juddah/Tzenta/Yida/Yidda/Zhidda
+Jeddah|SA|Chidda/Cidda/Ciddae/Cidde/Ciddə/Djedda/Djeddah/Djidda/Dschidda/Dzeda/Dzedda/Dzhida/Dzhidda/Dzhiddae/Dzhiddat/Dzhidde/Dzhyda/Dzida/Dzidd/Dzidda/Dzsidda/Dzudda/Gedda/Gidda/Gido/Iedda/Jaddah/Jida/Jidda/Jiddah/Jidde/Juddah/Tzenta/Yida/Yidda/Zhidda
 Ha'il|SA|Hael/Hail/Hajel/Hayil/Khail'
 Buraydah|SA|Buraeydae/Buraida/Buraidah/Burajda
 Ta’if|SA|At Ta'if/Aţ Ţā’if/Daa'if/Ta'if/Taef/Taif/Taifa/Taifas/Taifum/Tayif/Toif
@@ -1248,7 +1247,7 @@ Stockholm|SE|Estocolm/Estocolme/Estocolmo/Estocolmu/Estokolma/Estokolmo/Holmia/S
 Malmö|SE|Mal'mjo/Malm'o/Malme/Malmey/Malmoe
 Linköping|SE|Lin'kopin'nk/Linchehping/Lincheping/Linchjoping/Lincopia/Linkoeping/Linsepinga/Linsh'oping/Linsheping/Linsiopingas
 Gothenburg|SE|Geteborga/Geteborgas/Geuteborgo/Gjotehbarg/Goeteborq/Goteburg/Gotemburgo/Gotenburg/Gothembourg/Gothoburgum/Gotnburg/Göteborq/Nketempornk
-Singapore|SG|Danmaxi/Garden City/Little Red Dot/Singapour/Singapur/Singapura/Sinkapoure/Temasek/Tumasik
+Singapore|SG|Danmaxi/Little Red Dot/Singapour/Singapur/Singapura/Sinkapoure/Temasek/Tumasik
 Košice|SK|Cassovia/Kaschau/Kassa/Koesice/Koshice/Koshici/Koshycy/Kositse/Koszyce
 Bratislava|SK|An Bhrataslaiv/Baratislawa/Bracislava/Bratislavae/Bratislavo/Bratislawa/Bratisllava/Bratyslawa/Mpratislaba/Posonium/Pozsony/Presbourg/Presburg/Presporok/Prespurk/Pressburg/Preszburg
 Freetown|SL|Frijtaun/Fritaun/Fritauna/Fritaunas/Fritauno/Fritonn/Frytaun/Phritaoun/Saint George/Urbs Libera
@@ -1258,7 +1257,7 @@ Mogadishu|SO|Magadiscio/Magadysha/Maqdishu/Mogaadisiyo/Mogadiisho/Mogadisas/Moga
 Borama|SO|Boorama/Boramo/Borime
 San Salvador|SV|Salvador/San Salbador/San Salvadoras/San Salvadori/San Salwador/Sansalvadora/Urbs Sancti Salvatoris
 Homs|SY|Choms/Emesa/Hims/Himsa/Homsas/Homsz/Houmousse/Huems/Hums/Humus/Kh'oms/KhIums/Khims/Khoms
-Aleppo|SY|Alepas/Alepo/Aleppe/Aleppu/Berea/Beria/Beroea/Chalepi/Halab/Halapia/Haleb/Haleba/Halep/Heleb/Hələb/Khaleb/Khaleb khot/Khalepion/Madinat Halab/Veroia/Xalab
+Aleppo|SY|Alepas/Alepo/Aleppe/Aleppu/Chalepi/Halab/Halapia/Haleb/Haleba/Halep/Heleb/Hələb/Khaleb/Khaleb khot/Khalepion/Madinat Halab/Xalab
 Damascus|SY|An Damaisc/Cham/Damasch/Damasco/Damasek/Damashq/Damasiko/Damask/Damaska/Damaskas/Damasko/Damaskos/Damaskosy/Damasku/Damaskus/Damaszek/Damaszkusz/Dameski/Dammeseq/Damsyik/Dimaejk/Dimaesq/Dimashk/Dimashku/Dimashq/Dimeshki esh Sham/Dimishiq/Dimishku/Dimishq/Dimäjk/Dimäşq/Domas/Dəməşq/Esh Sham/Kamakeko/Ndamako/Sam
 Ar Raqqah|SY|Callinicum/Kallinikos/Nicephorium/Nikiforion/Raka/Rakka/Raqqa/Raqqah/Reqa/Rəqqə
 Latakia|SY|Al Ladhiqiyah/El Ladhaqiye/El Ladhiqiya/Ladhiqiye/Ladikija/Ladikis/Ladikiya/Laodicea/Laodicea ad Mare/Laodicee/Laodikeia/Laodikeia i Paralos/Latakieh/Latakija/Latakija shaary/Latakio/Latakiya/Lataqiae/Lataqiä/Lataquia/Lattakeia/Lattakia/Lattaquie/Lawodike/Lazikija/Laziqiye/Lazkiye
@@ -1268,18 +1267,18 @@ Bangkok|TH|Amphoe Phra Nakhon/Ban'nkok/Bancac/Bancocum/Bancoque/Banghok/Bangkoka
 Dushanbe|TJ|Djuschambe/Doesjanbe/Douchanbe/Dusanbe/Dusanbeo/Duschanbe/Dushambe/Dusjanbe/Duszanbe/Dyushambe/Düşənbə/Jushambe/Ntousanmpe/Stalinabad
 Ashgabat|TM|Achgabat/Achkhabad/Aschabad/Aschabadas/Aschchabad/Aschgabat/Asgabat/Asgabata/Asgabate/Asgabato/Ashabad/Ashabat/Ashgabad/Ashkabad/Ashkhabad/Ashqabad/Ashxabad/Ashxobod/Asjabad/Asjchabad/Asjchabat/Asjkhabad/Askabad/Askabat/Askhabad/Asnkampat/Asqabad/Asxabad/Aszchabad/GIashkuabad/Poltoratsk
 Tunis|TN|Tinis/Tiwnis/Tuenis/Tuinis/Tunes/Tunes tamaneɣt/Tunez/Tunisa/Tunisas/Tunisi/Tunisz/Tunixi/Tuniz/Tunizo/Tunus/Tynida
-Van|TR|Thospia/Urartu/Vana/Vanas/Wan
+Van|TR|Thospia/Vana/Vanas/Wan
 Mersin|TR|Icel/Mersina/Mersine/Mersino/Merson/Mersyna/Myrte/Zephyrium
 Malatya|TR|Malat'ja/Malateia/Malatia/Malatija/Malatiyah/Malatja/Meleti/Meletiye/Melitene
 Konya|TR|Conia/Gonea/Gonia/Iconio/Iconium/Ikonio/Ikonion/Ikoniow/Ko'niya/Kon'ja/Koni/Konia/Konieh/Konija/Konja/Konjao/Kuniyah/Kuon'ja/Qonia/Qonya/Qonye
-Kayseri|TR|Caesarea/Caesarea in Cappadocia/Casarea/Cearee/Cesarea/Cesarea de Capadocia/Cesarea in Cappadocia/Cesaree/Eusebeia/Gayseri/Kaisareia/Kaisaria/Kaisarie/Kaisarije/Kaiseri/Kaiseris/Kaisserieh/Kaizarie/Kajseri/Kajsery/Kesaria/Khuajseri/Mazaca/Qaisariye/Qayseri
+Kayseri|TR|Casarea/Cearee/Cesarea/Cesarea de Capadocia/Cesarea in Cappadocia/Cesaree/Eusebeia/Gayseri/Kaisareia/Kaisaria/Kaisarie/Kaisarije/Kaiseri/Kaiseris/Kaisserieh/Kaizarie/Kajseri/Kajsery/Kesaria/Khuajseri/Mazaca/Qaisariye/Qayseri
 İzmir|TR|Azmir/Esmirna/Ismir/Izmira/Izmiras/Izmiro/Smirna/Smirne/Smyrna/Smyrne/Yazmir/Zmiwrnia
 Gaziantep|TR|Aintab/Antep/Ayintap/Dilok/Gaziantepa/Gaziantepas/Gaziantepo/Gazijantehp/Gazijantep/Guaziantep/Nkaziantep/Qazianteb/Qaziantep
 Eskişehir|TR|Dorylaeum/Ehskishehkhir/Ehskishekhir/Eski Shahr/Eski Shehir/Eski shehr/Eskischehir/Eskisechir/Eskisechiras/Eskiseher/Eskisehira/Eskisheher/Eskishekhir/Əskişəhər
 Erzurum|TR|Anastasiopolis/Anastasioupolis/Anastasupolis/Arzirum/Carana/Ehrzorum/Ehrzurum/Erserum/Erzeroum/Erzerum/Erzirom/Erzirum/Erzuruma/Erzurumas/Kalikala/Karin/Theodosiopolis/Theodosioupoli/Theodosioupolis/Ərzurum
 Diyarbakır|TR|Amed/Amida/Diarbekir/Diarbekr/Dijarbakir/Dijarbakira/Dijarbakiro/Dijarbakyr/Dijarbakyras/Dijarbekir/Dikranakerd/Diyarbekir/Diyarbekr/Diyarbəkir/Diyaribakir/Diyaribekir/Dyjarbakyr/Ntigiarmpakir/Tigranakert
-Antalya|TR|Adalia/Andalia/Antal'ja/Antalia/Antalija/Antaliya/Antaliyah/Antalja/Antaljo/Antayla/Atali/Atalia/Attalea/Attaleia/Attalia/Nor Adalia/Olbia/Satalia
-Ankara|TR|Anakara/Ancara/Ancyra/Angara/Angkara/Angora/Anguriyah/Ankaro/Ankiwria/Ankuara/Ankura/Ankyra/Anqara/Enguri/Enkiwriw/Enqere
+Antalya|TR|Adalia/Andalia/Antal'ja/Antalia/Antalija/Antaliya/Antaliyah/Antalja/Antaljo/Antayla/Atali/Atalia/Attalea/Attaleia/Attalia/Nor Adalia/Satalia
+Ankara|TR|Anakara/Ancara/Ancyra/Angkara/Angora/Anguriyah/Ankaro/Ankiwria/Ankuara/Ankura/Ankyra/Anqara/Enguri/Enkiwriw/Enqere
 Adana|TR|Adane/Adano/Adhanah/Antioch on Sarus/Antiocheia/Atana/Edene/Seyhan
 Üsküdar|TR|Chrysopolis/Scutari/Skutari/UEskuedar/Uskjudar
 Ümraniye|TR|Umranie
@@ -1354,47 +1353,47 @@ Zarichnyi|UA|Zarichnij/Zarichnij rajon
 Desnyanskyi|UA|Desnianskyi/Desnianskyi District/Desnianskyi raion/Desnjans'kij/Desnjans'kij rajon
 Novozavodskyi|UA|Novozavods'kij/Novozavods'kij rajon/Novozavodskij
 Kampala|UG|Campala/IKampala/Kaempaala/Kambaala/Kampalo/Kanpala
-Washington|US|D.C./District of Columbia/Federal Capital/Federal City/Federal Town/Ouasinkton/Ranatakariahshne/Territory of Columbia/Vashington/Vasingtonas/Vasingtonia/Vasingtono/Waszyngton
-Jacksonville|US|Ceksonvill/Cow Creek/Cow Ford/Cowford/Dzeksonvil/Dzeksonvila/Dzeksonvilis/Dzhaksnvil/Dzhehksanvil/Dzhehksonvill/Dzheksonvill/Gaksonvilo/Iacsoniapolis/Iacsonvilla/Tzaksonvil/Wakka Pilatka/Zhehksonvill
-Atlanta|US|Atlantae/Atlanto/Atlonta/Canebrake/Marthasdale/Marthasville/Standing Peachtree/Terminus/White Hall/Whitehall
+Washington|US|D.C./District of Columbia/Ouasinkton/Ranatakariahshne/Territory of Columbia/Vashington/Vasingtonas/Vasingtonia/Vasingtono/Waszyngton
+Jacksonville|US|Ceksonvill/Dzeksonvil/Dzeksonvila/Dzeksonvilis/Dzhaksnvil/Dzhehksanvil/Dzhehksonvill/Dzheksonvill/Gaksonvilo/Iacsoniapolis/Iacsonvilla/Tzaksonvil/Wakka Pilatka/Zhehksonvill
+Atlanta|US|Atlantae/Atlanto/Atlonta
 Indianapolis|US|Indianapoles/Indianapolisa/Indijanapolis/Indiyanapolis/Indyjanapalis
 Louisville|US|Ludovicopolis/Luisvil/Luisvilis/Luisvill/Luivil/Luivila/Lujzvill
-Baltimore|US|Baltemore Town/Baltimor shaary/Baltimora/Baltimoro/Baltymar/Charm City/Jonas Town/Jones Town/Jonestown/Old Town/Oldtown/Valtimori
+Baltimore|US|Baltemore Town/Baltimor shaary/Baltimora/Baltimoro/Baltymar/Charm City/Valtimori
 Charlotte|US|Carolinum/Sarlot/Sarlota/Sarlote/Sarloto/Sarlott/Sharlt/Sharlat/Sharlot/Sharlott
-Columbus|US|Columbopolis/Franklin/Franklinton/Kalumbus/Kolambus/Kolompous/Kolumbas/Kolumbo/Kolumbs/Kolumbu/Kolumbus/Kolumbusa/Kulumbus
+Columbus|US|Columbopolis/Kalumbus/Kolambus/Kolompous/Kolumbas/Kolumbo/Kolumbs/Kolumbu/Kolumbus/Kolumbusa/Kulumbus
 Oklahoma City|US|Caayr Oklahoma/Dinas Oklahoma/Kutha Oklahoma/Maxeponoe/Okla city/Oklachoma Siti/Oklahoma Ceety/Oklahoma Shehri/Oklahoma Sites/Oklahoma Siti/Oklahoma Sitis/Oklahoma Station/Oklahoma llaqta/Oklahomasitija/Oklahomaurbo/Oklakhoma/Oklakhoma Siti/Oklaxoma Shehiri
 Philadelphia|US|Coaquannock/Filadehl'fija/Filadel'fi/Filadel'fij/Filadel'fija/Filadelfi/Filadelfia/Filadelfiae/Filadelfie/Filadelfii/Filadelfija/Filadelfijo/Filadelfio/Filadelfiya/Filadelfiye/Philadelpheia/Philadelphie/Philly/Quequenakee
 Memphis|US|Memfis/Memfisa/Menfis
-Nashville|US|French Lick/Nachville/Nasburgum/Nashboro/Nashborough/Nashfile/Nashwil/Nasvelis/Nasvil/Nasvila/Nasvilo/Nehshvill/Neshvil/Neshvill/Nesvil/Nesvilis/Nesvill
+Nashville|US|Nachville/Nasburgum/Nashboro/Nashborough/Nashfile/Nashwil/Nasvelis/Nasvil/Nasvila/Nasvilo/Nehshvill/Neshvil/Neshvill/Nesvil/Nesvilis/Nesvill
 New South Memphis|US|N'ju Saut Memfis
-Austin|US|Austino/Montopolis/Oscin/Ostin/Ostina/Ostinas/Ostins/Waterloo
+Austin|US|Austino/Oscin/Ostin/Ostina/Ostinas/Ostins
 Dallas|US|Dalas/Dalasa/Dalasas/Dalaso/Ntalas
-Fort Worth|US|Arx Vorthensis/Camp Worth/Fort Gouorth/Fort Uehrt/Fort Uert/Fort Uurt/Fort Vort/Fortverta/Fortvortas/Fortvorto/Ft Worth
+Fort Worth|US|Arx Vorthensis/Fort Gouorth/Fort Uehrt/Fort Uert/Fort Uurt/Fort Vort/Fortverta/Fortvortas/Fortvorto/Ft Worth
 Houston|US|Chiouston/Hiustonas/Hjuston/Hjustona/Hustonia/Hustono/Hyuston/Kh'juston/Khjustn/Khjustan/Khjuston
 San Antonio|US|San Antonijus/San Antoniyo/Sanantonio/Sanctus Antonius
 Chicago|US|Cekaga/Chicagu/Chikago/Chykaga/Cikaga/Cikago/Cikaqo/Kikako/Shikago/Sicagum/Sikago/The Windy City/Tsikago/Windy City
-Boston|US|Baston/Bostan/Bostona/Bostonas/Bostone/Bostonia/Bostono/Bostons/Bostun/Mushauwomuk/Old Boston/Pokekona/Shawmut/Shawmutt/Shawnnut/Totant/Tramount/Tremont/Trimountain/Trimountaine/Vostoni/Wastok
-South Boston|US|Dorchester Heights/Saut Boston
+Boston|US|Baston/Bostan/Bostona/Bostonas/Bostone/Bostonia/Bostono/Bostons/Bostun/Mushauwomuk/Pokekona/Vostoni/Wastok
+South Boston|US|Saut Boston
 Detroit|US|Dehtrojt/Detroita/Detroitas/Detroitum/Detrojt/Detrojto/Detroyt/Motor City/Motown/Ntitroit/The D/Tiughsaghrondy/Wawyachtenok
 The Bronx|US|Borough of Bronx/Bronks/Bronkso/Bronx
 Brooklyn|US|Bklyn/Borough of Brooklyn/Breuckelen/Breukelen/Broklino/Brucclinu/Bruklin/Bruklina/Bruklinas/Comitatus Bruclinum/Kings County/Marechkawick
 Manhattan|US|Borough of Manhattan/Manatans/Manathans/Manathas/Manathes/Manatte/Manhatano/Mankhetten/Mannahattan/Menathans
-New York City|US|Aebura/Big Apple/Eabhraig Nuadh/Efrog Newydd/Evrek Nowydh/Kanono/Nea Yorke/Nei Yarrick Schtadt/Neu Amsterdam/Neu Jorck/New Amsterdam/New Orange/New Yorc/New Yorke/New Yorku/Niujorkas/Nju Jork/Njujork/Nouvelle Yorck/Nouvieau York/Nova Amsterda/Nova Iorque/Nova York/Novjorko/Novum Eboracum/Nowy Jork/Nueva York/Nujorka/Nuova York/Nyja Jorvik/Nyu York Shehiri/Thanh pho New York/The Big Apple/York Berri
+New York City|US|Aebura/Big Apple/Eabhraig Nuadh/Efrog Newydd/Evrek Nowydh/Kanono/Nea Yorke/Nei Yarrick Schtadt/Neu Amsterdam/Neu Jorck/New Amsterdam/New Yorc/New Yorke/New Yorku/Niujorkas/Nju Jork/Njujork/Nouvelle Yorck/Nouvieau York/Nova Amsterda/Nova Iorque/Nova York/Novjorko/Novum Eboracum/Nowy Jork/Nueva York/Nujorka/Nuova York/Nyja Jorvik/Nyu York Shehiri/Thanh pho New York/The Big Apple/York Berri
 Queens|US|Borough of Queens/Comte de Queens/Condado de Queens/Kuins/Kvino
-Milwaukee|US|Juneautown/Kilbourntown/Mahnawauk/Mana'wa/Manawaki/Manawaukee/Manayaukee/Maunahwauke/Meliki/Melleoki/Melwarik/Meneawkee/Meolaki/Milgouoki/Milioke/Millewacki/Millicki/Milouagui/Milouakik/Milowages/Miluoki/Milvauchia/Milvoki/Milvokio/Milvokis/Milwacky/Milwahkie/Milwalka/Milwalky/Milwarck/Milwarik/Milwaucki/Milwaukie/Minewaki/Miniaki/Minnawack/Winnipesaukee
-Phoenix|US|East Phoenix/Feniks/Fenikso/Finiks/Finiksa/Finiksas/Finiksos/Foinix/Hellings Mill/Hoozdoh/Mill City/Peniki/Phenix/Phoeniks/Pumpkinsville/Salt River/Smith Station/Smith Station Phenix/Smiths Station
+Milwaukee|US|Mahnawauk/Mana'wa/Manawaki/Manawaukee/Manayaukee/Maunahwauke/Meliki/Melleoki/Melwarik/Meneawkee/Meolaki/Milgouoki/Milioke/Millewacki/Millicki/Milouagui/Milouakik/Milowages/Miluoki/Milvauchia/Milvoki/Milvokio/Milvokis/Milwacky/Milwahkie/Milwalka/Milwalky/Milwarck/Milwarik/Milwaucki/Milwaukie/Minewaki/Miniaki/Minnawack
+Phoenix|US|Feniks/Fenikso/Finiks/Finiksa/Finiksas/Finiksos/Foinix/Hoozdoh/Peniki/Phenix/Phoeniks
 Tucson|US|Fucson/Lucson/San Casme del Tucson/Takson/Teuson/Toison/Touson/Tuczon/Tugson/Tuguison/Tuison/Tuksonas/Tulquson/Tuozon/Tuquisson/Tuqulson/Tusan/Tuson/Tusona
 Fresno|US|Fraxinus/Frehsna/Fresnas/Frezno
 Los Angeles|US|Angelopolis/Cuidad De Los Angelos/L.A./Los Anceləs/Los And'eles/Los Andzelas/Los Andzeles/Los Andzheles/Los Andzhelis/Los Anjeles/Los Antzeles/Los Anxheles/Los Anxhelos/Los Anzeles/Los Anzheles/Losandzelosa/Luos Andzels/Os Anxeles/Pueblo De Los Angeles/Pueblo Los Angelos
-Sacramento|US|Kakalameko/New Helvetia/Sacramentum/Sakramenta/Sakramentas/Sakramento/Sakraments/Sakraminto
-San Diego|US|Davis' Folly/Didacopolis/Graytown/New San Diego/San Diegas/San Diegu/San Dijego/San Diyego/San Miguel/San Ntienko/Sandjego
-San Francisco|US|Franciscopolis/Frisco/Kapalakiko/New Albion/San Franciscu/San Francisko/San Fransisco/San Fransiskas/San Fransisko/San Frantzisko/San Phransisko/Sanfrancisko/Sao Francisco/Yerba Buena
-San Jose|US|Iosephopolis/Pueblo De Alvarado/San Chose/San Choze/San Khose/San Khoze/San Xose/Sanhose
-Denver|US|Dehnver/Denber/Denvr/Denvera/Denveres/Denveris/Denvero/Denwer/Ntenver/Saint Charles/The Mexican Diggings/The Spanish Diggings
-Albuquerque|US|Al'bukerke/Albakrki/Albakerki/Albjukuehrokju/Albukerke/Albukerki/Albukerko/Albukwer kwe/Alburquerque/Almpoukerki/Duke City/Methville/New Albuquerque/San Felipe de Neri/San Francisco Xavier/The Duke City
-Las Vegas|US|Campi/Las Vegasas/Las Venkas/Lasvegasa/Lasvegaso/Los Vegas/McWilliamstown/Old Town/Piigisi/Ragtown/Vegas/Westside
-El Paso|US|Concordia/El Pasas/Elpaso/Franklin/Magoffinsville/Passus
-Portland|US|Bridgetown/Portlandas/Portlandia/Portlando/Portlant/Portlend/Portlenda/Puddletown/Rip City/River City/Stumptown
+Sacramento|US|Kakalameko/Sacramentum/Sakramenta/Sakramentas/Sakramento/Sakraments/Sakraminto
+San Diego|US|Didacopolis/San Diegas/San Diegu/San Dijego/San Diyego/San Ntienko/Sandjego
+San Francisco|US|Franciscopolis/Frisco/Kapalakiko/San Franciscu/San Francisko/San Fransisco/San Fransiskas/San Fransisko/San Frantzisko/San Phransisko/Sanfrancisko/Sao Francisco/Yerba Buena
+San Jose|US|Iosephopolis/San Chose/San Choze/San Khose/San Khoze/San Xose/Sanhose
+Denver|US|Dehnver/Denber/Denvr/Denvera/Denveres/Denveris/Denvero/Denwer/Ntenver
+Albuquerque|US|Al'bukerke/Albakrki/Albakerki/Albjukuehrokju/Albukerke/Albukerki/Albukerko/Albukwer kwe/Alburquerque/Almpoukerki/Duke City/The Duke City
+Las Vegas|US|Las Vegasas/Las Venkas/Lasvegasa/Lasvegaso/Los Vegas/Piigisi/Vegas
+El Paso|US|El Pasas/Elpaso/Passus
+Portland|US|Portlandas/Portlandia/Portlando/Portlant/Portlend/Portlenda
 Seattle|US|Seatl/Seatlo/Seattlum/Siatl/Siatul/Siehtl/Sietl/Sietla/Sietlas/Sijetl/Siyaatil
 Montevideo|UY|Mantehvideha/Montebideo/Montevidejas/Montevideu/Montevidiejos/Muntivideu/Muntividew/Urbs Montis Videi
 Samarkand|UZ|Samarcanda/Samarcande/Samarkanda/Samarkandas/Samarkando/Samarqand/Semerkant/Semerqend/Səmərqənd

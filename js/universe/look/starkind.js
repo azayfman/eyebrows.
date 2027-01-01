@@ -107,8 +107,7 @@ export function fits(sp, teff) {
 }
 /**
  * What kind it is, for its look: 'white', 'faint' (less light than an ordinary star of its heat, but no white dwarf), 'brown', 'wind',
- * 'super', 'giant' or 'dwarf' (an ordinary star). Notes also know 'core', of a dying star, and 'young', of one that is not finished yet. and
- * 'young', of one that is not finished yet.
+ * 'super', 'giant' or 'dwarf' (an ordinary star). Notes also know 'core', of a dying star, and 'young', of one that is not finished yet.
  */
 export function kindOf(abs, teff, sp = '') {
   // white dwarfs are hardly larger than the Earth, the largest four times as wide: a star with half the width of the Sun is none

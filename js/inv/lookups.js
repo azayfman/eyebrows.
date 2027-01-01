@@ -3,7 +3,7 @@ import { hasRelay, health } from '../core/net.js';
 import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural, serverState } from '../core/dom.js';
 import { dist } from '../core/units.js';
-import { km, onePlace, notAName, borders, countryAt, STATES } from '../core/geo.js';
+import { km, onePlace, notAName, borders, countryAt, commonName, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list, short } from './ask.js';
 import { affected, versionsOf } from './versions.js';
 import { findClaims, claimFits, claimKeys } from './claims.js';
@@ -1373,7 +1373,7 @@ async function usPlace(n) {
   if (n.lat != null) {
     await borders(); // countryAt reads them
     const c = countryAt(n.lat, n.lon);
-    if (c && c.a2 !== 'US') return { why: `It covers the United States only, and this place is in ${c.n}.` };
+    if (c && c.a2 !== 'US') return { why: `It covers the United States only, and this place is in ${commonName(c, n.lon)}.` };
     return { city: norm(parts[0]), at: [n.lat, n.lon] };
   }
   return { city: norm(parts[0]), open: true };

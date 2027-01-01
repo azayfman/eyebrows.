@@ -12,6 +12,7 @@ import {
   kindOf,
   life,
   mass,
+  ordinary,
   power,
   radius,
   undimmed,
@@ -63,7 +64,7 @@ export default {
         U.load('core/stars-hip.bin.gz?v=5'),
         U.load('core/stars-names.json.gz?v=7', 'json'),
         U.load('core/stars-index.json?v=6', 'json'),
-        U.load('core/stars-heat.json.gz?v=2', 'json'),
+        U.load('core/stars-heat.json.gz?v=3', 'json'),
       ]),
       names = renewed(list, index.late),
       field = starfield(U),
@@ -74,7 +75,22 @@ export default {
 
     /* ---- what is known of a star, as an item ---- */
     const { facts: known, notes = {}, pairs = [] } = names;
-    function star({ id, name, also = [], at, abs, teff, sp = '', rank = 0, anchor, extra, more, v, unsure = false }) {
+    function star({
+      id,
+      name,
+      also = [],
+      at,
+      abs,
+      teff,
+      sp = '',
+      rank = 0,
+      anchor,
+      extra,
+      more,
+      v,
+      unsure = false,
+      small = false,
+    }) {
       if (items.has(id)) return items.get(id);
       const [r, m, age, t, planets, stars] = known[id] || [],
         [text, notable, own = {}] = notes[id] || [];
@@ -83,10 +99,11 @@ export default {
       const far = length(at);
       // Dust hides much of the light of far stars, and the hottest and coolest ones shine mostly in colours that no eye sees. Where the
       // size has been measured, size and temperature tell how much light it really gives. Where not, and a hot star is fainter than any other
-      // like it, it gets the size and the mass that belong to its type.
+      // like it, it gets the size and the mass that belong to its type. But not when its colour shows that there is no dust: then it is small.
       const seen = r ? absOfSize(r, teff) : abs,
-        kind = own.kind || kindOf(seen, teff, sp),
-        clear = r || unsure || far < 100 ? null : undimmed(abs, teff, kind),
+        as = own.kind || kindOf(seen, teff, sp),
+        kind = small && !r && as === 'dwarf' && abs > ordinary(teff) + 2 ? 'faint' : as,
+        clear = r || unsure || small || far < 100 ? null : undimmed(abs, teff, kind),
         real = clear ?? seen,
         size = r || radius(real, teff),
         // what stands before and behind a size and a mass that come from its type
@@ -223,6 +240,7 @@ export default {
       sums = (l, h = 0) => l.map(s => (h += s)),
       better = new Map(sums(heats.hip).map((h, i) => [h, heats.t[i] * 10])),
       unsure = new Set(sums(heats.unsure)),
+      small = new Set(sums(heats.small)),
       late = new Map(index.late?.far);
     for (let i = 0, h = 0; i < N; i++) {
       hip[i] = h += step[i];
@@ -267,6 +285,7 @@ export default {
           abs: k[i * 2],
           teff: T[i],
           unsure: unsure.has(hip[i]),
+          small: small.has(hip[i]),
           v: V[i] / 100,
           sp: n?.[3],
           rank: n ? rankOf(n[1], V[i] / 100) : 2,

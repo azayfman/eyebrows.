@@ -1,5 +1,5 @@
 // Runs every tests/*.test.mjs file, several at a time. Name some to run only those: node tests/run.mjs cases map
-// PART=1/3 runs a third of them, for three machines that share the work. Then the others must run PART=2/3 and PART=3/3.
+// PART=1/4 runs a quarter of them, for four machines that share the work. Then the others must run PART=2/4, PART=3/4 and PART=4/4.
 // DEAL=1 only says what each part would get.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -13,8 +13,8 @@ const dir = path.dirname(fileURLToPath(import.meta.url)),
   // parts get the same work. A file that is not here counts as OTHER; the end of a run says which numbers have grown wrong.
   // prettier-ignore
   LONG = {
-    crime: 330, 'map-near': 150, 'map-view': 90, 'map-boards': 85, find: 70, 'desk-safe': 70, 'universe-whole': 70,
-    carry: 60, 'map-see': 55, 'universe-speed': 50, 'universe-planets': 45, 'universe-worlds': 40, screens: 40, geoint: 40,
+    crime: 330, 'map-near': 150, 'map-view': 90, 'map-boards': 85, find: 110, 'desk-safe': 70, 'universe-whole': 70,
+    carry: 50, 'carry-back': 50, 'map-see': 60, 'universe-speed': 55, 'universe-planets': 45, 'universe-worlds': 40, screens: 40, geoint: 50,
     'universe-galaxies': 30, shell: 30, 'universe-milkyway': 25, 'universe-search': 25, 'universe-stars': 25, fusion: 25, astro: 25,
     phone: 25, media: 25, intel: 25, stamp: 25, offline: 20, cameras: 20,
     'map-data': 5, 'map-geo': 5, core: 5, cases: 5, sanctions: 2, publishing: 3, investigate: 5, 'universe-small': 7,

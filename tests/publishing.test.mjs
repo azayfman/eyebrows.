@@ -309,7 +309,7 @@ for (const f of fs.readdirSync(scripts))
   );
 
   // every test file goes to exactly one of the machines, and each has about as much to do
-  for (const of of [1, 2, 3]) {
+  for (const of of [1, 2, 3, 4]) {
     const parts = [...all['pages.yml'].matchAll(/PART: \$\{\{ matrix\.part \}\}\/(\d)/g)].map(m => +m[1]),
       said = execFileSync(process.execPath, [path.join(root, 'tests/run.mjs')], {
         encoding: 'utf8',
@@ -327,7 +327,7 @@ for (const f of fs.readdirSync(scripts))
         Math.max(...time) < Math.min(...time) * 1.15,
       said,
     );
-    if (of === 3)
+    if (of === 4)
       check(
         'publishing uses as many machines as it deals the tests out to',
         parts.length === 1 &&

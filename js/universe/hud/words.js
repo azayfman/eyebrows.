@@ -30,7 +30,7 @@ const ONE = {
   early: 'One of the first galaxies',
   field: 'Deep look into space',
   hole: 'Black hole of a dead star',
-  merger: 'Two black holes that merged',
+  merger: 'Two dead stars that merged',
   part: 'Part of the Milky Way',
   town: 'City',
   land: 'Country',

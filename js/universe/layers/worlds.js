@@ -2,7 +2,7 @@
 // Around stars where nobody has found a planet yet, a believable system is made up, and says so.
 import { COMMON, LAMP, SPOT, dice, heat } from '../glsl.js';
 import { AU, PC, fromEq, length, place, say } from '../space.js';
-import { EARTH_KM, KINDS, describe, goes, guess, mildZone, n3, sizeOf, span } from '../look/world-kind.js';
+import { EARTH_KM, KINDS, describe, goes, guess, mildZone, n3, sizeOf, span, stretched } from '../look/world-kind.js';
 import { orbitLine } from '../look/orbit.js';
 import { starBody } from '../look/star.js';
 import { warmNoise } from '../look/noise-block.js';
@@ -13,6 +13,7 @@ import { marks } from './worlds-marks.js';
 
 const RAD = Math.PI / 180,
   SUN_KM = 695700,
+  EARTHS = 332946, // in one sun
   NORTH = fromEq([0, 0, 1]),
   BARE = 'Nobody has seen it up close. Its look is made up from its size, mass and temperature.',
   // colour of the points and lines of a type
@@ -88,6 +89,12 @@ export function axes(sight, a, e, i, w, node) {
   return { P: dir(p).map(v => v * a), Q: dir(p + Math.PI / 2).map(v => v * a * Math.sqrt(1 - e * e)) };
 }
 
+/** How far round its orbit (mean anomaly) something is that passes in front of its star. w: as for axes(). */
+const before = (e, w) => {
+  const E = 2 * Math.atan(Math.sqrt((1 - e) / (1 + e)) * Math.tan((Math.PI / 2 - w * RAD) / 2));
+  return E - e * Math.sin(E);
+};
+
 /** The whole name of a planet: the catalogue leaves the name of the star out, "Kepler-80" + " f" or "TOI-4527" + ".01". */
 export const nameOf = (star, tail) => (/^[ .]/.test(tail) ? star + tail : tail);
 /** A row of the catalogue as an object with names, see docs/universe/worlds.md for the format. */
@@ -102,7 +109,7 @@ export default {
   async make(U) {
     const { THREE } = U,
       near = new THREE.Group(),
-      data = await U.load('core/worlds-planets.json.gz?v=2', 'json'),
+      data = await U.load('core/worlds-planets.json.gz?v=3', 'json'),
       systems = data.systems.map((r, k) => read(r, k, data.notes || {})),
       byStar = new Map(systems.map(s => [s.id, s])),
       byId = new Map(), // item id -> [system, number of the planet]
@@ -121,7 +128,7 @@ export default {
         age,
       };
       s.star_.lum = lum != null ? 10 ** lum : s.star_.r ** 2 * (s.star_.teff / 5772) ** 4;
-      if (/^PSR/.test(s.name)) Object.assign(s.star_, { r: 1.6e-5, teff: 40000, lum: 1e-3, dead: true });
+      if (/^PSR/.test(s.id)) Object.assign(s.star_, { r: 1.6e-5, teff: 40000, lum: 1e-3, dead: true });
       s.sight = unit(s.at);
       s.node = rnd() * 360;
       s.tilt = null;
@@ -187,18 +194,21 @@ export default {
           who: data.places[who],
           doubt,
         };
-      // planets of one star lie in nearly one plane; most were found because we see that plane from its edge
+      // planets of one star lie in nearly one plane. Those that pass in front of it show us that plane from its edge
       if (s.tilt == null)
-        s.tilt = s.planets.map(q => q[6]).find(q => q) ?? (Math.acos(1 - 2 * dice('tilt ' + s.name)()) / RAD || 60);
+        s.tilt =
+          s.planets.map(q => q[6]).find(q => q) ??
+          (s.planets.some(q => data.how[q[16] || 0] === 'Transit' && q[7] != null)
+            ? 89
+            : Math.acos(1 - 2 * dice('tilt ' + s.name)()) / RAD || 60);
       x.inc = inc || s.tilt + (rnd() - 0.5) * 2;
       x.w = w ?? (x.e ? rnd() * 360 : 90);
       Object.assign(x, axes(s.sight, ax * AU, x.e, x.inc, x.w, s.node + (rnd() - 0.5) * 2));
-      const half = x.w * RAD,
-        f0 = Math.PI / 2 - half,
-        E0 = 2 * Math.atan(Math.sqrt((1 - x.e) / (1 + x.e)) * Math.tan(f0 / 2));
       x.n = (2 * Math.PI) / x.days;
-      x.M0 = transit != null ? E0 - x.e * Math.sin(E0) - x.n * transit : close != null ? -x.n * close : rnd() * 2 * Math.PI;
+      x.M0 = transit != null ? before(x.e, x.w) - x.n * transit : close != null ? -x.n * close : rnd() * 2 * Math.PI;
       const L = (slip ? null : light) ?? sun.lum / ax ** 2;
+      // what was measured is far more than its star can give: the heat of its birth
+      x.glows = !!teq && !slip && teq > 400 && teq > 1.5 * 278.5 * (sun.lum / ax ** 2) ** 0.25;
       x.g = guess(name, {
         // of a size that is only a lower limit the mass tells more
         r: rGuess === 2 && m ? Math.max(r, sizeOf(m)) : r,
@@ -220,6 +230,9 @@ export default {
       if (x.note.rings) x.g.rings = x.note.rings;
       x.wide = x.g.rings ? x.g.rings.outer : 1; // how far it reaches with its rings, in radii
       x.r = x.g.r * EARTH_KM;
+      // the pull of its star makes it longer towards the star
+      x.long = x.g.locked ? stretched(x.g.m / EARTHS / sun.mass, x.r / (ax * AU)) : 1;
+      if (x.long < 1.03) x.long = 1;
       return x;
     }
     /** Where a planet is, in km from the anchor of its star. */
@@ -249,7 +262,7 @@ export default {
     /** The second sun of a pair, where the catalogue has one. */
     function couple(s) {
       if (!s.pair || s.pair_) return;
-      const [both, days, a, e, i, name, m, r, teff] = s.pair,
+      const [both, days, a, e, i, name, m, r, teff, w = 90, seen] = s.pair,
         sun = s.star_,
         rnd = dice('pair ' + s.name),
         mass = m || sun.mass * (0.3 + 0.5 * rnd()),
@@ -257,12 +270,13 @@ export default {
         ax = a || (days ? Math.cbrt((sun.mass + mass) * (days / 365.25) ** 2) : both ? closest * (0.12 + 0.1 * rnd()) : 40),
         ecc = Math.min(0.9, e || 0);
       if (both && ax > closest * 0.7) return;
+      const n = (2 * Math.PI) / (days || 365.25 * Math.sqrt(ax ** 3 / (sun.mass + mass)));
       s.pair_ = {
-        ...axes(s.sight, ax * AU, ecc, i || s.tilt, 90, s.node),
+        ...axes(s.sight, ax * AU, ecc, i || s.tilt, w, s.node),
         a: ax,
         e: ecc,
-        n: (2 * Math.PI) / (days || 365.25 * Math.sqrt(ax ** 3 / (sun.mass + mass))),
-        M0: rnd() * 2 * Math.PI,
+        n,
+        M0: seen ? before(ecc, w) - n * seen : rnd() * 2 * Math.PI,
         share: both ? mass / (sun.mass + mass) : 0,
         at: [0, 0, 0],
         name: name && !/^(KIC|KOI|2MASS|NSVS)/.test(name) ? name : `${s.name.replace(/ A[a-z]?$/, '')} B`,
@@ -316,6 +330,7 @@ export default {
       const pl = place(s.anchor, [0, 0, 0]),
         g = x.g,
         far = length(s.at),
+        both = s.pair?.[0] === 1,
         made = [];
       if (s.made) made.push(s.made);
       else {
@@ -333,7 +348,7 @@ export default {
           Math.round((s.made ? 6 : 18) + (g.kind === 'mild' ? 14 : 0) + 14 * Math.max(0, 1 - far / 40) - (x.doubt ? 6 : 0)),
         parent: s.id,
         r: x.r,
-        view: x.r * (g.rings ? Math.max(6.5, x.wide * 2.7) : 4),
+        view: x.r * (g.rings ? Math.max(6.5, x.wide * 2.7) : both ? 7 : x.long > 1.1 ? 5.5 : 4),
         colour: TINT[g.type],
         text: x.note.text || describe(g, x),
         made: made.join(' '),
@@ -347,10 +362,18 @@ export default {
         // the best view: mostly lit, a little from the side and from above
         from(d) {
           const p = at(s, x, d, [0, 0, 0]),
-            n = length(p) || 1,
-            u = p.map(v => -v / n),
+            mid = both && s.pair_ ? second(s, d).map(v => v * s.pair_.share) : [0, 0, 0],
+            u = unit(p.map((v, k) => mid[k] - v)),
             up = unit(cross(x.P, x.Q)),
             side = cross(up, u);
+          if (both) {
+            // one with two suns from its far side, so that both of them stand beside it in the picture, or above it where that is narrow
+            const tall = U.w < U.h,
+              a = 0.62 * Math.atan(Math.tan((U.cam.fov * RAD) / 2) * (tall ? 1 : U.w / U.h));
+            return u.map((v, k) => -v * Math.cos(a) + (tall ? -up[k] : side[k]) * Math.sin(a));
+          }
+          // one that is pulled long from the side
+          if (x.long > 1.1) return u.map((v, k) => v * 0.35 + side[k] + up[k] * 0.25);
           return u.map((v, k) => v + side[k] * 0.8 + up[k] * 0.32);
         },
         get up() {
@@ -393,23 +416,26 @@ export default {
       const limit = { least: 'at least ', most: 'at most ' };
       add(
         'Size',
-        `${limit[x.known.r] || ''}${n3(x.size || g.r)} × the Earth${s.made || x.known.r ? '' : ' (worked out from its mass)'}`,
+        `${limit[x.known.r] || ''}${n3(x.size || g.r)} × the Earth${s.made || x.known.r ? '' : x.known.m ? ' (worked out from its mass)' : ' (not known, assumed)'}`,
       );
       add(
         'Mass',
         g.wrong
           ? `measured as ${n3(g.told)} × the Earth, but nothing is that dense. A planet of its size has about ${n3(g.m)}`
-          : `${limit[x.known.m] || ''}${n3(g.told)} × the Earth${s.made || x.known.m ? '' : ' (worked out from its size)'}`,
+          : `${limit[x.known.m] || ''}${n3(g.told)} × the Earth${s.made || x.known.m ? '' : x.known.r ? ' (worked out from its size)' : ' (not known, assumed)'}`,
       );
       add('A year there', (x.least & 1 ? limit.least : '') + span(x.days));
       add('Distance from its star', (x.least & 2 ? limit.least : '') + way(x.a * AU));
       if (x.e > 0.15) add('Its orbit', `stretched: from ${way(x.a * (1 - x.e) * AU)} to ${way(x.a * (1 + x.e) * AU)}`);
-      if (!s.star_.dead) add('Light', `${n3(g.light)} × what the Earth gets`);
-      if (!s.star_.dead) add('Temperature without air', `${n3(Math.round(g.teq - 273))} °C`);
+      if (!s.star_.dead) add('Light', g.light < 0.001 ? 'almost none' : `${n3(g.light)} × what the Earth gets`);
+      if (x.glows) add('Temperature', `${n3(Math.round(g.teq - 273))} °C, still hot from its birth`);
+      else if (!s.star_.dead) add('Temperature without air', `${n3(Math.round(g.teq - 273))} °C`);
       if (g.locked) add('Day and night', 'one side probably always faces the star');
+      if (x.long > 1)
+        add('Shape', `the pull of its star makes it about ${Math.round((x.long - 1) * 100)} percent longer than high`);
       if (x.year) add('Found', `${x.year}, ${x.who}`);
       if (x.how) add('How', HOW[x.how]);
-      if (x.doubt) add('Doubt', 'some astronomers think that it does not exist');
+      if (x.doubt) add('Doubt', x.note.doubt || 'some astronomers question whether it is a planet');
       return out;
     }
     let order = 60;
@@ -726,6 +752,7 @@ export default {
                 teq: x.g.teq,
                 seed: x.name,
                 g: x.g,
+                long: x.long,
                 note: x.note,
                 pole: unit(cross(x.P, x.Q)),
                 days: x.days,

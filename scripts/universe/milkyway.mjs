@@ -26,6 +26,7 @@ import {
   PASSING,
   PLACES,
   SAME,
+  NEARER,
   SLIPS,
   SPEED,
 } from './milkyway-known.mjs';
@@ -421,7 +422,7 @@ const beats = text('psrcat.db')
       doubt: more.includes('(?)'),
     })),
   /** Kiloparsecs, measured in some way that does not need the gas between the stars. */
-  sure = v => num(v.DIST_A) || (+v.PX > 0.4 ? 1 / v.PX : 0),
+  sure = v => NEARER[v.PSRJ] || num(v.DIST_A) || (+v.PX > 0.4 ? 1 / v.PX : 0),
   rough = v => (v.DIST_AMN && v.DIST_AMX ? (+v.DIST_AMN + +v.DIST_AMX) / 2 : 0) || num(v.DIST_DM) || num(v.DIST_DM1) || 0,
   core = new Map(
     beats.flatMap(v =>

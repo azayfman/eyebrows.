@@ -422,6 +422,12 @@ check(
       return out;
     }),
     fine = all.filter(x => !rough(x[2]));
+  const bare = await uni(async U =>
+    (await U.items.list('part', 0, 100))
+      .map(x => [x.name, ...(typeof x.facts === 'function' ? x.facts(0) : x.facts || []).map(f => f[0])])
+      .filter(([, ...k]) => !k.some(r => /^Distance|^From the Sun|^Where/.test(r)) || k.length < 2),
+  );
+  check('every part of the Milky Way says where it is and how large', !bare.length, bare);
   check('no distance and no size is given finer than it is known', all.length > 1500 && !fine.length, [
     all.length,
     fine.slice(0, 5),

@@ -6,7 +6,7 @@ Files: `js/universe/layers/worlds.js`, `worlds-made.js` and `blackholes.js`; `js
 
     node scripts/universe/worlds.mjs planets holes --cache=<folder outside the repository>
 
-Every download is kept in the cache folder and asked for only once. `scripts/universe/worlds-notes.mjs` holds the words about notable planets, `worlds-holes.mjs` the hand-made list of notable black holes. The black holes of galaxies are placed in the galaxies of `core/galaxies.json.gz`, and planets hang on the stars of `core/stars-names.json.gz` and `core/stars-hip.bin.gz`, so build those first. The script stops when two planets have the same name.
+Every download is kept in the cache folder and asked for only once. `scripts/universe/worlds-notes.mjs` holds the words about notable planets, `worlds-holes.mjs` the hand-made list of notable black holes. The black holes of galaxies are placed in the galaxies of `core/galaxies.json.gz`, and planets hang on the stars of `core/stars-names.json.gz` and `core/stars-hip.bin.gz`, so build those first (stars, then milkyway, then galaxies). The script stops when two planets have the same name, and when the star of a planet is not among those that are drawn.
 
 ## Sources
 
@@ -32,11 +32,13 @@ Notable black holes: Cygnus X-1 Miller-Jones and others 2021; V404 Cygni Khargha
 
 A planet: `[name or its end, other names, year in days, half axis in AU, stretch, angle of the closest point, tilt, day of a transit, day when closest to the star (both since 2000-01-01 12:00), radius in Earths, 1 when that is worked out from the mass, 2 for "at least", 3 for "at most", mass in Earths, 1 for "at least", 2 when worked out from the size, 3 for "at most", kelvin, light (Earth 1), year found, how, by whom (numbers in the two lists), tilt of the star, 1 when it is doubted, 1 when the year and 2 when the half axis is only a lower limit]`. A name that starts with a space or a point goes behind the name of the star (`" f"`, `".01"`), any other is the whole name. Empty ends are left out.
 
-A second sun: `[1 when the planets go round both, days, half axis, stretch, tilt, name, mass, radius, kelvin, spectrum]`.
+A second sun: `[1 when the planets go round both, days, half axis, stretch, tilt, name, mass, radius, kelvin, spectrum]`; when it was written by hand (`SUNS`) the last two are the angle of the closest point and a day on which it passed in front of the first one.
 
-Notes: `rank`, `text`, `links`, `made`, `type` (a look), `look` and `hues` (changes to it), `rings`.
+Notes: `rank`, `text`, `links`, `made`, `type` (a look), `look` and `hues` (changes to it), `rings`, `doubt` (what exactly is doubted).
 
-The id of a star is `star:<Hipparcos number>`, else `gaia:<number in the third Gaia catalogue>`, else `host:<name>`: the same as in the part for stars, which draws the star.
+`worlds-notes.mjs` also corrects the archive by hand, each time with the paper beside it: `BETTER` (values of single planets, such as the limits for Kepler-1520 b or the star of HD 41004 B b, for which the archive has the numbers of the larger star), `SUNS` (second suns) and `EXTRA`. Sources: Kepler-16 Doyle and others 2011; PSR B1620-26 Sigurdsson and others 2003; PSR J1719-1438 Bailes and others 2011; PSR J2322-2650 Spiewak and others 2018; M62H Vleeschower and others 2024; Kepler-1520 b van Werkhoven and others 2014, Perez-Becker and Chiang 2013; HD 41004 Zucker and others 2003; J1407 Kenworthy and Mamajek 2015.
+
+The id of a star is `star:<Hipparcos number>` (found by its Hipparcos, Henry Draper or Gaia number, or by its place), for a star of a pair with planets of its own `star:<name>`, for a dead one the name of the pulsar (`PSR J1300+1240`), else `gaia:<number in the third Gaia catalogue>`, else `host:<name>`: the same as in the part for stars, which draws the star.
 
 ## worlds-holes.json.gz
 
@@ -52,8 +54,10 @@ The id of a star is `star:<Hipparcos number>`, else `gaia:<number in the third G
 - **Masses of black holes** that flare in X-rays come from their own pages in BlackCAT. Where a page has none, 8 suns are taken and the facts say so.
 - **What belongs to a galaxy** stands at the distance of that galaxy (`of` in `worlds-holes.mjs`), even where a paper used another one.
 - **Kind of world**: from size, mass, light and temperature (`guess()` in `world-kind.js`). Size and mass that are missing come from Chen and Kipping 2017. The mild zone is that of Kopparapu and others 2013.
-- **Look**: made up from the kind and the name, and says so. Only the blue of HD 189733 b and the darkness of TrES-2 b are measured colours.
-- **Systems without known planets**: made up by `imagine()` from what is common around such stars, marked with `made`, and never part of lists or counts.
+- **Nothing known**: where neither size nor mass has been measured both are assumed, and both rows say so.
+- **Look**: made up from the kind and the name, and says so. Only the blue of HD 189733 b and the darkness of TrES-2 b and WASP-12 b are measured colours.
+- **Shape**: `stretched()` in `world-kind.js` works out how far the pull of the star draws a close planet out (the surface of equal pull through its side, after Roche). WASP-12 b becomes a fifth longer than high. Only those that are at least three percent longer are drawn so and get a row about it.
+- **Systems without known planets**: made up by `imagine()` from what is common around such stars, marked with `made`, and never part of lists or counts. Stars above about eight suns, supergiants, Wolf-Rayet stars, very hot ones and close pairs that swap gas get none (`barren()`).
 - **Black holes**: how light bends is worked out for a hole that does not turn (Schwarzschild). Most real ones turn, which would flatten one side of the shadow a little. The colours of the gas are those of a cooler body than it is: true ones shine in X-rays, which no eye sees. The gas moves far slower than in reality for the small ones, where it would be a blur.
 - **Mergers** are placed at the most likely direction of the published maps and at the published distance. Both are rough, and the text says how rough.
 - Distances beyond the local universe are what a ruler would show today (Planck 2018), like in the part for galaxies.

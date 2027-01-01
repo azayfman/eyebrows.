@@ -433,7 +433,9 @@ function findTime(s, now) {
     // from the 10th on, 10 January or later
     const from = /\bfrom(?: the)? $/.test(front) || m[0].startsWith('from '),
       on =
-        !edge && (ONWARDS.exec(back) || (from && /^ on\b(?=\s*(?:$|[^\p{L}\p{N}\s]|(?:and|but|with|in|for|by|until|till|before)\b))/u.exec(back)));
+        !edge &&
+        (ONWARDS.exec(back) ||
+          (from && /^ on\b(?=\s*(?:$|[^\p{L}\p{N}\s]|(?:and|but|with|in|for|by|until|till|before)\b))/u.exec(back)));
     if (on) edge = 'asfrom';
     return { t, m, edge, front, back: on ? back.slice(on[0].length) : back, tail: on ? on[0] : '' };
   }

@@ -84,6 +84,13 @@ export function show(open) {
         touch ? '.' : ', or the Esc key.',
       ),
       h('li', h('b', 'For more room: '), touch ? 'press “Map” at the bottom.' : 'press “Hide panels” at the top.'),
+      h(
+        'li',
+        h('b', 'To begin again: '),
+        touch
+          ? 'press the globe on the map for the whole Earth, and “Usual layers” above it when nothing is shown.'
+          : 'press “Reset map” at the top. It brings back the whole globe, the panels and the usual layers.',
+      ),
     ),
     h('h3', 'What the marks mean'),
     h(

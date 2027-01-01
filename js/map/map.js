@@ -25,13 +25,14 @@ import { geoLink } from '../core/coords.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
 import { SHAPES, colorsOf, shapeOf, shapes, signOf, swatch } from './marks.js';
-import { borders, commonName, countries, countryAt, dest, km, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
+import { borders, commonName, countries, countryAt, dest, km, nearestCity, seaAt, STATES } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
 import { dist, imperial } from '../core/units.js';
 import { snap } from '../core/net.js';
 import { feed, hasFeed } from './feed.js';
 import { BOARDS } from './boards.js';
 import { baseStyle, photo, scaleBar } from './style.js';
+import { LOOKS, chosenLooks, look } from './look.js';
 import { drawer, collect, groupWords } from './draw.js';
 import { areaPanel } from './area.js';
 import { measurer } from './measure.js';
@@ -60,14 +61,6 @@ maplibregl.addProtocol('photo', photo);
 export { maplibregl };
 export { baseStyle, DEM, SATELLITE, scaleBar } from './style.js';
 
-const LOOKS = [
-  ['sat', 'Satellite photo', true],
-  ['daynight', 'Day and night', false],
-  ['hills', '3D mountains', true],
-  ['shade', 'Elevation shading', false],
-  ['b3d', '3D buildings', true, 'Hidden while the map lies flat (3D button off)'],
-  ['names', 'Place names', true],
-];
 /* Colours for the countries, from little to much. Neither holds a colour of the sea. The second is for what nobody wants much of. */
 const RAMP = ['#4a2a72', '#7340a6', '#a05cd0', '#c788e6', '#e4b7f0', '#fdeefb'],
   FIRE = ['#5b2018', '#93331b', '#cb521c', '#ee8430', '#fbbd5c', '#fff0b3'],
@@ -164,7 +157,7 @@ function build() {
     // whole world is on its way. asking: so is what it has in the part in view, and which part; blank: of which nothing is here yet; got: the
     // part that the last answer was about
     state: {},
-    looks: { ...Object.fromEntries(LOOKS.map(l => [l[0], l[2]])), ...pref('looks', {}) },
+    looks: chosenLooks(),
     measure: null,
   };
   const soon = ahead(map, () => S.looks, leanAt);
@@ -273,9 +266,7 @@ function build() {
       spoke = performance.now();
     };
   let spoke = 0, // when something was last said to people who hear the page
-    moved = 0, // when the reader last moved the map: a sheet that opens over it moves it too, and does not talk over what was chosen
-    able = false; // whether the map has taken up its style
-  ready.then(() => (able = true));
+    moved = 0; // when the reader last moved the map: a sheet that opens over it moves it too, and does not talk over what was chosen
 
   /* ---- buttons on the map ---- */
   const tool = measurer(map, {
@@ -313,7 +304,7 @@ function build() {
       class: 'ctl-globe',
       title: 'The whole globe',
       'aria-label': 'The whole globe',
-      onclick: () => S.reset(map.getCenter().wrap()),
+      onclick: () => S.wholeGlobe(map.getCenter().wrap()),
     }),
   );
   map.addControl(
@@ -342,6 +333,7 @@ function build() {
   });
   let leaning,
     flat = false; // it lies flat, seen from straight above
+  const looks = look(S, D, { ready, flat: () => flat, changed: () => layerPanel() });
   const showLean = () => {
     const p = map.getPitch();
     if (p === leaning) return;
@@ -350,7 +342,7 @@ function build() {
     tiltBtn.title = p >= 5 ? 'Lay it flat: the photo from straight above, without buildings' : 'See it in 3D';
     if (flat !== p < 5) {
       flat = p < 5;
-      blocks();
+      looks.blocks();
     }
     map.fire('pitch'); // the library says so only when it leaned the map itself, and the compass waits for it
   };
@@ -609,7 +601,7 @@ function build() {
     if (now - minute > 6e4) {
       minute = now;
       for (const id of S.on) rows[id]?.(); // "2 minutes ago" should not stand still
-      if (S.looks.daynight) night();
+      if (S.looks.daynight) looks.night();
     }
   });
 
@@ -643,8 +635,12 @@ function build() {
   const shownHere = new Set(), // everything that was on since this section was opened, so that it can be brought back
     line = strip({
       turn: (id, on) => (id === 'choro' ? chooseMeasure(on ? lastMeasure : '') : turn(id, on)),
-      all: () => (away ? bringBack() : hideAll()),
-    });
+      all: () => pressAll(),
+    }),
+    /* The button for everything: hides it, brings it back, or begins again with the usual layers where nothing is left. */
+    nothing = () => !away && !S.on.size && !S.measure && MODULES[S.module]?.on.length > 0,
+    pressAll = () => (away ? bringBack() : nothing() ? usual() : hideAll()),
+    allWords = () => (away ? 'Show again' : nothing() ? 'Usual layers' : 'Hide all');
   el.append(line.el);
   const film = player(
       map,
@@ -693,9 +689,9 @@ function build() {
       });
     }
     if (M) l.push({ id: 'choro', name: M.name, color: rampOf(M)[3], on: !!S.measure });
-    line.update(l, away && [...away.on, away.measure ? 'choro' : '']);
+    line.update(l, away && [...away.on, away.measure ? 'choro' : ''], allWords());
     lately.update();
-    if (offBtn) offBtn.textContent = away ? 'Show again' : 'Hide all';
+    if (offBtn) offBtn.textContent = allWords();
   }
   function hideAll() {
     away = { on: [...S.on], measure: S.measure || '' };
@@ -703,6 +699,41 @@ function build() {
     chooseMeasure('');
     put('hidden.' + S.module, away);
     chips();
+  }
+  /* Has just these layers on, and this colour for the countries. */
+  function setLayers(on, by) {
+    const was = [...S.on];
+    for (const i of was) if (!on.includes(i)) turn(i, false);
+    for (const i of on) if (!was.includes(i)) turn(i, true);
+    if ((S.measure || '') !== by) chooseMeasure(by, true);
+  }
+  const keepAway = a => put('hidden.' + S.module, (away = a));
+  /* What this section shows at first: its usual layers, and the panels beside the map. Somebody may have spent some time on choosing
+     others, so there is a way back. back(): to what the map showed. */
+  function usual(back) {
+    const { on, measure = '' } = MODULES[S.module],
+      was = { on: [...S.on], by: S.measure || '', away },
+      layers = on.length !== was.on.length || on.some(i => !was.on.includes(i)) || was.by !== measure,
+      panels = el.classList.contains('sidehid');
+    if (layers) {
+      keepAway(null);
+      setLayers(on, measure);
+    }
+    if (panels) S.toggleSides();
+    const what = [layers && 'the usual layers', panels && 'the panels'].filter(Boolean).join(' and ');
+    if (!what) return;
+    toast(`${what[0].toUpperCase()}${what.slice(1)} are back.`, null, {
+      t: 'Undo',
+      run: () => {
+        if (panels) S.toggleSides();
+        if (layers) {
+          setLayers(was.on, was.by);
+          keepAway(was.away);
+          chips();
+        }
+        back?.();
+      },
+    });
   }
   function bringBack() {
     const { on, measure } = away;
@@ -903,74 +934,6 @@ function build() {
     wayBtn = btn('Show the United States', toStates, 'sm way', { hidden: true }),
     way = () => (wayBtn.hidden = !S.choro?.M.states || statesSeen());
   map.on('moveend', way);
-
-  /* ---- how the map looks ---- */
-  async function looks() {
-    await ready;
-    const L = S.looks,
-      vis = (id, v) => map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
-    vis('sat', L.sat);
-    vis('shade', L.shade);
-    blocks();
-    for (const { id } of map.getStyle().layers) if (id.startsWith('n-')) vis(id, L.names);
-    hills();
-    night();
-    put('looks', L);
-  }
-  /* A map that lies flat shows the photo alone: seen from straight above, buildings would only hide the real roofs and streets. */
-  function blocks() {
-    const v = S.looks.b3d && !flat ? 'visible' : 'none';
-    if (map.getLayer('b3d') && map.getLayoutProperty('b3d', 'visibility') !== v) map.setLayoutProperty('b3d', 'visibility', v);
-  }
-  /* Mountains cost time to draw and cannot be seen from far away, so they are there only from close up. */
-  let high = false,
-    slow = 0,
-    drawn = 0,
-    going = false;
-  function hills() {
-    // A flight can end before the map has taken up its style, and then it refuses mountains with an error, in the middle of what
-    // started the flight, such as the board of a place. looks() comes here again once the map is ready.
-    if (!able) return;
-    const want = S.looks.hills && map.getZoom() > (high ? 8 : 8.5);
-    if (want === high) return;
-    high = want;
-    slow = 0;
-    map.setTerrain(want ? { source: 'dem', exaggeration: 1 } : null);
-  }
-  // Old phones, and computers without a graphics card, may manage only a few pictures a second with them
-  map.on('render', () => {
-    const now = performance.now(),
-      took = now - drawn,
-      before = going;
-    drawn = now;
-    going = map.isMoving();
-    if (!high || !going || !before || pref('hills.keep')) return; // at rest nothing is drawn, so only moving counts
-    // more than two seconds of slow drawing, spread over at least six pictures
-    slow = took > 120 ? slow + Math.min(400, took) : Math.max(0, slow - 200);
-    if (slow < 2200) return;
-    S.looks.hills = false;
-    looks();
-    layerPanel();
-    toast('Mountains are off now, because this device draws them too slowly. They are under Layers, Map look.');
-  });
-  map.on('zoom', hills);
-  function night() {
-    if (!S.looks.daynight) return D.drop('night-sky');
-    const s = sun(Date.now(), 0, 0),
-      R = Math.PI / 180,
-      dec = Math.abs(s.dec) < 0.3 ? 0.3 : s.dec,
-      edge = [];
-    for (let x = -180; x <= 180; x += 2) edge.push([x, Math.atan(-Math.cos((x - s.sublon) * R) / Math.tan(dec * R)) / R]);
-    const pole = dec > 0 ? -89.9 : 89.9;
-    for (let x = 180; x >= -180; x -= 10) edge.push([x, pole]);
-    edge.push(edge[0]);
-    D.single(
-      'night-sky',
-      [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [edge] }, properties: {} }],
-      { type: 'fill', paint: { 'fill-color': '#06040a', 'fill-opacity': 0.58 } },
-      'slot-line',
-    );
-  }
 
   /* ---- left: layers ---- */
   let pick, offBtn;
@@ -1205,11 +1168,7 @@ function build() {
               const i = h('input', {
                 type: 'checkbox',
                 checked: S.looks[id],
-                onchange: () => {
-                  S.looks[id] = i.checked;
-                  if (id === 'hills') put('hills.keep', i.checked);
-                  looks();
-                },
+                onchange: () => looks.choose(id, i.checked),
               });
               return h(
                 'label',
@@ -1234,7 +1193,7 @@ function build() {
         {
           id: 'layers',
           cls: 'fill',
-          actions: (offBtn = btn(away ? 'Show again' : 'Hide all', () => (away ? bringBack() : hideAll()), 'sm ghost', {
+          actions: (offBtn = btn(allWords(), pressAll, 'sm ghost', {
             title: 'Every layer and the country colours',
           })),
         },
@@ -1381,6 +1340,8 @@ function build() {
         d.extra = spinner('Looking up the weather…');
         d.photo = {};
         again();
+        await new Promise(r => setTimeout(r, 400)); // who only came past it, or pressed twice to get closer, does not ask for it
+        if (S.sel !== d) return;
         photoDate(d);
         d.facts.push(...(await weatherOf(lat, lon)));
         d.extra = null;
@@ -1404,6 +1365,7 @@ function build() {
     );
   }
   let stopPicture,
+    asking = null, // the spot that was pressed last, as long as its card is not there yet
     parts, // the pieces of the panel that change while an item stays selected
     around; // the list of what is near a place
   /**
@@ -1416,6 +1378,7 @@ function build() {
     S.at = at;
     ready.then(() => S.sel === d && (pin(at), flight(d)));
     if (d && quiet && parts) return parts.fill(d);
+    asking = null;
     stopPicture?.();
     around?.stop();
     stopPicture = parts = around = null;
@@ -1500,7 +1463,8 @@ function build() {
       h(
         'div',
         { class: 'row', style: { marginTop: '9px' } },
-        at && btn('Go closer', () => leave(() => fly(S.at, Math.min(19, Math.max(map.getZoom() + 1.5, d.zoomTo || 15)))), 'sm'),
+        // down to the street only where there is something at an address. Of a country or a storm two steps nearer say more
+        at && btn('Go closer', () => leave(() => fly(S.at, Math.min(19, Math.max(map.getZoom() + 2, d.zoomTo ?? 15)))), 'sm'),
         d.board && btn(d.board[2] || 'Show readings', () => S.openBoard(d.board[0], d.board[1]), 'sm'),
         // what is from the open case is there already
         d.inCase
@@ -1650,6 +1614,7 @@ function build() {
       home: d.url,
       moves: d.moves,
       moment: x.seen || (d.moves && ((d.mode === 'copy' && d.asOf) || d.updated)),
+      zoomTo: x.zoomTo ?? LAYERS[id].zoomTo ?? (d.type === 'points' ? undefined : 0),
       layer: x.layer || `${d.source || LAYERS[id].name}${d.updated && d.mode === 'copy' ? ', copy from ' + ago(d.updated) : ''}`,
     };
   };
@@ -1736,13 +1701,16 @@ function build() {
   }
 
   async function place(lng, lat, look) {
+    const me = (asking = {});
     await borders().catch(() => {});
+    if (me !== asking) return; // something else was chosen meanwhile
     const { title, c, coast, say: why = c?.say } = named(lng, lat),
       d = {
         title,
         placeName: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
         sub: 'This spot on the map',
         by: 'A spot chosen on the map',
+        zoomTo: 0, // a finger on a map of the whole Earth does not mean one street
         facts: [],
         look,
       },
@@ -1860,6 +1828,11 @@ function build() {
       !onGlobe(pt.x - (w + left - right) / 2, pt.y - (t + top - bottom) / 2, view)
     );
   }
+  /* Two presses at once only bring the map closer. So a press on the bare map waits for a moment whether another one follows, before it
+     is taken for a question. What lies under the pointer is chosen at once. */
+  const WAIT = 250;
+  let first = null, // the last press, if it was on the bare map: { t, timer, done }
+    onGroup = false; // the last press was on a group, and the map is on its way into it
   /* keys: pressed with the keyboard, which has Escape to let go and always asks about the middle */
   function press(pt, at, pad, keys) {
     if (tool.on) return tool.click(at, pt);
@@ -1867,12 +1840,19 @@ function build() {
     if (asker.on) return beside || asker.click(at);
     const found = under(pt, pad),
       f = found[0];
+    onGroup = !!f?.properties.cluster;
+    first = null;
     if (!f) {
-      // beside the globe, or a second press while something is chosen: that lets go of it
-      if (!keys && (S.sel || beside)) return select(null);
-      return place(at.wrap().lng, at.lat);
+      if (keys) return place(at.wrap().lng, at.lat);
+      const mine = (first = { done: false });
+      mine.timer = setTimeout(() => {
+        mine.done = true;
+        // beside the globe, or a second press while something is chosen: that lets go of it
+        S.sel || beside ? select(null) : place(at.wrap().lng, at.lat);
+      }, WAIT);
+      return;
     }
-    if (f.properties.cluster) return openCluster(f);
+    if (onGroup) return openCluster(f);
     const spot = found
         .filter(x => !x.properties.cluster)
         .slice(0, 60)
@@ -1884,7 +1864,20 @@ function build() {
     choose(o, spotOf(o.d, o.i) || [at.lng, at.lat], spot);
     say(`Selected: ${S.sel.title}. ${S.sel.sub || ''}${spot.length > 1 ? `. ${spot.length - 1} more at this spot.` : ''}`);
   }
-  map.on('click', e => press(e.point, e.lngLat, matchMedia('(pointer: coarse)').matches ? 12 : 6));
+  map.on('click', e => {
+    if (e.originalEvent.detail > 1) return; // the second press of a double click
+    press(e.point, e.lngLat, matchMedia('(pointer: coarse)').matches ? 12 : 6);
+    if (first) first.t = e.originalEvent.timeStamp;
+  });
+  // a finger's second press never comes as a click: then the map only says that it starts to move closer
+  map.on('zoomstart', e => {
+    const { type, timeStamp: t } = e.originalEvent || {};
+    if (!first || !(type === 'dblclick' || (type === 'touchend' && t - first.t < 800))) return;
+    clearTimeout(first.timer);
+    if (first.done) select(null); // the two came so slowly that the first one was answered already
+    first = null;
+  });
+  map.on('dblclick', e => onGroup && e.preventDefault());
   const canvas = map.getCanvas();
   canvas.setAttribute(
     'aria-label',
@@ -1989,7 +1982,7 @@ function build() {
   /* ---- news and alerts ---- */
   let feedFor, feedKey, news;
   const units = () => (imperial() ? 'miles' : 'km'),
-    newsItem = x => ({ ...x, news: units(), facts: x.facts?.[0]?.[0] === 'When' ? x.facts : [['When', when(x.at)], ...(x.facts || [])] }); // prettier-ignore
+    newsItem = x => ({ zoomTo: 0, ...x, news: units(), facts: x.facts?.[0]?.[0] === 'When' ? x.facts : [['When', when(x.at)], ...(x.facts || [])] }); // prettier-ignore
   function paintFeed() {
     const { items, failed, old } = news;
     const sel = S.sel?.news && items.find(x => x.at === S.sel.at && x.lat === S.sel.lat && x.lon === S.sel.lon);
@@ -2530,16 +2523,22 @@ function build() {
   /** Settles once things can be drawn on the map. */
   S.ready = ready;
   S.toggleSides = () => {
-    const off = el.classList.toggle('sidehid');
+    const off = (S.sidesOff = el.classList.toggle('sidehid'));
     put('sidehid', off);
-    dispatchEvent(new Event('hb:sides')); // a board that keeps a list there takes it back
+    dispatchEvent(new Event('hb:sides')); // a board that keeps a list there takes it back, and the button at the top has other words
     requestAnimationFrame(pad); // there is more or less room for the whole globe now
     return off;
   };
   S.sidesOff = pref('sidehid', false);
   el.classList.toggle('sidehid', S.sidesOff);
+  /** "Reset map": the whole globe with what this section shows at first, whatever was hidden or added since. */
+  S.reset = () => {
+    const back = thisView();
+    S.wholeGlobe();
+    usual(back);
+  };
   /** The whole globe, over the Atlantic or over another place, { lng, lat }. */
-  S.reset = over => {
+  S.wholeGlobe = over => {
     bar.leap();
     least = 0;
     shows(null);
@@ -2581,6 +2580,7 @@ function build() {
         others: p.others,
         place: p,
         mine: p.own,
+        zoomTo: p.country || p.area ? 0 : undefined,
         track: p.track, // a line to draw, such as the way of a flight
       };
     select(d, [p.lon, p.lat]);
@@ -2636,9 +2636,7 @@ function build() {
       put('measure.' + id, by);
     } else if (on) {
       if (other) away = null;
-      for (const i of was) if (!on.includes(i)) turn(i, false);
-      for (const i of on) if (!was.includes(i)) turn(i, true);
-      if ((S.measure || '') !== by) chooseMeasure(by, true);
+      setLayers(on, by);
     }
     const going = S.setModule(id);
     if (v.view) see(v.view);
@@ -2710,7 +2708,7 @@ function build() {
   const freed = new ResizeObserver(() => compact() && el.dataset.sheet === 'board' && requestAnimationFrame(pad));
   freed.observe(boardEl);
   freed.observe(line.el);
-  looks();
+  looks.show();
   select(null);
   return S;
 }

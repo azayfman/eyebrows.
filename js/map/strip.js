@@ -18,8 +18,8 @@ export const arrange = (list, offAt, hidden) =>
       ];
 /**
  * turn(id, on): shows or hides one. all(): hides everything, or brings back what was hidden that way.
- * update(list, hidden): list of { id, name, color, sign, wide, on, text }; sign: what stands in place of its colour, wide: how many shapes
- * are in it (see marks.js); hidden: the ids that "Hide all" took away, if it did.
+ * update(list, hidden, all): list of { id, name, color, sign, wide, on, text }; sign: what stands in place of its colour, wide: how many shapes
+ * are in it (see marks.js); hidden: the ids that "Hide all" took away, if it did; all: what the button for everything does now, in words.
  * An item with act is no layer but a button after the one before it: { id, name, says, icon, on: true, act }. act() runs when it is pressed.
  * offer(text, f): one more button before all others, which is no layer: f() runs when it is pressed. Without a text it goes away.
  */
@@ -28,6 +28,7 @@ export function strip({ turn, all }) {
     was = new Map(), // id -> whether it was on
     offAt = new Map(); // id -> the how-manieth change it was
   let clock = 0,
+    useful = false, // whether the button for everything does something
     extra = null; // the button of offer()
   const everything = h('button', { type: 'button', class: 'pill all', onclick: all }),
     row = h('div', { class: 'pills', role: 'group', 'aria-label': 'Shown on the map. Press one to hide it.' }, everything),
@@ -84,11 +85,11 @@ export function strip({ turn, all }) {
       extra?.remove();
       extra = text ? h('button', { type: 'button', class: 'pill hot', onclick: f }, text) : null;
       if (extra) row.prepend(extra);
-      el.hidden = !extra && !made.size;
+      el.hidden = !extra && !made.size && !useful;
       if (extra) row.scrollTo({ left: 0 });
       ends();
     },
-    update(items, hidden) {
+    update(items, hidden, all = hidden ? 'Show again' : 'Hide all') {
       let came = false;
       for (const { id, on } of items) {
         if (was.get(id) === on) continue;
@@ -98,9 +99,10 @@ export function strip({ turn, all }) {
       }
       const list = arrange(items, offAt, hidden),
         held = document.activeElement;
-      el.hidden = !list.length && !extra;
-      everything.textContent = hidden ? 'Show again' : 'Hide all';
-      everything.disabled = !hidden && !list.some(l => l.on);
+      useful = all !== 'Hide all' || list.some(l => l.on);
+      el.hidden = !list.length && !extra && !useful;
+      everything.textContent = all;
+      everything.disabled = !useful;
       for (const [id, { b }] of made)
         if (!list.some(l => l.id === id)) {
           b.remove();

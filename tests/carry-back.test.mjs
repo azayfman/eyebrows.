@@ -94,6 +94,10 @@ for (const [on, opts] of [
     await t.cams('London');
     await t.help('Look for crimes near a place');
     await t.ok('the same when one comes through Help', button, ['.crimeboard', 'Near London']);
+    await t.ok('and the search is in sight', () => {
+      const b = document.querySelector('.crimefind input').getBoundingClientRect();
+      return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.crimefind');
+    });
     await t.go('#/map/world');
     await t.ok('and on the map itself', button, ['.strip', 'Show London']);
     await t.end();

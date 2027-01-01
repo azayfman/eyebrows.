@@ -84,7 +84,7 @@ function visit(ctx) {
       if (location.hash === '#/map/crime/near') {
         const find = () => S.el.querySelector('.crimefind');
         find() ? ctx.sheet('board') : S.openBoard('near');
-        addEventListener('hb:shown', () => setTimeout(() => find()?.scrollIntoView({ block: 'nearest' })), { once: true });
+        setTimeout(() => find()?.scrollIntoView({ block: 'nearest' })); // after the screen went back to where it was left
       }
       const p = inAddress();
       if (p && !same(p, now.at)) S.openBoard('near', p);

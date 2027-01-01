@@ -953,6 +953,7 @@ export const roadCam = (by, r, pace = []) => ({
   title: r[0],
   sub: by[r[4]],
   run: by[r[4]],
+  by: by[r[4]], // the source of it in a case
   la: r[1],
   lo: r[2],
   kind: r[5] && !r[6] ? 'Traffic camera with video' : 'Traffic camera',
@@ -975,6 +976,7 @@ export const viewCam = (by, r, pace = []) => ({
   title: r[0],
   sub: r[7] || by[r[4]],
   run: by[r[4]],
+  by: by[r[4]],
   la: r[1],
   lo: r[2],
   kind: ['Park camera', 'Volcano camera', 'Camera on a buoy', 'Volcano camera'][r[4]] || 'River, harbour or city camera',
@@ -987,7 +989,7 @@ export const viewCam = (by, r, pace = []) => ({
   page: !isChannel(r[5]) && r[6],
   facts: [
     ['Run by', by[r[4]]],
-    ['Place', r[7]],
+    ['Place', r[10] ? 'Somewhere in ' + r[7] : r[7]],
   ],
   text: r[3] || r[5] ? '' : ownPage(r),
   links: [

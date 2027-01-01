@@ -282,7 +282,7 @@ export async function cameras() {
     ]
       .filter(([f]) => l.some(f))
       .map(k => k[1]);
-    return `Here ${l.length === 1 ? 'is' : 'are'} ${plural(l.length, 'camera')} with ${kinds.join(kinds.length > 2 ? ', ' : ' or ') || 'a page of their own'}`;
+    return `Here ${l.length === 1 ? 'is' : 'are'} ${plural(l.length, 'camera')} with ${kinds.join(kinds.length > 2 ? ', ' : ' or ') || (l.length === 1 ? 'a page of its own' : 'a page of their own')}`;
   };
 
   /* The buttons for places. The first row has the largest groups, the second the areas of the chosen one. The numbers follow the kind. */

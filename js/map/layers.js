@@ -1025,7 +1025,7 @@ export const GROUPS = [
       id: 'alpr',
       name: 'License plate readers',
       color: '#ff6b57',
-      note: 'Mapped by volunteers in OpenStreetMap, so many are missing',
+      note: 'Cameras that read number plates, from OpenStreetMap',
       heavy: true,
       ...alprLayer(false),
     },
@@ -1361,7 +1361,7 @@ export const GROUPS = [
       id: 'ransom',
       name: 'Ransomware victims',
       color: '#e17177',
-      note: 'Claims by the gangs themselves, by country. Not confirmed by the victims',
+      note: 'Victims that the gangs name themselves, by country',
       load: async () => {
         const s = await snap('ransomware');
         return byCountry(
@@ -1905,7 +1905,7 @@ export const GROUPS = [
       id: 'rad',
       name: 'Radiation sensors',
       color: '#c6ff6b',
-      note: 'Safecast, readings of the last 7 days',
+      note: 'Readings from Safecast',
       load: async () => {
         const s = await snap('radiation');
         return points(
@@ -1982,7 +1982,7 @@ export const GROUPS = [
       id: 'fires',
       name: 'Active fires',
       color: '#ff9f1c',
-      note: 'Heat seen from orbit in the last 24 hours, weak signals left out. From far away a warmth, with a dot for each strong fire',
+      note: 'Heat seen from orbit. From far away a warmth, with a dot for each strong fire',
       key: [
         ['#ffe08a', 'Under 10 MW, often a burning field'],
         ['#ff9f1c', '10 to 100 MW'],
@@ -2549,11 +2549,18 @@ const WB = (id, name, fmt) => ({
   url: 'https://data.worldbank.org/indicator/' + id,
   fmt,
   load: async () => {
-    const [j, m] = await Promise.all([
-        get(`https://api.worldbank.org/v2/country/all/indicator/${id}?format=json&per_page=400&mrnev=1`, {
+    const ask = n =>
+        get(`https://api.worldbank.org/v2/country/all/indicator/${id}?format=json&per_page=${n}&mrnev=1`, {
           src: 'World Bank',
           ttl: 864e5,
           timeout: 40000,
+        }),
+      [j, m] = await Promise.all([
+        // Now and then their server keeps an answer for a day that it forgot to open to web pages. The same question with another
+        // number of lines, still more than there are countries, gets a new one.
+        ask(400).catch(e => {
+          if (e.status) throw e;
+          return ask(500);
         }),
         byCode(),
       ]),
@@ -2580,22 +2587,21 @@ export const MEASURES = [
     id: 'energy',
     name: 'Energy used',
     source: 'Our World in Data',
-    url: 'https://ourworldindata.org/grapher/primary-energy-cons',
+    url: 'https://ourworldindata.org/grapher/energy-mix?metric=total&source=total&tab=map',
     fmt: v => num(Math.round(v)) + ' TWh',
     load: async () => {
-      const t = await get('https://ourworldindata.org/grapher/primary-energy-cons.csv?csvType=filtered&tab=map', {
-          as: 'text',
-          src: 'Our World in Data',
-          ttl: 864e5,
-        }),
+      const t = await get(
+          'https://ourworldindata.org/grapher/energy-mix.csv?metric=total&source=total&csvType=filtered&tab=map',
+          { as: 'text', src: 'Our World in Data', ttl: 864e5 },
+        ),
         m = new Map(),
         years = [];
       for (const l of t.trim().split('\n').slice(1)) {
-        // name, three letters, year, value: only the name can hold a comma, so count from the end
-        const [a3, y, v] = l.split(',').slice(-3);
-        if (!/^[A-Z]{3}$/.test(a3) || v === '' || isNaN(v)) continue;
+        // name, three letters, year, value, and the real year where an older figure stands in. Only the name can hold a comma.
+        const [, a3, y, v, real] = l.match(/,([A-Z]{3}),(\d{4}),([\d.eE+-]+)(?:,(\d{4})?)?\s*$/) || [];
+        if (!a3 || isNaN(v)) continue;
         m.set(a3, +v);
-        years.push(y);
+        years.push(real || y);
       }
       if (!m.size) throw new Error('Our World in Data sent no figures for this');
       return Object.assign(m, { years: span(years) });

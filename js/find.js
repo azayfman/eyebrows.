@@ -63,7 +63,8 @@ const places = {
             same: true,
           }),
         ];
-      const l = (await localPlaces(q.text).catch(() => [])).map(to),
+      const found = await localPlaces(q.text).catch(() => []),
+        l = found.map(p => to({ ...p, others: p.same ? found.filter(o => o !== p && o.same) : [] })),
         code = /^[a-z]{3,4}$/i.test(q.text) && q.text.toUpperCase();
       const ports = (await air)
         .map(a => [a, code && (a[3] === code || a[4] === code) ? 4 : Math.min(3, fits(q, a[0]))])
@@ -463,6 +464,7 @@ export function finder(form, input, box, open) {
       had = new Set(l.find(g => g.id === 'places')?.rows.map(p => p.name + p.sub)),
       more = found
         .filter(p => !had.has(p.name + p.sub))
+        .map(p => ({ ...p, others: found.filter(o => o !== p && fold(o.name) === fold(p.name)) }))
         .map(p => ({ ...p, score: Math.max(2.5, fits(q, p.name)), sure: false, pick: () => go.place(p) }));
     if (me !== turn) return;
     l = await gather(q, more);

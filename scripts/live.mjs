@@ -12,7 +12,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addresses, fits, UNASKED } from './asked.mjs';
+import { addresses, fits, LISTED, UNASKED } from './asked.mjs';
 
 const PATIENCE = 2; // runs in a row
 
@@ -21,7 +21,7 @@ const EXAMPLES = {
   domain: 'wikipedia.org',
   url: 'https://www.wikipedia.org/',
   ip: '8.8.8.8',
-  asn: 'AS13335',
+  asn: 'AS3333',
   email: 'info@example.com',
   username: 'octocat',
   account: 'GitHub: octocat',
@@ -34,7 +34,12 @@ const EXAMPLES = {
   aircraft: 'G-STBA',
   vehicle: '1HGCM82633A004352',
   phone: '+44 20 7946 0000',
-  crypto: '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
+  // the first block of Bitcoin, the gift address of the Ethereum foundation, and the contract of a coin on Tron
+  crypto: [
+    '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa',
+    '0xde0B295669a9FD93d5F28D9Ec85E40f4cb697BAe',
+    'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+  ],
   hash: '275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f',
   cve: 'CVE-2021-44228',
   malware: 'Emotet',
@@ -120,24 +125,45 @@ const listing = async examples => {
         km = s.id === 'uk' ? 2 : s.reach > 100 ? s.reach : Math.max(...search.RADII, s.wide || 0),
         r = await search.ask(s, signal, s.kind === 'live' ? 2 : 30 + (s.lag || 0), { at, km }, 4e4);
       if (r.made) return null;
-      // on a good day nothing burns and nobody is warned
-      return r.rows.length || (/fire|warning/.test(s.id) ? 1 : 0);
+      // on a good day nothing burns, nobody is warned, and nothing is going on right now
+      return r.rows.length || (/fire|warning/.test(s.id) || /right now/.test(s.note) ? 1 : 0);
     };
   }
-  for (const L of lookups.LOOKUPS) {
-    const n = L.kinds
+  for (const L of lookups.LOOKUPS)
+    // the first example that fits; of a kind with several sources behind one lookup, each
+    for (const [i, n] of L.kinds
       .filter(k => examples[k])
-      .map(k => ({ id: 'x', kind: k, facts: {}, ...(examples[k].label ? examples[k] : { label: examples[k] }) }))
-      .find(L.fits);
-    if (!n) continue;
-    names['lookup ' + L.id] = `Lookup: ${L.name}`;
-    run['lookup ' + L.id] = async signal => {
-      const r = await L.run(n, { signal });
-      if (r.skipped) return null;
-      if (r.failed?.length) throw new Error(r.failed.map(f => `${f.site}: ${f.error}`).join('; '));
-      return (r.items?.length || 0) + Object.values(r.facts || {}).filter(Boolean).length + (r.at ? 1 : 0) + (r.note ? 1 : 0);
-    };
-  }
+      .map(k =>
+        [examples[k]]
+          .flat()
+          .map(x => ({ id: 'x', kind: k, facts: {}, ...(x.label ? x : { label: x }) }))
+          .filter(L.fits),
+      )
+      .find(l => l.length)
+      ?.entries() || []) {
+      const id = `lookup ${L.id}${i ? ' ' + (i + 1) : ''}`;
+      names[id] = `Lookup: ${L.name}${i ? ` (example ${i + 1})` : ''}`;
+      run[id] = async signal => {
+        const r = await L.run(n, { signal });
+        if (r.skipped) return null;
+        if (r.failed?.length) throw new Error(r.failed.map(f => `${f.site}: ${f.error}`).join('; '));
+        return (r.items?.length || 0) + Object.values(r.facts || {}).filter(Boolean).length + (r.at ? 1 : 0) + (r.note ? 1 : 0);
+      };
+    }
+  /** One tile of a layer that is made of tiles, where Berlin is. Gives 1 when something comes back that the map can draw. */
+  const oneTile = async (d, signal) => {
+    const z = Math.min(d.maxzoom ?? 22, Math.max(d.minzoom ?? 0, 4)),
+      n = 2 ** z,
+      x = Math.floor(((13.4 + 180) / 360) * n),
+      y = Math.floor((1 - Math.asinh(Math.tan((52.52 * Math.PI) / 180)) / Math.PI) * (n / 2)),
+      half = 20037508.342789244,
+      edge = [x * (2 / n) - 1, 1 - (y + 1) * (2 / n), (x + 1) * (2 / n) - 1, 1 - y * (2 / n)].map(v => v * half),
+      url = d.tiles[0].replace('{z}', z).replace('{x}', x).replace('{y}', y).replace('{bbox-epsg-3857}', edge.join()),
+      r = await fetch(url, { signal });
+    if (!r.ok) throw new Error(`${new URL(url).host} answers with error ${r.status}`);
+    if (d.type === 'raster') return (await createImageBitmap(await r.blob())).width > 1 ? 1 : 0;
+    return (await r.arrayBuffer()).byteLength > 0 ? 1 : 0;
+  };
   // these wait for a place or a key of the reader; the crime lists are asked above
   const later = ['devices', 'crime', 'crimelive', 'flockother'];
   for (const [id, l] of Object.entries(layers.LAYERS))
@@ -150,9 +176,14 @@ const listing = async examples => {
       run[`layer ${id}${how}`] = async signal => {
         const d = how ? await l.view.load(bounds, 15, { signal }) : await l.load({ signal });
         if (!d || d.mode === 'copy') return null; // the builder looks after those
-        return d.n ?? d.fc?.features.length ?? (d.tiles ? 1 : 0);
+        if (d.tiles) return oneTile(d, signal);
+        return d.n ?? d.fc?.features.length ?? 0;
       };
     }
+  for (const m of layers.MEASURES) {
+    names['measure ' + m.id] = `Map: countries by ${m.name.toLowerCase()} (${m.source})`;
+    run['measure ' + m.id] = async signal => (await m.load({ signal })).size;
+  }
   // one picture from the middle of the coarsest and of the finest level of each map
   const maps = Object.entries(bodies.LOOK).map(([id, l]) => [id, l.tiles]);
   for (const [id, tiles] of [...maps, ['earth at night', bodies.night()]])
@@ -170,6 +201,12 @@ const listing = async examples => {
     const r = await fetch(url, { ...more, signal });
     if (!r.ok) throw new Error(`${new URL(url).host} answers with error ${r.status}`);
     if (as === 'picture') return (await createImageBitmap(await r.blob())).width;
+    if (as === 'start') {
+      const file = r.body.getReader(),
+        { value } = await file.read();
+      file.cancel().catch(() => {});
+      return new TextDecoder().decode(value);
+    }
     return as === 'buffer' ? r.arrayBuffer() : r.json();
   };
   for (const [id, [name, what, good]] of Object.entries(asked.DIRECT)) {
@@ -199,7 +236,7 @@ export async function code() {
 /** The addresses in the code that are neither among those asked nor excused. */
 export const forgotten = (all, asked) =>
   [...all]
-    .filter(([name]) => !(name in UNASKED) && ![...asked].some(h => fits(h, name)))
+    .filter(([name, files]) => !(name in UNASKED) && !files.every(f => LISTED.test(f)) && ![...asked].some(h => fits(h, name)))
     .map(([name, files]) => `${name} (${files.join(', ')})`);
 
 /** Gives { seen: [{ id, name, ok, n, error }], hosts: a Set of every host that was asked }. */

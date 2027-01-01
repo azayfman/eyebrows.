@@ -141,17 +141,22 @@ export function mapLine(lat, lon, az, pixels, zoom) {
 
 /* ---- lengths and areas; positions as [lon, lat], the order files use ---- */
 export const lineLength = c => c.slice(1).reduce((s, p, i) => s + km(c[i][1], c[i][0], p[1], p[0]), 0);
-/** Square kilometres inside a ring. */
+/** Square kilometres inside a ring of a file. Its sides are straight on a flat map, as GeoJSON has it and as it is drawn. */
 export function ringArea(c) {
-  let s = 0;
+  let s = 0,
+    round = 0;
   for (let i = 0; i < c.length; i++) {
     const [ax, ay] = c[i],
       [bx, by] = c[(i + 1) % c.length],
       // the short way round, also across the date line
-      dx = ((((bx - ax) % 360) + 540) % 360) - 180;
-    s += dx * R * (2 + Math.sin(ay * R) + Math.sin(by * R));
+      dx = ((((bx - ax) % 360) + 540) % 360) - 180,
+      [u, v] = [ay * R, by * R];
+    round += dx;
+    // what lies between this side and the equator
+    s += dx * R * (Math.abs(v - u) < 1e-5 ? Math.sin((u + v) / 2) : (Math.cos(u) - Math.cos(v)) / (v - u));
   }
-  return Math.abs((s * 6371.0088 ** 2) / 2);
+  // a ring round a pole holds what is left of its half of the globe
+  return (Math.abs(round) > 180 ? 2 * Math.PI - Math.abs(s) : Math.abs(s)) * 6371.0088 ** 2;
 }
 
 /* ---- track files ---- */

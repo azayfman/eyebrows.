@@ -374,13 +374,31 @@ const narrow = await p.evaluate(async () => {
     x.fillStyle = `hsl(${(i * 67) % 360} 60% ${20 + ((i * 29) % 60)}%)`;
     x.fillRect((i * 977) % 1600, (i * 571) % 720, 30 + ((i * 41) % 170), 20 + ((i * 53) % 110));
   }
-  const whole = P.shrink(c, 160, 72),
+  const sheet = (w, k) => Object.assign(document.createElement('canvas'), { width: w, height: k }),
+    whole = P.shrink(c, 160, 72),
+    // other shapes under a bright sky, which leaves traces in the bars when the preview is saved as a poor JPEG
+    shaped = async (w, k, q) => {
+      const big = sheet(w, k),
+        b = big.getContext('2d'),
+        tiny = sheet(160, 120),
+        y = tiny.getContext('2d'),
+        f = Math.min(160 / w, 120 / k),
+        [W, K] = [Math.round(w * f), Math.round(k * f)];
+      b.drawImage(c, 0, 0, Math.max(w, (k * 1600) / 720), Math.max(k, (w * 720) / 1600));
+      b.fillStyle = '#fffd';
+      b.fillRect(0, 0, w, k * 0.3);
+      b.fillRect(0, k * 0.9, w, k);
+      y.fillRect(0, 0, 160, 120);
+      y.drawImage(P.shrink(big, W, K), (160 - W) >> 1, (120 - K) >> 1);
+      const poor = await new Promise(r => tiny.toBlob(r, 'image/jpeg', q));
+      return [await save(big), [...new Uint8Array(await poor.arrayBuffer())]];
+    },
     // the same photo saved upright by a program that forgot its preview
-    up = Object.assign(document.createElement('canvas'), { width: 720, height: 1600 }),
+    up = sheet(720, 1600),
     u = up.getContext('2d');
   u.setTransform(0, 1, -1, 0, 720, 0);
   u.drawImage(c, 0, 0);
-  const less = Object.assign(document.createElement('canvas'), { width: 1440, height: 720 });
+  const less = sheet(1440, 720);
   less.getContext('2d').drawImage(c, 0, 0);
   return {
     photo: await save(c),
@@ -388,12 +406,20 @@ const narrow = await p.evaluate(async () => {
     less: await save(less),
     small: await save(whole),
     barred: await bars(y => y.drawImage(whole, 0, 24)),
+    camera: await shaped(1200, 800, 0.45),
+    double: await shaped(1200, 600, 0.45),
+    panorama: await shaped(1800, 300, 0.7),
+    upright: await shaped(540, 1200, 0.7),
   };
 });
 for (const [name, photo, small] of [
   ['small', narrow.photo, narrow.small],
   ['between black bars', narrow.photo, narrow.barred],
   ['of a photo that was only turned', narrow.up, narrow.barred],
+  ['of a usual camera, poorly saved', ...narrow.camera],
+  ['twice as wide as high, poorly saved', ...narrow.double],
+  ['of a panorama', ...narrow.panorama],
+  ['of an upright photo', ...narrow.upright],
 ]) {
   await drop(0, [`${name}.jpg`, 'image/jpeg', carrying(small, Buffer.from(photo))]);
   t = await shows(new RegExp(`${name}\\.jpg.*small preview inside the file.*It shows the same as the picture`, 's'));
@@ -435,7 +461,7 @@ check(
   check('and not said to be missing, nor shown as a description', !/No label about AI|Description/.test(all), all.slice(0, 900));
 }
 await drop(0, ['ramp.webm', 'video/webm', WEBM]);
-t = await shows(/Length\s*1 seconds?.*64 × 48 pixels, 10 pictures a second, VP8.*Title\s*Harbour.*written by FFmpeg/s);
+t = await shows(/Length\s*1 second(?!s).*64 × 48 pixels, 10 pictures a second, VP8.*Title\s*Harbour.*written by FFmpeg/s);
 check('a WebM file is read as well', t === true, t);
 if (chromium) {
   const vid = result.locator('video'),

@@ -271,8 +271,15 @@ const jobs = [
         if (url.includes('/events')) return J({ data: outage.rows(url) });
         const q = new URL(url).searchParams,
           secs = q.get('until') - q.get('from'),
-          bgp = { datasource: 'bgp', from: +q.get('from'), step: 86400, values: Array(Math.ceil(secs / 86400)).fill(500) };
-        return secs < 100 * 86400 ? J({ data: [[bgp]] }) : { status: 400, body: '{"error":"less than 100 days"}' };
+          of = datasource => ({
+            datasource,
+            from: +q.get('from'),
+            step: 86400,
+            values: Array(Math.ceil(secs / 86400)).fill(500),
+          });
+        return secs < 100 * 86400
+          ? J({ data: [[of('bgp')], [of('ping-slash24')]] })
+          : { status: 400, body: '{"error":"less than 100 days"}' };
       },
     });
     check(

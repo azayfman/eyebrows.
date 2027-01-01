@@ -69,7 +69,9 @@ export function makeFind(U, H) {
     if (!yes) mark(-1);
   };
   async function look() {
+    clearTimeout(late);
     late = 0;
+    if (document.activeElement !== input) return;
     const words = input.value.trim(),
       mine = ++turn;
     let got,
@@ -151,7 +153,12 @@ export function makeFind(U, H) {
   // what was not there a moment ago may have come
   for (const e of ['more', 'layer']) U.on(e, () => !list.hidden && !rows.length && !late && (late = setTimeout(look, 300)));
   input.addEventListener('focus', () => (H.shut(), warm(), look()));
-  input.addEventListener('blur', () => (turn++, show(false)));
+  input.addEventListener('blur', () => {
+    clearTimeout(late); // a search that has not begun must not open the list again
+    late = 0;
+    turn++;
+    show(false);
+  });
   input.addEventListener('keydown', async e => {
     const to = { ArrowDown: cur + 1, ArrowUp: cur < 0 ? rows.length - 1 : cur - 1, PageDown: cur + 8, PageUp: cur - 8 }[e.key],
       n = rows.length;

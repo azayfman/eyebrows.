@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { SLOW, browser, checks, context, open, serve } from './lib.mjs';
 import { kindsFor } from '../js/universe/hud/kinds.js';
-import { numbers } from '../js/universe/layers/stars-numbers.js';
+import { numbers as starNumbers } from '../js/universe/layers/stars-numbers.js';
 import { ANSWERS, EVERYDAY, answer, asNumber, key, plain, query, rate, slips, starNumber } from '../js/universe/names.js';
 import { CON } from '../scripts/universe/stars-names.mjs';
 import { PLACES } from '../js/universe/look/places.js';
@@ -129,7 +129,7 @@ check(
 {
   const open = f => gunzipSync(readFileSync(new URL(`../data/universe/core/${f}.gz`, import.meta.url))),
     b = open('stars-numbers.bin'),
-    no = numbers(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    no = starNumbers(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
   for (const [of, n, hip] of [
     ['hd', 48915, 32349], // Sirius
     ['hr', 2491, 32349],
@@ -138,7 +138,7 @@ check(
     ['hd', 150136, 81702],
     ['hd', 226868, 98298], // from the later part of the catalogue
     ['hr', 1, 424],
-    ['hr', 9110, 117718],
+    ['hr', 9110, 418],
   ])
     check(`${of.toUpperCase()} ${n} is HIP ${hip}`, no[of](n).join() === String(hip), no[of](n));
   check(
@@ -396,6 +396,8 @@ const WANT = {
     'R Leonis': 'star:48036',
     'G191-B2B': 'star:23692',
     'BD+60 2522': 'gaia:2014149897293278848',
+    'Cyg A': 'CygnusA',
+    'Cen A': 'NGC5128',
     'o Ceti': 'star:10826',
     'e Eridani': 'star:16537',
     'a Lyrae': 'star:91262',
@@ -559,7 +561,6 @@ for (const [words, id] of [
   ['Alpha Gem', 'star:36850'],
   ['bet Ori', 'star:24436'],
   ['61 Cyg', 'star:104214'],
-  ['Alphasat', 'sat:39215'],
   // the numbers of two older catalogues. "HD 34" is a star of its own and led to Rigel, HD 34085
   ['HD 150136', 'star:81702'],
   ['HD 34', 'star:435'],

@@ -107,10 +107,10 @@ async function copied(map) {
 /* ---- what stands under it ---- */
 /** Writes, or only measures. Words go on in the next line where there is no room. */
 const writer = (c, dry) => ({
-  /* parts: [{ t, dot, color, font }]. Gives how far down it came. */
+  /* parts: [{ t, dot, shape, color, font }]. dot: a colour, shape: in place of a round dot, see marks.js. Gives how far down it came. */
   flow(parts, x, y, wide, line) {
     let at = x;
-    for (const { t, dot, color = INK, font = '13px' } of parts) {
+    for (const { t, dot, shape, color = INK, font = '13px' } of parts) {
       c.font = `${font} ${FONT}`;
       const gap = c.measureText(' ').width;
       String(t)
@@ -122,7 +122,8 @@ const writer = (c, dry) => ({
           if (!dry) {
             if (dotted) {
               c.beginPath();
-              c.arc(at + 4.5, y + line / 2 - 0.5, 4.5, 0, 7);
+              if (shape) for (const [dx, dy] of shape) c.lineTo(at + 4.5 + dx * 0.3, y + line / 2 - 0.5 + dy * 0.3);
+              else c.arc(at + 4.5, y + line / 2 - 0.5, 4.5, 0, 7);
               c.fillStyle = dot;
               c.fill();
             }
@@ -186,7 +187,7 @@ function write(c, W, top, a, dry) {
       y = v.flow([{ t: l.name, dot: l.color, font: '600 13px' }, ...(l.from ? [{ t: l.from, ...small }] : [])], x, y, each, 17);
       if (l.key?.length)
         y = v.flow(
-          l.key.map(([dot, t]) => ({ t: t.replaceAll(' ', '\u00a0') + ' ', dot, ...small })),
+          l.key.map(([dot, t, shape]) => ({ t: t.replaceAll(' ', '\u00a0') + ' ', dot, shape, ...small })),
           x + 13,
           y,
           each - 13,
@@ -211,7 +212,7 @@ function write(c, W, top, a, dry) {
   return y + P - 4 - top;
 }
 /**
- * Makes the picture. a: { title, layers: [{ name, color, from, key: [[colour, words]] }], missing: [words] }. Gives { blob, words: what
+ * Makes the picture. a: { title, layers: [{ name, color, from, key: [[colour, words, shape]] }], missing: [words] }. Gives { blob, words: what
  * stands on it as one text, at: when it was made }.
  */
 export async function pictureOf(map, a) {

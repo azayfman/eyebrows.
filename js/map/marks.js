@@ -23,18 +23,23 @@ export const shapeOf = ({ key, marks }, color) => marks?.[key.findIndex(k => k[0
 const known = new WeakMap(); // data -> its colours
 /**
  * The colours of a layer in the order of its key: those that are on the map now (d: its data), or all that its things can have. mixed: how
- * many of the first lines of the key are such colours, when the others are about something else.
+ * many of the first lines of the key are the colours of most things.
  */
-export function colorsOf({ color, mixed, key = [] }, d) {
-  const could = key.slice(0, mixed || key.length).map(k => k[0]);
+export function colorsOf({ color, mixed, key: usual = [] }, d) {
+  const key = d?.key || usual,
+    could = key.slice(0, mixed || key.length).map(k => k[0]);
   if (!d) return could.length ? could : [color];
   if (!known.has(d)) {
     const there = new Set(
       d.parts?.map(p => p.color) || d.colors || d.fc?.features.map(f => f.properties.color).filter(Boolean) || [],
     );
-    // a picture, and what has no colours of its own
-    if (!there.size) known.set(d, d.type === 'raster' && could.length ? could : [color]);
-    else known.set(d, [...could.filter(c => there.has(c)), ...[...there].filter(c => !could.includes(c))]);
+    // a picture or a glow, of which nobody knows the colours here, and what has only one colour
+    if (!there.size) known.set(d, (d.glow || ['raster', 'tiles'].includes(d.type)) && could.length ? could : [color]);
+    else {
+      // what the key does not explain is the usual colour of the layer
+      const named = key.map(k => k[0]).filter(c => there.has(c));
+      known.set(d, [...[...there].filter(c => !named.includes(c)), ...named]);
+    }
   }
   return known.get(d);
 }

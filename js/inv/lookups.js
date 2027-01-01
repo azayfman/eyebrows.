@@ -27,7 +27,7 @@ import {
 import { wallet, holder, extorted, isBitcoin, isName } from './wallets.js';
 export { oneOff } from './kinds.js';
 export { validImo, watchlists } from './companies.js';
-export { SITES, posts, newsAbout } from './accounts.js';
+export { SITES, posts, postCounts, newsAbout, hashtag, TONGUES } from './accounts.js';
 /* Every lookup returns { facts, items, note, at, failed }.
    items: [{ kind, label, rel, c, facts, url, back, by, about, on, at, extra }]
      c      how sure the link is: 3 certain, 2 likely, 1 only a name in common. Items linked with "may be" are candidates.
@@ -1471,7 +1471,7 @@ def(
   'Newest public posts',
   'Bluesky, Mastodon, Hacker News, Lemmy',
   async (n, t) => {
-    const r = await posts(n.label, t),
+    const r = await posts(n.label, { ...t, part: undefined }),
       has = mentions(n.label);
     t.failed.push(...r.failed);
     return {
@@ -1485,7 +1485,7 @@ def(
         url: x.url,
       })),
       note: r.length
-        ? `${plural(r.length, 'post')} found${r.length > 12 ? ', the 12 newest added' : ''}.`
+        ? `${r.older ? 'More than ' : ''}${plural(r.length, 'post')} found${r.length > 12 ? ', the 12 newest added' : ''}. The Social media tab shows them all.`
         : 'No posts on the sites that answered.',
     };
   },

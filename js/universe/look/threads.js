@@ -67,7 +67,8 @@ export function threads(U) {
             if (e > .01) e = min(1., (e - .8 * matter(p, s_ * 3.2 + 7.)) / (.56 * WEAK)); if (e < .01) continue;
             // threads are as blue as the young galaxies along them, the knots where they meet as golden as the old ones in there
             vec3 col = mix(mix(vec3(.12, .27, .95), vec3(.44, .56, 1.), smoothstep(.1, .5, e)), vec3(1.15, .76, .44), smoothstep(.33, .7, e));
-            if (uOnly.x > 0.) { e *= mix(1., mix(.12 - .09 * uOnly.y, 1.15, chosen(dir * t, uSpot, uOnly.y)), uOnly.x) * mix(1., smoothstep(.5, 1.05, distance(dir * t, uSpot.xyz) / uSpot.w), uOnly.x * uOnly.y); // far out the threads are made up and know nothing of the voids }
+            // far out the threads are made up and know nothing of the voids
+            if (uOnly.x > 0.) { e *= mix(1., mix(.12 - .09 * uOnly.y, 1.15, chosen(dir * t, uSpot, uOnly.y)), uOnly.x) * mix(1., smoothstep(.5, 1.05, distance(dir * t, uSpot.xyz) / uSpot.w), uOnly.x * uOnly.y); }
             sum += col * pow(e, 1.4) * exp(-q * q) * 2.1 / n;
           }
           outC = vec4(sum * uGlow, 1.);

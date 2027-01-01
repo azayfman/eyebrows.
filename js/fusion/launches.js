@@ -132,9 +132,9 @@ const FLIES =
   // "a batch of satellites", "the first of 12"
   MEASURE =
     /^(batch(es)?|groups?|sets?|pairs?|trios?|quartets?|dozens?|hundreds|thousands|series|stacks?|swarms?|fleets?|loads?|numbers?|lots?|first|second|third|next|last|versions?|generations?|demonstrations?|tests?|flights?|rest|more)$/,
-  /* Satellites and ships by name, and places rockets start from: the list has them only now and then. */
+  /* Satellites and ships by name: the list has them only now and then. */
   SERIES =
-    /^(transporter|bandwagon|sentinel|progress|cygnus|galileo|gps|glonass|beidou|navstar|copernicus|kuiper|oneweb|guowang|qianfan|geesat\w*|yaogan|gaofen|shijian|shiyan|tianlian|tianwen|tiangong|chang'?e|chinasat|fengyun|kosmos|resurs|dragonfly|griffin|peregrine|x-37b|escapade|nrol|ussf|landsat|meteosat|metop|inmarsat|intelsat|eutelsat|cubesats?|smallsats?|slc-\d+\w?|lc-\d+\w?|kodiak|saxavord|andoya|landspace|ispace|isar|galactic|relativity)(-?\w{1,4})?$/;
+    /^(transporter|bandwagon|sentinel|progress|cygnus|galileo|gps|glonass|beidou|navstar|copernicus|kuiper|oneweb|guowang|qianfan|geesat\w*|yaogan|gaofen|shijian|shiyan|tianlian|tianwen|tiangong|chang'?e|chinasat|fengyun|kosmos|resurs|dragonfly|griffin|peregrine|x-37b|escapade|nrol|ussf|landsat|meteosat|metop|inmarsat|intelsat|eutelsat|cubesats?|smallsats?)(-?\w{1,4})?$/;
 // what one asks for about the launches of somebody: "Starlink launches tracker"
 const FOLLOWS = /^(track(s|ers?|ing)?|alerts?|reminders?|results?|outcomes?|summar(y|ies)|breakdowns?|guides?|lists?)$/;
 const ENDS_THING = new RegExp(`(?:${THINGS.source}|\\b(?:tvs?|(?:range|land) rovers?)\\b)$`),
@@ -279,8 +279,7 @@ function otherThing({ s, q, rest, pool, names, reported, countries, time }) {
   const there = /\blaunch\w*(?: [\p{L}]+)? (?:in|across) (?:the )?(.+)/u.exec(s)?.[1],
     abroad = there && names.all.some(n => n.key === 'starlink') && countries.named(there).filter(c => there.startsWith(c.key));
   if (abroad?.length && !pool.some(i => /starlink/i.test(i.title) && abroad.some(c => i.cc.includes(c.land)))) return true;
-  const pads = [...s.matchAll(/\b(pad|complex|slc|lc)[ -]?(\d+\w?)\b/g)].flatMap(m => m.slice(1)),
-    text = pool.map(i => i.text || '').join(' '),
+  const text = pool.map(i => i.text || '').join(' '),
     stands = w => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/\./g, '\\.')}(?![\\p{L}\\p{N}])`, 'u').test(text),
     // "Kuiper" stands in the long text only, and always with a capital
     named = w =>
@@ -300,9 +299,16 @@ function otherThing({ s, q, rest, pool, names, reported, countries, time }) {
     where = /^ (?:in|into|near|around|over|off|against) (?:the )?(.*)/.exec(task)?.[1];
   if (where && [...countries.named(where), ...countries.places(where)].some(c => where.startsWith(c.key))) return true;
   const cargo = CARGO.test(others),
-    unknown = w => !plain(w) && !pads.includes(w) && !SERIES.test(w) && !FLIES.test(w) && !pool.some(i => hasWord(i, w));
+    unknown = w => !plain(w) && !pool.some(i => hasWord(i, w));
   // "What did Japan launch to help the economy?"
-  if (!time && !cargo && !names.named && !LISTED.test(s) && [...low.keys()].filter(unknown).length > 1) return true;
+  if (
+    !time &&
+    !cargo &&
+    !names.named &&
+    !LISTED.test(s) &&
+    [...low.keys()].filter(w => unknown(w) && !COULD_FLY.test(w)).length > 1
+  )
+    return true;
   return clauses.some(({ said, before, after, stop, helped, of }) => {
     const who = before.at(-1),
       verb = said !== 'launch' || helped,
@@ -312,10 +318,9 @@ function otherThing({ s, q, rest, pool, names, reported, countries, time }) {
             w =>
               (low.has(w) ? verb || !PART.test(w) : verb && OBJECT.test(w)) &&
               !plain(w) &&
-              !SERIES.test(w) &&
               !named(w) &&
               // "Progress cargo ship"
-              !(COULD_FLY.test(w) && after.some(v => FLIES.test(v) || SERIES.test(v))),
+              !(after.some(v => COULD_FLY.test(v)) && (COULD_FLY.test(w) || SERIES.test(w)) && after.some(v => SERIES.test(v))),
           );
     // somebody launches something
     if (things.length && !cargo && (of || (who ? !/^\d/.test(who) && !KINDS.test(who) : /^who(ever)?$/.test(stop)))) {
@@ -323,7 +328,7 @@ function otherThing({ s, q, rest, pool, names, reported, countries, time }) {
       // those who fly rockets do other things as well, and then the news have it
       if (verb && reported(things)) return true;
     }
-    if (names.named || SERIES.test(who)) return false;
+    if (names.named) return false;
     // something launches, or is launched. "Any weird launches?" only describes them, and such a word is left out further down
     const describes = said === 'launches' && !helped && ORDERING.has(stop) && !/\d/.test(who);
     return before.some(

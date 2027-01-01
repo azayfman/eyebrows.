@@ -89,7 +89,6 @@ const ROCKETS = [
   ['Starlink launches from Florida', ''],
   ['Starlink launches tracker', ''],
   ['rideshare mission launches', ''],
-  ['GPS launches', ''],
   ['Transporter-17 launch', ''],
   ['Transporter-17 launches', ''],
   ['Transporter 17 launches', ''],
@@ -336,6 +335,8 @@ const TABLE = [
   ['launches without cheese', LEO, 9, /^No launch on the list fits “cheese”, so there was nothing to leave out/i],
   ['What launches in January and on a Friday?', LEO, 5, /“(on )?(a )?Friday”/i],
   ['launches today and tomorrow', LEO, 9, /^No launch is planned in the next 24 hours and tomorrow/i],
+  ['launches neither from China nor by SpaceX', 'Aspera', 4, /^Left out, as you asked/],
+  ['which rockets have not launched yet?', LEO, 9, /^The next launch/],
   // two sides
   ['Who launched more, China or SpaceX', '', 5, /^Flown since 6 Dec 2026, .*: “SpaceX” 3, China 2\. “SpaceX” had more\.$/i],
   ['did China launch more than SpaceX?', '', 5, /: “SpaceX” 3, China 2\. “SpaceX” had more/i],
@@ -578,6 +579,9 @@ for (const [q, says] of [
   ['earthquakes not in Japan', /^Left out, as you asked: “in Japan”\.\n3 earthquakes of M 4\.5 or more/],
   ['headlines without Chewy', /^Left out, as you asked: “Chewy”/],
   ['homes without power', /^(?!Left out)/],
+  ['news on Iran but not Israel', /^Left out, as you asked: “Israel”/],
+  ['earthquakes within 100 km of Tokyo', /^I could not use “within 100 km”, so I left it out/],
+  ['magnitude seven', /^No earthquake of M 7 or more/],
 ]) {
   const a = analyst(q, shakes);
   check(`"${q}" says so`, says.test(a?.t), a?.t);

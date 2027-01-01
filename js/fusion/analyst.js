@@ -107,6 +107,8 @@ const aimed = (s, countries) => {
 const atPlace = (i, p) =>
   p.names.some(n => wordsIn(i).text.includes(` ${n} `)) || (!!p.code && new RegExp(`, ${p.code}(?![\\p{L}])`, 'u').test(i.title));
 
+const FAR =
+  /(?<![\p{L}\d.,])(?:(?:under|over|above|below|within|(?:more|less|deeper|closer|further|farther) than|at) )?\d+(?:[.,]\d+)? ?(?:km|kilomet\p{L}*|miles?|met(?:re|er)s?)(?![\p{L}\d])(?: (?:deep|away|depth|from|of|around)(?!\p{L}))?/iu;
 const PIECES = t => t.split(/[^\p{L}\p{N}.-]+/u).map(w => w.replace(/^[.-]+|[.-]+$/g, '')),
   NOTHING = new Set([...IDLE, '']);
 /** What "without Starlink" and "not in January" leave out, as a test for an item, or null when the words name nothing. sure: see leftOut(). */
@@ -129,7 +131,12 @@ function avoiding(text, sure, x, pool, now) {
       if (places.length) tests.push(i => places.some(p => atPlace(i, p)));
       else if (lands.length) tests.push(i => i.cc.some(c => lands.includes(c)));
       if (time) tests.push(i => [time.back, time.ahead].some(p => i.at >= p.from && i.at < p.to));
-      if (!tests.length || (!sure && !names.all.length && !places.length && !lands.length && !time)) return null;
+      // "but not Trump" leaves somebody out, "but not enough" does not
+      if (
+        !tests.length ||
+        (!sure && !names.all.length && !places.length && !lands.length && !time && !/(^| )\p{Lu}/u.test(piece))
+      )
+        return null;
       return i => tests.every(t => t(i));
     },
     l = (/\bbetween\b|\bfrom .* to\b/i.test(text) ? [text] : text.split(/,| (?:and|or|nor|&) /i)).map(one).filter(Boolean);
@@ -148,6 +155,15 @@ export function analyst(q, x, no = '') {
     /(?<!\b(?:let|tell|show|give|for|to|of|at|on|with) )\bus(?= (?:rocket|space|satellite|launch))|^us(?= (?:vs|versus|or|and) )|(?<= (?:vs\.?|versus|or) )us$/g,
     'US',
   );
+  // "Which rockets have not launched yet?": those that are planned
+  q = q.replace(
+    /(?<!^(?:has|have|had|did|is|are|was|were|why)\b.*)(?<![\p{L}\d])(?:(?:that|which|have|has|are|were) )*(?:not|never)(?: been| yet)*(?: launched| flown)(?: yet)?(?![\p{L}\d])/iu,
+    said => (/launch|rocket|flight/i.test(q.replace(said, '')) ? ' planned ' : ' planned launches '),
+  );
+  // no list here says how deep or how far away something is
+  const far = /quake|volcan|seismic|tremor/i.test(q) ? FAR.exec(q)?.[0].trim() : '',
+    unused = far ? `I could not use “${far.replace(/ (from|of|around)$/, '')}”, so I left it out.\n` : '';
+  if (far) q = q.replace(far, ' ');
   // "above 6.5" is read first and taken out, so that the number is no word to look for and no date
   const asked = q,
     power = q.match(LAUNCH) ? null : strength(q);
@@ -233,7 +249,7 @@ export function analyst(q, x, no = '') {
       : n
         ? `Left out, as you asked: “${c.part}”, ${plural(n, 'launch', 'launches')}.`
         : `No launch on the list fits “${c.part}”, so there was nothing to leave out.`;
-    return { ...r, t: `${note}\n${r.t}` };
+    return { ...r, t: `${unused}${note}\n${r.t}` };
   }
   const hacked = ['ransom', 'hack'].includes(topic?.[0]), // then “hospitals” are also the victims filed under healthcare
     termsOf = (l, within = [...x.items, ...back]) => [
@@ -459,7 +475,7 @@ export function analyst(q, x, no = '') {
     }),
     /* A date in figures can mean two days, so it is said how it was read. */
     read = (time?.read || []).map(([typed, as]) => `I read “${typed}” as ${as}, with the day first.\n`).join(''),
-    done = r => r && { ...r, t: read + first_ + goes + r.t, gap: lack(topic ? topic[1] : null) };
+    done = r => r && { ...r, t: unused + read + first_ + goes + r.t, gap: lack(topic ? topic[1] : null) };
 
   const inTime = i => i.at <= now && within(i, past),
     all = pool.filter(i => inTime(i) || (!topic && !past && i.feed === 'launches')),

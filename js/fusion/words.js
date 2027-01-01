@@ -203,13 +203,17 @@ function inCapitals(s) {
     caps = l.filter(w => /^\p{Lu}{2,}s?$/u.test(w));
   return l.length > 3 && caps.length > l.length * 0.6 ? [] : caps.map(w => w.replace(/s$/, ''));
 }
+/* A launch for the armed forces often only says for whom: "a classified mission for the United States Space Force". */
+const ARMED =
+  /\bspace forces?\b(?! (?:base|station))|\bnational reconnaissance office\b|\b(?:ministry|department) of defen[cs]e\b|\bnational defen[cs]e\b|\bdefen[cs]e forces?\b|\barmed forces\b|\bair force\b(?! (?:base|station))/i;
 const read = new WeakMap();
 /** What can be searched in an item: { text: all its words between spaces, bare: the same without names made of everyday words, such as
     "Democratic Republic of Congo" and "Global Voices", said: those of the item itself, caps: words in capitals }. */
 export function wordsIn(x) {
   let o = read.get(x);
   if (!o || o.cc !== x.cc) {
-    const said = `${x.title} ${x.text || ''} ${(x.tags || []).join(' ')}`,
+    const armed = x.feed === 'launches' && ARMED.test(`${x.run || ''} . ${x.text || ''}`) ? ' military' : '',
+      said = `${x.title} ${x.text || ''} ${(x.tags || []).join(' ')}${armed}`,
       text = plainText([said, x.kind === 'News' ? '' : x.kind, x.src, x.via, (x.cc || []).join(' ')].join(' '));
     o = {
       cc: x.cc,

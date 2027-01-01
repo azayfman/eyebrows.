@@ -1,8 +1,8 @@
 // How the universe spares the line, the battery and the memory: what it fetches when, how often it draws, how sharp, and that it lets go.
 import { browser, checks, chromium, context, open, phone, serve, together } from './lib.mjs';
-import { makePace } from '../js/universe/pace.js';
+import { hopeless, makePace } from '../js/universe/pace.js';
 import { loader } from '../js/universe/files.js';
-import { guess, room } from '../js/universe/level.js';
+import { guess, learn, mayRise, room } from '../js/universe/level.js';
 const { check, done } = checks('universe-speed');
 
 /* ---- sharpness, with a clock of our own ---- */
@@ -40,17 +40,54 @@ function watch(p, from, many, screen, work) {
   const busy = makePace();
   for (let i = 0, t = 0; i < 300; i++) busy.tick((t += 80), true, true, false);
   check('nothing is judged while files are being unpacked', busy.sharp === 1);
+  // where fewer pixels do not help, only less detail does
+  for (const [name, work] of [
+    ['430 ms for a picture', () => 430],
+    ['two seconds', () => 2000],
+    ['100 ms that have nothing to do with the pixels, and 20 that do', s => 100 + 20 * s * s],
+    ['50 ms whatever the pixels', () => 50],
+  ]) {
+    const p = makePace();
+    let t = 0;
+    while (!p.poor && t < 120e3) ({ t } = watch(p, t, 5, 1000 / 60, work));
+    check(`${name}: a lower level follows within two minutes, and no pixel is taken away for nothing`, p.poor && p.sharp >= 0.5, [
+      t,
+      p.sharp,
+    ]);
+  }
+  const fixed = makePace();
+  watch(fixed, 0, 2000, 1000 / 60, () => 32);
+  check('30 pictures a second are no reason to take detail away', !fixed.poor && fixed.sharp === 1, [fixed.poor, fixed.sharp]);
+  const halting = makePace();
+  for (let i = 0, t = 0; i < 2000; i++) halting.tick((t += i % 30 ? 1000 / 60 : 3000), !halting.counting, true);
+  check('nor is a long pause now and then', !halting.poor && halting.sharp === 1, [halting.poor, halting.sharp]);
 }
+check('100 ms at full sharpness may still do with fewer pixels, 120 ms cannot', !hopeless(100, 1) && hopeless(120, 1));
+check('at half the sharpness 30 ms are too much', hopeless(30, 0.5) && !hopeless(25, 0.5));
 
 /* ---- the level to begin with ---- */
-globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+const store = new Map();
+Object.defineProperty(globalThis, 'localStorage', {
+  value: {
+    getItem: k => store.get(k) ?? null,
+    setItem: (k, v) => void store.set(k, String(v)),
+    removeItem: k => void store.delete(k),
+  },
+});
 check(
   'an ordinary computer begins in the middle, a strong chip at the top, a phone never',
   guess('Intel(R) UHD Graphics 620', { phone: false, cores: 8 }) === 'medium' &&
     guess('NVIDIA GeForce RTX 3060', { phone: false, cores: 8 }) === 'high' &&
     guess('Apple GPU', { phone: true, cores: 6 }) === 'medium',
 );
+learn('Some chip', 'low', true);
+check('a device that was too slow begins lower the next time, a phone too', guess('Some chip', { phone: true }) === 'low');
+check('and tries no more for a week', !mayRise('Some chip') && mayRise('Another chip'));
+store.set('hb.universe.device', JSON.stringify({ chip: 'Some chip', level: 'low', slow: Date.now() - 8 * 864e5 }));
+check('but not for ever, as it may have been a bad day', mayRise('Some chip'));
+store.clear();
 check('one level more only where it would still be quick', room(3, 'medium', 'high', 1) && !room(12, 'medium', 'high', 2));
+check('a phone that had a bad week gets its usual detail back', room(4, 'low', 'medium', 3) && !room(9, 'low', 'medium', 3));
 
 /* ---- the order of the files ---- */
 {

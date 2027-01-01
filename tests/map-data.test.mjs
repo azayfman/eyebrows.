@@ -979,7 +979,7 @@ check(
   'an outage says how deep it was and how much of it lies in the 24 hours',
   JSON.stringify(down[0]) ===
     JSON.stringify([
-      ['Iran', 'Very large drop: up to 97% for 6 h', '6 h of these 24 hours', 'Routes announced (BGP)', 'Size is how much was gone: v'.slice(0, 27)],
+      ['Iran', 'Very large drop: up to 97% for 6 h', '6 h of these 24 hours', 'Routes announced (BGP)', 'Size is how much was gone at'.slice(0, 27)],
       ['Puerto Rico', 'Drop in background traffic only', '4 h of these 24 hours', 'Background traffic (telescope)', 'Only Google traffic or backg'.slice(0, 27)],
       ['Colombia', 'Drop in Google traffic only', '3 h of these 24 hours', 'Google traffic', 'Only Google traffic or backg'.slice(0, 27)],
     ]), // prettier-ignore

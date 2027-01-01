@@ -23,7 +23,7 @@ import {
 import { get as pref, put } from '../core/store.js';
 import { saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
-import { goHere, here, onHere } from '../core/here.js';
+import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
 import { borders, countries, countryAt, dest, nearestCity, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
@@ -1645,7 +1645,6 @@ function build() {
     travel(() => map.flyTo({ ...start(), padding: padding(), duration: 1500 }));
   };
   S.go = p => {
-    const your = /^your (location|pin)\b/.test(p.name); // begins the card here, and means nothing in a case
     if (!p.country && !p.area && !p.track) goHere(p, 'map');
     boardEl.classList.remove('full'); // or it would cover the place
     if (compact()) sheet('item');
@@ -1654,17 +1653,11 @@ function build() {
       round = (p.area ? within : [kind, ...within]).join(', ');
     select(
       {
-        title: your ? p.name.replace('your', 'Your') : p.name,
+        title: fleeting(p.name) ? p.name.replace('your', 'Your') : p.name,
         sub: p.sub,
         kind: p.area ? kind : '',
         facts: [p.pop && ['Population', num(p.pop)]].filter(Boolean),
-        placeName: p.track
-          ? ''
-          : your
-            ? `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`
-            : round && !p.country && !round.startsWith(p.name)
-              ? `${p.name}, ${round}`
-              : p.name,
+        placeName: p.track ? '' : round && !p.country && !round.startsWith(p.name) ? `${p.name}, ${round}` : p.name,
         send: p.country && ['country', p.name],
         here: !p.country && !p.area && !p.track && p.name,
         by: p.by,

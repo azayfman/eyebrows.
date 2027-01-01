@@ -79,7 +79,8 @@ export function suspects(rows, from, until) {
 /* ---- what the signals themselves say ---- */
 /** How far back "usual" looks, in seconds. */
 export const BEFORE = 7 * 86400;
-/** IODA's alarm goes off when this much less than usual is there, in per cent. It gives no such limit for Google traffic. */
+/** IODA's alarm goes off when this much less than usual is there, in per cent. It gives no such limit for Google traffic, where half
+ * of GOOGLE must be missing. */
 const ALARM = { bgp: 1, 'ping-slash24': 20, 'merit-nt': 75 },
   GOOGLE = 20,
   PAUSE = 3 * 3600; // what comes back for less than three hours is not back
@@ -96,7 +97,8 @@ function middle(l) {
  * Usual is the middle value of the week before; for routes, which change in steps, of the last day, as IODA does it; for Google traffic
  * that of the same time of day. A spell lasts until less than half of what sets off the alarm is missing, and nothing counts that the
  * signal does in one of ten cases anyway. IODA's list may let a drop go on long after that. What falls again counts when it is deep
- * enough for an alarm of its own. down: the places of earlier drops in the signal, which are not usual.
+ * enough for an alarm of its own, and never in Google traffic, which has no such limit. down: the places of earlier drops in the signal,
+ * which are not usual.
  */
 function spellsOf(x, s, down) {
   const day = Math.round(86400 / s.step),
@@ -112,8 +114,8 @@ function spellsOf(x, s, down) {
   for (const i of before) (groups.get(at(i)) || groups.set(at(i), []).get(at(i))).push(s.values[i]);
   const usual = new Map([...groups].map(([k, l]) => [k, middle(l)])),
     loss = i => (s.values[i] == null || !usual.get(at(i)) ? null : 100 * (1 - s.values[i] / usual.get(at(i)))),
-    swings = before.map(i => Math.abs(loss(i) ?? 0)).sort((a, b) => a - b),
-    noise = swings[Math.floor(swings.length * 0.9)],
+    falls = before.map(i => Math.max(0, loss(i) ?? 0)).sort((a, b) => a - b),
+    noise = falls[Math.floor(falls.length * 0.9)],
     limit = ALARM[x.datasource] ?? GOOGLE,
     spells = [];
   let held = [], // what may still belong to the spell: moments without a value, and short ones in which all seemed back
@@ -137,7 +139,7 @@ function spellsOf(x, s, down) {
     }
     down.add(i);
     if (!spell || held.reduce((n, p) => n + (p.up ? p.b - p.a : 0), 0) > PAUSE)
-      spells.push((spell = { parts: [], first: a === x.start }));
+      spells.push((spell = { parts: [], first: a < x.start + (google ? PAUSE : 1) }));
     else add(...held);
     held = [];
     add(part);
@@ -146,7 +148,7 @@ function spellsOf(x, s, down) {
   // no newer value than the last low one: as far as anybody knows it goes on
   if (spell && !held.some(p => p.up)) add(...held);
   return spells
-    .filter(y => y.first || y.parts.some(p => p.deep >= limit))
+    .filter(y => y.first || (!google && y.parts.some(p => p.deep >= limit)))
     .map(({ parts }) => ({ start: parts[0].a, duration: parts.at(-1).b - parts[0].a, parts }));
 }
 /**
@@ -281,7 +283,7 @@ export const listed = rows => ({
 /** Says what losses() left out, or nothing. when: writes a moment. */
 export const leftOut = (o, when) =>
   o
-    ? `Left out: ${o.n} countries that fell by ${[...new Set([o.least, o.most].map(percent))].join(' to ').replace('% to', ' to')} together with many others, most of them on ${when(o.at * 1e3)}. When so many fall at once the fault is with the measuring`
+    ? `Left out: ${o.n === 1 ? '1 country' : o.n + ' countries'} that fell by ${[...new Set([o.least, o.most].map(percent))].join(' to ').replace('% to', ' to')} together with many others, ${o.n === 1 ? '' : 'most of them '}on ${when(o.at * 1e3)}. When so many fall at once the fault is with the measuring`
     : '';
 
 /* ---- for the list of what happens now ---- */

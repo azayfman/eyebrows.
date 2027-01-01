@@ -234,6 +234,7 @@ const LATER = [
   'js/universe/hud/find.js',
   'js/universe/hud/icons.js',
   'js/universe/hud/intro.js',
+  'js/universe/hud/kinds.js',
   'js/universe/hud/labels.js',
   'js/universe/hud/layers.js',
   'js/universe/hud/line.js',

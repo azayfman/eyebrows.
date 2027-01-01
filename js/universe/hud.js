@@ -102,6 +102,12 @@ export function makeHud(U, { el, back } = {}) {
     /** The same, but only where it would lie over the picture. */
     away: () => side.away(),
     open: id => side.open(id),
+    /** The panel Places: with the list of one kind, or from its beginning. */
+    list(id) {
+      side.open('places');
+      const part = side.part('places');
+      id ? part.open(id, U.items.kinds().find(k => k.id === id)?.name) : part.kinds();
+    },
     help: () => intro.toggle(),
     /** Something in the frame changed its size or place. */
     changed: () => (boxes = null),

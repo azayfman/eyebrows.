@@ -133,8 +133,97 @@ export function slips(a, b, most) {
   return one[b.length];
 }
 
+/**
+ * Words for which something else is shown than they say, and why: id, then the words with a sentence each. Most are spacecraft of which
+ * nobody knows a place today, and things that are part of something.
+ */
+export const WHY = {
+  '1P/Halley': { Giotto: 'Giotto flew past it in 1986' },
+  'moon-apollo-11-sea-of-tranquility': { 'Lander Eagle': 'The lander Eagle set down here in 1969' },
+  'earth-baikonur': {
+    Sputnik: 'Sputnik 1 started here in 1957. It burned up in the air three months later',
+    'Sputnik 1': 'It started here in 1957 and burned up in the air three months later',
+    Laika: 'The dog Laika started here with Sputnik 2 in 1957',
+    Gagarin: 'Yuri Gagarin started here in 1961',
+    'Yuri Gagarin': 'He started here in 1961',
+    'Vostok 1': 'It started here in 1961',
+    Mir: 'The station Mir started here in 1986 and fell into the sea in 2001',
+  },
+  'earth-cape-canaveral': {
+    'Space Shuttle': 'The Space Shuttles started here until 2011',
+    Skylab: 'The station Skylab started here in 1973 and fell down in 1979',
+  },
+  sun: {
+    Sunspots: 'Dark spots on the Sun, a little cooler than the rest. New ones come and go within weeks',
+    Sunspot: 'A dark spot on the Sun, a little cooler than the rest',
+    'Solar flare': 'A sudden flash on the Sun',
+    'Solar flares': 'Sudden flashes on the Sun',
+    'Solar wind': 'A thin stream of particles that the Sun blows out on all sides',
+  },
+  saturn: { 'Cassini Division': 'The wide dark gap in the rings of Saturn' },
+  earth: { Equator: 'The line around the middle of the Earth' },
+  'mars-jezero-crater-perseverance': { Ingenuity: 'The small helicopter that came here with Perseverance' },
+  '67P/Churyumov-Gerasimenko': { Philae: 'The lander Philae came down on this comet in 2014' },
+  '65803 Didymos (1996 GT)': { Dimorphos: 'The small moon of Didymos that DART hit in 2022' },
+};
+/** What people look for and what is not in the sky, or not in one place: the words, what to say, and what comes closest. */
+export const ANSWERS = [
+  [
+    ['Wormhole', 'Wormholes', 'White hole', 'White holes'],
+    'Nobody has ever found one. It is only an idea from the same theory that describes black holes:',
+    ['SgrA*', 'CygX-1'],
+  ],
+  [
+    ['Planet Nine', 'Planet 9', 'Planet X', 'Nibiru'],
+    'Nobody has found such a planet. The paths of a few small worlds far out make some astronomers look for it:',
+    ['sedna', 'kuiper-belt'],
+  ],
+  [
+    ['Aliens', 'Alien', 'Extraterrestrials', 'Extraterrestrial life', 'Life', 'Alien life', 'UFO', 'UFOs'],
+    'Nobody has found life anywhere but on the Earth so far. This is where people look for it:',
+    ['mars', 'Europa', 'Enceladus', 'planet:TRAPPIST-1 e', 'planet:K2-18 b'],
+  ],
+  [
+    ['Dark matter', 'Dark energy', 'Antimatter'],
+    'It cannot be seen in any picture. What it does shows in the way galaxies move:',
+    ['BulletCluster', 'ComaCluster'],
+  ],
+  [
+    ['Shooting star', 'Shooting stars', 'Meteor', 'Meteors', 'Meteor shower', 'Falling star', 'Falling stars'],
+    'Shooting stars are grains of dust from comets that burn up in the air of the Earth. When the next ones come stands under Coming up in the solar system of Astro. These two comets left the dust of the best known:',
+    ['109P/Swift-Tuttle', '1P/Halley'],
+  ],
+  [
+    ['Centre of the universe', 'Middle of the universe'],
+    'The universe has no centre that anybody knows of: from every galaxy it looks as if all others moved away. This is what we can see, with us in the middle:',
+    ['cmb'],
+  ],
+  [
+    ['Supernova', 'Supernovae', 'Nova', 'Exploding star'],
+    'A star that explodes shines for a few months only. Three that did have left clouds which can still be seen, and the last one here will explode some day:',
+    ['M1', 'SN1987A', 'cas-a', 'star:27989'],
+  ],
+  [
+    ['Northern lights', 'Aurora', 'Auroras', 'Polar lights', 'Southern lights'],
+    'They glow above the poles of planets with a magnetic field:',
+    ['earth', 'jupiter', 'saturn'],
+  ],
+].map(([words, text, ids]) => ({ words: words.map(key), text, ids }));
+/** The answer for typed words, or null. */
+export const answer = words => ANSWERS.find(a => a.words.includes(key(words))) || null;
+
 /** What people call things in everyday words, and what they ask for: id, then the words. */
 export const EVERYDAY = [
+  ...Object.entries(WHY).map(([id, words]) => [id, ...Object.keys(words)]),
+  ['gaia:4253084565963481856', 'Biggest star', 'Largest star', 'Biggest known star'],
+  ['gaia:4152993273702130432', 'Biggest star', 'Largest star'],
+  ['gaia:4657685534828216192', 'Heaviest star', 'Most massive star'],
+  ['gaia:4067059872964459648', 'Hottest star'],
+  ['star:76976', 'Oldest star', 'Methuselah star'],
+  ['star:87937', 'Fastest star'],
+  ['star:30438', 'Second brightest star'],
+  ['cluster:Pleiades', 'Brightest star cluster'],
+  ['PSR J1748-2446ad', 'Fastest spinning star'],
   ['star:11767', 'Pole star', 'North star', 'Northern star', 'Lodestar', 'Guiding star'],
   ['star:32349', 'Dog star', 'Brightest star', 'Brightest star in the sky'],
   ['star:70890', 'Closest star', 'Nearest star', 'Next star', 'Closest star to the Sun', 'Neighbour star'],
@@ -150,19 +239,23 @@ export const EVERYDAY = [
   ['saturn', 'Ringed planet', 'Planet with rings', 'Rings of Saturn', 'Saturn rings'],
   ['mercury', 'Smallest planet', 'Closest planet to the Sun', 'Fastest planet'],
   ['neptune', 'Farthest planet', 'Furthest planet', 'Last planet'],
-  ['uranus', 'Tilted planet', 'Planet on its side'],
+  ['uranus', 'Tilted planet', 'Planet on its side', 'Coldest planet'],
   ['pluto', 'Ninth planet', '9th planet'],
   ['earth', 'Blue planet', 'Home', 'Our planet', 'World', 'Terra'],
-  ['moon', 'Luna', 'Our moon', 'Full moon', "Earth's moon"],
+  ['moon', 'Luna', 'Our moon', 'Full moon', "Earth's moon", 'The man in the moon'],
   ['sun', 'Closest star of all', 'Our star', 'Solar'],
   ['moon-apollo-11-sea-of-tranquility', 'Moon landing', 'First moon landing', 'Neil Armstrong', 'Tranquility Base', 'Apollo'],
   ['mars-gale-crater-curiosity', 'Mars rover', 'Rover', 'Curiosity rover', 'MSL'],
-  ['mars-jezero-crater-perseverance', 'Mars rover', 'Rover', 'Perseverance rover', 'Percy', 'Ingenuity', 'Mars helicopter'],
+  ['mars-jezero-crater-perseverance', 'Mars rover', 'Rover', 'Perseverance rover', 'Percy', 'Mars helicopter'],
   ['mars-opportunity-meridiani-planum', 'Mars rover', 'Oppy'],
   ['mars-spirit-gusev-crater', 'Mars rover'],
   ['mars-olympus-mons', 'Biggest volcano', 'Highest mountain', 'Tallest mountain', 'Largest volcano'],
   ['mars-valles-marineris', 'Biggest canyon', 'Grand Canyon of Mars'],
   ['earth-mount-everest', 'Highest mountain on Earth'],
+  ['moon-far-side-of-the-moon', 'Dark side of the Moon', 'Back of the Moon', 'Other side of the Moon', 'Luna 3'],
+  ['jupiter-great-red-spot', 'Red spot', 'Eye of Jupiter', "Jupiter's storm", 'Storm on Jupiter', 'Biggest storm'],
+  ['earth-north-pole', 'Arctic', 'Top of the world', 'Santa', 'Santa Claus'],
+  ['earth-south-pole', 'Amundsen-Scott Station'],
   ['Ganymede', 'Biggest moon', 'Largest moon'],
   ['Europa', 'Ocean moon', 'Ice moon'],
   ['Io', 'Volcano moon'],
@@ -203,6 +296,6 @@ export const EVERYDAY = [
   ['sat:25544', 'Space station', 'ISS'],
   ['sat:48274', 'Space station', 'Chinese space station', 'Tiangong'],
   ['-31', 'Farthest spacecraft', 'Furthest spacecraft', 'Farthest probe', 'Golden Record'],
-  ['-96', 'Fastest spacecraft'],
+  ['-96', 'Fastest spacecraft', 'Fastest thing ever built'],
   ['cmb', 'Big Bang', 'End of the universe', 'Beginning of the universe', 'Edge of the universe'],
 ];

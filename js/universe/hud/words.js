@@ -20,18 +20,23 @@ const ONE = {
   'sat-geo': 'Television or relay satellite',
   'sat-working': 'Satellite',
   'sat-debris': 'Piece of debris',
+  spot: 'Place',
   dwarf: 'Possible dwarf planet',
+  trojan: 'Asteroid on Jupiter’s path',
   centaur: 'Small world between the giant planets',
   tno: 'Small world beyond Neptune',
   interstellar: 'Visitor from another star',
   'galaxy-cluster': 'Cluster of galaxies',
   structure: 'Supercluster or wall',
+  void: 'Empty space between the galaxies',
   lens: 'Gravitational lens',
   early: 'One of the first galaxies',
   field: 'Deep look into space',
   hole: 'Black hole of a dead star',
   merger: 'Two dead stars that merged',
   part: 'Part of the Milky Way',
+  light: 'The oldest light',
+  idea: 'Only an idea',
   town: 'City',
   land: 'Country',
   home: 'On the Earth',
@@ -64,6 +69,13 @@ export function gap(from, item, d) {
   const pl = item.at(d);
   return pl ? Math.max(0, length(between(from, pl)) - skin(item)) : null;
 }
+/** The same in words, for lists: "4.6 AU", or that one is in the middle of it. */
+export const away = (from, item, d) => {
+  const km = gap(from, item, d);
+  if (km == null) return 'place not known now';
+  const wide = !solid(item) || item.whole;
+  return wide && length(between(from, item.at(d))) < item.r ? 'all around you' : say(km);
+};
 /** Has a surface that hides what is behind it. The largest black hole is still smaller than the smallest nebula or cluster. */
 export const solid = item => item.r > 0 && item.r < 3e11 && item.kind !== 'constellation' && item.kind !== 'cluster';
 // the size of a black hole changes with the way to it: its bright gas from afar, its edge from close by

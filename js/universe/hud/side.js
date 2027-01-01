@@ -58,6 +58,7 @@ export function makeSide(U, H, list) {
     open,
     shut,
     now: () => now,
+    part: id => all.get(id).part,
     /** On a phone the panel would lie over the picture one has just asked for. */
     away: () => compact() && shut(),
   };

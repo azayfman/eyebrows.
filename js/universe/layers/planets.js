@@ -272,7 +272,7 @@ export default {
 
     /* ---- items ---- */
     U.items.kind('planet', 'Planets', 10);
-    U.items.kind('dwarf', 'Dwarf planets and large bodies far out', 15);
+    U.items.kind('dwarf', 'Dwarf planets, certain and possible', 15);
     U.items.kind('moon', 'Moons', 20);
     const nice = (v, n = 3) => (v >= 1000 ? Math.round(v).toLocaleString('en-US') : String(+v.toPrecision(n))),
       lapse = d => {
@@ -387,7 +387,7 @@ export default {
     U.items.add(bodies.map(b => b.item));
 
     /* ---- places on them, and points between them ---- */
-    U.items.kind('spot', 'Places', 25);
+    U.items.kind('spot', 'Places on planets and moons', 25);
     const slug = t =>
         t
           .toLowerCase()
@@ -443,7 +443,8 @@ export default {
             ),
           facts: d => [
             ['On', b.name],
-            ['Position', `${degrees(lat, ['north', 'south'])}, ${degrees(lon, ['east', 'west'])}`],
+            // the clouds of Jupiter have no fixed longitude
+            ['Position', degrees(lat, ['north', 'south']) + (b.id === 'jupiter' ? '' : `, ${degrees(lon, ['east', 'west'])}`)],
             ...facts(d),
           ],
         };

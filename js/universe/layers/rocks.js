@@ -354,9 +354,9 @@ export default {
     for (const [id, name, order] of [
       ['asteroid', 'Asteroids of the main belt', 40],
       ['neo', 'Asteroids near the Earth', 41],
-      ['trojan', 'Trojans of Jupiter', 42],
-      ['centaur', 'Between the giant planets', 43],
-      ['tno', 'Beyond Neptune', 44],
+      ['trojan', 'Asteroids on Jupiter’s path', 42],
+      ['centaur', 'Small worlds between the giant planets', 43],
+      ['tno', 'Small worlds beyond Neptune', 44],
     ])
       U.items.kind(id, name, order);
     const kindOf = (f, i) => KIND[CLASSES[f.sort[i] & 15]] || 'asteroid',
@@ -479,6 +479,18 @@ export default {
         'A wide ring of icy bodies beyond Neptune, left over from the time when the planets formed. Pluto is one of the largest. More than 9,000 are known, and there must be very many more.',
         130,
         { also: ['Beyond Neptune', 'Scattered disc'] },
+      ),
+      region(
+        'heliosphere',
+        'Heliosphere',
+        121,
+        58,
+        'The bubble that the wind of the Sun blows into the thin gas between the stars. Its edge, the heliopause, cannot be seen. Voyager 1 crossed it in August 2012, 18 billion km from the Sun, and Voyager 2 in November 2018. Nobody knows its exact shape.',
+        300,
+        {
+          also: ['Heliopause', 'Edge of the solar system', 'End of the solar system', 'Termination shock', 'Interstellar space'],
+          colour: '#9ad0ff',
+        },
       ),
       trojans(
         1,

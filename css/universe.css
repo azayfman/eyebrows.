@@ -218,6 +218,15 @@
   letter-spacing: 0.06em;
   color: var(--faint);
 }
+.uhead[hidden] {
+  display: none;
+}
+/* a sentence in place of a heading */
+.uhead.say {
+  font: 400 13px/1.45 var(--body);
+  letter-spacing: 0;
+  color: var(--dim);
+}
 .urow {
   display: flex;
   align-items: center;
@@ -238,6 +247,11 @@
   height: 9px;
   border-radius: 50%;
   background: radial-gradient(circle at 34% 30%, #fff9, #fff0 60%), var(--c);
+}
+/* a row that leads to a list has lines there, not a ball */
+.urow.to i {
+  border-radius: 1px;
+  background: repeating-linear-gradient(var(--c) 0 1.5px, #0000 1.5px 3.75px);
 }
 .urow .t {
   flex: 1;
@@ -377,6 +391,15 @@
   letter-spacing: 0.05em;
   color: var(--faint);
   margin: 14px 0 6px;
+}
+.ubody .ugroup {
+  margin: 20px 0 3px;
+  font-size: 15.5px;
+  letter-spacing: 0.02em;
+  color: var(--hot2);
+}
+.ubody .ugroup + .note {
+  margin: 0 0 5px;
 }
 .umade {
   margin-top: 8px;

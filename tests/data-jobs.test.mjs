@@ -2091,6 +2091,37 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
   await fs.rm(dir, { recursive: true });
 }
 
+/* ---- rocket launches for the calendar ---- */
+{
+  const l = (name, net, id, place) => ({
+    name,
+    net,
+    net_precision: id == null ? null : { id },
+    pad: place && { location: { name: place } },
+  });
+  const { data, asked } = await run('launches', [
+    [
+      'll.thespacedevs.com',
+      {
+        results: [
+          l('Falcon 9 | Cargo', '2027-01-07T23:59:00Z', 1, 'Cape Canaveral'),
+          l('Long March | Moon', '2027-01-16T14:00:00Z', 2, 'Wenchang'),
+          l('Electron | Aspera', '2027-01-29T00:00:00Z', 5, null),
+          l('Ariane | Some month', '2027-02-28T00:00:00Z', 7, 'Kourou'),
+          l('Nobody knows when', '2027-02-28T00:00:00Z', null, 'Kourou'),
+          l('Broken', 'soon', 1, 'Kourou'),
+        ],
+      },
+    ],
+  ]);
+  same('launches: those with a known day, and how sure the time is', data, [
+    ['Falcon 9: Cargo', '2027-01-07T23:59Z', 'minute', 'Cape Canaveral'],
+    ['Long March: Moon', '2027-01-16T14:00Z', 'hour', 'Wenchang'],
+    ['Electron: Aspera', '2027-01-29T00:00Z', 'day', ''],
+  ]);
+  check('launches: one question is enough', asked.length === 1, asked);
+}
+
 /* the copies in the repository */
 {
   const read = async f => JSON.parse(await fs.readFile(new URL('../data/' + f, import.meta.url), 'utf8')),

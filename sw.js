@@ -72,6 +72,7 @@ const FILES = [
   'js/fusion/names.js',
   'js/fusion/read.js',
   'js/fusion/stories.js',
+  'js/fusion/tools.js',
   'js/fusion/when.js',
   'js/fusion/words.js',
   'js/help.js',

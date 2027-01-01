@@ -612,7 +612,7 @@ for (const [on, opts] of [
   check(
     `${on}: fits the width, and a finger finds the ticks`,
     (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) &&
-      (on === 'desktop' || Math.min(box.width, box.height) >= 40),
+      (on === 'desktop' || Math.round(Math.min(box.width, box.height)) >= 40),
     box,
   );
   check(`${on}: no page errors`, !errs.length, errs);

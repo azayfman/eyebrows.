@@ -239,14 +239,17 @@
   "bytes": 6413341
  },
  "asteroids": {
-  "updated": "2026-12-30T01:37:58.856Z",
+  "updated": "2027-01-01T04:32:29.190Z",
   "source": "NASA/JPL Small-Body Database",
   "url": "https://ssd.jpl.nasa.gov/",
   "group": "daily",
-  "count": 391,
-  "bytes": 375125,
+  "every": 24,
+  "count": 403,
   "ok": true,
-  "v": 2
+  "asOf": "2027-01-01",
+  "note": "Orbits follow the pull of the planets for eleven years either way, and since 1990 for those that a spacecraft has visited.",
+  "bytes": 554427,
+  "v": 3
  },
  "craft": {
   "updated": "2026-12-31T22:47:58.368Z",
@@ -258,7 +261,7 @@
   "ok": true,
   "asOf": "2026-12-31",
   "note": "Dates after today are the planned path.",
-  "bytes": 528439,
+  "bytes": 528527,
   "v": 3
  },
  "chokepoints": {
@@ -489,5 +492,16 @@
   "ok": true,
   "note": "What the gangs claim, not proven. It says whether a name is among the claims, and holds no names.",
   "bytes": 1286965
+ },
+ "launches": {
+  "updated": "2027-01-01T04:10:45.065Z",
+  "source": "Launch Library 2 (The Space Devs)",
+  "url": "https://thespacedevs.com/llapi",
+  "group": "daily",
+  "every": 24,
+  "count": 12,
+  "ok": true,
+  "note": "Launches are often put off, by hours or by months.",
+  "bytes": 1359
  }
 }

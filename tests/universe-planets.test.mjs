@@ -14,6 +14,14 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
 /* ---- the files ---- */
 const { moons, big } = JSON.parse(fs.readFileSync(path.join(data, 'core/planets-moons.json'), 'utf8'));
 check('all known moons are there', moons.length > 440, moons.length);
+const listed = JSON.parse(fs.readFileSync(path.join(root, 'data/asteroids.json'), 'utf8')).data.moons,
+  missing = Object.entries(listed).filter(([id, n]) => n >= 2 && n - moons.filter(m => m[1] === id).length > 0);
+// JPL can find new ones on any day, so a few may be missing for a while
+check(
+  'as many as in the list of JPL',
+  missing.every(([id, n]) => n - moons.filter(m => m[1] === id).length < 15) && moons.some(m => m[0] === 'S2009_S_1'),
+  missing,
+);
 check(
   'and the large bodies beyond Neptune',
   big.length >= 15 && big.every(b => b.el.length === 8 && b.el.every(Number.isFinite)),
@@ -105,14 +113,15 @@ check(
 );
 check(
   'most moons are right to a few degrees, and none is far off',
-  moons.filter(m => m[14] < 5).length > 200 && moons.every(m => m[14] <= 35),
-  Math.max(...moons.map(m => m[14])),
+  // 180: one in the rings that was only seen once. The facts say that its place is a guess
+  moons.filter(m => m[14] < 5).length > 200 && moons.every(m => m[14] <= 35 || m[0] === 'S2009_S_1'),
+  moons.filter(m => m[14] > 35).map(m => m[0]),
 );
 const ring = unit(E.RING);
 check('Saturn stands upright in its rings', dot(axesOf('saturn', 9500)[2], ring) > 0.9999);
 
 /* ---- on the screen ---- */
-const LAYERS = `export const LAYERS = [['planets', () => import('./layers/planets.js')]];`,
+const LAYERS = `export const LAYERS = [['planets', () => import('./layers/planets.js')], ['craft', () => import('./layers/craft.js')]];`,
   site = await serve(p => (p === 'js/universe/layers.js' ? LAYERS : undefined)),
   br = await browser({ maps: true }),
   TOOLS = `const U = document.querySelector('canvas.space').universe, P = U.layers.get('planets'), len = v => Math.hypot(...v), rest = () => new Promise(r => setTimeout(r, 20));
@@ -160,7 +169,30 @@ const computer = async () => {
      return { ok, up: up * 180 / Math.PI, moons: b.kids.length, open: b.open };`,
   );
   check('Saturn has its rings, seen from above', s.ok && s.up > 15 && s.up < 40, s);
-  check('and its moons', s.moons > 270 && s.open, s);
+  check('and its moons', s.moons >= 293 && s.open, s);
+  const told = await uni(
+    p,
+    `await until(() => P.bodies.get('4 Vesta').path && U.items.find('-203')); const facts = (id, t) => Object.fromEntries(U.items.find(id).facts(t ? E.days(Date.parse(t)) : U.days())),
+       E = await import('./js/astro/ephem.js'), off = (id, t, v) => { const a = U.items.find(id).at(E.days(Date.parse(t))).p; return Math.hypot(...a.map((x, i) => x - v[i] * E.AU)); };
+     const c = U.items.find('-203'), d = E.days(Date.parse('2011-08-01T00:00Z')), a = [...c.at(d).p], v = U.items.find('4 Vesta').at(d).p;
+     return { saturn: facts('saturn')['Known moons'], moon: facts('moon', '2027-01-15T12:00Z'), name: U.items.find('S2009_S_1').name, dawn: Math.hypot(...a.map((x, i) => x - v[i])),
+       vesta: off('4 Vesta', '2011-08-01T00:00Z', [1.4705765, -1.6806793, -0.1281265]), ceres: off('1 Ceres', '2015-03-06T00:00Z', [0.2397882, -2.8542515, -0.1338801]),
+       places: (await U.items.search('Blue Ghost', 3)).length, failed: U.items.find('moon-luna-25-failed')?.text };`,
+  );
+  check(
+    "the facts give the number of moons of JPL's list",
+    /^\d{3} \(JPL's list, /.test(told.saturn) && told.name === 'S/2009 S 1',
+    told,
+  );
+  check('Vesta and Ceres are where craft found them', told.vesta < 2000 && told.ceres < 2000 && told.dawn < 2000, told);
+  check(
+    'the Moon tells its phase and when it is new and full',
+    /^(First quarter|Waxing \w+), \d+% lit$/.test(told.moon.Phase) &&
+      /22/.test(told.moon['Next Full Moon']) &&
+      /Feb/.test(told.moon['Next New Moon']),
+    told.moon,
+  );
+  check('landings of the last years can be visited, failed ones say so', told.places > 0 && /failed/.test(told.failed), told);
   const m = await uni(
     p,
     `const it = U.items.find('Mimas'), f = it.facts(U.days()); U.jump('Mimas'); const ok = await until(() => P.bodies.get('Mimas').surface?.ready());

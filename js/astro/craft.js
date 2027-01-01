@@ -9,6 +9,10 @@ const lastPoint = c => c.p.at(-1)[0],
 /** The Moon, or a planet, in AU from the Sun; null for anything else. */
 const big = (id, d) =>
   id === 'moon' ? E.earthAt(d).map((v, i) => v + E.moonVec(d)[i]) : E.byId(id) && id !== 'sun' ? E.helio(E.byId(id), d) : null;
+/** The asteroid beside which it spends a time on its way, on this day. Its measured path is too rough to show it beside something so small. */
+const stay = (c, d) => c.stays?.find(([, from, to]) => d >= from && d < to)?.[0];
+/** The body at which it is on this day, or else the one at which its path ends. */
+export const hostOn = (c, d) => stay(c, d) || c.then;
 /** km from the body that a craft circles. */
 export function lap([a, e, inc, node, peri, near, days, dPeri, dNode, epoch], d) {
   const t = d - epoch;
@@ -53,6 +57,8 @@ function near(p, d) {
 export function craftAt(c, d, other = () => null) {
   if (d < c.p[0][0]) return nearStart(c, d) ? E.earthAt(d) : null;
   if (c.end && d > c.end) return null;
+  const visit = stay(c, d) && other(stay(c, d), d);
+  if (visit) return visit;
   if (c.since && d >= c.since) {
     const v = big(c.then, d) || other(c.then, d);
     return v && c.orbit ? lap(c.orbit, d).map((x, i) => v[i] + x / E.AU) : v;
@@ -82,6 +88,7 @@ export function how(c, d) {
   if (d < firstDay(c)) return 'soon';
   if (d < c.p[0][0]) return 'start';
   if ((c.end && d > c.end) || (c.gone && d > lastPoint(c))) return 'over';
+  if (stay(c, d)) return 'there';
   if (c.since && d >= c.since) return c.orbit ? 'orbit' : 'there';
   if (d <= lastPoint(c)) return 'path';
   return c.with ? 'beside' : c.then ? 'there' : 'drift';

@@ -15,7 +15,8 @@ import {
   download,
   compact,
 } from '../core/dom.js';
-import { hasClaude, into, needKey } from '../core/claude.js';
+import { hasClaude, into, lookNote, mayLook, needKey, price } from '../core/claude.js';
+import { toolbox } from '../fusion/tools.js';
 import * as G from './model.js';
 import { M, bus, KINDS, kindName, node } from './model.js';
 import { LOOKUPS, byId, forKind } from './lookups.js';
@@ -750,12 +751,32 @@ export function graphTab() {
         ),
         tries(),
       );
+    // it costs something, so that is said first and done only when wanted
     const cut = briefCut(),
-      letGo = G.hold(c), // opening the case again meanwhile must give this very copy
-      t = await into(b, { task: q, data: brief() }).finally(letGo);
-    if (cut) b.append(h('p', { class: 'fine warn' }, cut));
-    // the answer belongs to the case it was asked in, also when another one is open by now
-    if (t) G.within(c, () => G.answer(q, t + (cut ? `\n\n${cut}` : ''), 'Claude'));
+      data = brief();
+    set(
+      b,
+      a && [
+        h('p', { class: 'answer' }, a.t),
+        h('p', { class: 'fine' }, 'Counted on the graph, without Claude. This is not a full answer.'),
+      ],
+      h(
+        'div',
+        { class: 'row' },
+        btn(
+          `Ask Claude, ${price(data.length)}`,
+          async () => {
+            const letGo = G.hold(c), // opening the case again meanwhile must give this very copy
+              t = await into(b, { task: q, data, tools: mayLook() && toolbox() }).finally(letGo);
+            if (cut) b.append(h('p', { class: 'fine warn' }, cut));
+            // the answer belongs to the case it was asked in, also when another one is open by now
+            if (t) G.within(c, () => G.answer(q, t + (cut ? `\n\n${cut}` : ''), 'Claude'));
+          },
+          'sm',
+        ),
+      ),
+      h('p', { class: 'fine' }, `It reads what is on this graph, with your own key. ${lookNote(data.length)}`),
+    );
   }
   const askBar = h(
     'form',
@@ -805,18 +826,36 @@ export function graphTab() {
       );
     const c = M.c,
       cut = briefCut(),
+      data = brief(),
       stop = new AbortController(),
       b = h('div'),
+      go = new Promise(ok =>
+        set(
+          b,
+          h(
+            'div',
+            { class: 'row' },
+            btn(`Start, ${price(data.length)}`, () => ok(true), 'hot'),
+          ),
+          h('p', { class: 'fine' }, lookNote(data.length)),
+        ),
+      ),
       d = modal(
         'Claude analysis',
-        h('p', { class: 'note' }, cut || `Reads the ${plural(M.c.nodes.length, 'item')} on this graph.`),
+        h(
+          'p',
+          { class: 'note' },
+          cut || `Reads the ${plural(M.c.nodes.length, 'item')} on this graph. They go to Anthropic with your own key.`,
+        ),
         b,
       );
     d.addEventListener('close', () => stop.abort());
+    await go;
     const t = await into(b, {
       task: 'Analyse this link graph. Sections: What stands out, How the main items are connected, Weak or uncertain points, What to look up next (name lookups a public source could answer). Links marked “name match only” prove nothing by themselves: say so where they matter. Keep it under 450 words.',
-      data: brief(),
+      data,
       signal: stop.signal,
+      tools: mayLook() && toolbox(),
     });
     if (!t) return;
     G.within(c, () => G.answer('Claude analysis', t, 'Claude'));

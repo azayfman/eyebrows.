@@ -115,17 +115,14 @@ export default {
       /** The asteroid or the comet that a craft has reached, as an item. */
       goal = n =>
         U.items.find(
-          n === '67P'
-            ? '67P/Churyumov-Gerasimenko'
-            : n === '1'
-              ? '1 Ceres'
-              : O.D.rocks?.orbits?.find(o => o[0].startsWith(n + ' '))?.[0],
+          { '67P': '67P/Churyumov-Gerasimenko', 1: '1 Ceres', 4: '4 Vesta' }[n] ||
+            O.D.rocks?.orbits?.find(o => o[0].startsWith(n + ' '))?.[0],
         ),
       goalAt = (n, d) => {
         const pl = goal(n)?.at(d);
         return pl ? pl.p.map(x => x / AU) : null;
       },
-      called = c => ({ moon: 'the Moon', earth: 'the Earth' })[c.then] || E.byId(c.then)?.n || goal(c.then)?.name || '';
+      called = n => ({ moon: 'the Moon', earth: 'the Earth' })[n] || E.byId(n)?.n || goal(n)?.name || '';
 
     /** AU from the Sun, or null: not launched yet, or it is over. */
     const where = (c, d) => {
@@ -133,8 +130,9 @@ export default {
         state = v && K.how(c, d);
       if (state !== 'there' && state !== 'start') return v;
       // it is there; where exactly nobody publishes in advance, so it gets a quiet round of its own
-      const planet = E.byId(state === 'start' ? 'earth' : c.then),
-        r = (3.2 * (planet ? planet.r : goal(c.then)?.r || 0) + 60) / AU,
+      const to = K.hostOn(c, d),
+        planet = E.byId(state === 'start' ? 'earth' : to),
+        r = (3.2 * (planet ? planet.r : goal(to)?.r || 0) + 60) / AU,
         w = ((d * 24) / (planet ? 53 : 170)) % 1;
       return [
         v[0] + r * Math.cos(w * 2 * Math.PI),
@@ -143,7 +141,8 @@ export default {
       ];
     };
     const fate = (c, d) =>
-      K.outside(c, d, called(c)) || (d > U.days() + 2 && E.time(d) > Date.now() ? 'Planned path' : 'From its measured path');
+      K.outside(c, d, called(K.hostOn(c, d))) ||
+      (d > U.days() + 2 && E.time(d) > Date.now() ? 'Planned path' : 'From its measured path');
 
     U.items.kind('craft', 'Spacecraft', 50);
     const all = list

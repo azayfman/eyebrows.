@@ -488,6 +488,8 @@ for (const [q, want] of [
     land.without(q),
   ]);
 
+check('the Islamic State of Iraq is a group', /islamic state/i.test(land.without('Islamic State of Iraq')));
+
 /* the subject of a headline */
 for (const [t, want] of [
   ['Israeli jets strike Beirut suburb', 'conflict'],

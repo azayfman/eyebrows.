@@ -167,9 +167,10 @@ const OTHER = { kyiv: 'kiev', kiev: 'kyiv' }; // two spellings of one place
 const US_GEORGIA =
   /\b(atlanta|savannah|augusta|fulton|kemp|governor|gov\.|gop|republicans?|democrats?|county|sheriff|bulldogs|ossoff|warnock|state lawmakers|u\.?s\.?)\b/i;
 
-/* What stands before the name of a state when it is called in full: the Kingdom of Denmark, the Federal Republic of Germany. */
+/* What stands before the name of a state when it is called in full: the Kingdom of Denmark, the Federal Republic of Germany. The
+   Islamic State of Iraq is a group. */
 const TITLE =
-  "(?:(?:federal|federative|democratic|people's|islamic|arab|bolivarian|plurinational|hashemite|united|independent|co-?operative|oriental|socialist) )*(?:republic|kingdom|state|sultanate|emirate|commonwealth|principality|grand duchy) of (?:the )?";
+  "(?!islamic state)(?:(?:federal|federative|democratic|people's|islamic|arab|bolivarian|plurinational|hashemite|united|independent|co-?operative|oriental|socialist) )*(?:republic|kingdom|state|sultanate|emirate|commonwealth|principality|grand duchy) of (?:the )?";
 const strip = s =>
   String(s ?? '')
     .normalize('NFD')

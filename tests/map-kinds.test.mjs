@@ -194,8 +194,12 @@ const jobs = [
     );
     await p.locator('.pill', { hasText: 'Earthquakes' }).click();
     check('without the earthquakes it is an alert again', await until(p, () => S.data.gdacs.n === 3), await ids());
+    // its button counts what is drawn
+    const count = n => until(p, n => [...document.querySelectorAll('.pill')].some(b => b.textContent === 'Disaster alerts' + n), n); // prettier-ignore
+    check('and its button counts it', await count(3), await p.locator('.pills').textContent());
     await p.locator('.pill', { hasText: 'Earthquakes' }).click();
     check('and gives way when they are back', await until(p, () => S.data.gdacs.n === 2), await ids());
+    check('which its button counts too', await count(2), await p.locator('.pills').textContent());
     check('no errors with two layers of one thing', !errs.length, errs);
     await ctx.close();
   },

@@ -310,6 +310,31 @@ await together(
         await a.p.waitForFunction(() => !document.querySelector('dialog'));
         check(`a key that the box does not show goes only when the reader says so: ${answer}`, (await a.p.evaluate(() => localStorage['hb.key.claude'])) === left && !(await a.p.evaluate(() => sessionStorage['hb.key.claude'])), await all(a.p)); // prettier-ignore
       }
+      // the same when the keys are locked: what was kept openly is still there after the lock has been opened again
+      await S(a.p, 'S => S.vault.clear()');
+      await set(a.p, 'claude', 'sk-ant-mine');
+      await a.p.evaluate(() => localStorage.setItem('hb.key.claude', 'sk-ant-kept'));
+      await S(a.p, `S => S.vault.close('${words}', S.secret.all(), { spare: ['claude'] })`);
+      await S(a.p, 'S => S.vault.shut()');
+      check('a key that was kept openly stays when the lock is opened', (await S(a.p, `S => S.vault.open('${words}')`)) && (await is(a.p, { claude: 'sk-ant-mine' })) && (await a.p.evaluate(() => localStorage['hb.key.claude'])) === 'sk-ant-kept', await all(a.p)); // prettier-ignore
+      // Enter pressed twice while the passphrase is worked out: one question, not two, and it says what becomes of the other key
+      await S(a.p, 'S => S.vault.shut()');
+      await a.p.evaluate(() => localStorage.removeItem('hb.key.claude'));
+      await set(a.p, 'claude', 'sk-ant-own');
+      await a.p.click('#top button:text-is("Settings")');
+      await a.p.locator('dialog form input[type=password]').first().fill(words);
+      await a.p.evaluate(() => {
+        const f = document.querySelector('dialog form');
+        f.requestSubmit();
+        f.requestSubmit();
+      });
+      await a.p.waitForSelector('dialog button:text-is("The one of this tab")');
+      await a.p.waitForTimeout(1500); // the second one would be there by then
+      check('Enter pressed twice asks once, and the question says what happens to the other key', (await a.p.locator('dialog button:text-is("The one of this tab")').count()) === 1 && /takes the place of the one in the lock/.test(await a.p.innerText('dialog:last-of-type')), await a.p.innerText('dialog:last-of-type')); // prettier-ignore
+      await a.p.click('dialog button:text-is("The one in the lock")');
+      await a.p.waitForSelector('#toasts :text("Keys unlocked")');
+      await a.p.keyboard.press('Escape');
+      await a.p.waitForFunction(() => !document.querySelector('dialog'));
       // a browser that is full
       const full = (p, where) =>
           p.evaluate(where => {

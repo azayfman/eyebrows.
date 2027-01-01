@@ -1020,6 +1020,7 @@ const inTurn = r => / in turn$/.test(r[0]); // one film of several cameras, so i
 export const roadCam = (by, r, pace = []) => ({
   id: r[3] || r[5],
   title: r[0],
+  named: true, // a name of its own, also where it begins like those of many things: "5th Ave & Union St", "Aurora Ave N"
   sub: by[r[4]],
   run: by[r[4]],
   by: by[r[4]], // the source of it in a case
@@ -1043,6 +1044,7 @@ const ownPage = r =>
 export const viewCam = (by, r, pace = []) => ({
   id: r[3] || r[5] || r[6],
   title: r[0],
+  named: true,
   sub: r[7] || by[r[4]],
   run: by[r[4]],
   by: by[r[4]],

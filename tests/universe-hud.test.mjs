@@ -107,10 +107,20 @@ async function desk() {
   check('the facts name it', /Saturn/.test(await text(p, '.ufacts h3')), await text(p, '.ufacts'));
   await p.keyboard.press('Control+k');
   await p.keyboard.type('qqqxyz');
-  await p.waitForSelector('.ures .note');
-  check('a search without a result says so', /Nothing here is called “qqqxyz”/.test(await text(p, '.ures')));
+  const nothing = await p
+    .waitForFunction(() => /Nothing here is called “qqqxyz”/.test(document.querySelector('.ures').textContent), null, {
+      timeout: 30000,
+    })
+    .catch(() => null);
+  check('a search without a result says so', nothing, await text(p, '.ures'));
   await p.keyboard.press('Escape');
   await p.keyboard.press('Escape');
+  await p.keyboard.press('/');
+  await p.keyboard.type('sat');
+  await p.evaluate(s => document.querySelector(s).focus(), SPACE);
+  await p.waitForTimeout(500);
+  check('a list that one has left does not open again', !(await seen(p, '.ures')));
+  await p.evaluate(() => (document.querySelector('.ufind input').value = ''));
 
   await p.click('.ufacts >> text="Save"');
   check(

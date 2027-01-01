@@ -180,6 +180,7 @@ const PARTS = [
   [/\bnot f ?\/ ?arm\b/gi, 'not a firearm'],
   [/\bf ?\/ ?arm\b/gi, 'firearm'],
   [/\bpo ?\/ ?fire\b/gi, 'officer or firefighter'],
+  [/ ?\/ ?susp \d+ ?yrs old\w*/i, ''],
   [/\bsusp(?= (over|under)\b)/gi, 'suspect'],
   // an ambulance was sent along
   [

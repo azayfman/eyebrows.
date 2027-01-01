@@ -227,6 +227,8 @@ RU 60.41985 27.71125 Dolgiy Rif
 RU 60.49248 27.81988 Bolshoy Pogranichny
 SA 26.25525 50.31811 the larger Lubaynah
 SG 1.33027 104.40588 Pedra Branca
+TR 37.655 27.005 the tip of Dilek, across from Samos
 TW 20.7038 116.7292 Dongsha
 TW 24.16183 118.2339 Dongding
 VC 12.5305 -61.37648 beside Petit Saint Vincent
+US 48.985 -123.035 the east shore of Point Roberts

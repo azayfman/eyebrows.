@@ -379,53 +379,85 @@ export function drawer(map) {
       },
     );
   }
-  /* The words on the edge of what a feed knows. Written along the line they lost their room to the names of towns or lay under a panel,
-     so after each move a place is looked for where they can be read: outside the circle first, else inside. */
-  const edges = new Map(), // source -> the points of its circle
+  /* The words on the edge of what a feed knows. Written along the line they lost their room to the names of towns or lay under a panel.
+     So a place is looked for where they can be read: next to a piece of the line that is seen, rather outside the circle and high up. */
+  const edges = new Map(), // source -> { line: the points of its circle, at: where the words are on the screen }
     WORDS = 'Aircraft are only known inside this circle',
-    [HALF, UP] = [120, 9], // half of their width and height
-    SIDES = [-90, 90, 0, 180, -45, -135, 45, 135, -67, -113, 67, 113, -22, 22, 158, -158].map(a => [Math.cos(a / 57.2958), Math.sin(a / 57.2958)]); // prettier-ignore
+    [HALF, UP] = [126, 12]; // half of their width and height
+  // a place on the map that no panel and no button covers
+  const open = (x, y) => {
+    const c = map.getCanvas(),
+      r = c.getBoundingClientRect();
+    return document.elementFromPoint(r.left + x, r.top + y) === c;
+  };
+  const clear = (x, y) => [0, 4, -4, 2, -2, 1, -1, 3, -3].every(i => [0, 1, -1].every(j => open(x + (i * HALF) / 4, y + j * UP)));
   function nameEdge(sid) {
-    const canvas = map.getCanvas(),
-      { left, top } = canvas.getBoundingClientRect(),
-      l = (edges.get(sid) || []).map(p => map.project(p)),
-      inside = ([x, y]) => l.reduce((is, p, i) => is !== (p.y > y !== (l.at(i - 1).y > y) && x < ((l.at(i - 1).x - p.x) * (y - p.y)) / (l.at(i - 1).y - p.y) + p.x), false), // prettier-ignore
-      // points all over the words, when their middle is here
-      spots = (x, y) => [-1, -0.5, 0, 0.5, 1].flatMap(i => [-1, 1].map(j => [x + i * HALF, y + j * UP])),
-      free = l => l.every(([x, y]) => document.elementFromPoint(left + x, top + y) === canvas),
-      tries = function* () {
-        for (const out of [1, -1])
-          for (const [u, v] of SIDES) {
-            const p = l.reduce((a, b) => (b.x * u + b.y * v > a.x * u + a.y * v ? b : a)),
-              first = Math.abs(u) * HALF + Math.abs(v) * UP + 7;
-            // inside, the line comes back on both sides of the words
-            for (let d = first; d < first + (out > 0 ? 1 : 120); d += 6) {
-              const at = [p.x + out * d * u, p.y + out * d * v],
-                all = spots(...at);
-              if (!all.every(s => inside(s) === out < 0)) continue;
-              if (free(all)) yield at;
-              break;
-            }
-          }
-      },
-      at = l.length ? tries().next().value : null;
-    put(sid + GLOW, collect(at ? [point(map.unproject(at).toArray(), {})] : []), () =>
+    const edge = edges.get(sid),
+      line = (edge?.line || []).map(p => map.project(p)),
+      seen = line.filter(p => open(p.x, p.y)),
+      { clientWidth: w, clientHeight: t } = map.getCanvas(),
+      places = [];
+    if (seen.length) {
+      const span = k => {
+          const l = line.map(p => p[k]),
+            [a, b] = [Math.min(...l), Math.max(...l)];
+          return [(a + b) / 2, (b - a) / 2];
+        },
+        [[cx, rx], [cy, ry]] = [span('x'), span('y')],
+        // how far out a point is: 1 on the line
+        out = (x, y) => Math.hypot((x - cx) / rx, (y - cy) / ry);
+      // the bars above and below the map fade out over it
+      for (let y = UP + 20; y < t - UP - 20; y += 8)
+        for (let x = HALF; x < w - HALF; x += 12) {
+          const corners = [-1, 0, 1].flatMap(i => [-1, 1].map(j => out(x + i * HALF, y + j * UP))),
+            beyond = Math.min(...corners) > 1;
+          if (!beyond && Math.max(...corners) > 1) continue; // the line would run through them
+          const near = Math.min(
+            ...seen.map(p => Math.hypot(Math.max(0, Math.abs(p.x - x) - HALF), Math.max(0, Math.abs(p.y - y) - UP))),
+          );
+          if (near > 5) places.push([near + (beyond ? 0 : 60) + Math.abs(x - cx) / 20 + y / 20, x, y]);
+        }
+    }
+    const at = places
+      .sort((a, b) => a[0] - b[0])
+      .find(([, x, y]) => clear(x, y))
+      ?.slice(1);
+    if (edge) {
+      if (!at && !edge.at && map.getSource(sid + GLOW)) return; // still none
+      edge.at = at;
+    }
+    put(sid + GLOW, collect(at ? [point(map.unproject(at).toArray(), {})] : []), () => {
+      if (!map.hasImage('plate')) {
+        // behind the words, because inside the circle they stand among the aircraft
+        const c = document.createElement('canvas'),
+          g = c.getContext('2d');
+        c.width = c.height = 40;
+        g.roundRect(1, 1, 38, 38, 16);
+        g.fillStyle = '#0f0b18e0';
+        g.fill();
+        g.strokeStyle = '#b9a2e866';
+        g.lineWidth = 2;
+        g.stroke();
+        map.addImage('plate', g.getImageData(0, 0, 40, 40), { pixelRatio: 2, stretchX: [[18, 22]], stretchY: [[18, 22]] }); // prettier-ignore
+      }
+      // "-n": order() keeps it above the dots
       map.addLayer({
-        id: sid + GLOW + '-w',
+        id: sid + GLOW + '-n',
         type: 'symbol',
         source: sid + GLOW,
-        layout: { 'text-field': WORDS, 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-max-width': 40, 'text-allow-overlap': true }, // prettier-ignore
-        paint: { 'text-color': '#e8e4ff', 'text-halo-color': '#0b0910', 'text-halo-width': 1.4 },
-      }),
-    );
+        layout: { 'text-field': WORDS, 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-max-width': 40, 'text-allow-overlap': true, 'icon-image': 'plate', 'icon-text-fit': 'both', 'icon-text-fit-padding': [3, 8, 3, 8], 'icon-allow-overlap': true }, // prettier-ignore
+        paint: { 'text-color': '#e8e4ff' },
+      });
+    });
   }
   map.on('moveend', () => edges.forEach((_, sid) => nameEdge(sid)));
   /* The way of a storm: where it was, where it is expected, and how sure that is. own: the places of the reader's case and the lines
      between them, which have their names from any height. */
   function paths(sid, features, own) {
     const rim = features.find(f => f.properties.part === 'rim'),
-      had = edges.delete(sid);
-    if (rim) edges.set(sid, rim.geometry.coordinates);
+      had = edges.get(sid);
+    edges.delete(sid);
+    if (rim) edges.set(sid, { ...had, line: rim.geometry.coordinates });
     const add = (name, part, type, rest) =>
       map.addLayer({ id: sid + name, type, source: sid, filter: ['==', ['get', 'part'], part], ...rest }, 'slot-top');
     put(sid, collect(features), () => {
@@ -530,6 +562,8 @@ export function drawer(map) {
   }
   return {
     drop,
+    /** Finds another place for the words on the edge of a circle when a panel was opened over them, or has made room. */
+    words: () => edges.forEach((e, sid) => (e.at && clear(...e.at)) || nameEdge(sid)),
     /** Draws a layer's data. sid: the source to put it in, the whole-world one unless told otherwise. */
     draw(id, d, sid = 'L-' + id) {
       // things that all have one colour give it to their groups too, whatever the layer's own colour is

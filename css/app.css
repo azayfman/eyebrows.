@@ -1718,6 +1718,10 @@ main {
   body:has(.radiobar:not([hidden])) {
     --radio: 46px;
   }
+  /* the bar stands right below the header, whose soft edge would lie over the name */
+  body:has(.radiobar:not([hidden])) #top::after {
+    display: none;
+  }
   .radiobar {
     order: 1;
     height: 46px;

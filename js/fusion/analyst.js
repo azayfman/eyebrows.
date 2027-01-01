@@ -188,7 +188,11 @@ export function analyst(q, x, no = '') {
           ) &&
             analyst('What is in the news?', less, no));
       // "without water" only counts for launches, and this is a question about something else
-      if (!r || (flights && o.loose && r.of !== 'launches')) continue;
+      if (!r || (flights && o.loose && r.of !== 'launches')) {
+        // and when the rest of it is no launch to space, all of it is none
+        if (r && o.q.match(LAUNCH)) no = 'launches';
+        continue;
+      }
       const own = whole.filter(i => r.of !== 'launches' || i.feed === 'launches'),
         said = (l, and = 'and') =>
           l
@@ -277,7 +281,10 @@ export function analyst(q, x, no = '') {
     !topic && !no && byRocket(s, { names, words: () => toFind(named('launches'), true).map(fold), time, items: x.items, now });
   if (byName) topic = named('launches');
   // "earthquakes in Europe" are those in its countries. In the news "European Commission" is a name like any other
-  const areas = topic ? x.countries.areas(q) : [],
+  const areas = (topic ? x.countries.areas(q) : []).filter(
+      // the EU launches plans and missions, and no rockets
+      a => topic[0] !== 'launches' || a.name !== 'European Union' || /\bfrom (the )?(eu|european union)\b/.test(s),
+    ),
     somewhere = lands.length + areas.length > 0;
   if (areas.length) {
     regions = regions.filter(r => !areas.some(a => a.said === r));

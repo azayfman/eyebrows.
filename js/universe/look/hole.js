@@ -252,16 +252,25 @@ function around(U) {
       if (uWarp) uWarp.value = 0;
       uFaint.value -= 1.5; // its pixels are larger: with as many faint stars it would be brighter than the picture
       uRes.value.set(size, size);
-      U.renderer.setRenderTarget(cube, next);
-      U.renderer.setClearColor(0x000000, 1);
-      U.renderer.clear(true, false, false);
+      // what lies as a sheet on the screen would be pasted on each side as it is: it is drawn anew for this side, or left out
+      const back = [],
+        veil = U.veil?.uVeilAt.value,
+        hides = veil?.z;
+      if (veil) veil.z = 0;
       for (const [scene, cam] of cams) {
         cam.up.set(...up);
         cam.lookAt(...to);
         cam.updateMatrixWorld();
-        U.renderer.render(scene, cam);
+        scene.traverseVisible(o => o.userData.side && back.push([o, cam]));
       }
+      back.forEach((b, i) => (back[i] = b[0].userData.side(b[1])));
+      U.renderer.setRenderTarget(cube, next);
+      U.renderer.setClearColor(0x000000, 1);
+      U.renderer.clear(true, false, false);
+      for (const [scene, cam] of cams) U.renderer.render(scene, cam);
       U.renderer.setRenderTarget(null);
+      for (const f of back) f();
+      if (veil) veil.z = hides;
       [uPx.value, uDpr.value] = old;
       if (uWarp) uWarp.value = old[2];
       uFaint.value += 1.5;

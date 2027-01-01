@@ -121,14 +121,24 @@ void main(){
   float many = mix(min(n, 10.), n, still) * .42;
   o = mix(mix(old, even, (1. - still) * .12), now, w / (w + many)); }`;
 
+/** Leaves a sheet that only fits the screen out of the sky that black holes bend. */
+export const hidden = mesh => {
+  mesh.visible = false;
+  return () => (mesh.visible = true);
+};
+
 /**
  * Draws something soft and costly small and makes it sharp again: every picture looks through slightly other points, and all of them
  * are added up while the camera stands still, or carried along while it moves.
  * part: how many times smaller (2 or 3). order: renderOrder of the result in the mid picture. depth: GLSL "float depth(vec3 d)", how far away
  * what one sees in a direction (length 1, axes as in uRay) is; uniforms: what that needs.
  * Each picture: start(f, moved) gives { uRay, uJitter, uFrame } filled for this picture; then draw into .low; then finish(w).
+ * draw(target, camera): the same for another camera, without this the fog is not seen in the sky that black holes bend.
  */
-export function fog(U, { part = 2, order = 0, depth = 'float depth(vec3 d){ return 1e6; }', uniforms = {}, turn = null }) {
+export function fog(
+  U,
+  { part = 2, order = 0, depth = 'float depth(vec3 d){ return 1e6; }', uniforms = {}, turn = null, draw = null },
+) {
   const make = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }),
     low = make(),
     full = [make(), make()],
@@ -161,10 +171,10 @@ export function fog(U, { part = 2, order = 0, depth = 'float depth(vec3 d){ retu
     over = new THREE.Mesh(
       TRI,
       new THREE.ShaderMaterial({
-        uniforms: { a: { value: null }, w: { value: 1 } },
+        uniforms: { a: { value: null }, w: { value: 1 }, lod: { value: 0 } },
         vertexShader: 'varying vec2 u; void main(){ u = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
         fragmentShader:
-          'uniform sampler2D a; uniform float w; varying vec2 u; void main(){ vec4 c = texture2D(a, u); gl_FragColor = vec4(max(c.rgb, 0.) * w, mix(1., clamp(c.a, 0., 1.), w)); }',
+          'uniform sampler2D a; uniform float w, lod; varying vec2 u; void main(){ vec4 c = textureLod(a, u, lod); gl_FragColor = vec4(max(c.rgb, 0.) * w, mix(1., clamp(c.a, 0., 1.), w)); }',
         blending: THREE.CustomBlending,
         blendSrc: THREE.OneFactor,
         blendDst: THREE.SrcAlphaFactor,
@@ -179,6 +189,39 @@ export function fog(U, { part = 2, order = 0, depth = 'float depth(vec3 d){ retu
   let n = 0,
     frame = 0,
     flip = 0;
+  let side = null; // one side of the sky, small
+  /** For hole.js: puts what this camera sees in the place of the picture on the screen, until the function it gives is called. */
+  over.userData.side = cam => {
+    if (!draw) return hidden(over);
+    side ||= new THREE.WebGLRenderTarget(128, 128, {
+      type: THREE.HalfFloatType,
+      depthBuffer: false,
+      generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter,
+    });
+    const old = [uRay.value.clone(), uShift.value.clone(), uLow.value.clone()],
+      a = over.material.uniforms.a.value,
+      ray = uRay.value.setFromMatrix4(cam.matrixWorld);
+    if (turn) ray.premultiply(turn);
+    const e = ray.elements;
+    for (let i = 0; i < 3; i++) {
+      e[i] /= cam.projectionMatrix.elements[0];
+      e[3 + i] /= cam.projectionMatrix.elements[5];
+      e[6 + i] = -e[6 + i];
+    }
+    uShift.value.set(0, 0);
+    uLow.value.set(side.width, side.height);
+    draw(side, cam);
+    over.material.uniforms.a.value = side.texture;
+    over.material.uniforms.lod.value = 1; // softer: here nothing smooths the grain away
+    return () => {
+      uRay.value.copy(old[0]);
+      uShift.value.copy(old[1]);
+      uLow.value.copy(old[2]);
+      over.material.uniforms.a.value = a;
+      over.material.uniforms.lod.value = 0;
+    };
+  };
   const halton = (i, b) => {
     let f = 1,
       r = 0;
@@ -307,10 +350,11 @@ const VOLUME = 'out vec2 v; void main(){ v = position.xy * .5 + .5; gl_Position 
  * A cloud as a box of numbers, worked out a few layers at a time so that nothing stutters.
  * shape: GLSL "vec4 shape(vec3 p)" with p from -1 to 1: x: gas, y: dust, z: light of its own (shock fronts), w: hue of that light, 0 to 1 each.
  * It has to fade out before length(p) = 1. stars: [[x, y, z, power, hot 0..1]], at most 4. a, b, c: numbers for the shape. For the rest see below.
+ * fine: how many times more points than usual, for a shape with small parts.
  * step(n) works out n more layers and says whether all is there.
  */
 export function cloudBox(U, { shape, stars = [], seed = 0, a = [0, 0, 0, 0], b = [0, 0, 0, 0], c = [0, 0, 0, 0], points, ...o }) {
-  const n = points || { high: 128, medium: 80, low: 56 }[U.q.name],
+  const n = points || Math.min(160, Math.round({ high: 128, medium: 80, low: 56 }[U.q.name] * (o.fine || 1))),
     target = () => {
       const t = new THREE.WebGL3DRenderTarget(n, n, n, { type: THREE.UnsignedByteType, depthBuffer: false });
       t.texture.minFilter = t.texture.magFilter = THREE.LinearFilter;
@@ -436,14 +480,15 @@ void main(){
  */
 export const VEIL = /* glsl */ `
 uniform sampler2D uVeil; uniform vec3 uVeilAt; // distance of the middle and radius of the cloud in parsecs; how much it counts, 0 to 1
+uniform float uVeilOnly; // 1: a small cloud was chosen, and the stars that do not belong to it step back
 float veil(vec4 at, float pc){
-  float in_ = smoothstep(0., .7, (pc - uVeilAt.x) / max(uVeilAt.y, 1e-6)) * uVeilAt.z;
-  return in_ <= 0. ? 1. : pow(clamp(textureLod(uVeil, at.xy / at.w * .5 + .5, 0.).a, .002, 1.), in_);
+  float to = (pc - uVeilAt.x) / max(uVeilAt.y, 1e-6), in_ = smoothstep(0., .7, to) * uVeilAt.z, k = mix(1., .1, uVeilOnly * uVeilAt.z * smoothstep(.8, 1.3, abs(to)));
+  return in_ <= 0. ? k : k * pow(clamp(textureLod(uVeil, at.xy / at.w * .5 + .5, 0.).a, .002, 1.), in_);
 }`;
 const CLEAR = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 CLEAR.needsUpdate = true;
 export function veilOf(U) {
-  return (U.veil ??= { uVeil: { value: CLEAR }, uVeilAt: { value: new THREE.Vector3() } });
+  return (U.veil ??= { uVeil: { value: CLEAR }, uVeilAt: { value: new THREE.Vector3() }, uVeilOnly: { value: 0 } });
 }
 
 // Steps through a cloud that fills the picture. At medium that is 52 looks at textures for a pixel of a third of the size; the picture gets
@@ -537,8 +582,9 @@ ${THROUGH}`,
       list.add(c);
       return c;
     },
-    draw() {
-      const m4 = new THREE.Matrix4().makeRotationFromQuaternion(U.cam.q),
+    /** cam: another camera than that of the picture, for one side of the sky. */
+    draw(target = mist.low, cam = null) {
+      const m4 = cam ? cam.matrixWorld : new THREE.Matrix4().makeRotationFromQuaternion(U.cam.q),
         view = new THREE.Matrix3().setFromMatrix4(m4).transpose(),
         tan = Math.tan((U.cam.fov * Math.PI) / 360);
       for (const c of list) {
@@ -548,9 +594,10 @@ ${THROUGH}`,
         c.uniforms.uSteps.value =
           c.steps || Math.max(8, Math.round(STEPS[U.q.name] * Math.min(1, 0.45 + 1.1 / c.away) * (c.first ? 1 : 0.6)));
         c.uniforms.uView.value.copy(view);
-        c.uniforms.uSpan.value.set((tan * U.f.w) / U.f.h, tan);
+        if (cam) c.uniforms.uSpan.value.set(1 / cam.projectionMatrix.elements[0], 1 / cam.projectionMatrix.elements[5]);
+        else c.uniforms.uSpan.value.set((tan * U.f.w) / U.f.h, tan);
       }
-      U.renderer.setRenderTarget(mist.low);
+      U.renderer.setRenderTarget(target);
       U.renderer.setClearColor(0x000000, 1);
       U.renderer.clear(true, false, false);
       U.renderer.render(scene, eye);

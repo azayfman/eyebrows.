@@ -76,7 +76,7 @@ export default {
   async make(U) {
     const { THREE } = U,
       near = new THREE.Group(),
-      data = await U.load('core/worlds-holes.json.gz?v=2', 'json'),
+      data = await U.load('core/worlds-holes.json.gz?v=3', 'json'),
       holes = [];
     let whole = false; // all layers are there
     U.on('complete', () => (whole = true));

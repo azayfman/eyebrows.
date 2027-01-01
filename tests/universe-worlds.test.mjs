@@ -257,6 +257,20 @@ check(
   'light bends around a black hole',
   await until(U => U.layers.get('blackholes').live.some(L => L.h.id === 'GaiaBH1' && L.body.group.visible)),
 );
+{
+  // a sheet that lies on the screen as a finished picture would be pasted on every side of the sky that the hole bends, with hard corners
+  const flat = await uni(U => {
+    const out = [];
+    for (const s of [U.scenes.far, U.scenes.mid])
+      s.traverse(o => {
+        const code = o.material?.vertexShader || '';
+        if (/gl_Position = vec4\(position\.xy, 0\., 1\.\)/.test(code) && !/viewMatrix/.test(code) && !o.userData.side)
+          out.push(o.renderOrder + ' ' + code.slice(0, 90));
+      });
+    return out;
+  });
+  check('the sky that a hole bends has no pictures of the screen in it', !flat.length, flat);
+}
 check('from afar its shadow counts as its size', await uni(U => U.items.find('GaiaBH1').r > U.items.find('GaiaBH1').edge * 2));
 // Forward with the key, from close by: the shadow is no ground that stops one. The edge brings one back outside.
 await uni(U => {

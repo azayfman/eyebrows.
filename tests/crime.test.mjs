@@ -2483,11 +2483,13 @@ const jobs = [
       await t.says(/3 reported crimes within 1 km of your location/),
       await board.innerText(),
     );
-    const told = await p.evaluate(() => ['crime', 'crimelive'].map(k => (S.viewData[k] || S.data[k]).told()));
     check(
       'a picture of the map can say who published them and from when they are',
-      /^Town[^,]*, \d+ \w+( \d{4})? to \d+ \w+ \d{4}$/.test(told[0]) && told[1] === 'none known here',
-      told,
+      await t.until(() => {
+        const [a, b] = ['crime', 'crimelive'].map(k => (S.viewData[k] || S.data[k])?.told());
+        return /^town office, \d+ \w+ \d{4} to \d+ \w+ \d{4}$/.test(a) && b === 'none known here';
+      }),
+      await p.evaluate(() => ['crime', 'crimelive'].map(k => (S.viewData[k] || S.data[k])?.told())),
     );
     const q = new URL(t.asked[0]).searchParams;
     check('the publishers learn the position only roughly', q.get('lat') === '40.001' && q.get('lon') === '-100.005', String(q));

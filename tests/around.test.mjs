@@ -9,7 +9,7 @@ const day = n => new Date(Date.now() - n * 864e5).toISOString(),
     alpr: file({ brand: ['Maker A'], op: [''], rows: [[41.89, -87.63, 90, 0, 0], [41.9, -87.64, -1, 0, 0], [30, -87, 0, 0, 0]] }), // prettier-ignore
     airports: null, // missing: this list cannot be read
     nofly: file({
-      rows: [['1/1', 'VIP', 'Chicago, IL', day(1), day(-1), [{ name: 'Area A', times: [], ring: [[-88, 41], [-87, 41], [-87, 42.5], [-88, 42.5], [-88, 41]] }]]], // prettier-ignore
+      rows: [['1/1', 'VIP', 'Chicago, IL', day(1), day(-1), [{ name: 'Area A', low: [0, 'FT', 'HEI'], high: [3000, 'FT', 'ALT'], times: [], ring: [[-88, 41], [-87, 41], [-87, 42.5], [-88, 42.5], [-88, 41]] }]]], // prettier-ignore
     }),
   };
 const srv = await serve(p => {
@@ -108,8 +108,10 @@ for (const [on, opts] of [
     await p.waitForFunction(() => location.hash === '#/investigate/airint');
     t = await says(bar.locator('[aria-current=page]'));
     check('the part that is open is named on its group', t === 'Aircraft Ships and aircraft', t);
+    await p.evaluate(() => document.activeElement.blur());
     await p.setViewportSize({ width: 1900, height: 900 });
     await bar.getByRole('tab', { name: 'Companies' }).waitFor();
+    check('a line that is drawn anew leaves the keyboard where it was', await p.evaluate(() => document.activeElement === document.body)); // prettier-ignore
     check('on a wide screen every part has its own tab', (await bar.getByRole('tab').count()) === 15 && (await width())[0]);
     await bar.getByRole('tab', { name: 'Companies' }).click();
     await p.waitForFunction(() => location.hash === '#/investigate/corporate');

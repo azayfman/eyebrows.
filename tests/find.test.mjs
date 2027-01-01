@@ -16,7 +16,7 @@ const { base, close } = await serve(),
     },
     all = [
       ...(await tabs('js/map/boards.js', "crimes = board('Crime'", '\n};')),
-      ...(await tabs('js/inv/desk.js', 'const TABS = [', '\n];')),
+      ...(await tabs('js/inv/tabbar.js', 'export const PARTS = [', '\n];')),
       ...(await tabs('js/fusion/fusion.js', "['over', 'Overview']", 'filter(Boolean)')),
     ],
     // found under another name, or a part of a screen that is found

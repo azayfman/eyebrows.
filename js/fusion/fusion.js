@@ -66,6 +66,7 @@ import { SUBJECTS, canWatch, inOrder, sameWatch, searchItems, searchTerms, subje
 // Brings the feeds together: what is new, what goes with what, and what matches your watch words.
 const EVERY = 15 * 6e4, // how often the sources are asked while this screen is open
   DAY = 864e5,
+  TODAY = 12 * 36e5, // so long a briefing may stand in the overview
   AWAY = 30 * 6e4; // gone for longer than this: the next look is a new visit. Reloading the page is not.
 const tag = c => h('span', { class: 'tag ' + SURE[c][1], title: SURE[c][2] }, SURE[c][0]);
 export async function fusion() {
@@ -93,14 +94,16 @@ export async function fusion() {
       show: 'auto',
     };
   // an older one says little about today. It stays under "Earlier briefings"
-  if (Date.now() - (S.briefs[0]?.at || 0) < 12 * 36e5) S.brief = S.briefs[0];
+  if (Date.now() - (S.briefs[0]?.at || 0) < TODAY) S.brief = S.briefs[0];
   const exact = borders().catch(() => {}); // countryAt() reads them
   const land = countryFinder(await countries().catch(() => []));
   await exact;
 
   /* ---- visits: what was there last time ----
      known: every item seen so far, by source. base: what was known when this visit began. Each source is kept apart, so one
-     that fails today does not make all its old items look new tomorrow. */
+     that fails today does not make all its old items look new tomorrow.
+     came: when the items of the last hours came in, noted only while there is a briefing that needs it. The date of an item says
+     something else: a launch lies ahead, and a headline of this morning may only arrive now. */
   const KEYS = 4; // raise when keyOf() changes, or a source gives more than before
   const readSeen = () => {
     const v = pref('fus.seen');
@@ -158,6 +161,13 @@ export async function fusion() {
     const now = [...l.flatMap(x => (x.below ? [x.id0, x.below] : [x.id0])), ...rest];
     seen.known[id] = [...new Set([...now, ...(had || [])])].slice(0, Math.max(700, now.length));
     seen.last = Date.now();
+    const from = Math.min(S.brief?.at ?? Infinity, seen.last - TODAY);
+    if (writing || S.brief || S.briefs[0]?.at > from)
+      seen.came = Object.fromEntries([
+        ...Object.entries(seen.came || {}).filter(x => x[1] > from),
+        ...add.map(x => [x.id0, seen.last]),
+      ]);
+    else delete seen.came;
     put('fus.seen', seen);
     return add;
   }
@@ -846,11 +856,12 @@ export async function fusion() {
     );
     O.auto.hidden = !!claude || writing;
     O.work.hidden = !claude && !writing && !failed;
-    const since = claude && S.items.filter(x => x.at > S.brief.at).length;
+    const came = x => seen.came?.[x.id0] > S.brief.at,
+      since = claude && S.items.filter(x => came(x) || (x.twin && came(x.twin))).length;
     O.note.textContent = writing
       ? 'Claude is reading what was collected. You can go on looking around.'
       : claude
-        ? `Written by Claude on ${when(S.brief.at)} from ${S.brief.used === S.brief.all ? `all ${num(S.brief.all)}` : `${num(S.brief.used)} of ${num(S.brief.all)}`} items collected until then.${since ? ` ${plural(since, 'newer item has', 'newer items have')} come in since.` : ''} Check important points at the source.`
+        ? `Written by Claude on ${when(S.brief.at)} from ${S.brief.used === S.brief.all ? `all ${num(S.brief.all)}` : `${num(S.brief.used)} of ${num(S.brief.all)}`} items collected until then.${since ? ` ${plural(since, 'new item has', 'new items have')} come in since.` : ''} Check important points at the source.`
         : 'Put together automatically from counts and matches. Which headlines belong to one story is worked out from the words they share, and can be wrong.';
     const d = hasClaude() && !writing && forBrief();
     writeB.textContent =

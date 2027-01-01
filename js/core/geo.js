@@ -454,6 +454,26 @@ const ALSO = {
   turkiye: 'TR',
   'south korea': 'KR',
   'north korea': 'KP',
+  // everyday names, where the list of countries has a long or an older one
+  russia: 'RU',
+  czechia: 'CZ',
+  'slovak republic': 'SK',
+  'dr congo': 'CD',
+  drc: 'CD',
+  laos: 'LA',
+  'viet nam': 'VN',
+  brunei: 'BN',
+  'east timor': 'TL',
+  gambia: 'GM',
+  eswatini: 'SZ',
+  swaziland: 'SZ',
+  'cabo verde': 'CV',
+  micronesia: 'FM',
+  'faroe islands': 'FO',
+  'us virgin islands': 'VI',
+  bosnia: 'BA',
+  'state of palestine': 'PS',
+  'kyrgyz republic': 'KG',
 };
 /* Short names people type for a city. */
 const CITY = {
@@ -463,8 +483,27 @@ const CITY = {
   sf: 'San Francisco',
   dc: 'Washington',
   'washington dc': 'Washington',
+  hcmc: 'Ho Chi Minh City',
 };
 let folded, regions;
+/* Dots and a written-out "Saint" make no other name: "St. Louis", "St Louis" and "Saint Louis" are one, and so are "D.C." and "DC". */
+const plain = s => fold(s).replace(/\./g, ' ').replace(/^saint[ -]/, 'st ').replace(/\b([a-z]) (?=[a-z]\b)/g, '$1').replace(/\s+/g, ' ').trim(); // prettier-ignore
+let others;
+/** Other names of large cities, such as Bombay and München: Map of "name|country" -> [{ name, f }]. */
+async function otherNames() {
+  if (!others) {
+    const { OTHERNAMES } = await import('./othernames.js');
+    others = new Map(
+      OTHERNAMES.trim()
+        .split('\n')
+        .map(l => {
+          const [name, cc, all] = l.split('|');
+          return [`${name}|${cc}`, all.split('/').map(name => ({ name, f: plain(name) }))];
+        }),
+    );
+  }
+  return others;
+}
 /** States, provinces, deserts, seas and lakes: { names, kind, cc, lat, lon, box }. */
 async function areas() {
   if (!regions) {
@@ -480,7 +519,7 @@ async function areas() {
         lon: +lon,
         box: box.map(Number),
       }));
-    for (const r of regions) r.fold = r.names.map(fold);
+    for (const r of regions) r.fold = r.names.map(plain);
   }
   return regions;
 }
@@ -491,18 +530,25 @@ const within = (b, lat, lon) => lon >= b[0] && lon <= b[2] && lat >= b[1] && lat
  * sure: the name fits one place far better than any other.
  */
 export async function localPlaces(q, n = 6) {
-  const parts = q.split(',').map(x => fold(x).replace(/\s+/g, ' ')),
+  const parts = q.split(',').map(plain),
     nm = parts[0],
     rest = parts.slice(1).filter(Boolean),
-    [ctry, all, regs] = await Promise.all([countries(), cities(), areas().catch(() => [])]);
+    [ctry, all, regs, more] = await Promise.all([
+      countries(),
+      cities(),
+      areas().catch(() => []),
+      otherNames().catch(() => new Map()),
+    ]);
   if (nm.length < 2) return [];
-  folded ||= all.map(c => fold(c[0]));
+  folded ||= all.map(c => plain(c[0]));
   const nameOf = new Map([...mainOf(ctry, c => c.a2)].map(([k, c]) => [k, c.n])),
     code = nm.length < 4, // two or three letters may be a code as well as a name
     typed = q.split(',')[0].trim().toLowerCase(),
     asTyped = names => (names.some(x => x.toLowerCase() === typed) ? 4 : 1), // "Bali" is rather Bali than Bāli
+    /* One of the other names of a city, when it fits: the whole of it, or the beginning. */
+    byOther = l => nm.length > 2 && (l?.find(x => x.f === nm) || (nm.length > 3 && l?.find(x => x.f.startsWith(nm)))),
     span = b => 1e5 * Math.sqrt((b[2] - b[0]) * (b[3] - b[1])), // how much a province counts, as if that many people lived in it
-    nick = fold(CITY[nm] || ''),
+    nick = plain(CITY[nm] || ''),
     /* "Paris, Texas", "London, Ontario", "Berlin, DE" */
     fits = (cc, st, lat, lon) =>
       rest.every(
@@ -510,14 +556,14 @@ export async function localPlaces(q, n = 6) {
           cc.toLowerCase() === r ||
           ALSO[r] === cc ||
           (st && st.toLowerCase() === r) ||
-          (cc === 'US' && r.length > 2 && fold(STATES[st] || '').startsWith(r)) ||
-          (r.length > 2 && fold(nameOf.get(cc) || '').startsWith(r)) ||
+          (cc === 'US' && r.length > 2 && plain(STATES[st] || '').startsWith(r)) ||
+          (r.length > 2 && ` ${plain(nameOf.get(cc) || '')}`.includes(' ' + r)) || // "Seoul, Korea" is in the Republic of Korea
           (r.length > 3 && regs.some(a => a.cc.includes(cc) && a.fold.includes(r) && within(a.box, lat, lon))),
       ),
     out = [];
   if (!rest.length)
     for (const c of ctry) {
-      const f = fold(c.n),
+      const f = plain(c.n),
         same =
           f === nm ||
           (ALSO[nm] === c.a2 && !(regs.length && /^(england|scotland|wales|northern ireland)$/.test(nm))) ||
@@ -571,9 +617,11 @@ export async function localPlaces(q, n = 6) {
       area: known ? 2 : 1,
     });
   }
+  const begins = nm === 'saint' ? 'st ' : nm;
   all.forEach((c, i) => {
-    const same = folded[i] === nm || (!!nick && folded[i] === nick && c[5] > 5e5);
-    if (!same && !folded[i].startsWith(nm)) return;
+    const same = folded[i] === nm || (!!nick && folded[i] === nick && c[5] > 5e5),
+      called = !same && !folded[i].startsWith(begins) && c[5] > 1.4e5 && byOther(more.get(`${c[0]}|${c[1]}`));
+    if (!same && !called && !folded[i].startsWith(begins)) return;
     if (!fits(c[1], c[2], c[3], c[4])) return;
     out.push({
       name: c[0],
@@ -584,10 +632,17 @@ export async function localPlaces(q, n = 6) {
       pop: c[5],
       cc: c[1],
       by: 'GeoNames',
-      rank: same ? 1e10 + c[5] * asTyped([c[0]]) : c[5],
+      rank: same ? 1e10 + c[5] * asTyped([c[0]]) : called ? c[5] / 2 : c[5],
       same,
+      ...(called && { also: called.f === nm ? q.split(',')[0].trim() : called.name, whole: called.f === nm }),
     });
   });
+  /* "Bombay" is Mumbai and "Calcutta" is Kolkata, though a town in South Africa is called that too. But Bienne, which is also what some
+     call Vienna, is first of all the town in Switzerland. The region around a city does not count against it. */
+  const real = out.filter(o => o.same);
+  for (const o of out)
+    if (o.whole && real.every(x => (x.area && x.cc === o.cc && within(x.box, o.lat, o.lon)) || (x.pop > 0 && x.pop * 50 < o.pop)))
+      Object.assign(o, { same: true, rank: 1e10 + 4 * o.pop });
   // the city of São Paulo comes before the state around it, which has the same name
   for (const c of out)
     if (c.same && c.pop > 1e5) {
@@ -595,22 +650,34 @@ export async function localPlaces(q, n = 6) {
       for (const o of round) c.rank = Math.max(c.rank, o.rank + 1);
       if (round.length) c.main = round;
     }
-  if (nick) for (const c of out) if (c.same && fold(c.name) === nick) c.rank = 5e10;
+  if (nick) for (const c of out) if (c.same && plain(c.name) === nick) c.rank = 5e10;
   // "Niger" means the country, "Lebanon, Pennsylvania" the town, and "Paris" the bigger Paris
   out.sort((a, b) => b.rank - a.rank);
   const [a] = out,
     /* How often a place is meant, in people: a well-known state like a city of two million, other provinces by their size. */
     often = o => o.pop || (o.area === 2 ? (o.cc === 'GB' ? 1.2e6 : 2.1e6) : Math.max(1e4, span(o.box))),
+    exact = o => fold(o.name) === fold(typed),
     beats = o =>
       a.country
         ? // a state of the same name is as likely as the country, and two letters can stand for several places
           !(code && !ALSO[nm]) && o.area !== 2
-        : !o.country && often(a) > 8 * often(o);
+        : // "St. Louis" as it is written there is not Saint-Louis in Senegal
+          !o.country && (often(a) > 8 * often(o) || (exact(a) && !exact(o)));
   // every other place of the name counts, wherever it stands in the list: Bali is a town in India and an island of Indonesia
   if (a) a.sure = !!a.same && out.every(o => o === a || !o.same || a.main?.includes(o) || beats(o));
   // the list does not know everything: a small town that is the only one in it may share its name with a better known place
   if (a?.sure && !rest.length) a.small = !a.country && !a.area && !nick && a.pop < 3e5;
-  for (const o of out) delete o.main;
+  // another name can also be one that only few use, or the real one of a place that is not in the list: then that is asked for too
+  if (a?.whole) {
+    if (out.some(o => o !== a && o.same && !a.main?.includes(o))) a.sure = false;
+    a.small = a.sure;
+  }
+  // what only begins like the other name of a city is no help where the name itself is there
+  if (out.some(o => o.same)) out.splice(0, out.length, ...out.filter(o => !o.also || o.same));
+  for (const o of out) {
+    delete o.main;
+    delete o.whole;
+  }
   const same = (a, b) => a !== b && a.sub === b.sub && fold(a.name) === fold(b.name),
     apart = (o, lat, lon) => Math.hypot((lon - o.lon) * Math.cos(o.lat * R), lat - o.lat) * 111.2, // km, for short ways
     shown = [],
@@ -719,7 +786,7 @@ export async function findPlaces(q, { online = true, ask = false, n = 6 } = {}) 
     apart = new Map(); // those that are not in the list under the same name already
   for (const m of more) {
     if (m.box) m.zoom = Math.min(16, zoomOf(m.box));
-    m.same = fold(m.name) === typed;
+    m.same = m.name.split(/\s*\/\s*/).some(x => fold(x) === typed); // "Biel/Bienne"
     const near = m.box ? Math.max(25, km(m.box[1], m.box[0], m.box[3], Math.min(180, m.box[2])) / 3) : 25, // the middle of a state is a matter of opinion
       twin = [...out, ...apart.keys()].find(
         o => fold(o.name) === fold(m.name) && (km(o.lat, o.lon, m.lat, m.lon) < near || (o.box && within(o.box, m.lat, m.lon))),

@@ -90,12 +90,13 @@ for (const [on, opts] of [
     await t.cams('London');
     await t.help('Look for crimes near a place');
     await t.ok('the same when one comes through Help', button, ['.crimeboard', 'Near London']);
-    const sight = () => {
+    const sight = ok => {
       const b = document.querySelector('.crimefind input').getBoundingClientRect(),
         e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      if (ok) return !!e?.closest('.crimefind');
       return { ok: !!e?.closest('.crimefind'), at: [b.x, b.y, innerHeight].map(Math.round), over: e?.outerHTML.slice(0, 200) };
     };
-    await t.p.waitForFunction(`(${sight})().ok`).catch(() => {});
+    await t.p.waitForFunction(sight, true).catch(() => {});
     const seen = await t.p.evaluate(sight);
     check(`${on}: and the search is in sight`, seen.ok, seen);
     await t.go('#/map/world');

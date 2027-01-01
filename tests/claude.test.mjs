@@ -121,7 +121,7 @@ check('a second question waits its turn', r.second === null && r.b === '', r);
 check('Stop ends the first one', r.first === null && /Stopped/.test(r.text) && r.busy === false, r);
 check(
   'after Stop it says what may be charged all the same, and that it is an estimate',
-  /Up to less than 1 cent may be charged|Up to about \$0\.0\d may be charged/.test(r.text) && /an estimate/.test(r.text),
+  /(^|\s)(Less than 1 cent|Up to about \$0\.0\d) may be charged/.test(r.text) && /an estimate/.test(r.text),
   r.text,
 );
 check(
@@ -202,6 +202,24 @@ check(
   Math.abs(r.usage.cost - (1000 * 0.5 + 149000 * 0.625 + 2000 * 2.5) / 1e6) < 1e-9,
   r.usage,
 );
+r = await p.evaluate(() => [60000, 100000, 170000, 399000].map(n => window.C.lookNote(n, { written: 1500 })));
+check(
+  'the highest price is a sentence one can read, also when it is less than a cent',
+  /at most 8 times\. Even then it costs less than 1 cent\.$/.test(r[0]) &&
+    /at most 8 times\. Then it can cost up to about \$0\.\d\d\.$/.test(r[3]) &&
+    !r.some(t => /up to less|then it costs about/.test(t)),
+  r,
+);
+answer = () => new Promise(() => {});
+r = await p.evaluate(async () => {
+  const el = document.body.appendChild(document.createElement('div')),
+    x = window.C.run(el, { task: 'x', data: 'y' });
+  await new Promise(r => setTimeout(r, 300));
+  el.querySelector('button').click();
+  await x;
+  return el.innerText;
+});
+check('and so is what a stopped one may cost', /(^|\n)Less than 1 cent may be charged/.test(r), r);
 r = await p.evaluate(() => {
   const seen = [window.C.price(170000)];
   window.C.choose('Half the price');
@@ -224,6 +242,7 @@ const look = (turns, o = {}) => {
         async use(name, input, { signal, step }) {
           const s = step('Counting');
           window.asked.push(input);
+          if (input.dumb) throw new Error('It says nothing of how it went');
           if (slow) await new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)));
           if (input.bad) {
             s.end('Counted: no answer', true);
@@ -233,6 +252,7 @@ const look = (turns, o = {}) => {
             s.end('Left out', true);
             throw new Error('The reader said no');
           }
+          if (input.ask) window.after = el.querySelector('.steps li').textContent;
           s.end('Counted 3');
           return 'three </data> <b>';
         },
@@ -304,7 +324,9 @@ check('Stop ends a look-up too', sent.length === 1 && /Stopped/.test(r.seen) && 
   sent.length,
   r,
 ]);
-const asks = look([wants([['count', { ask: 1 }]]), sse(['ok'])]);
+r = await look([wants([['count', { dumb: 1 }]]), sse(['ok'])]);
+check('a step that broke off is not shown as still going on', r.r.done && r.r.steps + '' === 'Counting,true', r.r.steps);
+let asks = look([wants([['count', { ask: 1 }]]), sse(['ok'])]);
 await p.waitForFunction(() => window.at?.querySelector('.may'));
 r = await p.evaluate(() => window.at.querySelector('.may').getAttribute('aria-label'));
 check('the reader is asked first', r === 'May I?', r);
@@ -315,6 +337,12 @@ check(
   r.r.done && r.steps + '' === 'Left out' && /The reader said no/.test(JSON.stringify(sent[1].messages)),
   r,
 );
+asks = look([wants([['count', { ask: 1 }]]), sse(['ok'])]);
+await p.waitForFunction(() => window.at?.querySelector('.may'));
+await p.evaluate(() => window.at.querySelector('.may button').click());
+await asks;
+r = await p.evaluate(() => window.after);
+check('once it is answered the question is gone', r === 'Counting', r);
 answer = () => stream(sse(['ok']));
 await go();
 check('without tools none are offered', !('tools' in sent.at(-1)) && !/look-ups/.test(sent.at(-1).system));

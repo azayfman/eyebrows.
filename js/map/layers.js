@@ -572,6 +572,7 @@ async function byCountry(rows, code, describe, meta) {
     id: i => list[i][0].a2,
     weight: list.map(x => x[1].length),
     total: placed,
+    many: l => new Set(l.flatMap(i => list[i][1])).size, // one that names several countries is still one
     left: rows.length - placed,
     leftWhy: 'not tied to one country',
     ...meta,

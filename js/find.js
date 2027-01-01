@@ -50,7 +50,12 @@ const places = {
     await localPlaces('Paris'); // makes its list ready
     return async (q, go) => {
       const at = parseCoords(q.text),
-        to = p => ({ ...p, score: p.score ?? (p.same ? 4 : 2), pick: () => go.place(p) });
+        to = p => ({
+          ...p,
+          ...(p.also && { sub: `${p.also}. ${p.sub}` }),
+          score: p.score ?? (p.same ? 4 : 2),
+          pick: () => go.place(p),
+        });
       if (at)
         return [
           to({

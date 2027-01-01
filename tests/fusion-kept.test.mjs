@@ -1,5 +1,5 @@
 // Fusion Center: what it keeps between visits, one report in two lists, alerts on every screen, saving to a case, and the list of sources.
-import { serve, browser, context, open, checks, phone, together } from './lib.mjs';
+import { serve, browser, context, open, checks, phone, together, SLOW } from './lib.mjs';
 import { sse, stream } from './stream.mjs';
 import { newsItems } from '../scripts/news.mjs';
 import { NAMES, rhythm, rowsOf } from '../js/fusion/copies.js';
@@ -114,6 +114,7 @@ async function site(data = {}) {
       news: [paper('Ferry sinks near Zanzibar in heavy weather'), paper('Talks about grain in Geneva end early', now - 3 * hour)],
       gdelt: press(100),
       whoUp: true,
+      coming: [], // rocket launches that lie ahead
       sent: [],
       ...data,
     },
@@ -163,7 +164,18 @@ async function site(data = {}) {
     }),
     'gatech.edu': () => ({ data: [] }),
     'who.int': () => (S.whoUp ? { value: [] } : null),
-    'thespacedevs.com': () => ({ results: [] }),
+    'thespacedevs.com': u => ({
+      results: /previous/.test(u)
+        ? []
+        : S.coming.map((t, i) => ({
+            id: 'l' + i,
+            name: `Falcon 9 | Test ${i}`,
+            net: iso(t),
+            status: { name: 'Go for Launch' },
+            pad: { latitude: 28.6, longitude: -80.6, name: 'Pad', location: { name: 'Cape Canaveral SFS, FL, USA' } },
+            launch_service_provider: { name: 'X' },
+          })),
+    }),
     'api.anthropic.com': (u, q) => {
       if (q.method() === 'OPTIONS') return { status: 204, headers: { 'access-control-allow-methods': '*' } };
       S.sent.push(JSON.parse(q.postData()));
@@ -294,9 +306,20 @@ await together(
     },
     async () => {
       // briefings and the conversation stay
-      const { ctx, p, errs } = await start(),
+      const { S, ctx, p, errs } = await start({}, '#/fusion', { coming: [20, 50, 90].map(h => now + h * hour) }),
         mid = p.locator('.stack.first'),
-        chat = p.locator('.chat');
+        chat = p.locator('.chat'),
+        /** Each list of briefings on the screen: [open, its arrow shows up], once every arrow has turned as it should or after a while. */
+        arrows = async () => {
+          const way = wait => {
+            const l = [...document.querySelectorAll('.stack.first details.grp')]
+              .filter(d => !d.hidden && d.checkVisibility() && /briefings|\d\d:\d\d/.test(d.firstChild.textContent))
+              .map(d => [d.open, new DOMMatrix(getComputedStyle(d.firstChild, '::after').transform).a < 0]);
+            return !wait || l.every(x => x[0] === x[1]) ? l : null;
+          };
+          await p.waitForFunction(way, true, { timeout: 5000 * SLOW }).catch(() => {});
+          return p.evaluate(way, false);
+        };
       await p.evaluate(() => {
         localStorage['hb.fus.brief'] = JSON.stringify({
           text: 'The first briefing of all.',
@@ -310,7 +333,11 @@ await together(
       await read(p);
       const old = mid.locator('details', { hasText: /^Earlier briefings, 1/ });
       await old.locator('summary').first().click();
+      let ways = await arrows();
+      check('a closed briefing in the open list has the arrow of a closed one', ways + '' === 'true,true,false,false', ways);
       await old.locator('details summary').click();
+      ways = await arrows();
+      check('and that of an open one once it is open', ways + '' === 'true,true,true,true', ways);
       await old.getByRole('button', { name: 'Delete' }).waitFor();
       check(
         'a briefing of days ago is still there',
@@ -319,6 +346,24 @@ await together(
       );
       await p.getByRole('button', { name: /^Write it with Claude/ }).click();
       await mid.locator('.brief .bill').waitFor();
+      const since = mid.getByText(/^Written by Claude on/),
+        fresh = await since.innerText();
+      check(
+        'right after it is written nothing has come in since, also when launches lie ahead',
+        /from all \d+ items collected until then\. Check/.test(fresh) &&
+          (await p.evaluate(() => JSON.parse(localStorage['hb.fus.seen']).known.launches.length)) === 3,
+        fresh,
+      );
+      // a headline of this morning that only arrives now
+      S.news = [...S.news, paper('Bridge closed in Bergen after a landslide', now - 6 * hour)];
+      S.updated = iso(now);
+      await p.getByRole('button', { name: 'Check now' }).click();
+      await mid.getByText(/1 new item has come in since\./).waitFor();
+      check('what arrives later counts, whatever its own date', true);
+      await p.reload();
+      await read(p);
+      await mid.getByRole('button', { name: /^Claude’s of/ }).click();
+      check('and still after a reload', /1 new item has come in since\./.test(await since.innerText()), await since.innerText());
       await p.evaluate(() => {
         const l = JSON.parse(localStorage['hb.fus.briefs']);
         l[0].at -= 13 * 36e5;
@@ -402,6 +447,24 @@ await together(
       );
       await p.waitForFunction(() => !document.querySelector('.nav .count'));
       check('once seen it is counted no more', (await button.getAttribute('aria-label')) === null);
+      const news = await p.evaluate(async () => {
+        const { note } = await import(new URL('js/fusion/watch.js', document.baseURI)),
+          t = Date.now(),
+          l = [
+            { id0: 'seen', at: t - 9 * 36e5 },
+            { id0: 'since', at: t - 36e5 },
+            { id0: 'ahead', at: t + 50 * 36e5 },
+          ];
+        localStorage['hb.fus.seen'] = JSON.stringify({ ...JSON.parse(localStorage['hb.fus.seen'] || '{}'), last: t - 5 * 36e5 });
+        delete localStorage['hb.fus.told'];
+        const first = note(l).map(x => x.id0);
+        return [first, note([...l, { id0: 'later', at: t + 60 * 36e5 }]).map(x => x.id0)];
+      });
+      check(
+        'the first look tells what came since the last visit, not launches that lie ahead; one that is new later is told',
+        JSON.stringify(news) === '[["since"],["later"]]',
+        news,
+      );
       check('no page errors with the watch', !errs.length, errs);
       await ctx.close();
     },

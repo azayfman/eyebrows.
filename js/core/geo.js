@@ -454,6 +454,26 @@ const ALSO = {
   turkiye: 'TR',
   'south korea': 'KR',
   'north korea': 'KP',
+  // everyday names, where the list of countries has a long or an older one
+  russia: 'RU',
+  czechia: 'CZ',
+  'slovak republic': 'SK',
+  'dr congo': 'CD',
+  drc: 'CD',
+  laos: 'LA',
+  'viet nam': 'VN',
+  brunei: 'BN',
+  'east timor': 'TL',
+  gambia: 'GM',
+  eswatini: 'SZ',
+  swaziland: 'SZ',
+  'cabo verde': 'CV',
+  micronesia: 'FM',
+  'faroe islands': 'FO',
+  'us virgin islands': 'VI',
+  bosnia: 'BA',
+  'state of palestine': 'PS',
+  'kyrgyz republic': 'KG',
 };
 /* Short names people type for a city. */
 const CITY = {
@@ -511,7 +531,7 @@ export async function localPlaces(q, n = 6) {
           ALSO[r] === cc ||
           (st && st.toLowerCase() === r) ||
           (cc === 'US' && r.length > 2 && fold(STATES[st] || '').startsWith(r)) ||
-          (r.length > 2 && fold(nameOf.get(cc) || '').startsWith(r)) ||
+          (r.length > 2 && ` ${fold(nameOf.get(cc) || '')}`.includes(' ' + r)) || // "Seoul, Korea" is in the Republic of Korea
           (r.length > 3 && regs.some(a => a.cc.includes(cc) && a.fold.includes(r) && within(a.box, lat, lon))),
       ),
     out = [];

@@ -2,8 +2,9 @@
 // there, and some registers that need no key. All of it only reads.
 // A wish to look something up may come from a text that Claude has read, so nothing is taken on trust: every input is checked here,
 // and whatever sends a name to another website shows that name to the reader and asks first.
-import { ago, day, num, plural } from '../core/dom.js';
+import { ago, day, fold, num, plural } from '../core/dom.js';
 import { borders, findPlaces, km as away } from '../core/geo.js';
+import { snap } from '../core/net.js';
 import { dist } from '../core/units.js';
 import { asText } from '../map/send.js';
 import { lineOf } from './read.js';
@@ -70,21 +71,98 @@ const text = (v, what) => {
   // the first sentences of a fault, in the words the reader gets too
   why = e => String(e?.message || e).slice(0, 200);
 
-/** Finds a place by its name or coordinates. The list of the app comes first; only what is not in it would have to be asked for. */
-async function place(name, s, signal) {
-  const q = text(name, 'The place');
-  let [p] = await findPlaces(q, { online: false });
-  if (!p?.sure) {
-    if (!(await s.may(`Claude asks for the place “${q}”, which this app does not know. Ask the place search of OpenStreetMap?`)))
-      throw new Error('The reader did not want this name to be sent to a place search. Use a larger town nearby or coordinates.');
-    const l = await findPlaces(q, { n: 3 });
-    signal?.throwIfAborted();
-    [p] = l;
-    if (!p) throw new Error(l.silent ? 'The place search did not answer.' : `No place called “${q}” was found.`);
-  }
-  return p;
+/* ---- places ---- */
+/** A place with all that tells it apart from others of its name: "Athens, Georgia, United States". */
+const full = p => [p.name, p.sub].filter(Boolean).join(', '),
+  /** The same for the reader, without the word that says what kind of place it is. */
+  called = p => [p.name, p.country ? '' : p.area ? p.sub.split(', ').slice(1).join(', ') : p.sub].filter(Boolean).join(', '),
+  /** How an answer to Claude says which place it is about. */
+  spot = (p, more = '') =>
+    `Place: ${full(p)} (${deg(p)})${more}.${p.small ? ' This app knows no other place of that name. If another one is meant, add its country or give coordinates.' : ''}`,
+  words = s =>
+    fold(s)
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim(),
+  // "Donetsk Oblast", "Gaza City": the lists hold such names without the word that says what it is
+  KIND = /\s+(oblast|region|province|state|governorate|prefecture|county|district|department|city)$/i,
+  // "Strait of Malacca" and "Malacca Strait" are the same one, and so are Bosporus and Bosphorus
+  waters = s =>
+    words(s)
+      .replace(/\b(straits?|canal|channel|passage|of|the)\b/g, '')
+      .replaceAll('ph', 'p')
+      .replace(/ +/g, ' ')
+      .trim();
+/**
+ * What a name can mean in the lists of this app. One place: it is clear. Several: full() of each leads to just that one.
+ * None: the app does not know it.
+ */
+async function known(q) {
+  const look = s => findPlaces(s, { online: false, n: 60 }),
+    l = await look(q),
+    [first, ...rest] = q.split(',').map(x => x.trim());
+  if (l.why) throw new Error(l.why);
+  // written the way it was offered: "Gaza, Province, Mozambique". "Russia, country" is clear as well
+  const written =
+    rest.length > 0 &&
+    (await look(first)).find(
+      x => words(full(x)) === words(q) || (x.country && x.same && rest.length === 1 && words(rest[0]) === 'country'),
+    );
+  if (written) return [written];
+  if (l[0]?.sure) return [l[0]];
+  // a town and the region it lies in the middle of are as good as one place
+  const same = l.filter(x => x.same),
+    apart = same.filter(x => !x.area || !same.some(y => !y.area && !y.country && away(x.lat, x.lon, y.lat, y.lon) < 30));
+  // two of a name near the same city cannot be told apart by words, so the larger one stands for both
+  if (apart.length) return apart.filter((x, i) => apart.findIndex(y => full(y) === full(x)) === i);
+  const kind = KIND.exec(first),
+    town = /city/i.test(kind?.[1]),
+    bare =
+      kind &&
+      (await look([first.slice(0, kind.index), ...rest].join(', '))).filter(x => x.same && !x.country && !x.area === town);
+  if (bare?.length) return bare;
+  // "Congo" and "Darfur" are only a part of what the lists call them
+  const part = l.filter(x => (x.country || x.area) && ` ${words(x.name)} `.includes(` ${words(first)} `));
+  if (part.length) return part;
+  const { places = {} } = await snap('chokepoints').catch(() => ({})),
+    way = Object.entries(places).filter(([n]) => waters(n) === waters(q));
+  if (way.length) return way.map(([name, [lat, lon]]) => ({ name, lat, lon }));
+  return /^the /i.test(q) ? known(q.slice(4)) : [];
 }
-const spot = p => `${[p.name, p.sub].filter(Boolean).join(', ')} (${deg(p)})`;
+/**
+ * Finds a place by its name or coordinates and gives it with the step that shows the work: [place, step]. say(name): what the step says.
+ * When the name can mean several places, Claude hears which, and names one. Only what is in none of the lists is asked for outside, and
+ * the reader is asked before that.
+ */
+async function place(name, say, step, signal) {
+  const q = text(name, 'The place').replace(/^(.+?)\s*\(([^()\d]+)\)$/, '$1, $2'), // "Georgia (country)"
+    s = step(say(q)),
+    l = await known(q);
+  signal?.throwIfAborted();
+  if (l.length === 1) return [l[0], s];
+  if (l.length) {
+    s.end(`“${q}” can be one of ${num(l.length)} places, so Claude was asked which one it means`);
+    throw new Error(
+      `“${q}” can mean several places, so nothing was looked up yet. Ask again with the one that is meant, written exactly like this:\n${l
+        .slice(0, 12)
+        .map(x => `- ${full(x)}`)
+        .join(
+          '\n',
+        )}${l.length > 12 ? `\n… and ${num(l.length - 12)} smaller ones: for those add the state or region and the country.` : ''}`,
+    );
+  }
+  if (!(await s.may(`Claude asks for the place “${q}”, which this app does not know. Ask the place search of OpenStreetMap?`))) {
+    s.end(`Not searched for, as you wished: “${q}”`, true);
+    throw new Error('The reader did not want this name to be sent to a place search. Use a larger town nearby or coordinates.');
+  }
+  const got = await findPlaces(q, { n: 3 }),
+    p = got.find(x => x.by === 'OpenStreetMap') || (!got.silent && got[0]);
+  signal?.throwIfAborted();
+  if (!p) {
+    s.end(`Searched for the place “${q}”: ${got.silent ? 'no answer' : 'not found'}`, true);
+    throw new Error(got.silent ? 'The place search did not answer.' : `No place called “${q}” was found.`);
+  }
+  return [p, s];
+}
 
 const tool = (name, description, properties, required) => ({
   name,
@@ -93,7 +171,8 @@ const tool = (name, description, properties, required) => ({
 });
 const PLACE = {
   type: 'string',
-  description: 'A town, region or country in English, such as "Piraeus, Greece", or coordinates such as "37.94, 23.65".',
+  description:
+    'A town, region, country or sea in English. Many names stand for several places, so always give a town with its country, and with its state in the US: "Athens, Greece", "Athens, Georgia". For anything else, such as a mountain, a base or a part of a region, give coordinates such as "37.94, 23.65".',
 };
 const TOOLS = {
   search_items: tool(
@@ -137,7 +216,11 @@ const TOOLS = {
     'crimes_near',
     'Counts the crimes and emergency calls that police forces have published around a place, with the newest ones. Only some cities and countries publish them, most of them in the US; elsewhere it says so. Reports are not convictions, and a count says more about what is reported than about danger.',
     {
-      place: { type: 'string', description: 'A town, an area of a town or coordinates.' },
+      place: {
+        type: 'string',
+        description:
+          'A town with its country, and with its state in the US, such as "Seattle, Washington". For a part of a town better coordinates.',
+      },
       km: { type: 'number', description: 'How far around it, 0.5 to 5. 1 when left out.' },
       days: { type: 'number', description: 'How many days back, 1 to 90. 30 when left out.' },
     },
@@ -184,16 +267,15 @@ async function searched({ words, days }, signal, step, on) {
     .join('\n');
 }
 async function around({ place: name, km, days }, signal, step, on) {
-  const s = step(`Looking for what was collected near ${String(name).slice(0, 120)}`);
-  const p = await place(name, s, signal),
+  const [p, s] = await place(name, q => `Looking for what was collected near ${q}`, step, signal),
     r = between(km, 1, 2000, 300),
     l = since(on.items(), between(days, 0.1, 1000))
       .filter(x => x.lat != null)
       .map(x => [x, away(p.lat, p.lon, x.lat, x.lon)])
       .filter(x => x[1] <= r);
-  s.end(`Looked at what was collected within ${dist(r)} of ${p.name}: ${l.length ? plural(l.length, 'item') : 'nothing'}`);
+  s.end(`Looked at what was collected within ${dist(r)} of ${called(p)}: ${l.length ? plural(l.length, 'item') : 'nothing'}`);
   return [
-    `Place: ${spot(p)}. ${plural(l.length, 'item')} with a position within ${num(r)} km.`,
+    `${spot(p)} ${plural(l.length, 'item')} with a position within ${num(r)} km.`,
     l.length > 0 && `distance | ${HEAD}`,
     ...l.slice(0, 25).map(([x, k]) => `${far(k)} | ${lineOf(x, on.isNew)}`),
     l.length > 25 && `… and ${num(l.length - 25)} more.`,
@@ -207,15 +289,14 @@ const plainFact = ([k, v]) => k && asText(v) && `${k}: ${asText(v).slice(0, 160)
 async function mapped({ place: name, layers, wider }, signal, step) {
   const ids = [...new Set(Array.isArray(layers) ? layers : [])].filter(k => Object.hasOwn(LAYERS_FOR, k)).slice(0, 6);
   if (!ids.length) throw new Error(`Name at least one of these layers: ${Object.keys(LAYERS_FOR).join(', ')}.`);
-  const s = step(`Looking at the map around ${String(name).slice(0, 120)}`),
-    p = await place(name, s, signal),
+  const [p, s] = await place(name, q => `Looking at the map around ${q}`, step, signal),
     { look } = await import('../inv/around.js'),
     rows = await look(p, { ids, wide: wider ? 3 : 1, signal });
   s.end(
-    `Looked at the map around ${p.name}: ${rows.map(r => `${r.name} (${r.err ? 'no answer' : num(r.n) + (r.cut ? ' or more' : '')})`).join(', ')}`,
+    `Looked at the map around ${called(p)}: ${rows.map(r => `${r.name} (${r.err ? 'no answer' : num(r.n) + (r.cut ? ' or more' : '')})`).join(', ')}`,
   );
   return [
-    `Place: ${spot(p)}.`,
+    spot(p),
     ...rows.map(r =>
       r.err
         ? `## ${r.name}: no answer (${r.err}), so nothing is known from it.`
@@ -232,8 +313,7 @@ async function mapped({ place: name, layers, wider }, signal, step) {
   ].join('\n');
 }
 async function crimes({ place: name, km, days }, signal, step) {
-  const s = step(`Looking for crimes reported near ${String(name).slice(0, 120)}`),
-    p = await place(name, s, signal),
+  const [p, s] = await place(name, q => `Looking for crimes reported near ${q}`, step, signal),
     r = between(km, 0.5, 5, 1),
     d = Math.round(between(days, 1, 90, 30)),
     [C, { SOURCES }, { GROUPS }, { details }] = await Promise.all([
@@ -245,8 +325,8 @@ async function crimes({ place: name, km, days }, signal, step) {
     ]),
     use = SOURCES.filter(x => C.covers(x, p, r));
   if (!use.length) {
-    s.end(`Looked for crimes reported near ${p.name}: no police force publishes them there`);
-    return `Place: ${spot(p)}. No police force publishes its reports for this place, so nothing is known about crime there. The nearest areas that do: ${C.nearest(
+    s.end(`Looked for crimes reported near ${called(p)}: no police force publishes them there`);
+    return `${spot(p)} No police force publishes its reports for this place, so nothing is known about crime there. The nearest areas that do: ${C.nearest(
       p,
     )
       .map(x => `${x.s.area} (${far(x.k)})`)
@@ -271,10 +351,10 @@ async function crimes({ place: name, km, days }, signal, step) {
   const n = parts.reduce((t, x) => t + (x.l?.length || 0), 0),
     dead = parts.filter(x => x.err);
   s.end(
-    `Looked for crimes and calls reported near ${p.name}: ${dead.length === parts.length ? 'no answer' : num(n)}${dead.length && dead.length < parts.length ? `, ${plural(dead.length, 'source')} did not answer` : ''}`,
+    `Looked for crimes and calls reported near ${called(p)}: ${dead.length === parts.length ? 'no answer' : num(n)}${dead.length && dead.length < parts.length ? `, ${plural(dead.length, 'source')} did not answer` : ''}`,
   );
   return [
-    `Place: ${spot(p)}, ${r} km around it. Reports are not convictions.`,
+    `${spot(p, `, ${r} km around it`)} Reports are not convictions.`,
     ...parts.map(({ x, l, cut, newest, live, err }) =>
       err
         ? `## ${x.name}: no answer (${err}), so nothing is known from it.`

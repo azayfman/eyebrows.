@@ -7,6 +7,7 @@ import { LOOK, MOON_YEARS, axesOf, frameOf, lockedAxes, moonPath } from '../look
 import { makeAurora, makeClouds } from '../look/clouds.js';
 import { laps, makeOrbits } from '../look/orbits.js';
 import { LAGRANGE, PLACES } from '../look/places.js';
+import { towns } from '../small/towns.js';
 import { RINGS, drawnRings, loadRings, makeRings } from '../look/rings.js';
 import { rockBody } from '../look/rock.js';
 import { makeSurface } from '../look/surface.js';
@@ -352,7 +353,8 @@ export default {
         return [0, 1, 2].map(i => x[i] * v[0] + y[i] * v[1] + z[i] * v[2]);
       },
       degrees = (v, [a, b]) => `${Math.abs(v).toFixed(1)}° ${v < 0 ? b : a}`,
-      spots = PLACES.filter(p => byId.has(p[0])).map(([id, name, lat, lon, view, rank, text]) => {
+      /** Something on the ground of a body. more: further fields of its item. */
+      onGround = ({ of: id, lat, lon, view, facts = () => [], ...more }) => {
         const b = byId.get(id),
           o = LOOK[id] || { a: b.r, b: b.r, c: b.r },
           la = lat * E.RAD,
@@ -372,16 +374,14 @@ export default {
           return pl;
         };
         spot.item = {
+          spot,
           ground: n,
-          id: `${slug(id)}-${slug(name)}`,
-          name,
           kind: 'spot',
-          rank,
           r: view / 40,
           view,
           parent: id,
           colour: '#d8cfe6',
-          text,
+          ...more,
           at: spot.at,
           from: d =>
             world(
@@ -395,13 +395,22 @@ export default {
               south.map(x => -x),
               d,
             ),
-          facts: () => [
+          facts: d => [
             ['On', b.name],
             ['Position', `${degrees(lat, ['north', 'south'])}, ${degrees(lon, ['east', 'west'])}`],
+            ...facts(d),
           ],
         };
         return spot;
-      });
+      },
+      spots = PLACES.filter(p => byId.has(p[0])).map(([of, name, lat, lon, view, rank, text]) =>
+        onGround({ of, id: `${slug(of)}-${slug(name)}`, name, lat, lon, view, rank, text }),
+      ),
+      /** Those, and a town of the Earth that has been chosen. */
+      onShow = () => {
+        const more = [U.chosen, U.target].filter((x, i, l) => x?.spot && !spots.includes(x.spot) && l.indexOf(x) === i);
+        return more.length ? [...spots, ...more.map(x => x.spot)] : spots;
+      };
     for (const [id, name, of, from, n, rank, text] of LAGRANGE) {
       const b = byId.get(of),
         pl = place(SOL, [0, 0, 0]),
@@ -455,6 +464,7 @@ export default {
       return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
     }
     U.items.add(spots.map(p => p.item));
+    towns(U, onGround);
 
     /* ---- points of light ---- */
     const n = bodies.length,
@@ -576,9 +586,11 @@ export default {
       b.help = k;
       const l = Math.hypot(n[0], n[1]) || 1;
       s.shineDir.set(n[0] * 0.5 - (n[1] / l) * 0.86, n[1] * 0.5 + (n[0] / l) * 0.86, n[2] * 0.5);
-      s.shine.x += 0.17 * k;
-      s.shine.y += 0.185 * k;
-      s.shine.z += 0.22 * k;
+      // woods and seas are darker than the dust of the Moon and Mars
+      const glow = b.id === 'earth' ? 2.6 * k : k;
+      s.shine.x += 0.17 * glow;
+      s.shine.y += 0.185 * glow;
+      s.shine.z += 0.22 * glow;
     }
     /** The clouds of the Earth give way around the place that one has chosen, and the lamps of the cities get weaker where the help light shines. */
     function clearSky(b, f) {
@@ -636,7 +648,10 @@ export default {
       if (!b.surface) {
         b.surface = makeSurface(U, { id: b.id, ...o });
         near.add(b.surface.group);
+        const ring = o.ring && b.disc?.texture();
+        if (ring) b.surface.shadeBy(ring);
       }
+      b.seen = f.now;
       lay(b, f);
       family(b, o.a);
       // the place that the maps sharpen around: below the camera, moved towards where one looks
@@ -836,6 +851,12 @@ export default {
     }
     function hide(b, f) {
       if (b.surface) b.surface.rest(f);
+      // when the graphics chip is full, worlds that one has left are made anew at the next visit
+      if (b.surface && U.memory.tight && f.now - b.seen > 20e3) {
+        near.remove(b.surface.group);
+        for (const x of [b.clouds, b.lights, b.surface]) x?.dispose();
+        b.clouds = b.lights = b.surface = null;
+      }
       if (b.disc) b.disc.group.visible = false;
       if (b.rock) b.rock.group.visible = false;
     }
@@ -882,7 +903,7 @@ export default {
           if (active(b)) w = Math.max(w, 85);
           if (w > 4) add(b.item, w, b.rel);
         }
-        for (const p of spots) {
+        for (const p of onShow()) {
           const b = p.b,
             chosen = active(p);
           if (b && !chosen && (b.px < 90 || b.km > b.r * 1.2)) continue;
@@ -918,7 +939,7 @@ export default {
           }
         }
         // a place whose name is on the screen, when one points right at it
-        for (const p of spots) {
+        for (const p of onShow()) {
           if (p.seen !== shown || !(dot(v, p.rel) > 0)) continue;
           const off = Math.acos(Math.min(1, dot(v, p.rel) / p.far));
           if (off < angle * 0.7 && off / angle - 2 < score) {

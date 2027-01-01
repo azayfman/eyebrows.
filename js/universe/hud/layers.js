@@ -2,6 +2,7 @@
 import { btn, compact, h, set } from '../../core/dom.js';
 import { get as pref, put } from '../../core/store.js';
 import { LAYERS } from '../layers.js';
+import { SIZE, saving } from '../level.js';
 import { makeSound } from './sound.js';
 
 const LEVELS = [
@@ -28,29 +29,33 @@ export function layers(U, H, body) {
     level = h(
       'select',
       { 'aria-label': 'Level of detail', onchange: () => (put('universe.level', level.value), offer()) },
-      LEVELS.map(([v, n]) => h('option', { value: v }, n)),
+      LEVELS.map(([v, n]) => h('option', { value: v }, v === 'auto' && U.q.auto ? `${n}: ${U.q.name} here` : n)),
     ),
+    save = tick(
+      'save',
+      'Save data: smaller maps, fewer faint stars and galaxies',
+      saving(),
+      yes => (put('universe.save', yes), offer()),
+    ),
+    much = h('p', { class: 'fine num' }),
     again = h('div', { role: 'status' });
   level.value = pref('universe.level', 'auto');
-  const began = level.value,
-    offer = () =>
+  const wants = () => level.value + saving(),
+    began = wants(),
+    offer = () => {
+      const [first, all] = SIZE[saving() ? 'save' : level.value === 'auto' ? U.q.name : level.value];
+      much.textContent = `About ${first} MB when it opens, and ${all} MB more when you fly out to the galaxies.`;
       set(
         again,
-        level.value !== began &&
+        wants() !== began &&
           h(
             'p',
             { class: 'note' },
             'This counts from the next time you open the universe. ',
-            btn(
-              'Open it again now',
-              () => {
-                if (U.chosen) history.replaceState(null, '', '#/astro/universe/' + encodeURIComponent(U.chosen.id));
-                location.reload();
-              },
-              'sm',
-            ),
+            btn('Open it again now', () => U.again(), 'sm'),
           ),
       );
+    };
   function draw() {
     // the switch that is being used must stay where it is
     const had = document.activeElement?.dataset?.layer;
@@ -79,6 +84,8 @@ export function layers(U, H, body) {
     note,
     h('h4', 'Detail'),
     level,
+    save,
+    much,
     again,
     h('h4', 'Flight'),
     U.fly.level &&
@@ -95,6 +102,7 @@ export function layers(U, H, body) {
       btn(compact() ? 'How to fly' : 'Keys and mouse', () => (H.away(), H.help()), 'sm'),
     ),
   );
+  offer();
   U.on('layer', () => body.isConnected && !body.closest('[hidden]') && draw());
   U.on('complete', () => !body.closest('[hidden]') && draw());
   return { opened: draw, sound };

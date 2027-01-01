@@ -47,6 +47,12 @@ export function shell(U) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   let asked = false;
+  const map = mat.uniforms.map,
+    used = U.passing(30e3, () => {
+      map.value?.dispose();
+      map.value = null;
+      asked = false;
+    });
   return {
     mesh,
     /** d: how far the camera is from us, in megaparsecs. */
@@ -54,7 +60,8 @@ export function shell(U) {
       mesh.visible = open > 0.002 && !!mat.uniforms.map.value;
       if (open > 0 && !asked) {
         asked = true;
-        picture(U, 'galaxies/oldest-light.webp').then(
+        used();
+        picture(U, 'galaxies/oldest-light.webp', 'next', true).then(
           t => {
             mat.uniforms.map.value = t;
             U.wake();
@@ -63,6 +70,7 @@ export function shell(U) {
         );
       }
       if (!mesh.visible) return;
+      used();
       mesh.position.set(-cam[0], -cam[1], -cam[2]);
       mat.uniforms.uOpen.value = open;
       mat.uniforms.uOut.value = THREE.MathUtils.smoothstep(d / EDGE, 0.97, 1.12);

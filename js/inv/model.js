@@ -1054,7 +1054,7 @@ function tidy(c) {
   c.auto = !!c.auto;
   c.every = [1, 6, 24, 168].includes(+c.every) ? +c.every : 24;
   c.group = str(c.group, 120).trim();
-  c.layout = ['organic', 'tree', 'circle', 'kind', 'groups', 'list'].includes(c.layout) ? c.layout : 'organic';
+  c.layout = ['organic', 'tree', 'branches', 'circle', 'kind', 'groups', 'list'].includes(c.layout) ? c.layout : 'organic';
   c.hand = !!c.hand;
   c.apart = texts(c.apart);
   c.off = texts(c.off);

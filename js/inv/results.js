@@ -1,0 +1,473 @@
+import { h, set, panel, btn, link, download, plural, spinner, compact, toast, tabs, csv } from '../core/dom.js';
+import * as G from './model.js';
+import { kindName, clean } from './model.js';
+import { byId, outs } from './lookups.js';
+import { PICK } from './companies.js';
+import { put2graph } from './desk.js';
+// The Results panel of the searching screens: what each lookup found, in a fixed order, before any of it goes on the graph.
+const SURE = { 3: ['Certain', 'good'], 2: ['Likely', ''], 1: ['Name match only', 'warn'] };
+/** A file name from what was searched, in any script. */
+export const fileName = (text, end) =>
+  (text
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80) || 'results') + end;
+/** "A did not answer, so it was not searched." for a list of { site }. */
+export const silent = l => {
+  const names = [...new Set(l.map(f => f.site))];
+  return `No answer from ${names.join(', ')}, so ${names.length > 1 ? 'they were' : 'it was'} not searched.`;
+};
+/** "Still waiting for A and B", with a way to stop it. What has arrived is on screen already. */
+export const waitingFor = (names, stop) =>
+  h(
+    'div',
+    { class: 'row waiting' },
+    spinner(
+      names.length > 3
+        ? `Asking ${names.length} more sources…`
+        : `Still waiting for ${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' : ''}${names.at(-1)}…`,
+    ),
+    btn('Stop waiting', stop, 'sm ghost'),
+  );
+/** On small screens the results lie below the form: puts the keyboard away and brings them into view. */
+export function reveal(el) {
+  if (!compact()) return;
+  document.activeElement?.blur();
+  const p = el.closest('.panel') || el;
+  p.classList.add('landing'); // tall enough to reach the top of the screen while it is still empty
+  p.scrollIntoView({ block: 'start' }); // at once: a smooth ride stops halfway when results arrive meanwhile
+}
+/** A text of several parts in small print: what goes past `most` letters waits behind the start of it. */
+function small(parts, most, sep = ' ') {
+  let k = 1;
+  while (k < parts.length && parts.slice(0, k + 1).join(sep).length <= most) k++;
+  const start = parts.slice(0, k).join(sep);
+  return k < parts.length
+    ? h('details', { class: 'fine more' }, h('summary', start), h('div', parts.slice(k).join(sep)))
+    : h('p', { class: 'fine' }, start);
+}
+const sentences = s => s.split(/(?<=[.!?”])\s+(?=[\p{Lu}“"\d])/u);
+const web = v => /^https?:\/\//.test(v);
+const filled = o => Object.entries(o || {}).filter(([, v]) => v != null && v !== '');
+/** Keeps what is being read in its place while something is put in above it. */
+function still(list, change) {
+  const box = [list.closest('.body'), document.querySelector('#view'), document.scrollingElement].find(
+      x => x && x.scrollTop > 0 && x.scrollHeight > x.clientHeight,
+    ),
+    top = box && Math.max(0, box.getBoundingClientRect().top),
+    mark = box && [...list.children].find(x => x.getBoundingClientRect().bottom > top),
+    was = mark?.getBoundingClientRect().top;
+  // only when its beginning has been scrolled past: results that land on top are news to somebody who is still at the top
+  if (!mark || was >= top) return change();
+  change();
+  const now = (mark.isConnected ? mark : list.querySelector(`[data-id="${mark.dataset.id}"]`))?.getBoundingClientRect().top;
+  if (now != null) box.scrollTop += now - was;
+}
+
+/** title: the screen it belongs to, which is named as the source of what the person typed. */
+export function results(title) {
+  let root = null, // { kind, label, given: details that came with a chosen entry, lat, lon }
+    ids = [], // the lookups of this search, in the order they are listed
+    chosen = null, // { label, facts, id, src }: the entry that the person said is the right one
+    view = 0, // 0 all, or only the results that are this sure
+    turn = {}; // the search on screen; the answers to an earlier one are dropped
+  /* id -> { rows, facts, note, deeper, failed, error, how, el, on }
+     how: 'full', 'none' (no answer), or 'half' (it gave nothing while some of its sites were silent) */
+  const found = new Map(),
+    waiting = new Set(); // lookups that have not answered yet
+  const head = h('div'),
+    top = h('div'),
+    list = h('div'),
+    end = h('div'),
+    start = h('p', { class: 'note' }, 'Results land here first. You choose what goes on the graph.'),
+    el = panel('Results', [head, top, list, end, start], { hide: false });
+  const all = () => ids.map(id => found.get(id)).filter(Boolean),
+    rows = () => all().flatMap(g => g.rows),
+    count = how => all().filter(g => g.how === how).length,
+    seen = r => !view || r.sure === view,
+    has = g => g.rows.length > 0 || g.facts.length > 0;
+  /** What is known about the thing itself, for the next lookup: the first source in the list wins. */
+  const known = () => Object.fromEntries([...all().flatMap(g => g.facts), ...filled(root.given)].reverse());
+  const asked = () => ({ kind: root.kind, label: root.label, facts: known(), lat: root.lat, lon: root.lon });
+
+  function add(l) {
+    G.step();
+    const n = G.add(root.kind, root.label, { lat: root.lat, lon: root.lon, by: title });
+    for (const [k, v] of filled(root.given)) G.putFact(n, k, v, chosen.src);
+    // every detail keeps its source, and two sources that disagree both keep theirs
+    for (const id of ids) for (const [k, v] of found.get(id)?.facts || []) G.putFact(n, k, v, byId(id).src);
+    const touched = new Set();
+    for (const r of l) {
+      put2graph(n, { items: [r.i] }, { src: r.src, id: r.id }, { asked: true });
+      r.g.on.add(r.key);
+      touched.add(r.id);
+    }
+    G.changed();
+    // a search may find details of the thing itself and nothing linked to it
+    G.log(`${title}: ${l.length ? plural(l.length, 'result') + ' for ' : ''}${n.label} put on the graph`);
+    toast(l.length ? `${plural(l.length, 'item')} added to the graph` : `${n.label} added to the graph, with its details`);
+    drawHead();
+    for (const id of touched) drawGroup(id);
+  }
+  const rowEl = r => {
+    const { i } = r,
+      details = [...filled(i.facts).filter(([k]) => k !== 'Title'), ...filled(i.about)]
+        .filter(([, v]) => String(v) !== i.label)
+        .map(([k, v]) => `${k}: ${String(v).slice(0, 160)}`),
+      [word, look] = SURE[r.sure],
+      name = i.facts?.Title || i.label,
+      to = i.url || (web(i.label) ? i.label : ''),
+      on = r.g.on.has(r.key),
+      // a few old entries have no number by which their register could be asked again
+      pick = i.rel === 'may be' && filled(i.facts).length > 0 && !i.noNumber;
+    return h(
+      'div',
+      { class: pick ? 'hit two' : 'hit' },
+      h(
+        'div',
+        { class: 'grow' },
+        to ? link(name, to, { class: 'name' }) : h('b', { class: 'name' }, name),
+        h(
+          'div',
+          { class: 'fine' },
+          h('span', { class: 'tag ' + look }, word),
+          ` ${kindName(i.kind)}, ${i.rel === 'may be' ? 'may be this one' : i.rel}${r.over ? `, of ${r.over}` : ''}. ${r.src}`,
+        ),
+        details.length > 0 && small(details, 150, '. '),
+      ),
+      h(
+        'div',
+        { class: 'does' },
+        pick && btn('This is the one', () => take(r), 'sm hot'),
+        on
+          ? h('span', { class: 'fine' }, 'On the graph')
+          : btn(
+              'Add',
+              e => {
+                // the button goes away: the keyboard moves on to the next one
+                const next = [...list.querySelectorAll('.hit .add')],
+                  at = next.indexOf(e.currentTarget);
+                add([r]);
+                [...list.querySelectorAll('.hit .add')][Math.min(at, next.length - 2)]?.focus({ preventScroll: true });
+              },
+              'sm add',
+              { 'aria-label': `Add ${name}` },
+            ),
+      ),
+    );
+  };
+  const tryAgain = (id, itself, word = 'Try again') =>
+    btn(word, () => (forget(id), ask(id, { fresh: true, itself }), draw()), 'sm ghost', {
+      'aria-label': `${word}: ${byId(id).name}`,
+    });
+  /** What went wrong with one lookup, with another try. */
+  const fault = (id, g) =>
+    h('p', { class: 'err' }, `${byId(id).name}: ${g.error || silent(g.failed)} `, !g.skipped && tryAgain(id));
+  const noteOf = g =>
+    g.note.replace(PICK, 'Press “This is the one” beside the right one, and the search is done again with its number.');
+  function drawGroup(id) {
+    const g = found.get(id),
+      l = g ? g.rows.filter(seen) : [],
+      show = g && (l.length || (!view && g.facts.length)),
+      L = byId(id),
+      old = list.querySelector(`:scope > [data-id="${id}"]`);
+    if (!show) return old?.remove();
+    const x = h(
+      'section',
+      { class: 'found', 'data-id': id, 'aria-label': L.name },
+      h('h3', h('span', L.name), h('span', { class: 'fine' }, L.src), l.length > 1 && h('span', { class: 'cnt' }, l.length)),
+      g.note && small(sentences(noteOf(g)), 130),
+      !view &&
+        g.facts.length > 0 &&
+        h(
+          'dl',
+          { class: 'said' },
+          g.facts.map(([k, v]) =>
+            h('div', h('dt', k), ' ', h('dd', web(v) ? link('Open', v, { 'aria-label': `Open: ${k}` }) : String(v))),
+          ),
+        ),
+      l.map(rowEl),
+      (g.deeper || g.failed.length > 0) &&
+        !waiting.has(id) &&
+        h('div', { class: 'row' }, g.failed.length > 0 && fault(id, g), g.deeper && tryAgain(id, true, g.deeper)),
+    );
+    if (old) return old.replaceWith(x);
+    const after = ids.slice(ids.indexOf(id) + 1),
+      next = [...list.children].find(c => after.includes(c.dataset.id));
+    next ? next.before(x) : list.append(x);
+  }
+  function drawHead() {
+    const l = rows(),
+      left = l.filter(r => !r.g.on.has(r.key) && seen(r));
+    set(
+      head,
+      root &&
+        h(
+          'div',
+          { class: 'row', style: { marginBottom: '6px' } },
+          h(
+            'b',
+            { class: 'grow', style: { minWidth: '120px', overflowWrap: 'anywhere' } },
+            `${root.label} `,
+            h('span', { class: 'tag' }, kindName(root.kind)),
+          ),
+          left.length > 0 && btn(view ? `Add these ${left.length} to graph` : 'Add all to graph', () => add(left), 'sm hot'),
+          !l.length && all().some(has) && btn('Add to graph', () => add([]), 'sm hot'),
+          (l.length > 0 || all().some(has)) && btn('Export', save, 'sm'),
+        ),
+      root?.why && h('p', { class: 'note' }, root.why),
+      chosen &&
+        h(
+          'p',
+          { class: 'note' },
+          `Taken as ${chosen.label}. `,
+          btn('Undo', () => run(root.kind, root.label, ids), 'sm ghost', {
+            'aria-label': 'Undo: search by the name alone again',
+          }),
+        ),
+    );
+  }
+  function drawTop() {
+    const l = rows(),
+      kinds = [3, 2, 1].map(c => [c, l.filter(r => r.sure === c).length]).filter(x => x[1]),
+      good = all().filter(has).length,
+      bad = ids.filter(id => found.get(id)?.how === 'none' || found.get(id)?.failed.length),
+      none = ids.filter(id => !waiting.has(id) && found.get(id) && !has(found.get(id)) && !bad.includes(id)).length;
+    if (view && !kinds.some(x => x[0] === view)) view = 0;
+    const bar =
+      kinds.length > 1 &&
+      tabs(
+        [[0, `All ${l.length}`], ...kinds.map(([c, n]) => [c, `${SURE[c][0]} ${n}`])],
+        view,
+        c => {
+          view = c;
+          ids.forEach(drawGroup);
+          drawHead();
+        },
+        { 'aria-label': 'How sure' },
+      );
+    set(
+      top,
+      waiting.size > 0 &&
+        waitingFor(
+          ids.filter(id => waiting.has(id)).map(id => byId(id).src),
+          giveUp,
+        ),
+      good > 0 &&
+        ids.length > 1 &&
+        h(
+          'p',
+          { class: 'fine' },
+          [
+            l.length
+              ? `${plural(l.length, 'result')} from ${good} of ${plural(ids.length, 'lookup')}`
+              : `Details from ${plural(good, 'lookup')}`,
+            none && `${none} found nothing`,
+          ]
+            .filter(Boolean)
+            .join(', ') + '.',
+          bad.length > 0 && h('span', { class: 'warn' }, ` ${plural(bad.length, 'lookup')} got no full answer, see below.`),
+        ),
+      bar,
+    );
+  }
+  function drawEnd() {
+    const quiet = ids.filter(id => found.get(id) && !waiting.has(id) && !has(found.get(id))),
+      failed = quiet.filter(id => found.get(id).how === 'none' || found.get(id).failed.length),
+      empty = quiet.filter(id => !failed.includes(id)),
+      nothing = !waiting.size && ids.length > 0 && !all().some(has),
+      told = found.get(empty[0]);
+    set(
+      end,
+      nothing &&
+        h(
+          'p',
+          { class: 'note' },
+          all().every(g => g.skipped)
+            ? 'Nothing was asked, so this says nothing about it.'
+            : count('none') >= ids.length
+              ? 'No source answered, so nothing was checked. Try again later.'
+              : count('none') + count('half') >= ids.length
+                ? 'Nothing found, but no source answered in full. Try again later.'
+                : count('none') + count('half')
+                  ? 'Nothing found in the sources that answered.'
+                  : 'Nothing found.',
+        ),
+      failed.length > 0 &&
+        h(
+          'div',
+          { class: 'gaps' },
+          failed.map(id => {
+            const g = found.get(id);
+            return [fault(id, g), g.note && small(sentences(noteOf(g)), 130)];
+          }),
+          failed.length > 1 &&
+            btn('Ask all of these again', () => failed.forEach(id => (forget(id), ask(id, { fresh: true }))) || draw(), 'sm'),
+        ),
+      // one lookup says why it found nothing; many of them would fill the screen with it
+      empty.length === 1 && ids.length < 3
+        ? [told.note && h('p', { class: 'fine' }, noteOf(told)), told.deeper && tryAgain(empty[0], true, told.deeper)]
+        : empty.length > 0 &&
+            h(
+              'details',
+              { class: 'grp' },
+              h('summary', nothing ? 'What each lookup said' : `Nothing found in ${plural(empty.length, 'more lookup')}`),
+              empty.map(id => {
+                const g = found.get(id);
+                return h(
+                  'p',
+                  { class: 'fine' },
+                  h('b', byId(id).name),
+                  ` (${byId(id).src})${g.note ? `: ${noteOf(g)}` : ': nothing.'} `,
+                  g.deeper && tryAgain(id, true, g.deeper),
+                );
+              }),
+            ),
+      root &&
+        h(
+          'div',
+          { class: 'row', style: { marginTop: '10px', gap: '3px 12px' } },
+          h('span', { class: 'fine' }, 'On other sites:'),
+          outs(root).map(([t, u]) => link(t, u)),
+        ),
+    );
+  }
+  const draw = id => {
+    el.classList.add('fill');
+    start.remove();
+    drawHead();
+    drawTop();
+    still(list, () => (id ? drawGroup(id) : ids.forEach(drawGroup)));
+    drawEnd();
+  };
+  function save() {
+    const from = r =>
+      (r.i.facts?.Title ? [['Title', r.i.facts.Title]] : []).concat(
+        filled(r.i.facts).filter(([k]) => k !== 'Title'),
+        filled(r.i.about),
+      );
+    download(
+      fileName(root.label, '.csv'),
+      csv([
+        ['Kind', 'Result', 'Link', 'How sure', 'Source', 'Details', 'Address'],
+        ...ids.flatMap(id =>
+          (found.get(id)?.facts || []).map(([k, v]) => ['Detail', String(v), k, '', byId(id).src, '', web(v) ? v : '']),
+        ),
+        ...rows().map(r => [
+          kindName(r.i.kind),
+          r.i.label,
+          r.i.rel,
+          SURE[r.sure][0],
+          r.src,
+          from(r)
+            .map(x => x.join(': '))
+            .join('; '),
+          r.i.url,
+        ]),
+      ]),
+      'text/csv',
+    );
+  }
+
+  /* ---- asking ---- */
+  /** Forgets what a lookup said, but not which of its results are on the graph already. */
+  const forget = id => {
+    const on = found.get(id)?.on;
+    found.set(id, { rows: [], facts: [], note: '', failed: [], on: on || new Set() });
+  };
+  /** Takes down what a lookup has found, or has found so far. */
+  function keep(id, r) {
+    const g = found.get(id),
+      L = byId(id),
+      had = new Set(),
+      put = i => {
+        const key = [i.kind, i.label, i.rel].join('|');
+        if (had.has(key)) return;
+        had.add(key);
+        // the officers of a company that may be this one are no surer than the company
+        const over = i.on && g.rows.find(r => r.i.kind === i.on.kind && r.i.label === i.on.label),
+          c = i.c in SURE ? i.c : 2;
+        g.rows.push({ i, id, g, key, src: i.by || L.src, over: over?.i.label, sure: Math.min(c, over?.sure ?? c) });
+      };
+    g.rows = [];
+    g.facts = filled(r.facts);
+    g.note = r.note || '';
+    g.deeper = r.deeper;
+    g.failed = r.failed || [];
+    if (r.at) [root.lat, root.lon] = r.at;
+    for (const i of r.items || []) {
+      const one = { ...i, label: clean(i.kind, i.label) };
+      put(one);
+      for (const [k, l, rel, c] of i.extra || []) put({ kind: k, label: l, rel, c: c || 1, by: i.by });
+    }
+    // the surest first, and otherwise in the order that the source gave
+    g.rows.sort((a, b) => b.sure - a.sure);
+  }
+  async function ask(id, how = {}) {
+    const me = turn,
+      { stop } = me,
+      mine = () => turn === me && me.stop === stop;
+    if (!found.has(id)) forget(id);
+    waiting.add(id);
+    try {
+      const r = await byId(id).run(asked(), {
+        signal: stop.signal,
+        ...how,
+        // some lookups ask many registers: what the quick ones say is shown while a slow one is still waited for
+        part: r => {
+          if (!mine() || !waiting.has(id)) return;
+          keep(id, r);
+          draw(id);
+        },
+      });
+      if (!mine()) return;
+      if (r.skipped) Object.assign(found.get(id), { how: 'none', skipped: true, error: r.note });
+      else {
+        keep(id, r);
+        found.get(id).how = r.failed?.length && !r.items?.length ? 'half' : 'full';
+      }
+    } catch (e) {
+      if (!mine()) return;
+      Object.assign(found.get(id), { how: 'none', error: e.message.replace(/([^.!?])$/, '$1.') });
+    }
+    waiting.delete(id);
+    draw(id);
+  }
+  function giveUp() {
+    turn.stop.abort();
+    turn.stop = new AbortController();
+    for (const id of waiting)
+      Object.assign(found.get(id), {
+        how: found.get(id).rows.length ? 'half' : 'none',
+        error: `you did not wait for ${byId(id).src}.`,
+      });
+    waiting.clear();
+    draw();
+  }
+  /** Goes on with one of several entries of the same name: its number is known from here on. */
+  const take = r =>
+    run(root.kind, root.label, ids, { pick: { label: r.i.label, facts: { ...r.i.facts }, id: r.id, src: r.src } });
+  /** why: a word on how the text was understood. pick: the entry of an earlier search that the person chose. */
+  async function run(kind, label, which, { why, pick } = {}) {
+    turn.stop?.abort();
+    const me = (turn = { stop: new AbortController() });
+    chosen = pick || null;
+    root = { kind, label, why, given: pick?.facts || {} };
+    ids = [...which];
+    view = 0;
+    found.clear();
+    waiting.clear();
+    list.replaceChildren();
+    const rest = ids.filter(id => id !== pick?.id);
+    // the source of the chosen entry goes first: what it says about it, such as other numbers, helps the rest
+    const first = pick && ask(pick.id);
+    if (first) rest.forEach(id => (forget(id), waiting.add(id)));
+    const go = () => Promise.all(rest.map(id => ask(id)));
+    const asking = first || go();
+    draw();
+    reveal(el);
+    await asking;
+    if (first && turn === me) await go();
+  }
+  return { el, run };
+}

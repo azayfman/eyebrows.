@@ -1,6 +1,6 @@
 /* global S, N */ // the map and js/map/near.js, put on the page by start()
 // Getting close on the map (tilt, mountains, fetching ahead), and getting things off the screen again.
-import { checks, serve, browser, context, open, phone, together } from './lib.mjs';
+import { checks, serve, browser, context, open, phone, together, told } from './lib.mjs';
 
 const { check, done } = checks('map near');
 const { base, close } = await serve();
@@ -99,7 +99,7 @@ const jobs = [
       return !!S.map.getTerrain();
     });
     const gone = await until(p, () => !S.map.getTerrain() && !S.looks.hills, null, 90000),
-      r = [had, gone, await p.evaluate(() => document.querySelector('#toasts').textContent)];
+      r = [had, gone, await told(p)];
     check('mountains are left out where they are drawn too slowly, and that is said', had && gone && /Mountains are off/.test(r[2]), r); // prettier-ignore
     await ctx.close();
   },

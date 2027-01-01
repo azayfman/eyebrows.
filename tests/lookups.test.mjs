@@ -1,4 +1,5 @@
 // Lookups: a source that fails is never "nothing found", near matches are never written down as facts, and what counts is exact.
+import { packClaims } from '../js/inv/claims.js';
 import { serve, browser, context, open, checks } from './lib.mjs';
 const { check, done } = checks('lookups'),
   { base, close } = await serve(),
@@ -23,6 +24,14 @@ await file('ransomware', [
   ['Acme Ltd', 'gangone', 'GB', '', '2026-12-20T00:00:00Z', 'https://www.acme.example'],
   ['Pineapple Growers', 'gangtwo', 'US', '', '2026-12-10T00:00:00Z', 'pineapple.com'],
 ]);
+const claimed = [
+  { name: 'Acme Ltd', site: 'acme.example', gang: 'gangone', day: '2026-12-20', land: 'GB' }, // also in the copy of the newest
+  { name: 'Acme', site: '', gang: 'gangold', day: '2023-10-27', land: 'US' },
+  { name: 'Acme Energy Global', site: '', gang: 'gangtwo', day: '2024-05-06', land: 'DE' },
+  { name: 'acme.com', site: 'acme.com', gang: 'gangthree', day: '2021-01-02', land: '' },
+  { name: 'Müller Logistik GmbH', site: 'https://www.mueller-logistik.de/de', gang: 'gangtwo', day: '2022-02-03', land: 'DE' },
+];
+await file('claims', packClaims(claimed));
 await file('news', [
   { s: 'Daily', k: 'world', t: 'Apple opens a plant', d: '', u: 'https://n.example/1', at: '2026-12-29T10:00:00Z' },
   { s: 'Daily', k: 'world', t: 'Best apple pie', d: '', u: 'https://n.example/2', at: '2026-12-29T09:00:00Z' },
@@ -294,13 +303,35 @@ r = await run('tor', 'ip', '204.8.96.15', {
 });
 check('Tor: the relay itself is found', r.facts['Tor relay'] === 'mine', r);
 r = await run('ransom', 'domain', 'apple.com');
-check('ransomware: apple.com is not pineapple.com', !r.items.length && r.note.includes('10 Dec 2026'), r);
+check('ransomware: apple.com is not pineapple.com', !r.items.length && /Not among the 5 claims since 2021/.test(r.note), r);
 r = await run('ransom', 'org', 'Acme Limited');
 check(
-  'ransomware: the victim is named, legal form aside',
-  r.items[0]?.label === 'Acme Ltd: claimed by gangone' && r.items[0].c === 2,
+  'ransomware: every claim since the beginning, legal form aside, each once, the same name before the similar ones',
+  r.items.map(i => `${i.c} ${i.label}`).join(' | ') ===
+    '2 Acme Ltd: claimed by gangone, 20 Dec 2026 | 2 Acme Limited: claimed by gangold, 27 Oct 2023 | ' +
+      '1 A name that begins with “Acme Limited”: claimed by gangtwo, 6 May 2024 | 1 A website called “acme”: claimed by gangthree, 2 Jan 2021' &&
+    /what the gangs say/.test(r.note) &&
+    /25 MB/.test(r.deeper) &&
+    !asked.length,
+  [r, asked],
+);
+r = await run('ransom', 'domain', 'shop.mueller-logistik.de');
+check('ransomware: a website by its registered name', r.items[0]?.c === 2 && r.items[0].facts.Gang === 'gangtwo', r);
+r = await run('ransom', 'org', 'Acme', { 'data.ransomware.live': [{ post_title: 'Acme Energy', group_name: 'gangfour', published: '2019-03-04T00:00:00Z', description: 'secret', post_url: 'http://x.onion/' }] }, {}, { itself: true }); // prettier-ignore
+check(
+  'ransomware: the source’s own list gives the names, and nothing of what the gangs published',
+  labels(r) === 'Acme Energy: claimed by gangfour, 4 Mar 2019' && !/secret|onion/.test(JSON.stringify(r)),
   r,
 );
+{
+  await ctx.route('**/data/claims.json*', x => x.fulfill({ status: 404 }));
+  const { p: other } = await open(ctx, base);
+  r = await other.evaluate(async () =>
+    (await import('./js/inv/lookups.js')).byId('ransom').run({ kind: 'org', label: 'Nobody Else', facts: {} }, {}),
+  );
+  await other.close();
+}
+check('ransomware: without the index it says how far back it looked', /2 newest claims, which go back to 10 Dec 2026/.test(r.note) && r.failed.length === 1, r); // prettier-ignore
 r = await run('news', 'org', 'Apple');
 check('news: Apple does not find apple pie', labels(r) === 'https://n.example/1' && r.items[0].by === 'Daily', r);
 r = await run('news', 'country', 'Mali');
@@ -438,6 +469,30 @@ await run('loads', 'url', 'https://brandsite.org/a?b=1', opened);
 check('a single page can be looked at too', new URL(asked[0]).searchParams.get('url') === 'https://brandsite.org/a?b=1', asked);
 r = await run('loads', 'domain', 'late.example', { 'api.microlink.io': { status: 429, body: '{}' } });
 check('a used-up daily allowance is called that', /5 pages a day/.test(r.error), r);
+const pages = left => ({
+    'api.microlink.io': {
+      status: 200,
+      contentType: 'application/json',
+      body: '{"data":{"url":"https://counted.org/","link":[]}}',
+      headers: {
+        'access-control-expose-headers': 'x-rate-limit-limit, x-rate-limit-remaining, x-rate-limit-reset',
+        'x-rate-limit-limit': '5',
+        'x-rate-limit-remaining': String(left),
+        'x-rate-limit-reset': String(Math.floor(Date.now() / 1000) + 3600),
+      },
+    },
+  }),
+  left = () => p.evaluate(async () => (await import('./js/inv/lookups.js')).pagesLeft()?.left);
+await run('loads', 'domain', 'counted-a.org', pages(1));
+check('how many pages are left today is read from the answer', (await left()) === 1, await left());
+await run('loads', 'domain', 'counted-b.org', pages(0));
+r = await run('loads', 'domain', 'counted-c.org', pages(4));
+check('when none is left nobody is asked', /used up until/.test(r.error) && !asked.length, { r, asked });
+await p.evaluate(async () => {
+  const s = await import('./js/core/store.js');
+  s.put('pages', { ...s.get('pages'), until: Date.now() - 1 });
+});
+check('the next day all are there again', (await left()) === 5, await left());
 r = await run('certs', 'domain', 'www.brand2.example', {
   certspotter: [{ id: 1, dns_names: ['*.brand2.example', 'mail.brand2.example'] }],
 });
@@ -1121,8 +1176,9 @@ check(
 );
 check(
   'registers: a company without a number has none, and a name given up long ago does not count',
-  r.items.some(i => i.label === 'Nordfirma s.r.o. (Czechia)' && !i.facts['Company number']) &&
-    /Slovakia: none.*1 similar/.test(r.note),
+  r.items.some(
+    i => i.label === 'Nordfirma s.r.o. (Czechia)' && !i.facts['Company number'] && i.noNumber && !/ico=/.test(i.url),
+  ) && /Slovakia: none.*1 similar/.test(r.note),
   r,
 );
 

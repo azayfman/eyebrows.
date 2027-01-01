@@ -2,6 +2,7 @@
 // the distance from the Sun.
 import { place, SOL, AU, PC, length } from '../space.js';
 import * as E from '../../astro/ephem.js';
+import { light, perihelion, visit, visitsOf } from '../../astro/comets.js';
 import { rockBody } from '../look/rock.js';
 import { cometGlow } from '../look/tail.js';
 import { thread } from '../look/thread.js';
@@ -9,7 +10,6 @@ import { alone, dots, lamp, openness } from '../small/dots.js';
 import { COMETS } from '../small/comets.js';
 import { COMMON, LAMP, SPOT, dice } from '../glsl.js';
 
-const GM = 0.00029591220828411956; // pull of the Sun, AU³ per day²
 const smooth = (a, b, x) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
@@ -25,29 +25,6 @@ const smooth = (a, b, x) => {
   day = d => new Date(E.time(d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }),
   round = (x, n = 2) => (x ? Number(x.toPrecision(n)).toLocaleString('en-US') : '0');
 
-/**
- * The numbers of the visit to the Sun that a day belongs to. The planets change a comet's path at every lap, so those of the
- * famous ones are kept for each visit. row: a row of comets.json.gz, whose numbers are for the day the file was made when the
- * row says so; visits: [[e, q, i, node, perihelion, day], ...] or nothing.
- */
-export function visit(row, visits, d, made = Infinity) {
-  if (!visits?.length) return row;
-  const v = visits.reduce((a, b) => (Math.abs(d - b[5]) < Math.abs(d - a[5]) ? b : a)),
-    same = Math.abs(v[5] - row[7]) < 200;
-  if (same ? row[13] && Math.abs(d - made) < Math.abs(d - v[5]) : Math.abs(d - row[7]) < Math.abs(d - v[5])) return row;
-  return [row[0], row[1], ...v];
-}
-/** Where a comet is on its path: the state at its closest point to the Sun, carried on. x, y, z in AU, then AU per day. */
-export function perihelion([, , e, q, i, node, peri]) {
-  const R = Math.PI / 180,
-    [ci, si] = [Math.cos(i * R), Math.sin(i * R)],
-    [co, so] = [Math.cos(node * R), Math.sin(node * R)],
-    [cw, sw] = [Math.cos(peri * R), Math.sin(peri * R)],
-    P = [cw * co - sw * so * ci, cw * so + sw * co * ci, sw * si],
-    Q = [-sw * co - cw * so * ci, -sw * so + cw * co * ci, cw * si],
-    v = Math.sqrt((GM * (1 + e)) / q);
-  return { P, Q, s: [...P.map(x => x * q), ...Q.map(x => x * v)] };
-}
 /**
  * How a comet of this brightness looks at R AU from the Sun: km for the tails and the round cloud, strength of gas and dust, 0 to 1.
  * Averages over many comets; a single one can differ by several times.
@@ -128,9 +105,9 @@ export default {
           // "73P/Schwassmann-Wachmann 3-AF" is only a piece of the famous one
           piece = /^\d+[PD]\/.*\d-[A-Z]{1,2}$/.test(id),
           known = piece ? null : COMETS[front(id)],
-          laps = piece ? null : visits[id.split('/')[0]],
-          M1 = row[F.M1] ?? 14,
-          K1 = Math.min(20, Math.max(5, row[F.K1] ?? 10)),
+          laps = piece ? null : visitsOf(visits, id),
+          [bright, K1] = light(id, row[F.M1], row[F.K1]),
+          M1 = bright ?? 14,
           alien = row[1] === 'I',
           km = row[F.km] || known?.[4] || Math.min(30, Math.max(0.4, 10 ** (0.95 - 0.085 * M1))),
           measured = row[F.km] || known?.[4],
@@ -455,7 +432,7 @@ export default {
       drawPath(U.chosen, f);
       if (bodies.size > 3)
         for (const [it, b] of bodies)
-          if (f.now - b.seen > 5000) {
+          if (f.now - b.seen > U.keep(5000)) {
             near.remove(b.body.group);
             b.body.dispose();
             bodies.delete(it);

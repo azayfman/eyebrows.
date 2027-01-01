@@ -17,6 +17,7 @@ import {
   apartBy,
   nameOf,
 } from './model.js';
+import { branchOrder } from './branches.js';
 import { forceSimulation, forceManyBody, forceLink, forceCollide, forceX, forceY } from '../../vendor/d3-force.js';
 const PATHS = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, new Path2D(v[2])]));
 const FONT = 'Plex, sans-serif',
@@ -548,18 +549,34 @@ export function graphView(opts) {
         x += Math.ceil(a.length / rows) * 165 + 40;
       }
     }
-    if (m === 'tree') {
+    // the Branches view stands in front of the tree, so that pictures of the graph show the same
+    if (m === 'tree' || m === 'branches') {
       let x0 = 0;
       for (const c of comps(l)) {
         const root = top(c)[0],
           left = new Set(c),
           lv = [[root]];
+        let last = lv[0];
         left.delete(root);
         while (true) {
-          const nx = [];
-          for (const i of lv.at(-1)) for (const k of linked(i)) if (left.delete(k)) nx.push(k);
+          const nx = [],
+            rows = [[]]; // of one level
+          for (const i of last) {
+            const kids = [...linked(i)].filter(k => left.delete(k));
+            nx.push(...kids);
+            if (kids.length < 9) {
+              rows.at(-1).push(...kids);
+              continue;
+            }
+            // many items below one: those of one kind of link stand together and begin a row of their own
+            const by = [],
+              mine = new Set(kids);
+            for (const [k, [branch]] of branchOrder(M.c, node(i))) if (mine.has(k)) (by[branch] ||= []).push(k);
+            rows.push(...by.filter(Boolean), []);
+          }
           if (!nx.length) break;
-          lv.push(nx);
+          lv.push(...rows.filter(r => r.length));
+          last = nx;
         }
         let y = 0,
           wide = 0;
@@ -951,7 +968,8 @@ export function graphView(opts) {
     // the first few items are arranged as a whole; later ones find a place between those that are there
     // what comes from another tab was arranged there
     if (fresh.length && mode !== 'list' && !far) {
-      if (mode === 'organic' && !M.c.hand && old < 4) organic();
+      if (mode === 'branches' && !M.c.hand) layout(mode, { quiet: true });
+      else if (mode === 'organic' && !M.c.hand && old < 4) organic();
       else organic(new Set(fresh.map(n => n.id)));
     }
     paint();

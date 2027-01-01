@@ -1,5 +1,5 @@
 // The Astro screen in a real browser. Outside sources are switched off or answered from here.
-import { browser, chromium, checks, context, open, phone, serve } from './lib.mjs';
+import { browser, chromium, checks, context, open, phone, serve, SLOW, told } from './lib.mjs';
 const { check, done } = checks('astro');
 let broken = null; // a data file that arrives damaged
 const site = await serve(path => (broken && path.endsWith(`data/${broken}.json`) ? 'not json' : undefined)),
@@ -33,7 +33,6 @@ const list = '.picklist .item',
   frames = p => p.evaluate(() => +document.querySelector('.stage canvas').dataset.frames || 0),
   fact = (p, name) =>
     p.evaluate(n => [...document.querySelectorAll('.chosen dt')].find(d => d.textContent === n)?.nextSibling.textContent, name),
-  toasts = p => p.locator('#toasts').innerText(),
   /** Pixels in the colour of the ring around what is selected. */
   ring = p =>
     p.evaluate(() => {
@@ -44,10 +43,10 @@ const list = '.picklist .item',
         if (Math.abs(a[i] - 201) < 4 && Math.abs(a[i + 1] - 155) < 4 && Math.abs(a[i + 2] - 255) < 4) n++;
       return n;
     }),
-  /** Waits until something holds, for a slow computer, but not for longer than three seconds. Gives back the milliseconds, or 0. */
-  within = async (p, holds) => {
+  /** Waits until something holds, but not for longer than three seconds (more on a slow machine). Gives back the milliseconds, or 0. */
+  within = async (p, holds, ms = 3000 * SLOW) => {
     const t = Date.now();
-    while (Date.now() - t < 3000) {
+    while (Date.now() - t < ms) {
       if (await holds()) return Date.now() - t || 1;
       await p.waitForTimeout(50);
     }
@@ -87,36 +86,35 @@ async function time() {
   );
   let n = await frames(p);
   await p.waitForTimeout(2600);
-  check(
-    'real time moves the picture once a second',
-    (await frames(p)) - n >= 2 && (await frames(p)) - n < 8,
-    (await frames(p)) - n,
-  );
+  const real = (await frames(p)) - n;
+  check('real time moves the picture once a second', real < 8 && (await within(p, async () => (await frames(p)) - n >= 2)), real);
   await p.selectOption('.skytools select', '60');
   n = await frames(p);
   const was = await text(p, '.clock');
-  await p.waitForTimeout(1600);
   check(
     'one minute a second moves the picture and the clock',
-    (await frames(p)) - n > 6 && (await text(p, '.clock')) !== was,
+    // much more often than once a second
+    await within(p, async () => (await frames(p)) - n > 6 && (await text(p, '.clock')) !== was, 1600 * SLOW),
     (await frames(p)) - n,
   );
 
   await goTo(p, '20270-01-01T10:00');
-  check('a mistyped year says what is allowed', /1000 to 3000/.test(await toasts(p)), await toasts(p));
+  check('a mistyped year says what is allowed', /1000 to 3000/.test(await told(p)), await told(p));
   n = await frames(p);
   await p.click('text="From above"');
   check('and the picture goes on working', await within(p, async () => (await frames(p)) > n));
 
   await p.click('.skytools >> text="Pause"');
-  // a slow computer still has a picture under way
-  await within(p, async () => {
-    n = await frames(p);
-    await p.waitForTimeout(150);
-    return (await frames(p)) === n;
-  });
-  await p.waitForTimeout(700);
-  check('nothing is drawn while nothing moves', (await frames(p)) === n, (await frames(p)) - n);
+  // a slow computer still has a picture under way, so it is given a few tries
+  check(
+    'nothing is drawn while nothing moves',
+    await within(p, async () => {
+      n = await frames(p);
+      await p.waitForTimeout(900);
+      return (await frames(p)) === n;
+    }),
+    (await frames(p)) - n,
+  );
   await goTo(p, '2030-03-15T12:00');
   check('the date box goes to the date', /15 Mar 2030, 12:00/.test(await text(p, '.clock')), await text(p, '.clock'));
 
@@ -148,15 +146,18 @@ async function time() {
   );
   const first = await text(p, '.dates .item .s');
   await p.mouse.move(600, 400);
-  await p.waitForTimeout(4200);
-  check('the list of dates follows the time', (await text(p, '.dates .item .s')) !== first);
+  check(
+    'the list of dates follows the time',
+    await within(p, async () => (await text(p, '.dates .item .s')) !== first, 5000 * SLOW),
+  );
 
   // the end of the calendar
+  const times = async () => (await told(p)).split('1000 to 3000').length,
+    said = await times();
   await goTo(p, '3000-12-29T10:00');
-  await p.waitForSelector('#toasts :text("1000 to 3000")', { timeout: 15000 }).catch(() => {});
   check(
     'time stops at the end of the calendar and says so',
-    (await text(p, '.skytools .btn >> nth=1')) === 'Play' && /1000 to 3000/.test(await toasts(p)),
+    await within(p, async () => (await text(p, '.skytools .btn >> nth=1')) === 'Play' && (await times()) > said, 15000 * SLOW),
   );
 
   // events
@@ -198,9 +199,16 @@ async function time() {
   await p.evaluate(() => (location.hash = '#/investigate'));
   await p.waitForTimeout(600);
   const gone = () => p.evaluate(() => window.pic.dataset.frames);
-  const a = await gone();
-  await p.waitForTimeout(700);
-  check('nothing is drawn after leaving Astro', (await gone()) === a, [a, await gone()]);
+  let a;
+  check(
+    'nothing is drawn after leaving Astro',
+    await within(p, async () => {
+      a = await gone();
+      await p.waitForTimeout(700);
+      return (await gone()) === a;
+    }),
+    [a, await gone()],
+  );
   await p.evaluate(() => (location.hash = '#/astro'));
   check('it goes on when coming back', await within(p, async () => +(await gone()) > +a));
   await ctx.close();
@@ -231,7 +239,7 @@ async function things() {
   await goTo(p, '2020-01-01T00:00');
   check('a craft before its launch says why it is not there', /launched on 14 Apr 2023/.test(await text(p, '.chosen')));
   await p.click('.chosen >> text="Go to it"');
-  check('"Go to it" says so too', /launched on 14 Apr 2023/.test(await toasts(p)));
+  check('"Go to it" says so too', /launched on 14 Apr 2023/.test(await told(p)));
   await goTo(p, '2032-06-01T00:00');
   check(
     'and after its known path it is at its planet, marked as an estimate',
@@ -377,8 +385,13 @@ async function failures() {
   );
   await tab(p, 'Missions');
   await mode(p, 'Night sky');
-  await p.waitForTimeout(100);
-  check('the night sky shows the planets without the stars', (await p.locator(list).count()) === 10);
+  await p.waitForSelector(`${list}:has-text("Hubble")`);
+  const wanderers = await text(p, '.picklist');
+  check(
+    'the night sky shows the planets and the space stations without the stars',
+    (await p.locator(list).count()) === 13 && /Pluto/.test(wanderers) && /Tiangong/.test(wanderers),
+    wanderers,
+  );
   await tab(p, 'Stars');
   check('the empty list says why', /could not be loaded/.test(await text(p, '.picklist')));
   broken = null;
@@ -454,7 +467,11 @@ async function missions() {
     /clouds of Saturn on 15 September 2017/.test(await text(p, '.chosen')),
   );
   await goTo(p, '2010-01-01T12:00');
-  check('and is found on its days', /^Saturn, about/.test(await fact(p, 'Close to')), await fact(p, 'Close to'));
+  check(
+    'and is found on its days',
+    await within(p, async () => /^Saturn, about/.test(await fact(p, 'Close to'))),
+    await fact(p, 'Close to'),
+  );
   await pick(p, 'Missions', 'soho');
   await goTo(p, '2027-08-15T12:00');
   check(

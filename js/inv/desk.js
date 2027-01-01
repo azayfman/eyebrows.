@@ -65,6 +65,7 @@ const TABS = [
 export async function desk() {
   await G.start();
   const made = {},
+    making = {},
     id = h('button', {
       type: 'button',
       class: 'caseid',
@@ -138,8 +139,9 @@ export async function desk() {
     return (await import('./intel.js')).intelTab(x);
   }
   let now;
-  return {
+  return (section = {
     el,
+    tab: x => made[x],
     async open(s) {
       const x = (now = TABS.some(q => q[0] === s) ? s : pref('inv.tab', 'graph'));
       put('inv.tab', x);
@@ -150,8 +152,9 @@ export async function desk() {
       if (!made[x]) {
         swapIn(hold, spinner());
         try {
-          made[x] = await make(x);
+          made[x] = await (making[x] ||= make(x));
         } catch (e) {
+          delete making[x];
           // usually a file that did not arrive; opening the tab again tries once more
           if (now === x)
             set(hold, h('p', { class: 'note bad', style: { padding: '14px' } }, `This tab could not be opened. ${e.message}`));
@@ -163,5 +166,14 @@ export async function desk() {
         made[x].shown?.();
       }
     },
-  };
+  });
+}
+let section;
+/**
+ * Searches in a tab as if the reader had typed there: ask('corporate', 'org', 'Boeing'). Without a text the cursor waits in the box.
+ * On the graph, kind is one of the step by step lookups.
+ */
+export async function ask(tab, kind, text = '') {
+  await section.open(tab);
+  section.tab(tab)?.ask?.(kind, text);
 }

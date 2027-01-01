@@ -1,9 +1,10 @@
 import { byCode } from './wmi.js';
 import { hasRelay, health } from '../core/net.js';
-import { secret } from '../core/store.js';
+import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural } from '../core/dom.js';
-import { km, onePlace, countries, countryAt, STATES } from '../core/geo.js';
+import { km, onePlace, borders, countryAt, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list } from './ask.js';
+import { findClaims } from './claims.js';
 import { record, whoisPage } from './rdap.js';
 import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
 import { watchlists, icij, wikidata, openalex, gleif, sec, spend, littlesis } from './companies.js';
@@ -373,6 +374,26 @@ const PARTS = [
   ],
   ['link', 'a[href]', 'href', ''],
 ];
+/* Microlink opens five pages a day for everybody at one internet address, and says with every answer how many are left. */
+const PAGES_A_DAY = 5;
+/** How many pages may still be opened today: { left, of, until }, or null before the first one. */
+export function pagesLeft() {
+  const q = pref('pages');
+  return q && (Date.now() < q.until ? q : { left: q.of, of: q.of });
+}
+const countPages = heads => {
+  const [left, of, reset] = ['remaining', 'limit', 'reset'].map(k => parseInt(heads.get('x-rate-limit-' + k), 10));
+  if (left >= 0 && of && reset) keepPref('pages', { left, of, until: reset * 1000 });
+};
+const usedUp = () => {
+  const until = pagesLeft()?.until;
+  return Object.assign(
+    new Error(
+      `Microlink opens ${pagesLeft()?.of || PAGES_A_DAY} pages a day for free, and these are used up${until ? ` until ${when(until)}` : '. Try again tomorrow'}. What the page loads and links to is missing here`,
+    ),
+    { status: 429 },
+  );
+};
 def('loads', ['domain', 'url'], 'Website', 'Sites its page loads from and links to', 'Microlink', async (n, t) => {
   const page = n.kind === 'url' ? n.label : 'https://' + n.label,
     q = new URLSearchParams({ url: page, meta: 'false' });
@@ -380,15 +401,18 @@ def('loads', ['domain', 'url'], 'Website', 'Sites its page loads from and links 
     q.set(`data.${k}.selectorAll`, where);
     q.set(`data.${k}.attr`, attr);
   }
+  if (pagesLeft()?.left === 0) throw usedUp();
   let r;
   try {
-    r = await t.ask('Microlink', 'https://api.microlink.io/?' + q, { ttl: 432e5, timeout: 20000 });
+    // it starts a browser of its own for this, which takes some sites more than half a minute
+    r = await t.ask('Microlink', 'https://api.microlink.io/?' + q, { ttl: 432e5, timeout: 45000, heads: countPages });
   } catch (e) {
-    if (e.status !== 429) throw e;
-    // the usual advice, to wait a minute, would be wrong here
-    throw Object.assign(new Error('It opens 5 pages a day for free, and these seem to be used up. Try again tomorrow'), {
-      status: 429,
-    });
+    if (e.status === 429) throw usedUp();
+    if (/in time/.test(e.message))
+      throw new Error('Microlink could not open the page within 45 seconds. Large sites can be slow: a second try often works', {
+        cause: e,
+      });
+    throw e;
   }
   const me = bareHost(page),
     used = new Map(),
@@ -1165,9 +1189,30 @@ def(
 def('icij', ['person', 'org'], 'Checks', 'Offshore Leaks database', 'ICIJ', (n, t) => icij(n.label, t));
 
 /* ---- copies kept on this site ---- */
+/* The newest claims are kept with their names, all since 2013 only as an index that knows a name when it is asked for it. The
+   source's own list has 25 MB, so a page reads that only when somebody wants to see the names. */
+const CLAIMS = 'https://data.ransomware.live/victims.json',
+  LIKE = 8; // names that are only similar
+let whole; // { at, rows }: the source's own list, once it has been read
+async function allClaims(t) {
+  if (whole && Date.now() - whole.at < 36e5) return whole.rows;
+  const l = await t.ask('ransomware.live', CLAIMS, { ttl: 0, timeout: 180000 });
+  whole = {
+    at: Date.now(),
+    rows: l.map(x => [
+      x.post_title || '',
+      x.group_name || '',
+      x.country || '',
+      x.activity || '',
+      x.published || x.discovered || '',
+      x.website || '',
+    ]),
+  };
+  return whole.rows;
+}
 def('ransom', ['org', 'domain'], 'Threats', 'Named by a ransomware gang?', 'ransomware.live', async (n, t) => {
-  const s = await t.copy('ransomware'),
-    q = n.kind === 'org' ? bare(n.label) : regBase(n.label),
+  const org = n.kind === 'org',
+    q = org ? bare(n.label) : regBase(n.label),
     site = x => {
       const h = String(x[5] || '')
         .replace(/^https?:\/\//, '')
@@ -1175,33 +1220,73 @@ def('ransom', ['org', 'domain'], 'Threats', 'Named by a ransomware gang?', 'rans
       return isHost(h) ? regBase(h) : isHost(x[0]) ? regBase(x[0]) : '';
     },
     has = mentions(n.label),
-    r = s.data
-      .map(x => [
-        x,
-        n.kind === 'domain'
-          ? site(x) === q
-            ? 2
-            : 0
-          : bare(x[0]) === q
-            ? 2
-            : q.length > 3 && (has(x[0]) || mentions(q)(x[0]))
-              ? 1
-              : 0,
-      ])
-      .filter(x => x[1]),
-    from = s.data.map(x => x[4]).sort()[0];
+    fits = x =>
+      !org ? (site(x) === q ? 2 : 0) : bare(x[0]) === q ? 2 : q.length > 3 && (has(x[0]) || mentions(q)(x[0])) ? 1 : 0,
+    named = l =>
+      l
+        .map(x => [x, fits(x)])
+        .filter(x => x[1])
+        .map(([x, c]) => ({
+          kind: 'event',
+          label: `${x[0]}: claimed by ${x[1]}, ${day(x[4])}`,
+          rel: c > 1 ? 'claimed victim' : 'similar name claimed',
+          c,
+          facts: { Date: day(x[4]), Victim: x[0], Gang: x[1], Country: regionName(x[2]), Website: x[5] },
+          url: 'https://www.ransomware.live/search?q=' + Q(x[0]),
+        })),
+    end = l => {
+      const like = l.filter(i => i.c < 2);
+      return {
+        items: [...l.filter(i => i.c > 1), ...like.slice(0, LIKE)],
+        more: like.length > LIKE ? ` ${like.length} names are only similar, and the ${LIKE} newest of them are shown.` : '',
+      };
+    };
+  if (t.itself) {
+    const rows = await allClaims(t),
+      { items, more } = end(named(rows));
+    return {
+      items,
+      note: items.length
+        ? `Read from the whole list of ${num(rows.length)} claims. They are the gangs’ own words.${more}`
+        : `Not among the ${num(rows.length)} claims that ransomware.live has collected since 2013.`,
+    };
+  }
+  const [recent, index] = await Promise.all([
+    t.soft('Copy of the newest claims', t.copy('ransomware')),
+    t.soft('Index of all claims', t.copy('claims')),
+  ]);
+  if (!recent && !index) throw new Error('This site’s copies of the claims could not be read');
+  const now = named(recent?.data || []),
+    // the hourly copy has the names of the newest ones, which are in the daily index as well
+    seen = (recent?.data || []).filter(fits).map(x => [x[1], Date.parse(x[4])]),
+    old = (index ? findClaims(index.data, n.kind, n.label) : [])
+      .filter(x => !seen.some(([gang, at]) => gang === x.gang && Math.abs(at - Date.parse(x.day)) < 2 * 864e5))
+      .map(x => {
+        const who = {
+          same: n.label,
+          site: `A website called “${q}”`,
+          name: `A company called “${q.split('.')[0]}”`,
+          start: `A name that begins with “${n.label}”`,
+        }[x.how];
+        return {
+          kind: 'event',
+          label: `${who}: claimed by ${x.gang}, ${day(x.day)}`,
+          rel: x.how === 'same' ? 'claimed victim' : 'similar name claimed',
+          c: x.how === 'same' ? 2 : 1,
+          facts: { Date: day(x.day), Gang: x.gang, Country: regionName(x.land) },
+          url: 'https://www.ransomware.live/search?q=' + Q(q),
+        };
+      }),
+    l = end([...new Map([...now, ...old].map(i => [i.label, i])).values()]),
+    from = recent?.data.map(x => x[4]).sort()[0];
   return {
-    items: r.map(([x, c]) => ({
-      kind: 'event',
-      label: `${x[0]}: claimed by ${x[1]}`,
-      rel: c > 1 ? 'claimed victim' : 'similar name claimed',
-      c,
-      facts: { Date: day(x[4]), Victim: x[0], Gang: x[1], Country: regionName(x[2]), Website: x[5] },
-      url: 'https://www.ransomware.live/',
-    })),
-    note: r.length
-      ? 'This is the gang’s own claim.'
-      : `Not among the ${s.data.length} newest claims${from ? `, which go back to ${day(from)}` : ''}.`,
+    items: l.items,
+    note: l.items.length
+      ? `This is what the gangs say, which nobody has checked. The dates are those of the claims.${l.more}`
+      : index
+        ? `Not among the ${num(index.data.total)} claims since ${index.data.from.slice(0, 4)}. A gang may have written the name in another way.`
+        : `Not among the ${recent.data.length} newest claims, which go back to ${day(from)}. Older ones could not be checked.`,
+    deeper: l.items.length || !index ? 'Read the whole list at the source, with the names (25 MB)' : '',
   };
 });
 /** Which US town or state a place item means: { city, st } or { why } when it cannot be told. */
@@ -1215,7 +1300,7 @@ async function usPlace(n) {
   if (parts.length === 1 && codeOf(parts[0]) && !n.lat) return { st: codeOf(parts[0]) };
   if (abroad && norm(abroad) !== 'georgia') return { why: `It covers the United States only, and this place is in ${abroad}.` };
   if (n.lat != null) {
-    await countries(); // countryAt reads them
+    await borders(); // countryAt reads them
     const c = countryAt(n.lat, n.lon);
     if (c && c.a2 !== 'US') return { why: `It covers the United States only, and this place is in ${c.n}.` };
     return { city: norm(parts[0]), at: [n.lat, n.lon] };
@@ -2144,9 +2229,10 @@ export const RECIPES = [
     name: 'Sites it connects to',
     kind: 'domain',
     ask: 'Website, such as example.org',
-    about: 'What its page loads from and links to, the services it may use, and who hosts it and sends its mail, as a tree.',
+    about:
+      'What its page loads from and links to, the services it may use, and who hosts it and sends its mail, with a branch for each.',
     steps: [['dns', 'loads', 'permits']],
-    layout: 'tree',
+    layout: 'branches',
   },
   {
     id: 'quick',

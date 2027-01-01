@@ -7,6 +7,7 @@ import { KINDS, eventRows } from '../events.mjs';
 import { delays, noFly } from '../faa.mjs';
 import { FEEDS, NEWS_DAYS, newsItems, newsList, since, stored } from '../news.mjs';
 import { radio } from '../radio.mjs';
+import { isMilitary } from '../../js/map/planes.js';
 
 /** Files of `step` milliseconds each, named by their ends, as text: "31 December 04:00 to 06:00 UTC". Neighbours are one. */
 export function spans(ends, step) {
@@ -29,28 +30,22 @@ export const events = {
     min: 10,
     async run({ extra }) {
       const j = await get('https://api.adsb.lol/v2/mil'),
-        whole = n => r(n, 0);
+        whole = n => r(n, 0),
+        all = (j.ac || []).filter(isMilitary),
+        here = all.filter(a => placed(r(a.lat), r(a.lon)));
       extra.note = 'Only aircraft that show themselves by radio and are listed as military. Many fly without.';
-      return (j.ac || [])
-        .map(a => [
-          a.hex,
-          (a.flight || '').replace(/@/g, '').trim(),
-          a.r || '',
-          a.t || '',
-          r(a.lat),
-          r(a.lon),
-          a.alt_baro === 'ground' ? 0 : a.alt_baro < -900 ? null : whole(a.alt_baro),
-          whole(a.gs),
-          whole(a.track),
-        ])
-        .filter(
-          x =>
-            placed(x[4], x[5]) &&
-            // ground transmitters
-            x[3] !== 'TWR' &&
-            // small private planes that call themselves by their number plate, listed as military by mistake
-            !(x[1] && x[1] === x[2] && /^N\d/.test(x[1])),
-        );
+      extra.hidden = all.length - here.length; // they send that they fly, and not where
+      return here.map(a => [
+        a.hex,
+        (a.flight || '').replace(/@/g, '').trim(),
+        a.r || '',
+        a.t || '',
+        r(a.lat),
+        r(a.lon),
+        a.alt_baro === 'ground' ? 0 : a.alt_baro < -900 ? null : whole(a.alt_baro),
+        whole(a.gs),
+        whole(a.track),
+      ]);
     },
   },
   calls: {

@@ -22,6 +22,13 @@ const LY = 0.306601, // parsecs in a light year
     M57: 0.5,
     M27: 0.5,
   },
+  // how one knows the distance: scripts/universe/milkyway.mjs
+  HOW = [
+    '',
+    ' (a rough guess, nobody has measured it)',
+    ' (as far as the star or the clouds it belongs to)',
+    ' (worked out from its light and its width in our sky)',
+  ],
   WHAT = {
     hii: ['Gas around young stars', 'A cloud of hydrogen that glows because hot young stars shine on it.'],
     reflect: ['Starlight on dust', 'A cloud of dust that does not glow by itself but throws back the light of a star.'],
@@ -65,7 +72,7 @@ export default {
   id: 'nebulae',
   name: 'Nebulae',
   async make(U) {
-    const [data, gains] = await Promise.all([U.load('core/milkyway-nebulae.json.gz', 'json'), U.load('core/milkyway-looks.json?v=2', 'json')]),
+    const [data, gains] = await Promise.all([U.load('core/milkyway-nebulae.json.gz', 'json'), U.load('core/milkyway-looks.json', 'json')]),
       { THREE } = U,
       group = new THREE.Group(),
       uNear = { value: 1 },
@@ -80,11 +87,18 @@ export default {
       north = new THREE.Vector3(...fromEq([0, 0, 1])),
       most = { high: 3, medium: 2, low: 1 }[U.q.name],
       all = [
-        ...LIST.map(o => ({ ...o, look: o.shape ? GREATS.indexOf(o) : -1, turn: 0, great: true })),
-        ...data.list.map(([id, name, also, k, ra, dec, d, guessed, r]) => {
+        ...LIST.map(o => ({
+          ...o,
+          also: [...o.also, ...(data.names[o.id] || [])],
+          look: o.shape ? GREATS.indexOf(o) : -1,
+          turn: 0,
+          great: true,
+        })),
+        ...data.list.map(([id, name, also, k, ra, dec, d, how, r]) => {
           const kind = data.kinds[k],
-            [look, turn] = lookOf(id, kind);
-          return { id, name, also, kind, ra, dec, d, guessed: !!guessed, told: r, r: Math.max(r, 0.02) * 1.4, look, turn, rank: 8 };
+            [look, turn] = lookOf(id, kind),
+            [rank, text] = data.notes[id] || [8];
+          return { id, name, also, kind, ra, dec, d, how, text, told: r, r: Math.max(r, 0.02) * 1.4, look, turn, rank };
         }),
       ],
       seen = all.filter(o => o.look >= 0),
@@ -131,12 +145,17 @@ export default {
           text: o.text || what[1],
           facts: [
             ...(what ? [['Kind', what[0]]] : []),
-            ['Distance', `${years(+(o.d / LY).toPrecision(3))} light years${o.guessed ? ' (a rough guess from its size)' : ''}`],
-            ['Size', `about ${size < 10 ? +size.toPrecision(2) : years(+size.toPrecision(2))} light years across`],
+            ['Distance', `${years(+(o.d / LY).toPrecision(o.how === 1 ? 1 : 3))} light years${HOW[o.how || 0]}`],
+            [
+              'Size',
+              `about ${size < 10 ? +size.toPrecision(2) : years(+size.toPrecision(2))} light years across${o.how === 1 ? ', if the distance is right' : ''}`,
+            ],
           ],
           made: o.great
             ? 'Size, distance and main structure follow what is published; the shape in depth and the fine detail are generated.'
-            : 'Its place, size and kind are measured; its shape is generated to fit.',
+            : o.how === 1
+              ? 'Its place in our sky, its width there and its kind are measured. Its distance is a guess, and its shape is generated.'
+              : 'Its place, size and kind are measured; its shape is generated to fit.',
         };
         o.item.nebula = o;
         return o.item;
@@ -182,7 +201,7 @@ export default {
     sprites.visible = false;
     group.add(sprites, mist.mesh);
     (U.later ||= []).push(
-      picture(U, 'milkyway/nebulae.webp?v=2')
+      picture(U, 'milkyway/nebulae.webp?v=2', 'later')
         .then(t => {
           // light above and dust below become one picture with four parts
           const target = new THREE.WebGLRenderTarget(TILES[0] * TILES[2], TILES[1] * TILES[2], { depthBuffer: false, generateMipmaps: true });
@@ -277,7 +296,6 @@ export default {
           if (want && o.box.ready && !o.cloud) {
             o.cloud = room.add(o.box, { ...look, gain: o.great ? look.gain : gains[o.look - GREATS.length], axes: o.axes });
             o.cloud.r = o.r;
-            o.idle = 0;
           }
           if (o.cloud) {
             o.cloud.first = o === shown[0];
@@ -296,8 +314,8 @@ export default {
               if (hide < 4) uHide.value[hide++].set(o.i, o.cloud.fade);
             }
           }
-          if (want) o.idle = 0;
-          else if (!(o.cloud?.fade > 0) && ++o.idle > (volumes.size > 5 ? 60 : 900)) {
+          if (want) o.used = f.now;
+          else if (!(o.cloud?.fade > 0) && f.now - o.used > U.keep(volumes.size > 5 ? 2000 : 20000)) {
             o.cloud?.remove();
             o.box?.dispose();
             o.cloud = o.box = null;

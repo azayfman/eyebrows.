@@ -2,7 +2,7 @@ import { h, set, panel, btn, toast, modal, menu, pickFile, plural, ago, debounce
 import { idb } from '../core/store.js';
 import * as G from './model.js';
 import { M, bus, KINDS, kindName, guess } from './model.js';
-import { RECIPES } from './lookups.js';
+import { RECIPES, pagesLeft } from './lookups.js';
 import { recipe, jobs } from './jobs.js';
 import { learnPlaces, valid, SAMPLE } from './kinds.js';
 import { saveMenu, openFile } from './files.js';
@@ -104,12 +104,24 @@ function stepPanel() {
     'Step by step',
     RECIPES.map(r => {
       const i = h('input', { placeholder: r.ask, 'aria-label': r.ask, autocomplete: 'off' }),
-        no = h('p', { class: 'fine bad', role: 'alert' });
+        no = h('p', { class: 'fine bad', role: 'alert' }),
+        // the picture of a page is made for a few sites a day only
+        few = r.steps.flat().includes('loads') && h('p', { class: 'fine' }),
+        count = () => {
+          const p = pagesLeft();
+          few.textContent = !p
+            ? 'What the page loads and links to can be read for 5 sites a day.'
+            : p.left
+              ? `What the page loads and links to can be read for ${plural(p.left, 'more site')} today (${p.of} a day).`
+              : `What the page loads and links to will be missing: the ${p.of} sites of today are used up. The rest still works.`;
+        };
+      if (few) count();
       return h(
         'details',
-        { class: 'grp', 'data-recipe': r.id },
+        { class: 'grp', 'data-recipe': r.id, ontoggle: few && count },
         h('summary', r.name),
         h('p', { class: 'fine' }, r.about),
+        few,
         h(
           'form',
           {

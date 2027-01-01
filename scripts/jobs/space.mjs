@@ -45,7 +45,8 @@ export const space = {
           console.warn('   sats satnogs', e.message);
           return [];
         });
-        for (const x of more) if (x.tle1 && x.tle2) newer(+x.norad_cat_id, fromTle(x.tle0, x.tle1, x.tle2));
+        for (const x of more)
+          if (x.tle1 && x.tle2) newer(+x.norad_cat_id, { ...fromTle(x.tle0, x.tle1, x.tle2), by: 'SatNOGS DB' });
       }
       // Low satellites drift hundreds of kilometres from a position worked out with an orbit this old
       const good = [...out.values()].filter(o => age(o) < 10 * DAY),
@@ -56,7 +57,8 @@ export const space = {
         'Positions are worked out from the newest published orbit of each satellite.' +
         (gone
           ? ` ${gone} ${gone === 1 ? 'satellite is' : 'satellites are'} left out, because the newest orbit is more than 10 days old.`
-          : '');
+          : '') +
+        (good.some(o => o.by) ? ' Some of the orbits come from SatNOGS DB (Libre Space Foundation, CC BY-SA 4.0).' : '');
       return good;
     },
   },
@@ -83,7 +85,10 @@ export const space = {
             return '';
           }),
         ),
-        works = new Map(cat.map(x => [+x.NORAD_CAT_ID, /^[+PBSX]$/.test(x.OPS_STATUS_CODE)]));
+        works = new Map([
+          ...old.map(q => [q[0], !!q[11]]),
+          ...cat.map(x => [+x.NORAD_CAT_ID, /^[+PBSX]$/.test(x.OPS_STATUS_CODE)]),
+        ]);
       for (const x of cat) if (x.LAUNCH_DATE) launches[x.OBJECT_ID.slice(0, 8)] = [x.LAUNCH_DATE, x.OWNER];
       /** One of CelesTrak's lists. live: 1 for working ones, 0 for those that do not work, left out: as the catalogue says. */
       const take = async (name, url, live, spare) => {
@@ -130,7 +135,7 @@ export const space = {
       const parts = 'SAT OPS USA LSTA ORB EXP AST ETS ESSA OSC ECO AMC ADE ERS IROS ALA EKRA ZON XING LNIY'.split(' '),
         lists = [['The ring above the equator', 'SPECIAL=GPZ-PLUS'], ...parts.map(n => [`Names with ${n}`, 'NAME=' + n])],
         turn = Math.floor(Date.now() / (12 * HOUR)),
-        known = [5, 22, 340, 424, 858, 20322, 22076, 25994, 43435], // Vanguard 1, Telstar 1, Syncom 3 and others one looks for
+        known = [5, 22, 340, 424, 858, 20322, 22076, 25994], // Vanguard 1, Telstar 1, Syncom 3 and others one looks for
         first = !old.some(q => q[0] === known[0]);
       for (const [i, [name, q]] of lists.entries()) if (first || (i + turn) % 3 === 0) await take(name, from(q));
       const rest = cat.filter(
@@ -146,8 +151,9 @@ export const space = {
       for (const n of new Set([...(first ? known : []), ...alone.filter((_, i) => i % rounds === turn % rounds)]))
         await take('', from('CATNR=' + n));
       // what was not asked for this time, and a list that did not come, are taken from the older copy
-      const missing = new Set(rest.map(x => +x.NORAD_CAT_ID));
-      for (const q of old) if (!out.has(q[0]) && now - q[3] < (missing.has(q[0]) ? 20 : late.length ? 10 : 0)) out.set(q[0], q);
+      const up = new Set(cat.filter(x => !x.DECAY_DATE).map(x => +x.NORAD_CAT_ID));
+      for (const q of old)
+        if (!out.has(q[0]) && now - q[3] < (up.has(q[0]) || !cat.length ? 20 : late.length ? 10 : 0)) out.set(q[0], q);
       const rows = [...out.values()].filter(q => now - q[3] < 20 && /^\d{4}-\d{3}/.test(q[2]));
       const used = new Set(rows.map(q => q[2].slice(0, 8)));
       for (const k of Object.keys(launches)) if (!used.has(k)) delete launches[k];

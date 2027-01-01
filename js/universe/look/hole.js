@@ -7,6 +7,7 @@ import * as THREE from '../../../vendor/three.mjs';
 import { dice } from '../glsl.js';
 import { SOFT, noiseBlock } from './noise-block.js';
 import { PC } from '../space.js';
+import { kept, lasting } from '../kept.js';
 
 /** Radius of the horizon in km for a mass in suns. */
 export const horizon = suns => 2.95325008 * suns;
@@ -25,7 +26,7 @@ function skyCap() {
       const k = i * (n + 1) + j;
       idx.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2);
     }
-  cap = new THREE.BufferGeometry();
+  cap = lasting(new THREE.BufferGeometry());
   cap.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   cap.setIndex(idx);
   return cap;
@@ -175,11 +176,9 @@ void main(){
 }
 `;
 
-const kept = new Map();
 /** Shared by all holes: the picture so far, and a small picture of the whole sky for light that comes from outside the frame. */
-let shared = null;
-function around(U) {
-  if (shared) return shared;
+const around = U => kept(U, 'around holes', () => makeAround(U));
+function makeAround(U) {
   const type =
       U.renderer.extensions.has('EXT_color_buffer_float') || U.renderer.extensions.has('EXT_color_buffer_half_float')
         ? THREE.HalfFloatType
@@ -226,7 +225,7 @@ function around(U) {
     next = 0,
     done = 0,
     drawn = -1;
-  return (shared = {
+  return {
     cube,
     size,
     get ready() {
@@ -272,6 +271,13 @@ function around(U) {
     get seen() {
       return seen;
     },
+    dispose() {
+      cube.dispose();
+      seen?.dispose();
+      seen = null;
+      done = 0;
+      from[0] = NaN;
+    },
     /** Copies what has been drawn so far, also from a picture with several samples in a pixel. */
     grab(renderer) {
       const main = renderer.getRenderTarget(),
@@ -300,7 +306,7 @@ function around(U) {
       gl.generateMipmap(gl.TEXTURE_2D);
       return seen.texture;
     },
-  });
+  };
 }
 
 const basis = n => {
@@ -424,12 +430,13 @@ export function holeBody(U, o) {
       uniforms.uGain.value = Math.min(6, (1 - 1 / D) ** -0.75);
       if (ring * f.px > 12) A.turn(f);
       uniforms.uSkyOn.value = A.ready;
-      U.wake(200);
+      if (A.ready < 1) U.wake(200);
+      U.stir();
     },
     dispose() {
+      A.dispose();
       // the first of each kind stays, so that its shader need not be made again
-      if (kept.has(thick)) lens.material.dispose();
-      else kept.set(thick, lens.material);
+      if (kept(U, 'hole ' + thick, () => lens.material) !== lens.material) lens.material.dispose();
     },
   };
 }

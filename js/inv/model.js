@@ -40,8 +40,9 @@ export const blank = () => ({
 
 export const bus = new EventTarget();
 const emit = (t, more) => bus.dispatchEvent(Object.assign(new Event(t), more));
-// loose: cases that got many items while another one was open; they are arranged when they are opened
-export const M = { c: blank(), sel: new Set(), loose: new Set() };
+/* loose: cases that got many items while another one was open; they are arranged when they are opened. fresh: ids of items that were
+   added and that the graph has not given a place yet, because it was not there. */
+export const M = { c: blank(), sel: new Set(), loose: new Set(), fresh: new Set() };
 /* Lookups keep writing to the case they were started in, also when another one is open by then. within(c, f) points everything
    below at that case while f runs. f must not wait for anything. */
 let other = null;
@@ -679,6 +680,7 @@ export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon,
     };
     nodes.push(n);
     ids.set(n.id, n);
+    M.fresh.add(n.id);
   } else {
     also(n, by);
     // found by its number: from now on it is known by this name too

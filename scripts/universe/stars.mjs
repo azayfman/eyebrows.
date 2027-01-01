@@ -267,6 +267,11 @@ export async function gather(dir, skip = new Map()) {
     `${n} stars from Gaia, ${lost} without a distance, ${hyg.filter(s => s.gaia).length} of ${hyg.length} of HYG found in Gaia`,
   );
   settle(flocks, A);
+  // which star of Gaia stands where one of Hipparcos stands that it does not know as its own: milkyway.mjs asks how well that one is measured
+  writeFileSync(
+    join(dir, 'gaia/beside.csv'),
+    ['hip,source_id', ...hyg.filter(s => s.hip && s.gaia && !taken.has(s)).map(s => s.hip + ',' + s.gaia)].join('\n') + '\n',
+  );
   return { hyg, n, A };
 }
 

@@ -50,22 +50,31 @@ Of the 346 stars, 199 now have a type and a temperature that go together, 120 sh
 | 110707 | A1V+G8/K1  | 5,172 K  | 5,146 K  | 6,736 K   |
 | 117830 | A0Ia comp  | 5,868 K  | 9,700 K  | 10,700 K  |
 
+## How large and heavy a star is
+
+Where nobody has measured it, its size follows from its light and its temperature, and the mass of an ordinary star from its light. Three things go wrong with that, and the rules are in `starkind.js`:
+
+- **Hot stars behind dust.** The hottest stars are rare, so most of them are far away, and dust swallows up to 99 parts in 100 of their light. Herschel 36 (type O7) stood there 1.2 Suns wide. Stars above 10,000 K that are more than one magnitude fainter than an ordinary star of their heat now get the size, the mass and the span of life of such a star (`undimmed()`), and the facts say "usual for its type; dust hides much of its light". When the type is that of a giant they say "at least". Where there is little dust, that is rare: of 4,115 stars of types B7 to B9 between 650 and 1,600 light years away 82 are so faint.
+- **Faint hot stars** whose type nobody knows here: they may be the bare core of a star. Their size stays the one from their light, with "if no dust dims it".
+- **White dwarfs hotter than 30,000 K.** Their colour does not tell their heat, so the size was wrong as well, and they lost their name. A type that begins with D settles it now, unless the star gives more light than the hottest of them can. G191-B2B, Feige 24 and HZ 43 have their published values: Joyce et al. 2018 (arXiv 1806.00061), Rauch et al. 2014 (arXiv 1403.2183). The size of G191-B2B follows from its light beside that of HZ 43, and its gravity gives the same.
+
 The 3.4 million stars of Gaia have no type. Theirs is the temperature that Gaia itself works out, or that of their colour. Gaia makes some white stars a little too hot.
 
 ## Sources
 
-| What                                                 | Source                                                                                                                                                            | Licence                         |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| Bright stars, names, types                           | [HYG 4.1](https://codeberg.org/astronexus/hyg) (Hipparcos, Yale, Gliese)                                                                                          | CC BY-SA 4.0                    |
-| 3.4 million stars, distances                         | [Gaia DR3](https://gea.esac.esa.int/archive/), distances of Bailer-Jones et al. 2021                                                                              | free with credit: ESA/Gaia/DPAC |
-| Temperatures and classes from Gaia's spectra         | [Gaia DR3](https://gea.esac.esa.int/archive/), table `astrophysical_parameters`, for the stars of Hipparcos                                                       | free with credit: ESA/Gaia/DPAC |
-| To check the temperatures, not in the app            | PASTEL, Soubiran et al. 2016 (VizieR B/pastel); Zorec & Royer 2012 (J/A+A/537/A120)                                                                               | published facts                 |
-| Stars with planets                                   | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/)                                                                                              | free with credit                |
-| Globular clusters                                    | [Baumgardt, Hilker and others](https://people.smp.uq.edu.au/HolgerBaumgardt/globular/), [Harris 1996, edition 2010](https://physics.mcmaster.ca/~harris/mwgc.dat) | free for science with credit    |
-| Open clusters                                        | [Kharchenko et al. 2013 (MWSC)](https://heasarc.gsfc.nasa.gov/W3Browse/all/mwsc.html), from NASA's HEASARC                                                        | free with credit                |
-| Types of eight very hot stars                        | Galactic O-Star Spectroscopic Survey: Sota et al. 2011 and 2014, Maíz Apellániz et al. 2016 (VizieR J/ApJS/193/24, 211/10, 224/4)                                 | published facts                 |
-| Figures and borders                                  | [d3-celestial](https://github.com/ofrohn/d3-celestial); borders of the IAU                                                                                        | BSD 3-clause                    |
-| Sizes, masses and ages of about 160 well-known stars | published measurements, written by hand in `stars-text.mjs`                                                                                                       | –                               |
+| What                                                    | Source                                                                                                                                                            | Licence                         |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Bright stars, names, types                              | [HYG 4.1](https://codeberg.org/astronexus/hyg) (Hipparcos, Yale, Gliese)                                                                                          | CC BY-SA 4.0                    |
+| 3.4 million stars, distances                            | [Gaia DR3](https://gea.esac.esa.int/archive/), distances of Bailer-Jones et al. 2021                                                                              | free with credit: ESA/Gaia/DPAC |
+| Temperatures and classes from Gaia's spectra            | [Gaia DR3](https://gea.esac.esa.int/archive/), table `astrophysical_parameters`, for the stars of Hipparcos                                                       | free with credit: ESA/Gaia/DPAC |
+| How well Gaia has measured single stars, not in the app | [Gaia DR3](https://gea.esac.esa.int/archive/), parallax, error and `ruwe`                                                                                         | free with credit: ESA/Gaia/DPAC |
+| To check the temperatures, not in the app               | PASTEL, Soubiran et al. 2016 (VizieR B/pastel); Zorec & Royer 2012 (J/A+A/537/A120)                                                                               | published facts                 |
+| Stars with planets                                      | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/)                                                                                              | free with credit                |
+| Globular clusters                                       | [Baumgardt, Hilker and others](https://people.smp.uq.edu.au/HolgerBaumgardt/globular/), [Harris 1996, edition 2010](https://physics.mcmaster.ca/~harris/mwgc.dat) | free for science with credit    |
+| Open clusters                                           | [Kharchenko et al. 2013 (MWSC)](https://heasarc.gsfc.nasa.gov/W3Browse/all/mwsc.html), from NASA's HEASARC                                                        | free with credit                |
+| Types of eight very hot stars                           | Galactic O-Star Spectroscopic Survey: Sota et al. 2011 and 2014, Maíz Apellániz et al. 2016 (VizieR J/ApJS/193/24, 211/10, 224/4)                                 | published facts                 |
+| Figures and borders                                     | [d3-celestial](https://github.com/ofrohn/d3-celestial); borders of the IAU                                                                                        | BSD 3-clause                    |
+| Sizes, masses and ages of about 160 well-known stars    | published measurements, written by hand in `stars-text.mjs`                                                                                                       | –                               |
 
 ## Building the files
 
@@ -75,6 +84,8 @@ node --max-old-space-size=10000 scripts/universe/stars.mjs <folder>        # eve
 node scripts/universe/stars.mjs <folder> figures                           # only the constellations
 ```
 
+Then `milkyway.mjs` has to run (see [milkyway.md](milkyway.md)). When it stops because it needs the measures of more stars, start `stars-fetch.mjs` again: it asks for those that `milkyway.mjs` has written down.
+
 The Gaia archive gives 50,000 rows in one answer and cuts off the rest without a word, so the script asks for narrow ranges of brightness and halves a range whose answer is full. When the archive is busy it answers 503; then the script waits and asks again.
 
 `stars-text.mjs` (single stars), `stars-clusters.mjs` and `stars-figures.mjs` hold everything that was written by hand:
@@ -83,10 +94,12 @@ The Gaia archive gives 50,000 rows in one answer and cuts off the rest without a
 - **Names of clusters**: a Caldwell number is never in front, it is hardly used. Old links with such a name still work.
 - **Numbers in texts** (stars of a cluster, planets of a star, light) must fit the facts; the tests compare them.
 - **Planets of a star** are counted from the table of the NASA archive, star by star. Where two stars of a pair have planets of their own, the second one is a star of its own (`PAIRS`: HD 41004 B, HD 133131 B). Pulsars with planets are not in these files, they are in the list of pulsars.
-- **Types that are an old slip** (`TYPES`): eight very hot stars had the type of much cooler ones in HYG. Theirs are from the Galactic O-Star Spectroscopic Survey.
+- **Types that are an old slip** (`TYPES`): eight very hot stars and the white dwarf HZ 43 had the type of much cooler ones in HYG. Those of the hot ones are from the Galactic O-Star Spectroscopic Survey.
 - **`EXTRA` and `LATE`**: stars that are missing in the sample of Gaia but are known for something. When such a star also stands in the published Gaia files, its number goes into `LATE`, and `stars-index.json` says with `out` ([cube, which star of it]) that it is skipped there. So the large files need not change.
 
 - **Cores of dying stars** (`kind: 'core'`): three stars that throw off a nebula at this moment. They are one to two Suns wide and will be white dwarfs, but are none yet. Sizes from Marcolino and others 2007 (ApJ 654, 1068), Toalá and others 2019 (arXiv 1902.11219) and Herald and Bianchi 2011 (MNRAS 417, 2440), made to go with our distances.
+
+- **Newborn stars** (`kind: 'young'`): T Tauri and Z Canis Majoris. Their light is that of a giant, because they have not finished shrinking, so the rule for all others calls them one.
 
 What is called a white dwarf is as small as one: `kindOf()` in `starkind.js` says `faint` for a star that gives much less light than others of its colour and is still wider than four Earths. Most of these stand behind dust, some are bare cores.
 
@@ -97,7 +110,7 @@ Numbers lie in planes: first the lowest byte of every number, then the second on
 - `core/stars-hip.bin.gz`: how many (32 bits), then for all stars x, y, z (32-bit floats, parsecs from the Sun, axes of `space.js`; first all x), brightness × 100 (16 bits), temperature in K (16 bits), step to the next Hipparcos number (16 bits). The temperatures in it are those of the first version: the file is a megabyte, and a new one would stay in Git beside it.
 - `core/stars-heat.json.gz`: what is better than that. `hip` (steps from one Hipparcos number to the next) and `t` (temperature / 10) for those that were more than 15 percent off, `unsure` (steps again) for those without a number.
 - `core/stars-names.json.gz`: `names` [HIP, name, other names, type]; `more` [id, name, other names, x, y, z, brightness, temperature, type]; `facts` id → [size, mass, age in billions of years, temperature, planets, stars in the system]; `notes` id → [text, how notable, { kind, flat, days, axis }]; `pairs`: companions beside well-known stars; `placed`: those in `more` that `milkyway.mjs` has taken from the files of Gaia and put into their nebula.
-- `core/stars-index.json`: `files` [level, stars] and `cubes` [level, file, first star, how many, corner x, y, z, side, absolute brightness of the brightest], `out` [cube, which star] for those that are drawn from `stars-names.json.gz` instead, `as` id → `nebula` or `cluster` when the star stands as far away as that, `guess` when its distance is only estimated.
+- `core/stars-index.json`: `files` [level, stars] and `cubes` [level, file, first star, how many, corner x, y, z, side, absolute brightness of the brightest], `out` [cube, which star] for those that are drawn from `stars-names.json.gz` instead, `as` id → `nebula` or `cluster` when the star stands as far away as that, `guess` when its distance is only estimated. `late`: what has been found out since the two large files were published: `far` [HIP, parsecs] for stars that stand elsewhere than in `stars-hip.bin.gz`, and rows of `names`, `more`, `facts`, `notes` and `placed` that are added to `stars-names.json.gz` or take the place of the old ones (`renewed()` in `layers/stars.js`). `milkyway.mjs` empties it when it writes the large files anew.
 - `stars/stars/<n>.bin.gz`: x, y, z as shares of the cube (16 bits each), absolute brightness as (M + 11) × 8 and temperature as log2(T / 1000) × 43 (one byte each). The stars of a cube are sorted by absolute brightness, so the graphics chip gets only the first ones of it: those that can be seen from here.
 - `stars/ids/<n>.bin.gz`: their numbers in the Gaia catalogue, loaded only when somebody asks for the facts of one.
 - `core/stars-figures.json.gz`: for each constellation its names, text, lines (Hipparcos numbers), `bright` (its own brightest star), `foreign` (stars on its lines that belong to a neighbour), borders (right ascension and declination of 2000), area and the declinations it reaches.

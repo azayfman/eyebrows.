@@ -361,7 +361,7 @@
     right: 8px;
     max-width: none;
     align-items: stretch;
-    bottom: calc(88px + env(safe-area-inset-bottom));
+    bottom: calc(64px + var(--credits, 24px) + env(safe-area-inset-bottom)); /* above the credits and the scale */
   }
   .measurebox {
     width: auto;
@@ -372,6 +372,11 @@
   }
   .boardbtn {
     display: none; /* the tab at the bottom does this */
+  }
+  /* few lines, beside the scale */
+  .mapview .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    box-sizing: border-box;
+    max-width: calc(100vw - 130px);
   }
   .maplibregl-ctrl-group .ctl-globe {
     display: block;
@@ -427,6 +432,9 @@
   .mapview.mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board'])
     :is(.maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-right) {
     right: calc(var(--beside) + 4px);
+  }
+  .mapview.mapview:not([data-sheet='']) .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    max-width: calc(100vw - var(--beside) - 134px);
   }
   .mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board']) .strip {
     --to: calc(var(--beside) + 10px + var(--ctls, 54px));

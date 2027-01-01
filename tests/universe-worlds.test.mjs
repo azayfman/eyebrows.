@@ -86,6 +86,7 @@ const { check, done } = checks('universe-worlds'),
       barren({ teff: 3600, lum: 9e4, mass: 17, kind: 'super' }) && // Betelgeuse
       barren({ teff: 14500, lum: 3000, mass: 6, kind: 'dwarf' }) && // Achernar
       barren({ teff: 3600, lum: 600, mass: 1.1, kind: 'giant', suns: 2, giant: true }) && // T Coronae Borealis
+      barren({ teff: 4900, lum: 7, kind: 'young', suns: 3 }) && // T Tauri
       !barren({ teff: 5600, lum: 1, mass: 1, kind: 'dwarf' }) &&
       !barren({ teff: 3000, lum: 0.002, mass: 0.1, kind: 'dwarf', suns: 2 }) &&
       !barren({ teff: 4300, lum: 170, mass: 1.1, kind: 'giant', giant: true }),

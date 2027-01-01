@@ -778,17 +778,52 @@ export const NOTES = [
   ],
   [12114, 'HR 753', { rank: 30, n: 3 }, 'Three stars, one of them among the lightest that still shine as stars do.'],
   [73695, '44 Boötis', { rank: 40, n: 3 }, 'Three stars, two of which touch each other and circle in less than seven hours.'],
+  [
+    20390,
+    'T Tauri',
+    { kind: 'young', rank: 30, n: 3 },
+    'A star only a few million years old that still gathers gas from the disc around it, with two smaller ones beside it. Young stars of this sort are called T Tauri stars after it.',
+  ],
+  [
+    34042,
+    'Z Canis Majoris',
+    { kind: 'young', rank: 24, n: 2 },
+    'Two newborn stars close together, still hidden in the dust that they are made of. Now and then one of them flares up. Nobody can tell from their light how hot and how large they are.',
+  ],
+  // white dwarfs so hot that their light in our sky tells neither their heat nor their size
+  [
+    23692,
+    'G191-B2B',
+    { also: ['WD 0501+527'], r: 0.02, t: 60000, rank: 24 }, // Rauch and others 2013; the size follows from its light beside HZ 43's
+    'A white dwarf ten times as hot as the Sun. Its light is known so exactly that space telescopes are checked against it.',
+  ],
+  [
+    64766,
+    'HZ 43',
+    { also: ['WD 1314+293'], r: 0.0146, m: 0.62, t: 51000, rank: 24, n: 2 }, // Joyce and others 2018
+    'A white dwarf nine times as hot as the Sun, with a red dwarf beside it. In 1975 astronauts saw it shine in the extreme ultraviolet, as one of the first stars ever.',
+  ],
+  [
+    12031,
+    'Feige 24',
+    { also: ['FS Ceti', 'WD 0232+035'], r: 0.0199, m: 0.63, t: 62800, rank: 24, n: 2 }, // Joyce and others 2018
+    'A white dwarf ten times as hot as the Sun. A red dwarf circles it in little more than four days, so close that it is lit up on one side.',
+  ],
 ];
 
 /**
  * Hot stars whose type is an old slip in the HYG catalogue: number of Hipparcos -> type in the Galactic O-Star Spectroscopic Survey
- * (Sota and others 2011 and 2014, Maíz Apellániz and others 2016). HD 64315, which makes NGC 2467 glow, was an A star there.
+ * (Sota and others 2011 and 2014, Maíz Apellániz and others 2016). HD 64315, which makes NGC 2467 glow, was an A star there. And three
+ * white dwarfs: HZ 43 was one as well, and the other two had signs behind their type that nobody reads.
  */
 export const TYPES = {
   139: 'O5.5V',
+  12031: 'DA',
+  23692: 'DA',
   34297: 'O7.5V',
   38430: 'O5.5V',
   56890: 'O8V',
+  64766: 'DA',
   83281: 'O8.5III',
   88943: 'O7V',
   89750: 'O8V',
@@ -810,8 +845,8 @@ export const PLACED = {
   18614: [440, 'nebula'], // Menkib, which lights up the California Nebula
   24575: [400, 'nebula'], // AE Aurigae in the Flaming Star Nebula
   26207: [400, 'nebula'], // Meissa in the middle of the Lambda Orionis Ring
-  26549: [400, 'nebula'], // Sigma Orionis, whose light draws the Horsehead
   // these are measured, but not by Hipparcos or Gaia
+  26549: [387.5], // Sigma Orionis, from the orbits of its three stars: Schaefer and others 2016
   80112: [174], // Sigma Scorpii, from the orbit of its two stars: North and others 2007
   // Wolf-Rayet stars that are much too far away for Hipparcos and that Gaia did not get right: van der Hucht 2001, and Rate and Crowther 2020
   5100: [2510], // WR 2

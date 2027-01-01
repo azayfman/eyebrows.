@@ -120,6 +120,9 @@ const jobs = [
     await still(p);
     await until(p, () => S.data.gdacs);
     check(`${what}: nothing on the map covers anything else`, await clear(p), await cover(p)); // prettier-ignore
+    await p.evaluate(() => document.querySelector('.maplibregl-ctrl-attrib-button').click());
+    check(`${what}: neither do the credits`, await clear(p), await cover(p));
+    await p.evaluate(() => document.querySelector('.maplibregl-ctrl-attrib-button').click());
     const first = await settled(p);
     check(`${what}: the whole globe fills about 85 % of what is free`, large(first), first);
     // somewhere close by, and back
@@ -160,6 +163,20 @@ const jobs = [
       }
       await p.locator('.mobtabs [data-k=""]').tap();
       check(`${size}: and then all are there again`, await until(p, () => [...document.querySelectorAll('.mapview .maplibregl-ctrl-group button')].filter(b => b.offsetWidth).length >= 7), await p.locator('.mapview .maplibregl-ctrl-top-right').innerHTML()); // prettier-ignore
+      await ctx.close();
+    }
+  },
+
+  /* the key of the country colours stands below the line of layers */
+  async () => {
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      const { ctx, p } = await start('#/map/economy', { ...phone, viewport });
+      await still(p);
+      const there = await until(p, () => document.querySelector('.legendbox')?.offsetWidth);
+      check(`${viewport.width}x${viewport.height}: the key of the country colours covers nothing`, there && (await clear(p)), await cover(p)); // prettier-ignore
       await ctx.close();
     }
   },
@@ -301,9 +318,13 @@ const jobs = [
           cut: rows.filter(b => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > right).length,
           rows: rows.length,
           low: Math.min(...rows.map(b => b.getBoundingClientRect().height)),
+          seen: rows.filter(b => {
+            const { left, top, width, height } = b.getBoundingClientRect();
+            return b.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+          }).length,
         };
       });
-      check(`${what}, ${viewport.width} wide: the list of places stays on the screen`, r.rows && r.left >= 6 && r.right >= 6 && r.page <= 0 && !r.cut && r.low >= 40, r); // prettier-ignore
+      check(`${what}, ${viewport.width} wide: the list of places stays on the screen`, r.rows && r.left >= 6 && r.right >= 6 && r.page <= 0 && !r.cut && r.low >= 40 && r.seen >= (viewport.height > 600 ? 3 : 2), r); // prettier-ignore
       await ctx.close();
     }
   }),

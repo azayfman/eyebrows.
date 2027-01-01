@@ -107,12 +107,15 @@ export function fits(sp, teff) {
 }
 /**
  * What kind it is, for its look: 'white', 'faint' (less light than an ordinary star of its heat, but no white dwarf), 'brown', 'wind',
- * 'super', 'giant' or 'dwarf' (an ordinary star). Notes also know 'core', of a dying star.
+ * 'super', 'giant' or 'dwarf' (an ordinary star). Notes also know 'core', of a dying star, and 'young', of one that is not finished yet. and
+ * 'young', of one that is not finished yet.
  */
 export function kindOf(abs, teff, sp = '') {
   // white dwarfs are hardly larger than the Earth, the largest four times as wide: a star with half the width of the Sun is none
   const tiny = radius(abs, teff) < 0.04;
-  if (tiny && /^D[ABCOQZX]/.test(sp)) return 'white';
+  // a type that begins with D settles it, also where nobody knows how hot the star is: it only must not give more light than the hottest
+  // of them could. (A colon says that the type is in doubt: then its heat has to fit as well)
+  if (/^D[ABCOQZX]/.test(sp) && (tiny || (!sp.includes(':') && radius(abs, 60000) < 0.04))) return 'white';
   if (/^W/.test(sp)) return 'wind';
   if (/^[LTY]\d/.test(sp) || teff < 2300) return 'brown';
   const above = ordinary(teff) - abs;
@@ -122,6 +125,15 @@ export function kindOf(abs, teff, sp = '') {
   if (above > (teff > 9000 ? 2.6 : teff > 5600 ? 2.3 : 1.9)) return 'giant';
   return 'dwarf';
 }
+/** Whether a type is that of a giant or a supergiant. */
+export const isGiant = sp => /^c?[OBAFGKM].*I/.test(sp) && !/IV/.test(sp);
+/**
+ * Hot stars are rare, so most of them are far away and behind dust, which can swallow more than nine tenths of their light. One that looks much
+ * fainter than others of its heat ever are has lost that light on its way to us. This is the absolute brightness it has without the dust, if it
+ * is an ordinary star: a giant has even more. null for all others, also for stars so faint that they may be the small, bare core of a star.
+ */
+export const undimmed = (abs, teff, kind) =>
+  kind === 'dwarf' && teff >= 10000 && abs > ordinary(teff) + 1 ? ordinary(teff) : null;
 /** Mass of an ordinary star from its light, the Sun's being 1; null for the others, whose light does not tell it. */
 export function mass(abs, teff, kind = kindOf(abs, teff)) {
   if (kind !== 'dwarf') return null;
@@ -139,7 +151,13 @@ const COLOURS = [
   [1e9, 'blue'],
 ];
 export const colourName = teff => COLOURS.find(c => teff < c[0])[1];
-const NAME = { white: 'White dwarf', core: 'Core of a dying star', brown: 'Brown dwarf', wind: 'Wolf-Rayet star' },
+const NAME = {
+    white: 'White dwarf',
+    core: 'Core of a dying star',
+    young: 'Newborn star',
+    brown: 'Brown dwarf',
+    wind: 'Wolf-Rayet star',
+  },
   AFTER = { super: ' supergiant', giant: ' giant' };
 /** "Orange giant", "Red dwarf". */
 export function words(kind, teff) {
@@ -150,6 +168,7 @@ export function words(kind, teff) {
 export const explain = (kind, teff) =>
   ({
     core: 'A star like the Sun that has just shed its outer layers, down to the hot core. It still shrinks and will be a white dwarf.',
+    young: 'It has just been born: it still shrinks, and gas from the disc around it falls onto it.',
     faint:
       'It gives much less light than an ordinary star of its colour. Either dust hides most of it, or it is the small, bare core of a star that has lost its outer layers.',
     white: 'The core that is left when a star like the Sun has burnt out: as heavy as a star, as small as the Earth.',

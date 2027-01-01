@@ -21,11 +21,24 @@ export function barOf(each, most, us = imperial()) {
     round = n < 1 ? 0.5 : ten * [5, 3, 2, 1].find(x => x * ten <= n * 1.000001);
   return { px: (round * size) / each, text: `${round.toLocaleString('en-US')} ${unit}` };
 }
-/* How many km one pixel is in the middle of the map, from left to right. */
-function across(map) {
-  const c = map.project(map.getCenter()),
-    [a, b] = [-20, 20].map(x => map.unproject([c.x + x, c.y]));
-  return km(a.lat, a.lng, b.lat, b.lng) / 40;
+/**
+ * What lies in the middle of the picture: { x, y, lat, lon, each: how many km one pixel is there, from left to right }. That is not the
+ * centre of the map: it keeps its own between the panels, and the picture shows what is under them too. With the globe far away and to
+ * one side there can be nothing but space, then it is the middle of the globe, and globe is true.
+ */
+export function middleOf(map) {
+  const { clientWidth, clientHeight } = map.getCanvas();
+  let [x, y, globe] = [clientWidth / 2, clientHeight / 2, false],
+    at = map.unproject([x, y]);
+  const back = map.project(at);
+  if (Math.hypot(back.x - x, back.y - y) > 3) {
+    at = map.getCenter();
+    ({ x, y } = map.project(at));
+    globe = true;
+  }
+  const [a, b] = [-20, 20].map(d => map.unproject([x + d, y])),
+    { lat, lng } = at.wrap();
+  return { x, y, lat, lon: lng, globe, each: km(a.lat, a.lng, b.lat, b.lng) / 40 };
 }
 /** Which way is up, and from where one looks. */
 export function looksFrom(bearing, pitch) {
@@ -122,7 +135,7 @@ const writer = (c, dry) => ({
     }
     return y + line;
   },
-  bar({ px, text }, x, y) {
+  bar({ px, text }, said, x, y) {
     if (dry) return;
     c.strokeStyle = c.fillStyle = INK;
     c.lineWidth = 1.6;
@@ -136,7 +149,7 @@ const writer = (c, dry) => ({
     c.fillText(text, x, y + 21);
     c.font = `11px ${FONT}`;
     c.fillStyle = DIM;
-    c.fillText('in the middle of the map', x, y + 37);
+    c.fillText(said, x, y + 37);
   },
   rule(x, y, wide) {
     if (dry) return;
@@ -156,14 +169,14 @@ function write(c, W, top, a, dry) {
   c.textBaseline = 'middle';
   let y = top + P;
   const beside = roomy ? wide - 190 : wide;
-  if (roomy) w.bar(bar, W - P - 160, y);
+  if (roomy) w.bar(bar, a.scaled, W - P - 160, y);
   const up = y;
   y = w.flow([{ t: a.title, font: '600 17px' }], P, y, beside, 23);
   y = w.flow([{ t: a.time }], P, y + 1, beside, 19);
   y = w.flow([{ t: a.where, ...small }], P, y, beside, 17);
   if (roomy) y = Math.max(y, up + 46);
   else {
-    w.bar(bar, P, y + 7);
+    w.bar(bar, a.scaled, P, y + 7);
     y += 52;
   }
   /* The layers, side by side where there is room for it. */
@@ -205,15 +218,16 @@ function write(c, W, top, a, dry) {
 export async function pictureOf(map, a) {
   const whole = await arrived(map),
     at = Date.now(),
-    { lat, lng } = map.getCenter().wrap(),
+    mid = middleOf(map),
     pic = await copied(map),
     W = map.getCanvas().clientWidth,
     u = pic.width / W,
     about = {
       ...a,
-      each: across(map),
+      each: mid.each,
+      scaled: `in the middle of the ${mid.globe ? 'globe' : 'picture'}`,
       time: clockOf(at),
-      where: `Middle of the map: ${lat.toFixed(5)}, ${lng.toFixed(5)}. ${looksFrom(map.getBearing(), map.getPitch())}`,
+      where: `Middle of the ${mid.globe ? 'globe' : 'picture'}: ${mid.lat.toFixed(5)}, ${mid.lon.toFixed(5)}. ${looksFrom(map.getBearing(), map.getPitch())}`,
       missing: [...(whole ? [] : ['parts of the map that had not arrived yet']), ...a.missing],
       credits: creditsOf(map),
     },

@@ -242,7 +242,7 @@
 .measurebox {
   position: absolute;
   top: 10px;
-  right: 400px; /* beside the map's own buttons, clear of the legend on the left */
+  right: calc(355px + var(--ctls, 45px)); /* beside the map's own buttons, clear of the legend on the left */
   z-index: 6;
   max-width: 300px;
   background: var(--float);
@@ -259,12 +259,12 @@
 }
 .sidehid .mapnote,
 .sidehid .measurebox {
-  right: 60px;
+  right: calc(15px + var(--ctls, 45px));
 }
 @media (max-width: 1100px) {
   .mapnote,
   .measurebox {
-    right: 352px;
+    right: calc(307px + var(--ctls, 45px));
     max-width: 200px;
   }
   .legendbox {
@@ -362,9 +362,13 @@
   .boardbtn {
     display: none; /* the tab at the bottom does this */
   }
+  .maplibregl-ctrl-group .ctl-globe {
+    display: block;
+  }
 }
-/* A phone held sideways has room beside the map, not under it: cards, lists, the board and the ruler stand at the side */
-@media (max-height: 500px) and (pointer: coarse) {
+/* A phone held sideways has room beside the map, not under it: cards, lists, the board and the ruler stand at the side. The same rule
+   as in app.css, also for a small window of a computer */
+@media (max-height: 500px) and (pointer: coarse), (max-height: 500px) and (min-width: 560px) and (max-width: 860px) {
   .mapview {
     --beside: clamp(270px, 36%, 360px);
   }
@@ -409,11 +413,12 @@
     max-height: 100%;
   }
   /* what stands on the map itself makes room */
-  .mapview.mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board']) .maplibregl-ctrl-top-right {
+  .mapview.mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board'])
+    :is(.maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-right) {
     right: calc(var(--beside) + 4px);
   }
   .mapview.mapview:is([data-sheet='item'], [data-sheet='details'], [data-sheet='board']) .strip {
-    --to: calc(var(--beside) + 138px);
+    --to: calc(var(--beside) + 10px + var(--ctls, 54px));
   }
   .mapview.mapview[data-sheet='layers'] .strip {
     --from: calc(var(--beside) + 10px);
@@ -428,10 +433,10 @@
   .mapnote,
   .sidehid .measurebox,
   .sidehid .mapnote {
-    top: 50px;
+    top: 56px;
     bottom: auto;
     left: auto;
-    right: 8px;
+    right: calc(8px + var(--ctls, 54px));
     width: 220px;
   }
   .mapnote:not([hidden]) ~ .measurebox {
@@ -740,6 +745,12 @@
 .nearhere .near[aria-pressed='true'] {
   background: #b78ef626;
   border-radius: 10px;
+}
+/* ---- only where the top of the page has no room for "Reset map" ---- */
+.ctl-globe {
+  display: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' fill='none' stroke='%23eee' stroke-width='1.6'%3E%3Ccircle cx='14.500' cy='14.500' r='8.500'/%3E%3Cpath d='M6 14.500h17M14.500 6c-5.500 5-5.500 12 0 17 5.500-5 5.500-12 0-17'/%3E%3C/svg%3E")
+    center no-repeat;
 }
 /* ---- the button for links and saved views: a pennant ---- */
 .ctl-view {

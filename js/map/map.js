@@ -40,6 +40,7 @@ import { onlyKind } from './only.js';
 import { flownOn } from './aloft.js';
 import { player } from './play.js';
 import { bestSide, boxOf, zoomOn } from './side.js';
+import { buttonRoom, FILL, globeZoom, sizeAt } from './room.js';
 import { strip } from './strip.js';
 import { latelyUsed, layerFinder, usedLayer } from './layerfind.js';
 import { NOW, hasDate, nearHere, photoWords, sunWords, weatherOf } from './spot.js';
@@ -72,10 +73,10 @@ const DIM = {
   'raster-saturation': ['interpolate', ['linear'], ['zoom'], 5, -0.9, 10, 0.05],
   'raster-brightness-max': ['interpolate', ['linear'], ['zoom'], 5, 0.34, 10, 1],
 };
-/* From far away the whole globe is in view, also on a phone held sideways. */
+/* The whole globe over the Atlantic. Its zoom is only about right: it is worked out anew as soon as the map has its size, see wholeZoom(). */
 const start = () => ({
   center: [-32, 28],
-  zoom: compact() ? Math.min(0.9, Math.log2(Math.max(180, innerHeight - 95) / 190)) : 1.75,
+  zoom: globeZoom(FILL * Math.min(innerWidth - (compact() ? 0 : 600), innerHeight - 180), 28, 1.5 * innerHeight),
   pitch: 0,
   bearing: 0,
 });
@@ -265,6 +266,16 @@ function build() {
     S.go({ lat, lon, own: true, name: 'your location', zoom: accuracy > 3000 ? 10 : 13 }),
   );
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+  // on a phone "Reset map" has no room at the top. This one stays over the place that is in the middle
+  box.querySelector('.maplibregl-ctrl-zoom-out').after(
+    h('button', {
+      type: 'button',
+      class: 'ctl-globe',
+      title: 'The whole globe',
+      'aria-label': 'The whole globe',
+      onclick: () => S.reset(map.getCenter().wrap()),
+    }),
+  );
   map.addControl(locate, 'top-right');
   const tiltBtn = h(
     'button',
@@ -1980,7 +1991,7 @@ function build() {
     const b = box.getBoundingClientRect(),
       r = node.getBoundingClientRect(),
       // a card that is still sliding in counts where it will stand
-      { e: dx, f: dy } = new DOMMatrixReadOnly(getComputedStyle(node.closest('.side, .board')).transform),
+      { e: dx, f: dy } = new DOMMatrixReadOnly(getComputedStyle(node.closest('.side, .board') || node).transform),
       o = {
         left: Math.max(0, r.left - b.left - dx),
         top: Math.max(0, r.top - b.top - dy),
@@ -2005,17 +2016,38 @@ function build() {
     return c;
   }
   Object.assign(S, { panels, covered });
+  /* The map's own buttons stand clear of all that, and of the credits and the ruler. */
+  const credits = box.querySelector('.maplibregl-ctrl-attrib'),
+    setButtons = buttonRoom(el, box, () => [...panels(), ...[credits, tool.el, notice].map(over).filter(Boolean)]);
+  let tidying = 0;
+  const tidy = () => (tidying ||= requestAnimationFrame(() => ((tidying = 0), setButtons()))),
+    sizes = new ResizeObserver(tidy); // a card grows while its words come in
+  for (const x of [
+    side,
+    right,
+    selP,
+    boardEl,
+    credits,
+    tool.el,
+    notice,
+    ...box.querySelector('.maplibregl-ctrl-top-right').children,
+  ])
+    sizes.observe(x);
   const NONE = { top: 0, left: 0, right: 0, bottom: 0 },
     share = () => parseFloat(getComputedStyle(el).getPropertyValue('--board')) / 100 || 0.46;
   /* The whole globe as large as fits between the panels and the board. It stays whole when a board opens or the window changes, until
      the reader comes closer. */
-  let fitted = stayWhole ? map.getZoom() : null; // the zoom at which it was made to fit
-  const wholeZoom = p => {
+  const sizeNow = () => sizeAt(map.getZoom(), map.getCenter().lat);
+  let fitted = stayWhole ? sizeNow() : null, // how large it was when it was made to fit
+    placed = false; // whether the map has had its real size yet
+  const wholeZoom = (p, lat = map.getCenter().lat) => {
       const c = covered(),
-        room = Math.min(box.clientWidth - c.left - c.right, box.clientHeight - p.bottom);
-      return Math.min(1.75, Math.log2(Math.max(180, room * 0.94) / 190));
+        [w, t] = [box.clientWidth, box.clientHeight],
+        // what is open on a phone comes and goes, so the globe does not change its size with it
+        room = compact() ? Math.min(w, t - c.top) : Math.min(w - c.left - c.right, t - c.top - p.bottom);
+      return globeZoom(Math.max(150, room * FILL), lat, t / 2 / Math.tan((map.getVerticalFieldOfView() / 2) * (Math.PI / 180)));
     },
-    isWhole = () => fitted != null && Math.abs(map.getZoom() - fitted) < 0.05;
+    isWhole = () => fitted != null && Math.abs(sizeNow() - fitted) < 0.05;
   /* The room the map keeps free, so that its middle is the middle of what can be seen. */
   const padding = () => {
       const t = box.clientHeight;
@@ -2034,9 +2066,10 @@ function build() {
       if (!box.clientWidth) return;
       const p = padding(),
         now = (trip && making) || map.getPadding(),
-        to = !compact() && !trip && !map.isMoving() && isWhole() ? wholeZoom(p) : null,
+        to = !trip && !map.isMoving() && isWhole() ? wholeZoom(p) : null,
         zoom = to != null && Math.abs(to - map.getZoom()) > 0.04 && to;
       foldLegend();
+      tidy();
       if (zoom === false && alike(now, p)) return;
       // the circle of a board is fitted anew when there is more or less room for it, unless the reader has moved the map since
       if (round && compact() && /^(board)?$/.test(el.dataset.sheet)) return circled();
@@ -2044,9 +2077,10 @@ function build() {
       if (trip && (!compact() || el.dataset.sheet === 'board')) trip();
       else if (map.isMoving()) map.once('moveend', () => setTimeout(pad));
       else {
-        if (zoom !== false) fitted = zoom;
-        map.easeTo({ padding: p, duration: compact() ? 250 : 400, ...(zoom !== false && { zoom }) });
+        if (zoom !== false) fitted = sizeAt(zoom, map.getCenter().lat);
+        map.easeTo({ padding: p, duration: !placed ? 0 : compact() ? 250 : 400, ...(zoom !== false && { zoom }) });
       }
+      placed = true;
     };
   // the circle that a board shows, { at, km }, as long as nothing else has moved the map: also while the board is hidden for a while
   let round = null,
@@ -2384,20 +2418,24 @@ function build() {
     const off = el.classList.toggle('sidehid');
     put('sidehid', off);
     dispatchEvent(new Event('hb:sides')); // a board that keeps a list there takes it back
+    requestAnimationFrame(pad); // there is more or less room for the whole globe now
     return off;
   };
   S.sidesOff = pref('sidehid', false);
   el.classList.toggle('sidehid', S.sidesOff);
-  S.reset = () => {
+  /** The whole globe, over the Atlantic or over another place, { lng, lat }. */
+  S.reset = over => {
     bar.leap();
     least = 0;
     shows(null);
     if (tilt === 'hand') tilt = 'auto';
     travel(() => {
       const p = padding(),
-        to = { ...start(), ...(!compact() && { zoom: wholeZoom(p) }) };
+        to = { ...start(), ...(over && { center: [over.lng, Math.max(-60, Math.min(60, over.lat))] }) },
+        lat = to.center[1];
+      to.zoom = wholeZoom(p, lat);
       if (compact()) making = p;
-      fitted = to.zoom;
+      fitted = sizeAt(to.zoom, lat);
       map.flyTo({ ...to, padding: p, duration: 1500 });
       goingTo(to.center, to.zoom, 0);
     });

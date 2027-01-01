@@ -179,6 +179,8 @@ function landSaid([n, key, value]) {
           ? landAbroad(s)
           : /^(?:countr|nation|flag)/i.test(key) && abroad(words(last))
         : countryOf(last.replace(/ \S*\d\S*$/, '')) || abroad(words(last)));
+  // “Kinshasa, Congo”: two countries are called so
+  if (/^congo$/i.test(last) && inside(bareTown(parts.at(-2) || ''), codeName('CD')) === true) return codeName('CD');
   // Georgia is a US state as well
   if (land && (codeOf(land) !== 'GE' || n.kind === 'country' || /^(?:countr|nation|citizen|jurisdiction|flag)/i.test(key)))
     return land;

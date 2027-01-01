@@ -196,7 +196,10 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['bosnia', 'BA'],
     ['democratic republic of the congo', 'CD'],
     ['dr congo', 'CD'],
+    ['drc', 'CD'],
+    ['congo-kinshasa', 'CD'],
     ['republic of the congo', 'CG'],
+    ['congo-brazzaville', 'CG'],
     ['hong kong', 'HK'],
     ['macau', 'MO'],
     ['palestine', 'PS'],
@@ -212,12 +215,15 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['gambia', 'GM'],
   ])
     COUNTRIES.set(n, landName(c));
+  // “Guinea Bissau”, “Congo - Kinshasa”
+  for (const [n, land] of [...COUNTRIES]) if (n.includes('-')) COUNTRIES.set(n.replace(/\s*-\s*/g, ' '), land);
 }
 /** The usual English name of a country, or '' when the text is not one. */
 export const countryOf = s => {
   const f = fold(s).replace(/^the /, '');
   return (
     COUNTRIES.get(f) ||
+    COUNTRIES.get(f.replace(/\s*[-–]\s*/g, ' ')) ||
     COUNTRIES.get(f.replace(/^st\.? /, 'saint ').replace(' & ', ' and ')) ||
     COUNTRIES.get(f.replace(/^saint /, 'st. ').replace(' and ', ' & ')) ||
     ''
@@ -254,10 +260,13 @@ const ABROAD = new Map(), // name -> “Vienna|AT”
 Lucerne|CH|Luzern/Lucerna/Luzerna\nBruges|BE|Brugge/Brujas/Brugia\nTrento|IT|Trient/Trent\nLeuven|BE|Louvain/Lowen/Loewen
 Mechelen|BE|Malines/Mecheln\nBolzano|IT|Bozen\nMantua|IT|Mantova/Mantoue\nSyracuse|IT|Siracusa/Syrakus\nCoimbra|PT|Coimbre
 Fribourg|CH|Freiburg im Uchtland\nTrier|DE|Treves/Treveris\nRegensburg|DE|Ratisbon/Ratisbonne/Ratisbona\nPilsen|CZ|Plzen\nDelft|NL|Delfia
-Lausanne|CH|Losanna/Losana\nBiel/Bienne|CH|Bienna\nBern|CH|Berne/Berna\nPrague|CZ|Prag\nLjubljana|SI|Laibach/Lubiana/Liubliana
+Lausanne|CH|Losanna/Losana\nBiel/Bienne|CH|Bienne/Bienna\nBern|CH|Berne/Berna\nPrague|CZ|Prag\nLjubljana|SI|Laibach/Lubiana/Liubliana
 Tallinn|EE|Reval/Tallin\nAachen|DE|Aix la Chapelle\nThe Hague|NL|s Gravenhage\nGothenburg|SE|Göteborg\nA Coruña|ES|Corunna
 Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerque/Dünkirchen\nRome|IT|Rom\nMunich|DE|Monaco di Baviera\nFrankfurt am Main|DE|Frankfurt\nPisa|IT|Pise
 Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen/Saint Gall/San Gallo\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
+Koblenz|DE|Coblence/Coblenza\nKonstanz|DE|Constance\nMulhouse|FR|Mülhausen\nTournai|BE|Doornik\nKortrijk|BE|Courtrai\nIeper|BE|Ypres\nAalst|BE|Alost
+Split|HR|Spalato\nNicosia|CY|Nikosia/Nicosie/Lefkosia\nIrakleion|GR|Heraklion\nChania|GR|Canea\nAlmaty|KZ|Alma Ata\nAleppo|SY|Alep\nTrabzon|TR|Trebizond
+Kaunas|LT|Kowno\nKlaipėda|LT|Memel\nOpole|PL|Oppeln\nSibiu|RO|Hermannstadt\nNew Orleans|US|Nouvelle Orleans/La Nouvelle Orleans/Nueva Orleans
 Ho Chi Minh City|VN|TP Ho Chi Minh/TPHCM/TP HCM\nBuenos Aires|AR|CABA/Ciudad Autonoma de Buenos Aires\nMexico City|MX|Ciudad de Mexico/Mexiko Stadt/Mexico by/Mexico D F/Mexico DF\nAthens|GR|Athen/Αθήνα
 Moscow|RU|Москва\nSaint Petersburg|RU|Санкт-Петербург\nKyiv|UA|Київ/Киев\nSofia|BG|София\nBelgrade|RS|Београд\nMinsk|BY|Минск`,
   LANDS = new Map(), // name -> [{ cc, box: [west, south, east, north] }]

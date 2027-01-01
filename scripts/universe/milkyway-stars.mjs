@@ -2,6 +2,7 @@
 // that are measured worse than these. Two sorts: the exact ones of Hipparcos (core/stars-hip.bin.gz), and the 3.4 million of Gaia, which are
 // only numbers in large files. Such a star that has to move leaves its file (`out` in core/stars-index.json) and stands from then on with its
 // name in core/stars-names.json.gz. `placed` there says which ones these are, so that a second run starts from the same stars as the first.
+// `as` in core/stars-index.json tells the app which stars stand as far away as their nebula or cluster, and not where they were measured.
 import fs from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { kelvinOfType } from '../../js/universe/look/starkind.js';
@@ -130,8 +131,8 @@ export function sky(core, hyg, wanted) {
             found.push(dot(i));
       return found.filter(Boolean).sort(by)[0];
     },
-    /** Writes those that have moved: their `d` is not what it was. Returns how many. */
-    write() {
+    /** Writes those that have moved: their `d` is not what it was. as: star -> 'nebula' or 'cluster', where it stands. Returns how many. */
+    write(as) {
       let moved = 0;
       for (const o of suns) {
         const by = o.d / o.was;
@@ -154,6 +155,8 @@ export function sky(core, hyg, wanted) {
       index.out = [...index.out, ...gone.map(o => o.out)].sort((a, b) => a[0] - b[0] || b[1] - a[1]);
       for (const [no, i] of index.out)
         if (i + 1 >= index.cubes[no][3]) throw new Error(`Nobody can take the place of ${no}.${i}`);
+      for (const [o, kind] of as) index.as[o.hip ? 'star:' + o.hip : o.id] = kind;
+      index.as = Object.fromEntries(Object.entries(index.as).sort(([a], [b]) => (a < b ? -1 : 1)));
       fs.writeFileSync(core + 'stars-names.json.gz', gzipSync(JSON.stringify(names), { level: 9 }));
       fs.writeFileSync(core + 'stars-index.json', JSON.stringify(index));
       return [moved, gone.length];

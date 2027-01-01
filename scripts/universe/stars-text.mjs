@@ -795,28 +795,29 @@ export const TYPES = {
   99177: 'O9III',
 };
 /**
- * Stars whose measured distance would put them outside of what they belong to: Hipparcos number, parsecs of the thing they are in. A star that
- * far away cannot be measured to within the width of its nebula, so it stands where the nebula stands. Many more stars of nebulae and of
- * clusters are in MOVED in milkyway-known.mjs: milkyway.mjs puts them where the things stand that it has worked out.
+ * Stars whose measured distance would put them outside of what they belong to: Hipparcos number, parsecs, and what it is that stands there. A
+ * star that far away cannot be measured to within the width of its nebula, so it stands where the nebula stands, and its facts say so. Many
+ * more stars of nebulae and of clusters are in MOVED in milkyway-known.mjs: milkyway.mjs puts them where the things stand that it has worked out.
  */
 export const PLACED = {
   // the Pleiades, 135.9 parsecs in stars-clusters.mjs: Alcyone, Atlas, Electra, Maia, Merope, Taygeta, Pleione, Celaeno, Sterope
-  ...Object.fromEntries([17702, 17847, 17499, 17573, 17608, 17531, 17851, 17489, 17579].map(hip => [hip, 135.9])),
-  26220: 395, // the Trapezium (Theta¹ Orionis A, C, D) and Theta² Orionis in the Orion Nebula
-  26221: 395,
-  26224: 395,
-  26235: 395,
-  31978: 720, // 15 Monocerotis in the Christmas Tree Cluster above the Cone Nebula
-  18614: 440, // Menkib, which lights up the California Nebula
-  24575: 400, // AE Aurigae in the Flaming Star Nebula
-  26207: 400, // Meissa in the middle of the Lambda Orionis Ring
-  26549: 400, // Sigma Orionis, whose light draws the Horsehead
-  80112: 174, // Sigma Scorpii, from the orbit of its two stars: North and others 2007
+  ...Object.fromEntries([17702, 17847, 17499, 17573, 17608, 17531, 17851, 17489, 17579].map(hip => [hip, [135.9, 'cluster']])),
+  26220: [395, 'nebula'], // the Trapezium (Theta¹ Orionis A, C, D) and Theta² Orionis in the Orion Nebula
+  26221: [395, 'nebula'],
+  26224: [395, 'nebula'],
+  26235: [395, 'nebula'],
+  31978: [720, 'cluster'], // 15 Monocerotis in the Christmas Tree Cluster above the Cone Nebula
+  18614: [440, 'nebula'], // Menkib, which lights up the California Nebula
+  24575: [400, 'nebula'], // AE Aurigae in the Flaming Star Nebula
+  26207: [400, 'nebula'], // Meissa in the middle of the Lambda Orionis Ring
+  26549: [400, 'nebula'], // Sigma Orionis, whose light draws the Horsehead
+  // these are measured, but not by Hipparcos or Gaia
+  80112: [174], // Sigma Scorpii, from the orbit of its two stars: North and others 2007
   // Wolf-Rayet stars that are much too far away for Hipparcos and that Gaia did not get right: van der Hucht 2001, and Rate and Crowther 2020
-  5100: 2510, // WR 2
-  69445: 5490, // WR 61
-  74634: 3270, // WR 66
-  84655: 2860, // WR 86
+  5100: [2510], // WR 2
+  69445: [5490], // WR 61
+  74634: [3270], // WR 66
+  84655: [2860], // WR 86
 };
 
 /**

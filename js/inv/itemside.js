@@ -332,6 +332,7 @@ export function itemSide(V, act) {
     };
     return h('dl', { class: 'facts own' }, Object.entries(n.facts).map(row));
   }
+  let adding = null; // the item whose form for a new detail is open: it stays open while results come in
   /** A form for a detail the person knows. It has the last word over what a source says. */
   function detailForm(n) {
     const k = h('input', {
@@ -362,6 +363,7 @@ export function itemSide(V, act) {
             typed = k.value.trim().slice(0, 80);
           if (!typed || !m) return k.focus();
           kept.drop();
+          adding = null;
           // “entity status” is the detail “Entity status” that is there already, and no second one
           saveDetail(m, sameDetail(m, typed) || typed, v.value.trim());
         },
@@ -598,7 +600,12 @@ export function itemSide(V, act) {
         n.hide && h('span', { class: 'tag' }, 'Hidden'),
       ),
       details(n, bad),
-      h('details', { class: 'grp', open: drafted(draftOf(n, 'detail')) }, h('summary', 'Add a detail'), detailForm(n)),
+      h(
+        'details',
+        { class: 'grp', open: adding === n.id || drafted(draftOf(n, 'detail')) },
+        h('summary', { onclick: e => (adding = e.currentTarget.parentNode.open ? null : n.id) }, 'Add a detail'),
+        detailForm(n),
+      ),
       h(
         'p',
         { class: 'fine' },

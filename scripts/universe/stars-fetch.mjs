@@ -80,6 +80,17 @@ for (let h = 0; h < 125000; h += 25000)
       `select original_ext_source_id as hip, source_id from gaiadr3.hipparcos2_best_neighbour where original_ext_source_id >= ${a} and original_ext_source_id < ${b}`,
     'hip',
   );
+// what it reads in the spectra of these stars (stars-heat.mjs)
+for (let h = 0; h < 125000; h += 25000)
+  slices(
+    'lines',
+    h,
+    h + 25000,
+    0,
+    (a, b) =>
+      `select h.original_ext_source_id as hip, a.teff_gspphot, a.teff_gspspec, a.teff_esphs, a.spectraltype_esphs from gaiadr3.hipparcos2_best_neighbour as h join gaiadr3.astrophysical_parameters as a on a.source_id = h.source_id where h.original_ext_source_id >= ${a} and h.original_ext_source_id < ${b}`,
+    'hip',
+  );
 const stars = (name, a, b, more = '') =>
   slices(
     name,

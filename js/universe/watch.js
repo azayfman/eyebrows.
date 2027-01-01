@@ -1,6 +1,7 @@
 // "Watch in the Universe": takes one to an event of the calendar (an eclipse, a close pass, planets close together, a comet at its best),
 // a little before it happens and to where it is seen best, and lets time run until it is over.
 import * as E from '../astro/ephem.js';
+import { local } from '../astro/lengths.js';
 import { SOL, between, length, place } from './space.js';
 import { cross, dot, plus, unit } from './route.js';
 import { num } from '../core/dom.js';
@@ -128,7 +129,7 @@ export async function watch(u, e, d, sync = () => {}) {
   Object.assign(S, { t: E.time(p.d0), rate: p.rate });
   sync();
   const go = U.fly.to(item, { from: p.from, up: p.up, far: (p.far || (p.zoom && p.zoom * item.r)) * wide || undefined });
-  U.say(p.text);
+  U.say(local(p.text));
   await go;
   if (gone() || S.live || S.play || Math.abs(S.t - E.time(p.d0)) > 1000) return false; // the person has set another time meanwhile
   S.play = true;

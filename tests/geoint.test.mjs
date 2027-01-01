@@ -538,6 +538,13 @@ check('the list of files stays', /b\.kmz/.test(await side.innerText()));
 /* Measuring */
 await p.waitForFunction(() => !document.querySelector('#toasts').childElementCount); // a message can lie over the map
 await p.getByRole('button', { name: 'Measure' }).click();
+/* The bar over the map grows with what it says, and the map takes its new size a moment later: what lies on it has moved by then. */
+const settled = () =>
+  p.waitForFunction(() => {
+    const c = document.querySelector('.gwrap .maplibregl-canvas');
+    return document.querySelector('.gmeas').innerText && Math.abs(c.clientHeight - c.closest('.maplibregl-map').clientHeight) < 1;
+  });
+await settled();
 const box = await p.locator('.gwrap canvas').boundingBox(),
   hit = (x, y) => p.mouse.click(box.x + box.width * x, box.y + box.height * y),
   m = p.locator('.gmeas');
@@ -551,10 +558,12 @@ check('three points have parts and an area', await sees(m, /Total .* last part .
 await p.getByRole('button', { name: 'Undo' }).click();
 check('the last point can be taken back', !/Total/.test(await text(m)), await text(m));
 {
-  const before = await text(m);
-  await p.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5);
+  const before = await text(m),
+    at = [box.x + box.width * 0.6, box.y + box.height * 0.5];
+  await settled();
+  await p.mouse.move(...at);
   await p.mouse.down();
-  await p.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.5, { steps: 5 });
+  await p.mouse.move(box.x + box.width * 0.7, at[1], { steps: 5 });
   await p.mouse.up();
   check(
     'a point can be dragged to another place',
@@ -564,7 +573,7 @@ check('the last point can be taken back', !/Total/.test(await text(m)), await te
         () => true,
         () => false,
       )) && !/Total/.test(await text(m)),
-    [before, await text(m)],
+    [before, await text(m), box, await p.locator('.gwrap canvas').boundingBox()],
   );
 }
 await p.keyboard.press('Escape');

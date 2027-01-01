@@ -863,6 +863,27 @@ label.ck {
   margin: auto;
   color: var(--dim);
 }
+/* the question for the passphrase, in place of Investigate */
+.shutcases {
+  margin: auto;
+  width: min(440px, 100%);
+  padding: 12px;
+}
+.unlock summary {
+  padding: 10px 0;
+}
+.sparecode {
+  padding: 12px;
+  margin: 10px 0;
+  font-size: 17px;
+  text-align: center;
+  text-wrap: balance;
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: var(--R);
+  user-select: all;
+  -webkit-user-select: all;
+}
 /* the loading screen of index.html; messages (#toasts), dialogs and the skip link stay above it */
 #loading {
   position: fixed;

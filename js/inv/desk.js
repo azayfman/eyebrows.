@@ -171,7 +171,9 @@ export async function ask(tab, kind, text = '', at) {
   // from another screen: this section is built first
   if (!section)
     await new Promise(r => {
-      addEventListener('hb:shown', r, { once: true });
+      // when the cases are locked it is there only once they are open
+      const there = () => section && (removeEventListener('hb:shown', there), r());
+      addEventListener('hb:shown', there);
       location.hash = '#/investigate/' + tab;
     });
   await section.open(tab);

@@ -2,7 +2,7 @@
 // A name keeps its place beside its thing for as long as it can, and fades when it has to go somewhere else.
 import { h } from '../../core/dom.js';
 import { length } from '../space.js';
-import { say, skin, solid } from './words.js';
+import { dark, say, skin, solid } from './words.js';
 
 const FONT = 'Saira, "Arial Narrow", sans-serif',
   EDGE = 14,
@@ -27,6 +27,10 @@ const FONT = 'Saira, "Arial Narrow", sans-serif',
     pulsar: 5,
     galaxy: 11,
   },
+  // what has no edge to look at, or is all around: other names may stand in front of it
+  LOOSE = ['constellation', 'area', 'void', 'structure', 'field', 'light', 'part'],
+  /** Only a number in a catalogue, like "Sharpless 54" or "Remnant G025.1-02.3". The Messier numbers are names by now (M31), and so is 47 Tucanae. */
+  bare = name => /\d\d|[A-Z]\d|\d[+-]\d| \d+$/.test(name) && !/^M ?\d+\*?$|^\d+ [A-Z][a-z]/.test(name),
   SMALL = ['asteroid', 'neo', 'trojan', 'centaur', 'tno', 'comet', 'meteor', 'dwarf'],
   group = kind => (SMALL.includes(kind) ? 'small' : String(kind).split('-')[0]),
   smooth = (a, b, x) => {
@@ -212,6 +216,28 @@ export function makeLabels(U, { blocks, calm }) {
       y = t.y - Math.sin(tilt) * o - (sh / 2) * (1 + tilt / 0.78);
     return side ? [t.x - x - sw, y, t.x - x, y + sh] : [t.x + x, y, t.x + x + sw, y + sh];
   }
+  /**
+   * The chosen nebula, galaxy, cluster or black hole, when one looks at it from outside: { x, y, r } in the picture, or null. Names of
+   * what is far behind it stay out of it. The bright gas of a black hole is much wider than its edge.
+   */
+  function frame() {
+    const t = chosen,
+      item = t?.item;
+    if (!item || !t.rel || !t.front || LOOSE.includes(item.kind) || item.area || item.whole || item.sign) return null;
+    const hole = dark(item);
+    if (!hole && solid(item)) return null; // that one is a ball, see stage
+    const wide = hole ? Math.max(item.r, U.viewing(item) * 0.3) : item.r;
+    if (!(t.km > wide * 1.05)) return null;
+    const s = wide / t.km,
+      r = Math.max((s / Math.sqrt(1 - s * s)) * view.F, hole ? 0 : t.r);
+    return r > 0.05 * ht ? { x: t.x, y: t.y, r, wide, item, rel: t.rel } : null;
+  }
+  /** Whether a thing belongs into that picture: a part of it, what it is a part of, or right beside it in space. */
+  const belongs = (t, c) =>
+    !t.item.sign &&
+    (t.item.parent === c.item.id ||
+      c.item.parent === t.item.id ||
+      Math.hypot(t.rel[0] - c.rel[0], t.rel[1] - c.rel[1], t.rel[2] - c.rel[2]) < 1.5 * Math.max(c.wide, t.item.r || 0));
   const meets = (a, b, m) => a[0] < b[2] + m && a[2] > b[0] - m && a[1] < b[3] + m && a[3] > b[1] - m;
   function choose(f) {
     wants.clear();
@@ -244,6 +270,10 @@ export function makeLabels(U, { blocks, calm }) {
       stage = balls
         .filter(b => b.front && b.r > 0.07 * ht && b.x > 0 && b.x < w && b.y > 0 && b.y < ht)
         .sort((a, b) => a.km - b.km)[0],
+      whose = frame(),
+      /** Whether a point or a box lies in that picture. */
+      inside = (x0, y0, x1, y1) =>
+        Math.hypot(whose.x - Math.min(x1, Math.max(x0, whose.x)), whose.y - Math.min(y1, Math.max(y0, whose.y))) < whose.r,
       sums = new Map(),
       few = Math.round(Math.min(34, Math.max(9, (w * ht) / 26000))),
       list = [];
@@ -264,6 +294,8 @@ export function makeLabels(U, { blocks, calm }) {
       if (c.item.r > 1e10 && c.item.kind !== 'galaxy' && t.km > 6e3 * c.item.r) continue;
       if (stage && c.p < 55 && t.km > 1e5 * stage.km) continue;
       if (hidden(t, block)) continue;
+      t.alien = !!whose && !belongs(t, whose);
+      if (t.alien && (bare(c.item.name) || inside(t.x, t.y, t.x, t.y))) continue;
       list.push([c.p + (t.on ? 7 : 0) + Math.min(8, t.r / 8), id, t]);
     }
     list.sort((a, b) => b[0] - a[0]);
@@ -294,7 +326,15 @@ export function makeLabels(U, { blocks, calm }) {
       const sides = t.mark === 'none' ? [0] : [t.on || t.a > 0.02 ? t.side : 0, 0, 1, 2, 3];
       const fits = sides.find(s => {
         const b = box(t, s);
-        return b[0] > 4 && b[2] < w - 4 && b[1] > 4 && b[3] < ht - 4 && !taken.some(o => meets(b, o, 5)) && !onBall(t, b);
+        return (
+          b[0] > 4 &&
+          b[2] < w - 4 &&
+          b[1] > 4 &&
+          b[3] < ht - 4 &&
+          !taken.some(o => meets(b, o, 5)) &&
+          !onBall(t, b) &&
+          !(t.alien && inside(...b))
+        );
       });
       if (fits === undefined) continue;
       t.next = fits;

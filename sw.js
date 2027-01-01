@@ -22,11 +22,13 @@ const FILES = [
   'css/investigate.css',
   'css/light.css',
   'css/map.css',
+  'js/astro/address.js',
   'js/astro/astro.js',
   'js/astro/comets.js',
   'js/astro/craft.js',
   'js/astro/ephem.js',
   'js/astro/events.js',
+  'js/astro/lengths.js',
   'js/astro/night.js',
   'js/astro/objects.js',
   'js/astro/passes.js',
@@ -53,6 +55,7 @@ const FILES = [
   'js/core/othernames.js',
   'js/core/placebox.js',
   'js/core/saver.js',
+  'js/core/sealed.js',
   'js/core/store.js',
   'js/core/units.js',
   'js/core/update.js',
@@ -125,6 +128,7 @@ const FILES = [
   'js/inv/jobs.js',
   'js/inv/kinds.js',
   'js/inv/linkform.js',
+  'js/inv/lists.js',
   'js/inv/lookups.js',
   'js/inv/match.js',
   'js/inv/matchworker.js',
@@ -153,6 +157,7 @@ const FILES = [
   'js/inv/wmi.js',
   'js/main.js',
   'js/settings.js',
+  'js/caselock.js',
   'js/inv/rdap.js',
   'js/inv/registers.js',
   'js/inv/tabbar.js',
@@ -212,6 +217,7 @@ const FILES = [
 const LATER = [
   'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
   'js/core/regions.js', // names of states, seas and deserts for the search
+  'js/core/moreplaces.js', // lesser known places, for the look-ups of Claude
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
   'vendor/exifr.js',
@@ -236,6 +242,7 @@ const LATER = [
   'js/universe/hud/find.js',
   'js/universe/hud/icons.js',
   'js/universe/hud/intro.js',
+  'js/universe/hud/kinds.js',
   'js/universe/hud/labels.js',
   'js/universe/hud/layers.js',
   'js/universe/hud/line.js',

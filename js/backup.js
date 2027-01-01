@@ -2,13 +2,16 @@
 // words, starred cameras, saved places and layers, and puts it back in another browser. Keys come along only on request, locked
 // with a passphrase.
 import { h, btn, modal, plural, toast } from './core/dom.js';
-import { get as pref, put, everything, secret, vault, lock, unlock } from './core/store.js';
+import { get as pref, put, everything, secret, vault, caseLock, lock, unlock } from './core/store.js';
 
 const SETTINGS = 'settings.json',
   LOCKED = 'keys.json';
 /* What stays out of the file and is never taken from one: what belongs to this browser or to this visit, and what was chosen for
    this device. What its graphics chip, its line and its screen can do says nothing about another one. */
-const HERE = 'vault shut relay last here case sw-test copied copy.told met camera cams.at aircraft.left'.split(' '),
+const HERE =
+    'vault shut caselock caseshut draft relay last here case sw-test copied copy.told met camera cams.at aircraft.left'.split(
+      ' ',
+    ),
   DEVICE = 'saver cams.auto hills.keep sidehid'.split(' '),
   stays = k => /^(key|shut)\.|^universe\.(level|device|save|stick|folded|met)$/.test(k) || HERE.includes(k) || DEVICE.includes(k);
 /* the same inside a setting that is otherwise the reader's: the heavy parts of the map, which also go off by themselves on a slow device */
@@ -264,6 +267,12 @@ export async function box() {
       { class: 'note' },
       'What you make here is kept in this browser only. One file holds all of it: your cases with their evidence, watch words, starred cameras, saved places, layers and other settings. Load that file on your phone or another computer to have everything there too.',
     ),
+    caseLock.on() &&
+      h(
+        'p',
+        { class: 'note' },
+        'The file itself is not locked: whoever has it can read the cases in it. Keep it in a safe place.',
+      ),
     hasKeys() && [
       h('label', { class: 'ck' }, keys, h('span', 'Take my keys and the relay along, locked with a passphrase')),
       passRow,

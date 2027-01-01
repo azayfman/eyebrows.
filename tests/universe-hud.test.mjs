@@ -191,6 +191,22 @@ async function desk() {
   await p.waitForSelector('.uleft [data-id=mars]');
   await p.click('.uleft [data-id=mars]');
   check('a list flies there too', (await near(p, 'mars')) && (await chosen(p)) === 'mars');
+  const hot = async us => {
+    await p.evaluate(async us => (await import('./js/core/units.js')).setUnits(us), us);
+    return p
+      .waitForFunction(
+        s => document.querySelector('.ufactlist').textContent.includes(s),
+        us ? '−81 °F on average' : '−63 °C on average',
+        {
+          timeout: 20000,
+        },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+  };
+  check('how warm it is follows the choice of units', (await hot(true)) && (await hot(false)), await text(p, '.ufactlist'));
   await p.keyboard.press('Escape');
   check('Escape closes the list', !(await seen(p, '.uleft >> nth=0')));
   await p.click('.ubuttons >> text="Places"');

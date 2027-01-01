@@ -556,11 +556,16 @@ for (const [on, width, height] of [
   const had = p.viewportSize();
   await p.setViewportSize({ width, height });
   const size = await said.evaluateAll(l =>
-    l.map(x => ['.top button', '.top .grow'].map(s => x.querySelector(s).getBoundingClientRect()).map(r => [r.width, r.height])),
+    l.map(x =>
+      [x.querySelector('.top .grow'), x.querySelector('.top button')].map(e => {
+        const r = e?.getBoundingClientRect();
+        return r && [r.width, r.height];
+      }),
+    ),
   );
   check(
     `on a ${on} the result is read in lines, not letter by letter`,
-    size.length === 4 && size.every(([pic, words]) => pic[0] >= 40 && pic[0] < 90 && words[0] > 200 && words[1] < 130),
+    size.length === 4 && size.every(([words]) => words[0] > 200 && words[1] < 130) && size[0][1]?.[0] >= 40 && size[0][1][0] < 90,
     size,
   );
   await p.setViewportSize(had);

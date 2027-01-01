@@ -326,6 +326,29 @@ async function photoshopPreview(f) {
   }
   return null;
 }
+/* The preview in camera data that is there as a whole, as bytes. The reader of camera data looks at the first 65,536 of them only, and
+   long notes of a camera or a program push the preview further back. Its place and length stand in the second list, as numbers 513 and 514. */
+function farPreview(data) {
+  if (!data || data instanceof Blob) return null;
+  const b = new Uint8Array(data.buffer || data, data.byteOffset || 0, data.byteLength),
+    v = new DataView(b.buffer, b.byteOffset, b.byteLength),
+    low = b[0] === 0x49,
+    two = at => v.getUint16(at, low),
+    four = at => v.getUint32(at, low);
+  try {
+    const first = four(4),
+      second = four(first + 2 + 12 * two(first)),
+      found = {};
+    if (!second) return null;
+    for (let i = 0, at = second + 2; i < two(second); i++, at += 12)
+      found[two(at)] = two(at + 2) === 3 ? two(at + 8) : four(at + 8);
+    const { 513: at, 514: len } = found,
+      cut = at && len ? b.subarray(at, at + len) : [];
+    return cut.length === len && cut[0] === 0xff && cut[1] === 0xd8 ? cut : null;
+  } catch {
+    return null; // a list that leads outside
+  }
+}
 /** What of a preview is compared with its photo: all of it, or what stands between its bars. shape: that of the photo. */
 function insides(c, shape) {
   const { width: w, height: k } = c;
@@ -351,7 +374,7 @@ function insides(c, shape) {
  * for the list of what stands out. source: the file, or the piece of it with the camera data. img: the opened photo.
  */
 export async function previewOf(source, exifr, img) {
-  const data = (await exifr.thumbnail(source).catch(() => null)) || (await photoshopPreview(source));
+  const data = (await exifr.thumbnail(source).catch(() => null)) || farPreview(source) || (await photoshopPreview(source));
   if (!data?.length) return null;
   const t = await createImageBitmap(new Blob([data], { type: 'image/jpeg' })),
     turn = (await exifr.orientation(source).catch(() => 1)) || 1,

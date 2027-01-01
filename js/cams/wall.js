@@ -129,7 +129,8 @@ export const LONG = 60 * 60e3;
 
 /**
  * Cameras from everywhere, as wallOf().show() takes them: one of each owner in turn, and where it is day. Those with video come first,
- * or with still those with a picture, for a wall where no video starts by itself.
+ * or with still those with a picture, for a wall where no video starts by itself. Nobody can take a picture out of YouTube's player, so
+ * there those cameras come last.
  */
 export function mix(some, { still = false } = {}) {
   const now = Date.now(),
@@ -143,7 +144,7 @@ export function mix(some, { still = false } = {}) {
       n:
         Math.random() +
         (sun(now, x.la, x.lo).alt > 3 ? 0 : 2) +
-        (still ? (x.r[3] ? 0 : 3) : x.video ? 0 : 1) +
+        (still ? (x.r[3] ? 0 : x.view ? 4 : 3) : x.video ? 0 : 1) +
         (useful(x) ? 0 : 6),
     });
   }

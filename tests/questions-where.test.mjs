@@ -176,12 +176,128 @@ const ASKED_TWINS = [
   [IN + 'the city of Luxembourg?', 'Petrusse', true],
   [IN + 'Luxembourg?', 'Petrusse,Wiltz', true],
 ];
+/* A third one: towns that are called like a state or a province elsewhere, postcodes as they are written in many countries, letters
+   that several countries have for their provinces, and all of New York City. */
+const PLACES = [
+  ['Olentangy', '30 Spring Street, Delaware, OH 43015'],
+  ['Sandusky', 'Sandusky Street, Delaware, Ohio'],
+  ['Christina', 'Wilmington, DE 19801'],
+  ['Galveston', { Address: 'Houston, TX 77002', 'Incorporated in': 'Delaware' }],
+  ['Oakland', 'Philadelphia Street, Indiana, Pennsylvania 15701'],
+  ['Coal', 'Indiana, PA'],
+  ['Wabash', 'Indianapolis, Indiana'],
+  ['Vernon', { City: 'Nevada', State: 'MO', Country: 'US' }],
+  ['Truckee', 'Reno, NV 89501'],
+  ['Ozark', 'Columbia, MO 65201'],
+  ['Mesabi', 'Virginia, Minnesota 55792'],
+  ['James', 'Richmond, VA 23219'],
+  ['Inland', '3350 Shelby Street, Ontario, CA 91764'],
+  ['Yuba', 'Nevada City, CA 95959'],
+  ['Raritan', '410 George Street, New Brunswick, NJ 08901'],
+  ['Chartiers', 'Main Street, Washington, Pennsylvania'],
+  ['Puget', 'Seattle, WA 98101'],
+  ['Kent', '5 Main Street, Delaware'], // in the state, or in the town in Ohio
+  ['Erieview', '5 Ohio Street, Chicago, Illinois'],
+  ['Both', { Offices: 'Ohio and Nevada' }],
+  ['Forest', '255 Queens Avenue, London, ON N6A 5R8, Canada'],
+  ['Bayview', 'Toronto, ON M5X 1A9'],
+  ['Argentia', { City: 'Hamilton', Province: 'ON' }],
+  ['Royal', 'Montréal, QC H3B 4W5'],
+  ['Cartier', 'Québec (Québec) G1R 4P5'],
+  ['Fundy', 'Saint John, NB E2L 2A9'],
+  ['Juan', 'Victoria, BC'],
+  ['Swan', 'Perth, WA'],
+  ['Yarra', '101 Collins Street, Melbourne VIC 3000'],
+  ['Kennedy', '35 Avenue John F. Kennedy, L-1855 Luxembourg'],
+  ['Alzette', 'Esch-sur-Alzette, L-4001, Luxembourg'],
+  ['Wilz', '5 Grand-Rue, L-9501 Wiltz, Luxembourg'],
+  ['Mozart', 'Mozartplatz 1, A-5020 Salzburg, Austria'],
+  ['Getreide', 'Getreidegasse 3, 5020 Salzburg'],
+  ['Hallein', 'Marktplatz 1, 5400 Hallein, Salzburg'],
+  ['Dom', 'Domplein 1, 3512 JC Utrecht'],
+  ['Eem', 'Stationsplein 1, 3818 LE Amersfoort, Utrecht, Netherlands'],
+  ['Juarez', 'Av. Juárez 1, 06010 CDMX, Mexico'],
+  ['Regio', 'Monterrey, NL, Mexico'],
+  ['Wall', '1 Wall Street, New York, NY 10005'],
+  ['Jay', 'Jay Street 20, Brooklyn, NY 11201'],
+  ['Court', 'Long Island City, NY 11101'],
+  ['Union', 'Flushing, New York'],
+  ['Niagara', 'Buffalo, NY 14202'],
+  ['Garden', 'Garden City, NY 11530'],
+  ['Duomo', 'Via Roma 1, 20121 Milano (MI), Italy'],
+  ['Cars', 'Detroit, MI'],
+  ['Marina', 'Marina Beach 1, Chennai, TN 600001, India'],
+  ['Beale', 'Memphis, TN'],
+  ['Mayfair', '1 Jordan Street, London, United Kingdom'],
+  ['Kowloon', 'Kowloon, Hong Kong, China'],
+  ['Drakens', 'Virginia, Free State, South Africa'],
+];
+const NYC = 'Wall,Jay,Court,Union';
+const ASKED_PLACES = [
+  [IN + 'Delaware?', 'Christina,Galveston', false, 'Kent'],
+  [IN + 'Delaware, Ohio?', 'Olentangy,Sandusky', false, 'Kent'],
+  [IN + 'Ohio?', 'Olentangy,Sandusky,Both', true],
+  [IN + 'Delaware, Ohio and Nevada?', 'Christina,Galveston,Olentangy,Sandusky,Both,Truckee', false, 'Kent'],
+  [IN + 'Indiana?', 'Wabash', true],
+  [IN + 'Indiana, Pennsylvania?', 'Oakland,Coal', true],
+  [IN + 'Indiana, PA?', 'Oakland,Coal', true],
+  [IN + 'Pennsylvania?', 'Oakland,Coal,Chartiers', true],
+  [IN + 'Nevada?', 'Truckee,Both', true],
+  [IN + 'Nevada, Missouri?', 'Vernon', true],
+  [IN + 'Missouri?', 'Vernon,Ozark', true],
+  [IN + 'Indiana, Pennsylvania or Nevada, Missouri?', 'Oakland,Coal,Vernon', true],
+  [IN + 'Virginia?', 'James', true],
+  [IN + 'Virginia, Minnesota?', 'Mesabi', true],
+  [IN + 'Virginia, South Africa?', 'Drakens', true],
+  [IN + 'Washington, Pennsylvania?', 'Chartiers', true],
+  [IN + 'Washington state?', 'Puget', true],
+  [IN + 'California?', 'Inland,Yuba', true],
+  [IN + 'Nevada City, California?', 'Yuba', true],
+  [IN + 'Ontario, California?', 'Inland', true],
+  [IN + 'Ontario?', 'Forest,Bayview,Argentia', true],
+  [IN + 'Ontario, Canada?', 'Forest,Bayview,Argentia', true],
+  [IN + 'London, ON?', 'Forest', true],
+  [IN + 'London, Ontario?', 'Forest', true],
+  [IN + 'Quebec?', 'Royal,Cartier', true],
+  [IN + 'Montreal, QC?', 'Royal', true],
+  [IN + 'Quebec City, Canada?', 'Cartier', true],
+  [IN + 'New Brunswick?', 'Fundy', true],
+  [IN + 'New Brunswick, New Jersey?', 'Raritan', true],
+  [IN + 'BC?', 'Juan', true],
+  [IN + 'Canada?', 'Forest,Bayview,Argentia,Royal,Cartier,Fundy,Juan', true],
+  [IN + 'Western Australia?', 'Swan', true],
+  [IN + 'Melbourne, Victoria?', 'Yarra', true],
+  [IN + 'the state of Victoria?', 'Yarra', true],
+  [IN + 'Australia?', 'Swan,Yarra', true],
+  [IN + 'Luxembourg City?', 'Kennedy', true],
+  [IN + 'the city of Luxembourg?', 'Kennedy', true],
+  [IN + 'Luxembourg?', 'Kennedy,Alzette,Wilz', true],
+  [IN + 'Salzburg City?', 'Mozart,Getreide', true],
+  [IN + 'Utrecht City?', 'Dom', true],
+  [IN + 'Mexico City?', 'Juarez', true],
+  [IN + 'New York City?', NYC, true],
+  [IN + 'NYC?', NYC, true],
+  [IN + 'New York, NY?', NYC, true],
+  [IN + 'the state of New York?', NYC + ',Niagara,Garden', true],
+  [IN + 'Michigan?', 'Cars', true],
+  [IN + 'Tennessee?', 'Beale', true],
+  [IN + 'Jordan?', '', false],
+  [IN + 'Hong Kong?', 'Kowloon', true],
+  [IN + 'constructor?', '', false], // a word that every object in the browser knows
+];
+/* On an address alone: what it is right to say, and that a doubt says why. */
+const DOUBTS = [
+  ['5 Main Street, Delaware', 'Delaware', 'There is also a town of that name'],
+  ['Brooklyn', 'New York City', 'Only the town is written there'],
+  ['Springfield, DE', 'Delaware', 'can mean a US state or a country'],
+  ['Luxembourg', 'Luxembourg City', 'has the name of the country or state around it'],
+];
 try {
   const ctx = await context(br),
     { p, errs } = await open(ctx, base, '#/investigate/graph');
   await p.waitForSelector('.ask input', { timeout: 20000 });
   const got = await p.evaluate(
-    async ([companies, asked, twins, askedTwins]) => {
+    async ([companies, asked, twins, askedTwins, places, askedPlaces, doubts]) => {
       const G = await import('./js/inv/model.js'),
         { plain } = await import('./js/inv/questions.js');
       await (await import('./js/inv/kinds.js')).learnPlaces(60000);
@@ -194,16 +310,25 @@ try {
       who('Dan', 'Wikidata', { Described: 'Founder of another company' });
       G.changed();
       const first = asked.map(q => plain(q));
-      G.M.c = { ...G.blank() };
-      for (const [name, Address] of twins) G.add('org', name, { by: 'Register', facts: { Address } });
-      G.changed();
-      return [...first, ...askedTwins.map(q => plain(q))];
+      const on = (graph, questions) => {
+        G.M.c = { ...G.blank() };
+        for (const [name, at] of graph)
+          G.add('org', name, { by: 'Register', facts: typeof at === 'string' ? { Address: at } : at });
+        G.changed();
+        return questions.map(q => plain(q));
+      };
+      return [
+        ...first,
+        ...on(twins, askedTwins),
+        ...on(places, askedPlaces),
+        ...doubts.flatMap(([at, place]) => on([['Alone', at]], [`Which companies are in ${place}?`])),
+      ];
     },
-    [COMPANIES, ASKED.map(x => x[0]), TWINS, ASKED_TWINS.map(x => x[0])],
+    [COMPANIES, ASKED.map(x => x[0]), TWINS, ASKED_TWINS.map(x => x[0]), PLACES, ASKED_PLACES.map(x => x[0]), DOUBTS],
   );
   const names = s => [...s].filter(Boolean).sort().join(),
-    known = new Set([...[...COMPANIES, ...TWINS].map(x => x[0]), 'Ann', 'Bob', 'Cleo', 'Dan']);
-  for (const [i, [q, want, sure, may = '']] of [...ASKED, ...ASKED_TWINS].entries()) {
+    known = new Set([...[...COMPANIES, ...TWINS, ...PLACES].map(x => x[0]), 'Ann', 'Bob', 'Cleo', 'Dan']);
+  for (const [i, [q, want, sure, may = '']] of [...ASKED, ...ASKED_TWINS, ...ASKED_PLACES].entries()) {
     const a = got[i] || { t: '' },
       found = a.t.split('\n').filter(x => known.has(x)),
       doubt = [...a.t.matchAll(/may belong here\.[^\n]*: ([^:\n]*)\.(?:\n|$)/g)].flatMap(x => x[1].split('; '));
@@ -214,6 +339,14 @@ try {
         : names(found) === names(want.split(',')) && names(doubt) === names(may.split(','))) &&
         a.sure === sure &&
         !/ {2}|“”|\bstate of (?:wash|geor)|[|]/.test(a.t),
+      a,
+    );
+  }
+  for (const [i, [at, place, why]] of DOUBTS.entries()) {
+    const a = got.at(i - DOUBTS.length);
+    check(
+      `whether “${at}” is in ${place} is not sure, and the answer says why`,
+      !a.sure && a.t.includes(why) && /: Alone\.$/.test(a.t),
       a,
     );
   }

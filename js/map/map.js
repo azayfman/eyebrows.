@@ -179,7 +179,7 @@ function build() {
     atHome = ({ lat, lon } = centre()) => !!home && km(lat, lon, home[1], home[0]) < 30,
     bar = addressBar(
       () => el.isConnected && S.module !== 'crime' && S.module,
-      to => (to || !map.isMoving()) && viewNow({ to }),
+      to => (to || !map.isMoving() ? viewNow({ to }) : { on: [...S.on], by: S.measure || '', moving: true }),
     );
   /* What is chosen, as far as an address can name it. What belongs to the reader's own case stays out. */
   function chosenNow() {

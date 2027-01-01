@@ -513,9 +513,12 @@ export function leftOut(typed, x, { all, flights, plain, topicOf, now }) {
   /* ---- the question itself ---- */
   let q = typed
       .replace(/(?:,? (?:please|pls|thanks|thank you)|, (?:the )?\p{L}+est first)+[.!]*$/iu, '')
-      // "no launches from China", "nothing about Trump"
+      // "no launches from China", "nothing about Trump", "I don't want news about Trump"
       .replace(/^no ((?:rocket )?launches|news|headlines|stories) (?=(?:from|by|about|on) [^,:]{2,40}$)/i, '$1 not ')
-      .replace(/^nothing (?=(?:about|from|by|on) [^,:?]{2,40}$)/i, 'news not ')
+      .replace(
+        /^(?:i (?:don['’]?t|do not) want (?:any |to (?:see|read|hear) )*(?:news|anything|headlines|stories)|nothing) (?=(?:about|from|by|on) [^,:?]{2,40}$)/i,
+        'news not ',
+      ) // prettier-ignore
       // "no SpaceX launches". With a question mark it asks whether there are none
       .replace(NONE, (said, name, what, more) =>
         !more.includes('?') && isList(name, what) ? `${what}${more} except ${name}` : said,

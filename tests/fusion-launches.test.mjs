@@ -977,6 +977,8 @@ for (const [q, same] of [
   ['news, nothing about Trump', 'news except about Trump'],
   ['news with nothing on Trump', 'news except on Trump'],
   ['Nothing about Trump', 'news except about Trump'],
+  ["I don't want news about Trump", 'news except about Trump'],
+  ['i don’t want to hear anything about trump', 'news except about trump'],
   ['something other than Trump', 'news except Trump'],
   ['anything but Trump please', 'news except Trump'],
 ]) {

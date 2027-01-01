@@ -321,7 +321,7 @@ const answers = {
   },
 };
 /* trains, volcanoes, no-fly zones, radio */
-const net = { america: true, finland: true, first: true, radio: [], asked: [], alerts: 1 }; // what answers, and what was asked
+const net = { america: true, finland: true, first: true, radio: [], asked: [], alerts: 1, california: true, odinAge: 36e5 }; // what answers, and what was asked
 const train = (id, more = {}) => ({
     trainID: id,
     trainNum: id.split('-')[0],
@@ -451,6 +451,16 @@ files['data/delays.json'] = JSON.stringify({
     ],
     unplaced: ['QQQ'],
   },
+});
+const outline = properties => ({
+  type: 'Feature',
+  geometry: { type: 'Polygon', coordinates: [[[-100, 40], [-99, 40], [-100, 41], [-100, 40]]] }, // prettier-ignore
+  properties,
+});
+const gauge = a => ({ attributes: { units: 'ft', state: 'FL', obstime: '2026-12-31 08:30:00', latitude: 30, longitude: -84, url: 'https://water.noaa.gov/gauges/a', ...a } }); // prettier-ignore
+const blackout = a => ({
+  attributes: { StartDate: now - H, EstimatedRestoreDate: now + H, County: 'KERN', OutageType: 'Not Planned', ...a },
+  geometry: { x: -119, y: 35 },
 });
 const mirta = (SITENAME, SITEREPORTINGCOMPONENT, STATENAMECODE) => ({
   geometry: { type: 'Point', coordinates: [-100, 40] },
@@ -621,6 +631,65 @@ Object.assign(answers, {
           ]
         : [],
     ),
+  WFIGS_Interagency: () =>
+    J({
+      features: [
+        outline({ poly_IncidentName: 'SMALL', poly_GISAcres: 12, attr_POOState: 'US-OK', attr_POOCounty: 'Osage' }),
+        outline({ attr_IncidentName: 'BIG CREEK FIRE', attr_IncidentSize: 10000, attr_PercentContained: 40, attr_FireCause: 'Natural', attr_ICS209ReportDateTime: now - H }), // prettier-ignore
+        outline({ attr_IncidentName: 'Done', attr_IncidentSize: 500, attr_PercentContained: 100 }),
+        { ...outline({ attr_IncidentName: 'Lost' }), geometry: null },
+      ],
+    }),
+  riv_gauges: () =>
+    J({
+      features: [
+        gauge({ gaugelid: 'A', status: 'minor', waterbody: 'Example River', location: 'O&#039;Town (in NAVD88)', observed: '10', flood: '9', moderate: '12', major: '0' }), // prettier-ignore
+        gauge({
+          gaugelid: 'B',
+          status: 'major',
+          waterbody: 'Large River',
+          location: 'City',
+          observed: '90',
+          units: 'kcfs',
+          flood: '50',
+        }),
+      ],
+    }),
+  'Power_Outages_(View)': () =>
+    net.california
+      ? J({
+          features: [
+            blackout({ IncidentId: '1', UtilityCompany: 'PGE', Cause: 'REPAIR WIRE DWN', ImpactedCustomers: 1500 }),
+            blackout({ IncidentId: '2', UtilityCompany: 'SDGE', Cause: null, ImpactedCustomers: 1, OutageType: 'Planned', StartDate: now + 9e10 }), // prettier-ignore
+            { attributes: { IncidentId: '3', StartDate: now } },
+          ],
+        })
+      : { status: 500, body: '' },
+  'odin-real-time-outages-county': () =>
+    J(
+      [
+        ['Ada', 'Idaho', 30],
+        ['Ada', 'Idaho', 12],
+        ['Kern', 'California', 99],
+      ].map(([county, state, metersaffected], i) => ({
+        county,
+        state,
+        metersaffected,
+        communitydescriptor: county,
+        name: 'EXAMPLE POWER CO,123',
+        reportedstarttime: iso(now - net.odinAge - i * H),
+        cause: 'Wind',
+        centroid: { lat: 43, lon: -116 },
+      })),
+    ),
+  'ukpn-live-faults': () =>
+    J({
+      results: [
+        { incidentreference: 'U1', powercuttype: 'Unplanned', nocustomeraffected: 197, creationdatetime: '2026-06-01T05:27:15.887', geopoint: { lat: 51, lon: 0 }, postcodesaffected: 'BN8 4;TN22 3', incidentcategorycustomerfriendlydescription: 'We are looking at a line. Thank you.' }, // prettier-ignore
+        { incidentreference: 'U2', powercuttype: 'Restored', geopoint: { lat: 51, lon: 0 } },
+        { incidentreference: 'U3', powercuttype: 'Unplanned', geopoint: null },
+      ],
+    }),
   getUSVolcanoes: () =>
     J([
       { vnum: '1', latitude: 52, longitude: -176, region: 'Alaska', elevation_meters: 1740 },
@@ -1469,6 +1538,87 @@ const byTitle = (d, t) => d.items.find(x => x.title === t),
   check('when both fail that is an error, not an empty map', /fault right now/.test(none), none);
 }
 
+/* wildfires, rivers in flood, power cuts */
+{
+  const f = await inPage(async m => ({ ...(await m.all('usfires')), fc: (await m.LAYERS.usfires.load()).fc, get: 0 }));
+  check(
+    'a wildfire has its name, its size and how far it is contained, the largest first',
+    f.items.map(x => `${x.title}: ${x.sub}`).join('; ') ===
+      'Big Creek Fire: 40 km², 40% contained; Done Fire: 2 km², 100% contained; Small Fire: 48,562 m², how far it is contained is not said' &&
+      fact(f.items[0], 'Cause') === 'Nature, such as lightning' &&
+      fact(f.items[2], 'Where') === 'Osage County, Oklahoma',
+    f.items.map(x => [x.title, x.sub]),
+  );
+  check(
+    'its colour says how far it is contained',
+    f.fc.features.map(x => x.properties.color).join() ===
+      (await inPage(m => [1, 2, 0].map(i => m.LAYERS.usfires.key[i][0]).join())),
+    f.fc.features.map(x => x.properties.color),
+  );
+  check('a fire without an outline is counted', f.left === 1, f.left);
+  const r = await inPage(m => m.all('rivers')),
+    [big, small] = r.items;
+  check(
+    'rivers in flood come with the worst first, in metres or as water that flows by',
+    big.title === 'Large River' &&
+      fact(big, 'Water flowing by') === '2,549 m³ a second' &&
+      small.sub === 'Minor flooding, O’Town' &&
+      fact(small, 'Water on the gauge') === '3.05 m' &&
+      fact(small, 'Flooding begins at') === '2.74 m' &&
+      !fact(small, 'Major from'),
+    r.items,
+  );
+  const feet = await inPage(async m => {
+    const { stage } = await m.load('map/hazards.js'),
+      units = await m.load('core/units.js');
+    units.setUnits(true);
+    const l = [stage('10', 'ft'), stage('', 'ft')];
+    units.setUnits(false);
+    return l;
+  });
+  check('or in feet, if that is the choice', feet.join('|') === '10.0 ft|', feet);
+  const cuts = () => inPage(async m => (m.recheck(), m.all('cuts')));
+  const c = await cuts(),
+    at = id => c.items.find(x => x.id === id);
+  check(
+    'power cuts of three sources stand on one map, those of most customers first',
+    c.n === 4 && c.items[0].id === '1' && !c.part && c.left === 2,
+    [c.n, c.left, c.part, c.items],
+  );
+  check(
+    'with the reason in words',
+    fact(at('1'), 'Reason') === 'A wire came down' && fact(at('2'), 'Reason') === 'Not said' && at('1').sub === 'Kern County, California, Pacific Gas and Electric', // prettier-ignore
+    c.items,
+  );
+  check(
+    'a planned cut is called one, and has no start that lies ahead',
+    at('2').kind === 'Planned power cut' && !fact(at('2'), 'Since'),
+    at('2'),
+  );
+  check(
+    'the cuts of one company in one county are added up, and California is not counted twice',
+    at('AdaEXAMPLE POWER CO,123').title === 'Power cut, 42 customers' &&
+      fact(at('AdaEXAMPLE POWER CO,123'), 'Separate cuts') === '2' &&
+      !at('KernEXAMPLE POWER CO,123'),
+    c.items,
+  );
+  check(
+    'a time in England is told as the clock there',
+    fact(at('U1'), 'Since') === '1 Jun 2026, 05:27 British time' && fact(at('U1'), 'Reason') === 'We are looking at a line.',
+    at('U1'),
+  );
+  net.odinAge = 5 * 864e5;
+  const stale = await cuts();
+  check(
+    'a list that has stood still for days is not shown as now, and that is told',
+    stale.n === 3 && /US states other than California are missing.*nothing new since/.test(stale.part),
+    [stale.n, stale.part],
+  );
+  net.california = false;
+  const less = await cuts();
+  check('a source that does not answer is named', less.n === 1 && /^Did not load: California\./.test(less.part), less.part);
+}
+
 /* ships: what the crew typed in as the port they go to */
 {
   asked.length = 0;
@@ -1732,13 +1882,17 @@ const names = await inPage(m => [
   Object.values(m.LAYERS)
     .filter(
       l =>
-        /^(air|cityair|drought|storms|warneu|warnworld|gdacs|gdelt|trains|usvolc|milsites|nofly|delays|radio|photos|rain|himawari|radar|fires|aurora)$/.test(
+        /^(air|cityair|drought|storms|warneu|warnworld|gdacs|gdelt|trains|usvolc|usfires|rivers|cuts|milsites|nofly|delays|radio|photos|rain|himawari|radar|fires|aurora)$/.test(
           l.id,
         ) && !l.key,
     )
     .map(l => l.id),
   Object.values(m.LAYERS)
-    .filter(l => /goes|himawari|meteosat|outages|launches|aurora|ships|trains|usvolc|warn|cityair/.test(l.id) && !l.every)
+    .filter(
+      l =>
+        /goes|himawari|meteosat|outages|launches|aurora|ships|trains|usvolc|usfires|rivers|cuts|warn|cityair/.test(l.id) &&
+        !l.every,
+    )
     .map(l => l.id),
 ]);
 check(

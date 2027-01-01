@@ -29,6 +29,7 @@ import { startSide } from './startside.js';
 import { itemSide, ask, askAll, askLink, askMerge, keepApart } from './itemside.js';
 import { linkForm, dropLink } from './linkform.js';
 import { jobBar } from './jobbar.js';
+import { copyTo } from './bring.js';
 import { showBin, inBin } from './bin.js';
 import { branchView } from './branches.js';
 import { risky } from './risky.js';
@@ -282,6 +283,7 @@ export function graphTab() {
       many && s.some(q => q.lat != null) && { t: 'Show on the map', run: () => onMap(s) },
       !many && n.kind === 'place' && { t: 'Everything around it', run: () => aroundIt(n) },
       { t: s.every(q => M.c.targets.includes(q.id)) ? 'Stop watching' : 'Watch in this case', run: () => act.watch(s) },
+      { t: 'Copy to another case…', run: () => copyTo(s) },
       { t: many ? 'Hide items' : 'Hide item', run: () => act.hide(s) },
       { t: 'Delete', run: () => G.remove(s.map(q => q.id)) },
     ]);

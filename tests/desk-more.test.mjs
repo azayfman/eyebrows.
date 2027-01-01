@@ -1,6 +1,6 @@
 // More of the case desk: events that last, copies that are opened twice, cases from files, kinds that are switched off, and how much is
 // kept for Undo.
-import { serve, browser, context, open, checks, together, phone } from './lib.mjs';
+import { serve, browser, context, open, checks, together, phone, until } from './lib.mjs';
 const { check, done } = checks('desk-more'),
   { base, close } = await serve(),
   br = await browser(),
@@ -98,12 +98,12 @@ const spans = async () => {
   const edit = p.locator('li form');
   await edit.locator('[aria-label=Until]').fill('');
   await edit.locator('button:text-is("Save")').click();
-  const facts = await p.waitForFunction(async () => {
+  const facts = await until(p, async () => {
     const { M } = await import('./js/inv/model.js'),
       n = M.c.nodes.find(n => n.label === 'Second fair');
     return !n.facts.Until && JSON.stringify(n.facts);
   });
-  check('the end can be taken away again', (await facts.jsonValue()) === '{"Date":"2024-06-01"}', await facts.jsonValue());
+  check('the end can be taken away again', facts === '{"Date":"2024-06-01"}', facts);
   await G(p, G => {
     const n = G.node('ag') || G.M.c.nodes.find(n => n.label === 'Example Holding AG');
     n.facts['Registered in'] = 'CH';
@@ -242,7 +242,7 @@ const off = async () => {
     G.changed();
   });
   await place.click();
-  await p.waitForFunction(async () => {
+  await until(p, async () => {
     const { M } = await import('./js/inv/model.js'),
       l = M.c.nodes;
     return !M.c.kindsOff.length && l.every((a, i) => l.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) > 30));
@@ -265,10 +265,14 @@ const sizes = async () => {
     await give(p, JSON.stringify(o));
     await gave(p);
     // it ends up far smaller than the million steps that items on one spot flew apart
-    await p.waitForFunction(async n => {
-      const { M } = await import('./js/inv/model.js');
-      return M.c.nodes.length === n && Math.abs(M.c.nodes[1].x - M.c.nodes[2].x) > 1;
-    }, n);
+    await until(
+      p,
+      async n => {
+        const { M } = await import('./js/inv/model.js');
+        return M.c.nodes.length === n && Math.abs(M.c.nodes[1].x - M.c.nodes[2].x) > 1;
+      },
+      n,
+    );
     const w = await wide();
     check(`${n} items without a place are arranged, not thrown apart`, w > 500 && w < 200 * Math.sqrt(n), w);
   }
@@ -283,7 +287,7 @@ const sizes = async () => {
       for (let x = 0; x < c.width; x++) for (const [k, y] of [0, c.height - 1].entries()) if (d[(y * c.width + x) * 4 + 3] > 40) rim[k]++; // prettier-ignore
       return { rim, h: c.height };
     });
-  await p.waitForFunction(async () => (await import('./js/inv/model.js')).M.c.id === 'HB-EXAMPLE');
+  await until(p, async () => (await import('./js/inv/model.js')).M.c.id === 'HB-EXAMPLE');
   await p.click('.gbar button:text-is("Fit")');
   const tall = await at();
   await p.setViewportSize({ width: 1360, height: 560 });

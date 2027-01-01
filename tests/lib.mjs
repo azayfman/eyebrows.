@@ -193,6 +193,15 @@ export async function together(jobs, failed, most = jobs.length) {
     }),
   );
 }
+/** Waits until f gives something in the page, and gives that. f may be async: p.waitForFunction takes the promise itself for a yes. */
+export async function until(p, f, x, ms = 30000 * SLOW) {
+  for (const end = Date.now() + ms; ;) {
+    const r = await p.evaluate(f, x);
+    if (r) return r;
+    if (Date.now() > end) throw new Error('waited in vain for ' + f);
+    await new Promise(ok => setTimeout(ok, 60));
+  }
+}
 /** Only Chromium can be told to act like a finger that stays down. */
 export const chromium = (process.env.BROWSER || 'chromium') === 'chromium';
 /** Opens a screen and notes every page error and missing file. */

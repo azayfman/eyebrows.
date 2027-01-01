@@ -270,8 +270,8 @@ export function report(c, files, full, odd = false, { without = new Set(), some 
             'p',
             { class: 'cut' },
             `${when(x.t)}. ${
-              c.from && x.t <= c.from.t
-                ? `It came with the file, which names ${x.by === 'Claude' ? 'Claude as its writer' : 'the graph as where it was counted'}.`
+              x.file || (c.from && x.t <= c.from.t)
+                ? `It came with the file${x.file ? ` “${x.file}”` : ''}, which names ${x.by === 'Claude' ? 'Claude as its writer' : 'the graph as where it was counted'}.`
                 : x.by === 'Claude'
                   ? 'Written by Claude from this case, not checked by a person.'
                   : 'Counted from the graph.'

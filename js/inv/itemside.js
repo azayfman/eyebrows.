@@ -7,6 +7,7 @@ import { askAgain, jobs, lookup, plan, running, MOST } from './jobs.js';
 import { sureTag } from './case.js';
 import { linkForm } from './linkform.js';
 import { kindWord, landInWords, pairKey } from './kinds.js';
+import { copyTo } from './bring.js';
 import { candidates, choose, chooser, telling } from './chooser.js';
 import { draft, drafted } from './drafts.js';
 import { attach, detach, proofList } from './proof.js';
@@ -239,6 +240,7 @@ export function itemSide(V, act) {
         btn('Merge', () => askMerge(s), 'sm', { 'data-k': 'merge' }),
         btn('Hide the rest', () => act.only(s), 'sm', { 'data-k': 'only' }),
       ],
+      btn('Copy to another case…', () => copyTo(s), 'sm', { 'data-k': 'bring' }),
       btn(s.length > 1 ? 'Hide items' : 'Hide item', () => act.hide(s), 'sm', { 'data-k': 'hide' }),
       btn('Delete', () => G.remove(s.map(q => q.id)), 'sm bad', { 'data-k': 'del' }),
     );

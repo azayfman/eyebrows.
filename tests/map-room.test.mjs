@@ -301,9 +301,13 @@ const jobs = [
           cut: rows.filter(b => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > right).length,
           rows: rows.length,
           low: Math.min(...rows.map(b => b.getBoundingClientRect().height)),
+          seen: rows.filter(b => {
+            const { left, top, width, height } = b.getBoundingClientRect();
+            return b.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+          }).length,
         };
       });
-      check(`${what}, ${viewport.width} wide: the list of places stays on the screen`, r.rows && r.left >= 6 && r.right >= 6 && r.page <= 0 && !r.cut && r.low >= 40, r); // prettier-ignore
+      check(`${what}, ${viewport.width} wide: the list of places stays on the screen`, r.rows && r.left >= 6 && r.right >= 6 && r.page <= 0 && !r.cut && r.low >= 40 && r.seen >= (viewport.height > 600 ? 3 : 2), r); // prettier-ignore
       await ctx.close();
     }
   }),

@@ -5,6 +5,7 @@ import { browser, checks, context, open, serve } from './lib.mjs';
 import { comoving, redshift, travel } from '../js/universe/look/cosmos.js';
 import { fromRaDec } from '../js/universe/space.js';
 import { axes, code, decode, lookOf, pack, unpack } from '../js/universe/look/galaxy.js';
+import { CRASHES, crowd } from '../js/universe/look/crowd.js';
 
 const { check, done } = checks('universe-galaxies'),
   dir = new URL('../data/universe/', import.meta.url),
@@ -65,6 +66,93 @@ check(
   'the companions of the Milky Way are there',
   ['LMC', 'SMC'].every(i => by.get(i)?.[F.d] < 0.07) && named.list.filter(g => g[F.d] < 0.4).length > 40,
 );
+{
+  // Yuan 2020 for the first one, the others from their redshifts: a small galaxy with nearly the same name stood in for them
+  const is = { NGC4151: 15.8, NGC1042: 20, IC2745: 148.8, NGC7318A: 87.1 },
+    off = Object.keys(is).filter(i => !near(by.get(i)[F.d], is[i], 0.05));
+  check('no galaxy has the distance of a small one that is close by', !off.length, off.map(i => i + ' ' + by.get(i)[F.d]).join());
+  // redshift and distance must tell the same, but for a few that fall through a cluster
+  const odd = named.list.filter(g => {
+    const z = g[F.z],
+      far = z > 0.004 && comoving(z) / 1;
+    return far && g[F.d] > 1 && (g[F.d] > far * 2.2 || g[F.d] < far / 2.2);
+  });
+  check('distances fit the redshifts', odd.length < 12, odd.map(g => g[F.id]).join());
+}
+{
+  const g = JSON.parse(data('core/galaxies-great.json.gz')),
+    G = Object.fromEntries(g.fields.map((f, i) => [f, i])),
+    great = new Map(g.list.map(x => [x[G.id], x])),
+    /** Megaparsecs between a galaxy and the middle of a cluster. */
+    apart = (id, c) => {
+      const [a, b] = [by.get(id), great.get(c)],
+        x = fromRaDec(a[F.ra], a[F.dec], a[F.d] + a[F.deep]),
+        y = fromRaDec(b[G.ra], b[G.dec], b[G.d]);
+      return Math.hypot(...x.map((v, i) => v - y[i]));
+    },
+    out = [
+      ['NGC1275', 'PerseusCluster'],
+      ['NGC4889', 'ComaCluster'],
+      ['NGC4874', 'ComaCluster'],
+      ['NGC6166', 'A2199'],
+      ['NGC1399', 'FornaxCluster'],
+      ['IC1101', 'A2029'],
+    ].filter(([a, b]) => apart(a, b) > 0.4);
+  check('the giant in the middle of a cluster is in its middle', !out.length, out.map(x => x[0] + ' ' + apart(...x)).join());
+  const pair = [
+    ['Arp273', 'UGC1813'],
+    ['NGC2936', 'NGC2937'],
+    ['IC2497', 'HannysVoorwerp'],
+  ].filter(([a, b]) => by.get(a)[F.d] !== by.get(b)[F.d]);
+  check('galaxies that pull at each other stand side by side', !pair.length, pair.join());
+  // "1.4 billion light years long" in the text and the row in the facts must be the same length
+  const said = t => {
+      const m = t.match(/([\d.,]+|a|four|ten|three) (million|billion) light years long/);
+      return m && ({ a: 1, three: 3, four: 4, ten: 10 }[m[1]] || +m[1].replace(',', '')) * (m[2] === 'billion' ? 1000 : 1);
+    },
+    walls = g.list.filter(x => x[G.long]),
+    wrong = walls.filter(x => said(x[G.text]) && !near(said(x[G.text]), x[G.long], 0.1));
+  check(
+    'the length of a great wall is the one in its text',
+    walls.length >= 13 && !wrong.length,
+    wrong.map(x => x[G.id] + ' ' + x[G.long] + ' ' + said(x[G.text])).join(),
+  );
+  check(
+    'and nothing long is without its length',
+    g.list.every(x => x[G.kind] !== 'structure' || x[G.long] || !(said(x[G.text]) > 300)),
+    g.list
+      .filter(x => x[G.kind] === 'structure' && !x[G.long] && said(x[G.text]) > 300)
+      .map(x => x[G.id])
+      .join(),
+  );
+  const crashed = Object.keys(CRASHES),
+    thin = crashed.filter(id => {
+      const c = Object.fromEntries(g.fields.map((f, i) => [f, great.get(id)[i]])),
+        all = crowd({ ...c, at: fromRaDec(c.ra, c.dec, c.d) });
+      return CRASHES[id].parts.length < 2 || all.length < 40 || all.some(([at]) => !(Math.hypot(...at) < 6));
+    });
+  check('clusters that crash have a crowd in each of their parts', crashed.length >= 5 && !thin.length, thin.join());
+}
+{
+  // a small galaxy is not called like the constellation that it stands in
+  const plain = [
+      'Sagittarius',
+      'Draco',
+      'Carina',
+      'Sculptor',
+      'Fornax',
+      'Phoenix',
+      'Ursa Minor',
+      'Sextans',
+      'Cetus',
+      'Tucana',
+      'Antlia',
+    ],
+    names = new Set(named.list.flatMap(g => [g[F.name], ...String(g[F.also] || '').split(',')]));
+  check('no galaxy is called just like a constellation', !named.list.some(g => plain.includes(g[F.name])));
+  const no = plain.filter(n => !names.has(n + ' Dwarf Galaxy') || !names.has(n + ' Dwarf'));
+  check('small galaxies are found as "Draco Dwarf" and so on', !no.length, no.join());
+}
 {
   let n = 0,
     bad = 0,
@@ -163,8 +251,33 @@ for (const [words, id] of [
   ['NGC 4889', 'NGC4889'],
   ['Cosmic Microwave Background', 'cmb'],
   ['Virgo Cluster', 'VirgoCluster'],
+  ['Eye of Sauron', 'NGC4151'],
+  ['Arp 220', 'IC4553'],
+  ['Arp 273', 'Arp273'],
+  ['Penguin Galaxy', 'NGC2936'],
+  ["Hanny's Voorwerp", 'HannysVoorwerp'],
+  ["Markarian's Chain", 'MarkarianChain'],
+  ['Draco Dwarf', 'Draco'],
+  ['Quipu', 'Quipu'],
 ])
   check(`"${words}" is found`, (await uni(async (U, w) => (await U.items.search(w, 5))[0]?.id, words)) === id);
+{
+  const l = await uni(U =>
+    Promise.all(
+      ['lens', 'early'].map(async k => {
+        const all = await U.items.list(k, 0, 100);
+        return [U.items.count(k), all.length, all.every(i => i.kind === k)];
+      }),
+    ),
+  );
+  check(
+    'lenses and the first galaxies have lists of their own',
+    l.every(([n, m, k]) => n >= 8 && n === m && k),
+    JSON.stringify(l),
+  );
+  const f = await uni(U => Object.fromEntries(U.items.find('SloanGreatWall').facts()));
+  check('a wall says how long it is, and no other width', /1\.3\d? billion/.test(f.Length) && !f.Width, JSON.stringify(f));
+}
 /** Light in the middle of the picture against that near its corners, 0 to 255. */
 const light = () =>
   uni(U => {
@@ -197,15 +310,63 @@ const shines = async name => {
 await shines('and is bright in its middle');
 await uni(U => (U.jump('MoM-z14'), U.post.settle(), 1));
 await shines('the most distant galaxy is not just black');
+{
+  // the most distant star stands in the middle of its galaxy: no edge of a glowing sheet may cross the sky there
+  await uni(async U => {
+    const s = (await U.items.search('Earendel', 9)).find(x => x.kind === 'star');
+    U.jump(s.id);
+    U.post.settle();
+  });
+  await until(U => U.galaxies?.whole > 0, null, 20000);
+  const step = await uni(U => {
+    U.draw();
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 168;
+    const g = c.getContext('2d');
+    g.drawImage(U.canvas, 0, 0, 256, 168);
+    const d = g.getImageData(0, 0, 256, 168).data,
+      // the middle value of a square of 8 by 8: stars are points and do not count, an edge does
+      of = (x, y) => {
+        const v = [];
+        for (let i = 0; i < 64; i++) v.push(d[((y * 8 + (i >> 3)) * 256 + x * 8 + (i & 7)) * 4 + 2]);
+        return v.sort((a, b) => a - b)[32];
+      };
+    let most = 0;
+    for (let y = 0; y < 21; y++)
+      for (let x = 1; x < 32; x++)
+        if (Math.hypot(x - 16, y - 10.5) > 9.5) most = Math.max(most, Math.abs(of(x, y) - of(x - 1, y)));
+    return most;
+  });
+  check('no hard edge crosses the sky around the most distant star', step < 40, step);
+}
 await uni(U => (U.jump('EinsteinCross'), U.post.settle(), 1));
 check('a lens shows its bent pictures from our side', await until(U => U.galaxies?.bent));
 await uni(
   U => (U.jump('EinsteinCross', { from: U.items.find('EinsteinCross').from.map((v, i, a) => a[(i + 1) % 3] * (i ? 1 : -1)) }), 1),
 );
 check('and not from the side', await until(U => U.galaxies?.bent === false));
+for (const id of ['BulletCluster', 'ElGordo', 'PerseusCluster']) {
+  await uni((U, i) => (U.jump(i), U.post.settle(), 1), id);
+  check(`${id} is full of galaxies`, await until((U, i) => U.galaxies?.crowds?.has(i), id));
+}
+check('no cluster but one that crashes glows pink', await until(U => U.galaxies?.gas === false));
 await uni(U => (U.jump('Laniakea'), U.post.settle(), 1));
 check('the web comes when one is far enough outside', await until(U => U.galaxies?.web));
 check('close by, a galaxy of the surveys can be pointed at', await until(U => U.galaxies?.boxes > 0));
+// a wall or a void has no edge: while it is chosen all that does not belong to it steps back
+for (const name of ['Laniakea', 'Boötes Void']) {
+  const id = await uni(async (U, n) => {
+    const it = (await U.items.search(n, 1))[0];
+    U.choose(it);
+    U.jump(it.id);
+    return it.id;
+  }, name);
+  check(`${name} stands out while it is chosen`, await until((U, i) => U.galaxies?.only === i, id));
+  check(`and ${name} has a ring and keeps its name`, await uni((U, i) => U.items.find(i).area === 'ball', id));
+}
+await uni(U => U.choose(null));
+check('and then everything is as bright as before', await until(U => !U.galaxies?.only));
 await uni(U => (U.jump('cmb'), U.post.settle(), 1));
 check('the ball of the oldest light is drawn', await until(U => U.galaxies?.light));
 check('nothing went wrong on the page', !errs.length, errs.join('; '));

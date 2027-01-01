@@ -249,6 +249,11 @@ const jobs = [
       const bob = add('person', 'Bob Example', { Employer: 'Bayer AG' }, 'has director', 3);
       G.connect(bob, bank, 'worked at', { c: 2, by: 'Wikidata' });
       G.changed();
+      // writing something down about a name match does not make it the right one
+      const norge = G.find('org', 'Acme Norge (Norway 123)');
+      G.putFact(norge, 'To do', 'ask them');
+      G.rename(norge, 'Acme Norge, the office (Norway 123)');
+      G.changed();
       const q = {};
       for (const t of [
         'Which companies are in Norway?',

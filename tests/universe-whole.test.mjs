@@ -14,6 +14,19 @@ for (const f of readdirSync(new URL('../js/universe/layers/', import.meta.url)))
     else names.set(id, name);
 check('each kind of thing has one name', !twice.length, twice);
 
+// A note behind code on the same line of a shader also swallows the brackets behind it, and then nothing of it is drawn
+const dir = new URL('../js/universe/', import.meta.url),
+  open_ = [];
+let shaders = 0;
+for (const f of readdirSync(dir, { recursive: true }).filter(f => f.endsWith('.js')))
+  for (const [, code] of readFileSync(new URL(f, dir), 'utf8').matchAll(/Shader: `([^`]*)`/g)) {
+    const bare = code.replace(/\$\{[^}]*\}/g, '').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''),
+      n = c => bare.split(c).length;
+    shaders++;
+    if (n('{') !== n('}') || n('(') !== n(')')) open_.push(`${f}: ${code.trim().slice(0, 80)}`);
+  }
+check('no shader has an open bracket', shaders > 40 && !open_.length, [shaders, open_]);
+
 const site = await serve(),
   br = await browser({ maps: true }),
   ctx = await context(br, { viewport: { width: 900, height: 600 } });

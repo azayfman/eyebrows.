@@ -404,7 +404,7 @@ export function makeLabels(U, { blocks, calm }) {
       hover,
       ...todo.map(t => `${t.item.id}${t.box[0].toFixed(1)},${t.box[1].toFixed(1)},${t.a.toFixed(2)},${t.r.toFixed(1)}`),
       chosen &&
-        `${chosen.item.id}${chosen.x.toFixed(1)},${chosen.y.toFixed(1)},${chosen.a.toFixed(2)},${chosen.ring?.toFixed(1)},${chosen.far},${chosen.out?.toFixed(2)}`,
+        `${chosen.item.id}${chosen.x.toFixed(1)},${chosen.y.toFixed(1)},${chosen.a.toFixed(2)},${chosen.ring?.toFixed(1)},${chosen.far},${chosen.out?.toFixed(2)},${chosen.box?.map(v => v.toFixed(1))}`, // the box: a panel may have opened on it
       compare?.name,
     ].join();
     if (key === drawn) return;
@@ -447,8 +447,9 @@ export function makeLabels(U, { blocks, calm }) {
     t.ring = Math.max(13, t.r + 7);
     // around something that one is at, a ring and a name would only be in the way; the panel names it
     // the way to it ends at U.viewing; a black hole is small in the picture even then, but what is around it is not
-    t.near = !t.whole ? 0 : (1 - smooth(0.12, 0.25, (t.r * 2) / ht)) * smooth(1.9, 3.5, t.km / U.viewing(item));
-    t.fade = item.kind === 'constellation' ? 0 : t.near;
+    // a void, a wall or an arm of the galaxy has no edge to be seen: nothing but the ring and the name shows which part of the picture is meant
+    t.near = !t.whole ? 0 : item.area ? 1 : (1 - smooth(0.12, 0.25, (t.r * 2) / ht)) * smooth(1.9, 3.5, t.km / U.viewing(item));
+    t.fade = item.kind === 'constellation' || item.area === 'line' ? 0 : t.near;
     const m = Math.min(t.r, small * 0.6),
       away = !t.front || t.x < -m || t.x > w + m || t.y < -m || t.y > ht + m;
     t.away = away;
@@ -457,9 +458,10 @@ export function makeLabels(U, { blocks, calm }) {
     if (t.out > 0.02) edge(t);
     else arrow = null;
     const tilt = smooth(9, 34, t.r) * 0.78 + 0.0001,
+      wide = item.area === 'line' ? 8 : t.r, // beside a line the name stands close to it
       bw = Math.max(t.s.w, t.s2.w),
       bh = t.s.h + t.s2.h + 2,
-      o = Math.max(13, reach(t, Math.cos(tilt), -Math.sin(tilt)) + 7) + 10,
+      o = Math.max(13, (wide < t.r ? wide : reach(t, Math.cos(tilt), -Math.sin(tilt))) + 7) + 10,
       [x, y] = free(
         t.x + Math.cos(tilt) * o,
         t.y - Math.sin(tilt) * o - (bh / 2) * (1 + tilt / 0.78) + 2,

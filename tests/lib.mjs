@@ -193,6 +193,8 @@ export async function open(ctx, base, hash = '') {
   p.on('pageerror', e => errs.push(`${e.message} ${(e.stack || '').split('\n').slice(1, 4).join(' ')}`));
   p.on('console', m => {
     if (/Content Security Policy/i.test(m.text())) errs.push('blocked by the page rules: ' + m.text().slice(0, 200));
+    // three.js only writes it down, and the thing is simply missing in the picture
+    if (/Shader Error[^]*ERROR: /.test(m.text())) errs.push('a shader is wrong: ' + /ERROR: [^]{0,300}/.exec(m.text())[0]);
   });
   p.on('response', r => {
     if (r.status() === 404 && !/data\/cells/.test(r.url())) errs.push('missing ' + r.url());

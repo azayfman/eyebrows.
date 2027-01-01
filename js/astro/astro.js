@@ -113,7 +113,8 @@ function inAddress() {
     return null;
   }
 }
-const elsewhere = () => (here()?.name ? { name: here().name, lat: here().lat, lon: here().lon } : null);
+const elsewhere = () =>
+  here()?.name ? { name: here().own ? 'My location' : here().name, lat: here().lat, lon: here().lon, own: here().own } : null;
 
 export async function astro() {
   const S = {
@@ -353,8 +354,9 @@ export async function astro() {
     pic.redraw();
   }
   /* ---- the universe: loaded when it is opened for the first time ---- */
-  let uni, wanted;
+  let uni, wanted, onLeave; // called when one leaves the universe
   async function space(yes) {
+    if (!yes) onLeave?.();
     if (uni) {
       const u = await uni.catch(() => null);
       if (u) {
@@ -657,7 +659,7 @@ export async function astro() {
   /* ---- left: the place ---- */
   const offerB = h('span');
   function setPlace(p) {
-    S.place = { name: p.name, lat: p.lat, lon: p.lon };
+    S.place = { name: p.name, lat: p.lat, lon: p.lon, ...(p.own && { own: true }) };
     put('home', S.place);
     goHere(S.place, 'astro'); // onHere below shows it
   }
@@ -672,7 +674,11 @@ export async function astro() {
   /** A button for the place one looks at in another part of the app, when that is another one: "Use Chicago". */
   function useThat() {
     const x = elsewhere();
-    return x && Math.hypot(x.lat - S.place.lat, x.lon - S.place.lon) > 0.05 && btn(`Use ${x.name}`, () => setPlace(x), 'sm');
+    return (
+      x &&
+      Math.hypot(x.lat - S.place.lat, x.lon - S.place.lon) > 0.05 &&
+      btn(`Use ${x.own ? 'my location' : x.name}`, () => setPlace(x), 'sm')
+    );
   }
   onHere(() => {
     if (!pref('home', null)) S.place = elsewhere() || S.place;
@@ -750,7 +756,7 @@ export async function astro() {
             () => {
               if (!navigator.geolocation) return toast('This browser cannot tell your location. Type a place instead.');
               navigator.geolocation.getCurrentPosition(
-                x => use({ name: 'My location', lat: x.coords.latitude, lon: x.coords.longitude }),
+                x => use({ name: 'My location', lat: x.coords.latitude, lon: x.coords.longitude, own: true }),
                 e =>
                   toast(
                     e.code === 1
@@ -1376,7 +1382,16 @@ export async function astro() {
   setTimeout(() => showEvents(true), 60);
   // the comets are a larger file and nothing waits for them; the space stations are only needed for the night sky
   if (saved().some(i => i.startsWith('sat:'))) fetchFile('sats');
-  Promise.all(['sky', 'craft', 'asteroids'].map(fetchFile)).then(() => fetchFile('comets'));
+  setTimeout(async () => {
+    // when it is the universe that opens, it has the line for itself until its first picture stands
+    if (S.mode === 'universe' && uni)
+      await Promise.race([
+        uni.then(u => u.U?.ready).catch(() => {}),
+        new Promise(r => (onLeave = r)),
+        new Promise(r => setTimeout(r, 30e3)),
+      ]);
+    Promise.all(['sky', 'craft', 'asteroids'].map(fetchFile)).then(() => fetchFile('comets'));
+  });
   return {
     el,
     /** sub: "solar", "sky", "deep" or "universe", and "universe/saturn" to be at something in it. "sky/41.88,-87.63,Chicago" also sets the place. */

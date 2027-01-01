@@ -4,10 +4,47 @@ import { gunzipSync } from 'node:zlib';
 import { browser, checks, context, open, serve } from './lib.mjs';
 import { LIST } from '../js/universe/layers/nebulae-great.js';
 import { GREATS, LOOKS, TILES, lookOf } from '../js/universe/layers/nebulae-kinds.js';
+import { PARTS, linesOf } from '../js/universe/look/parts.js';
+import { CENTRE, fromGal, fromRaDec } from '../js/universe/space.js';
 
 const { check, done } = checks('universe-milkyway'),
   file = f => readFileSync(new URL('../data/universe/core/' + f, import.meta.url)),
   json = f => JSON.parse(f.endsWith('.gz') ? gunzipSync(file(f)) : file(f));
+
+/* ---- the parts of the galaxy ---- */
+{
+  /** Parsecs between the line of a part and a place that is known to lie in it. */
+  const off = (id, ra, dec, d) => {
+      const part = PARTS.find(x => x[0] === id),
+        mid = fromGal(part[3]).map((v, i) => v + CENTRE[i]),
+        to = fromRaDec(ra, dec, d);
+      return Math.min(...linesOf(part).flatMap(l => l.map(v => Math.hypot(...v.map((c, i) => c + mid[i] - to[i])))));
+    },
+    wrong = [
+      ['wave', 83.8, -5.4, 400, 200], // the Orion Nebula is where the wave is deepest
+      ['wave', 314.7, 44.5, 795, 250], // North America Nebula
+      ['perseus', 36.7, 61.9, 1950, 500], // W3 and the Heart Nebula
+      ['sagittarius', 275.1, -16.2, 1980, 500], // Omega Nebula
+      ['sagittarius', 161.1, -59.65, 2350, 500], // Carina Nebula
+      ['local', 0, 0, 1e-6, 600], // the Sun
+      ['sagstream', 283.8, -30.5, 26300, 1500], // the galaxy that it is torn from
+      ['magstream', 80.9, -69.8, 50000, 8000], // the Large Magellanic Cloud
+    ].filter(([id, ra, dec, d, most]) => !(off(id, ra, dec, d) < most));
+  check('the arms, the wave and the streams run where they were measured', !wrong.length, wrong);
+  // the name stands at the middle of a part: on a line that has to be a point of it. A loop or a pair of bubbles has its middle between them
+  const beside = PARTS.filter(p => p[7] && !['bar', 'fermi'].includes(p[0])).filter(
+    p => Math.min(...linesOf(p).flatMap(l => l.map(v => Math.hypot(...v)))) > 0.06 * p[4],
+  );
+  check(
+    'the name of a part stands on its line',
+    !beside.length,
+    beside.map(p => p[0]),
+  );
+  check(
+    'no part has the name of another one',
+    new Set(PARTS.flatMap(p => [p[1], ...p[2]])).size === PARTS.flatMap(p => [p[1], ...p[2]]).length,
+  );
+}
 
 /* ---- what the files hold ---- */
 const neb = json('milkyway-nebulae.json.gz'),
@@ -125,7 +162,9 @@ check('a nebula gets the same look every time', String(lookOf('Sh2-101', 'hii'))
   check('pulsars stand in what is left of their star', !apart.length, apart);
   check(
     'the magnetar at the middle of the galaxy stands beside its black hole',
-    pul.find(p => p[0] === 'PSR J1745-2900')[4] === 8178,
+    (p => Math.hypot(...fromRaDec(p[2], p[3], p[4]).map((v, i) => v - CENTRE[i])) < 0.3)(
+      pul.find(p => p[0] === 'PSR J1745-2900'),
+    ),
   );
 }
 
@@ -210,6 +249,13 @@ check(
         'Vela X-1',
         'SGR 1935+2154',
         'Swift J1818',
+        'Fermi Bubbles',
+        'Great Rift',
+        'Magellanic Stream',
+        'Sagittarius Stream',
+        'Canis Major Dwarf',
+        'Taurus Molecular Cloud',
+        'Orion Molecular Cloud',
       ],
     ),
     want = {
@@ -222,6 +268,13 @@ check(
       'Vela X-1': 'Vela X-1',
       'SGR 1935+2154': 'PSR J1935+2154',
       'Swift J1818': 'PSR J1818-1607',
+      'Fermi Bubbles': 'milkyway:fermi',
+      'Great Rift': 'milkyway:rift',
+      'Magellanic Stream': 'milkyway:magstream',
+      'Sagittarius Stream': 'milkyway:sagstream',
+      'Canis Major Dwarf': 'milkyway:canismajor',
+      'Taurus Molecular Cloud': 'milkyway:taurus',
+      'Orion Molecular Cloud': 'milkyway:orion',
     };
   check(
     'things are found by the name that everybody uses',
@@ -269,6 +322,13 @@ await uni(U => U.jump('milkyway'));
 for (let i = 0; i < 4; i++) await uni(U => U.draw());
 const galaxy = await light();
 check('the Milky Way shines from outside', galaxy.mean > 5 && galaxy.top > 80, galaxy);
+
+// a part of the galaxy has no edge: its line and its name show it as long as it is chosen
+await uni(U => U.jump('milkyway:perseus'));
+const line = await until(U => U.layers.get('milkyway').line() > 0.95);
+check('an arm that one flies to is drawn as a line', line, await uni(U => U.layers.get('milkyway').line()));
+await uni(U => U.jump('M42'));
+check('and the line goes when something else is chosen', await until(U => U.layers.get('milkyway').line() === 0));
 
 await uni(U => U.jump('milkyway:perseus', { far: 1e15 }));
 await uni(U => U.draw());

@@ -81,6 +81,7 @@ export default {
         order: -20,
         depth: 'uniform float uNear; float depth(vec3 d){ return uNear; }',
         uniforms: { uNear },
+        draw: (target, cam) => room.draw(target, cam),
       }),
       room = cloudRoom(U, mist),
       veil = veilOf(U),
@@ -120,7 +121,8 @@ export default {
           x = new THREE.Vector3().crossVectors(y, z);
         o.axes = new THREE.Matrix3().set(...x, ...y, ...z);
         o.sun = z.toArray();
-        o.up = y.toArray();
+        // stand: turned to the right by so many degrees in the pictures that everybody knows
+        o.up = y.clone().applyAxisAngle(z, (-(o.stand || 0) * Math.PI) / 180).toArray();
         o.rel = [0, 0, 0];
         return o;
       },
@@ -138,7 +140,7 @@ export default {
           rank: o.rank,
           at: () => o.pl,
           r: o.r * PC,
-          view: o.r * 2.1 * PC,
+          view: o.r * (o.view || 2.1) * PC,
           from: o.sun,
           up: o.up,
           colour: o.kind === 'dark' || o.dark ? '#a08a74' : o.kind === 'reflect' ? '#8fb4ff' : '#f09aa8',
@@ -201,7 +203,7 @@ export default {
     sprites.visible = false;
     group.add(sprites, mist.mesh);
     (U.later ||= []).push(
-      picture(U, 'milkyway/nebulae.webp?v=2', 'later')
+      picture(U, 'milkyway/nebulae.webp?v=3', 'later')
         .then(t => {
           // light above and dust below become one picture with four parts
           const target = new THREE.WebGLRenderTarget(TILES[0] * TILES[2], TILES[1] * TILES[2], { depthBuffer: false, generateMipmaps: true });
@@ -239,6 +241,7 @@ export default {
     let gone = null,
       count = 0,
       asked = null,
+      only = 0, // how far the stars around a chosen small nebula have stepped back
       big = null;
     return {
       mid: group,
@@ -328,6 +331,10 @@ export default {
         big = any ? shown.find(o => o.cloud?.fade > 0) : null;
         if (big) veil.uVeilAt.value.set(big.away, big.r, big.cloud.fade * Math.min(1, Math.max(0, (big.px - 40) / 80)));
         else veil.uVeilAt.value.z = 0;
+        // between the stars of a cluster a small nebula would not be seen for all the lights in front of it
+        only += ((big && big === aim && big.r < 3 ? 1 : 0) - only) * Math.min(1, f.dt * 3);
+        if (only > 0.01 && only < 0.99) U.wake(200);
+        veil.uVeilOnly.value = only;
         for (let i = 0; i < 3; i++) go[i] = gone ? eye[i] - gone[i] : 1e9;
         gone ||= [0, 0, 0];
         for (let i = 0; i < 3; i++) gone[i] = eye[i];

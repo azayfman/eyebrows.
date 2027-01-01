@@ -7,6 +7,7 @@ Files: `js/universe/layers/milkyway.js`, `nebulae.js`, `nebulae-great.js`, `nebu
 - **From the Sun** the Milky Way is NASA's star map without its stars. Leaving, it goes over into a volume between 6 and 60 parsecs. Until 2,500 parsecs a map of corrections by direction keeps the volume as bright, in every direction, as the photograph says; so nothing jumps.
 - **Inside the disc, away from the Sun,** the sky must stay as dark as ours. So the volume is scaled there: for every height above the disc it gets the mean brightness that the photograph has at that height. The nearest 1,500 parsecs hardly glow, because their stars are drawn one by one, and in the crowded middle only a third of the light is left, for the same reason. To check it, jump to a place in the disc and read `U.layers.get('milkyway').fog.low`: in the plane its mean should be close to the one at the Sun.
 - **From outside** it is a barred spiral. Four pictures from above (old stars, young stars, glowing gas, dust) are spread out by height and a light ray is followed through them. The layer adds up many rough pictures (`fog` in `cloud.js`), so that few steps are enough.
+- **Its parts** (`look/parts.js`): arms, bar, streams, clouds and hollows. None of them has an edge, so the one that is chosen gets a line where it runs (`look/stroke.js`) or a ring of its size, keeps its name, and the rest of the galaxy is dimmed. The arms use the same numbers as the drawn disc.
 - **Stars around the camera** are generated where the catalogues end (`swarm.js`). A cell, its shell and a number give every star, so the same ones are there when one comes back, and one can fly to them (`gen:mw:…`). They thin out where the real catalogue is complete (`U.starLimit`).
 - **Nebulae**: from afar small pictures; close up, volumes. Both come from the same shader, so one goes over into the other. The volume is a box of numbers (56, 80 or 128 points a side) which the graphics chip works out in a second, a few layers at a time: first the shape, then the light of up to four stars on its way through gas and dust.
 - **Pulsars**: points; close up a ball 24 km wide, field lines and two beams. They turn at their real speed, but never faster than once in 0.72 seconds: two beams would otherwise flash more than three times a second, which can harm people with epilepsy. The facts then say how many times slower it is shown.
@@ -17,20 +18,27 @@ Measured: places, distances, sizes and kinds; the bar's angle (27 degrees) and t
 
 ## Sources
 
-| What                       | Source                                                                                                               | Terms                                  |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| Band of the Milky Way      | NASA/Goddard Scientific Visualization Studio, Deep Star Maps 2020 (svs.gsfc.nasa.gov/4851), made from Gaia DR2 (ESA) | public domain, credit asked            |
-| Arms                       | Reid et al. 2019, ApJ 885, 131                                                                                       | published numbers                      |
-| Bar                        | Wegg, Gerhard & Portail 2015, MNRAS 450, 4050                                                                        | published numbers                      |
-| H II regions               | Sharpless 1959; Foster & Brunt 2015, Brand & Blitz 1993 (distances); WISE catalogue, Anderson et al. 2014            | VizieR, free for science, credit asked |
-| Reflection nebulae         | van den Bergh 1966                                                                                                   | VizieR                                 |
-| Dark clouds                | Barnard 1927; distances of clouds: Zucker et al. 2020, Chen et al. 2020                                              | VizieR                                 |
-| Remnants of exploded stars | Green's catalogue; distances: Ranasinghe & Leahy 2022                                                                | VizieR                                 |
-| Planetary nebulae          | Chornay & Walton 2021 (Gaia); from their light: Bucciarelli & Stanghellini 2023, Stanghellini & Haywood 2010         | VizieR                                 |
-| Single nebulae             | the papers named line by line in `scripts/universe/milkyway-known.mjs`                                               | published numbers                      |
-| Other names and nebulae    | OpenNGC (github.com/mattiaverga/OpenNGC)                                                                             | CC BY-SA 4.0                           |
-| Pulsars                    | ATNF Pulsar Catalogue, Manchester et al. 2005 (atnf.csiro.au/research/pulsar/psrcat)                                 | free, credit asked                     |
-| Magnetars                  | McGill catalogue, Olausen & Kaspi 2014                                                                               | VizieR                                 |
+| What                                   | Source                                                                                                               | Terms                                  |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Band of the Milky Way                  | NASA/Goddard Scientific Visualization Studio, Deep Star Maps 2020 (svs.gsfc.nasa.gov/4851), made from Gaia DR2 (ESA) | public domain, credit asked            |
+| Arms                                   | Reid et al. 2019, ApJ 885, 131                                                                                       | published numbers                      |
+| Bar                                    | Wegg, Gerhard & Portail 2015, MNRAS 450, 4050                                                                        | published numbers                      |
+| Radcliffe Wave                         | Alves et al. 2020, Nature 578, 237                                                                                   | published numbers                      |
+| Great Rift, clouds in Taurus and Orion | Zucker et al. 2020, A&A 633, A51                                                                                     | published numbers                      |
+| Fermi Bubbles                          | Su, Slatyer & Finkbeiner 2010, ApJ 724, 1044                                                                         | published numbers                      |
+| Sagittarius Stream                     | Majewski et al. 2003, ApJ 599, 1082; Belokurov et al. 2014, MNRAS 437, 116; Hernitschek et al. 2017, ApJ 850, 96     | published numbers                      |
+| Magellanic Stream                      | Nidever et al. 2010, ApJ 723, 1618; its distance is only a rough guess                                               | published numbers                      |
+| Canis Major Dwarf                      | Martin et al. 2004, MNRAS 348, 12                                                                                    | published numbers                      |
+| Outline of the Horsehead               | Digitized Sky Survey, looked at only                                                                                 | no part of it is shown                 |
+| H II regions                           | Sharpless 1959; Foster & Brunt 2015, Brand & Blitz 1993 (distances); WISE catalogue, Anderson et al. 2014            | VizieR, free for science, credit asked |
+| Reflection nebulae                     | van den Bergh 1966                                                                                                   | VizieR                                 |
+| Dark clouds                            | Barnard 1927; distances of clouds: Zucker et al. 2020, Chen et al. 2020                                              | VizieR                                 |
+| Remnants of exploded stars             | Green's catalogue; distances: Ranasinghe & Leahy 2022                                                                | VizieR                                 |
+| Planetary nebulae                      | Chornay & Walton 2021 (Gaia); from their light: Bucciarelli & Stanghellini 2023, Stanghellini & Haywood 2010         | VizieR                                 |
+| Single nebulae                         | the papers named line by line in `scripts/universe/milkyway-known.mjs`                                               | published numbers                      |
+| Other names and nebulae                | OpenNGC (github.com/mattiaverga/OpenNGC)                                                                             | CC BY-SA 4.0                           |
+| Pulsars                                | ATNF Pulsar Catalogue, Manchester et al. 2005 (atnf.csiro.au/research/pulsar/psrcat)                                 | free, credit asked                     |
+| Magnetars                              | McGill catalogue, Olausen & Kaspi 2014                                                                               | VizieR                                 |
 
 The names, places and sizes from OpenNGC in `core/milkyway-nebulae.json.gz` stay under CC BY-SA 4.0. The tables came from the South African mirror of VizieR.
 
@@ -63,4 +71,6 @@ After a change of a published file raise its `?v=` where it is loaded.
 - Rays of neighbouring pixels start at sixteen different depths, in squares of 4 by 4. `soft()` in `cloud.js` takes the exact mean over such a square; any other blur leaves a pattern of dots.
 - `swarm(U, { id, anchor, axes, density, … })` fills any galaxy with stars; `cloudBox` and `cloudRoom` draw any cloud.
 - `VEIL` and `veilOf(U)` in `cloud.js`: multiply the light of a star with `veil(gl_Position, parsecs)`, and it disappears behind the cloud that fills most of the picture.
+- `fine` in `nebulae-great.js` gives a shape with small parts more points, `view` says how close one stops, `stand` turns it as in the well-known pictures (the Horsehead stands upright with west above). While a small nebula is chosen the stars that do not belong to it step back (`uVeilOnly`).
+- A black hole bends a small picture of the whole sky (`hole.js`). What is only a sheet on the screen has `mesh.userData.side(camera)`: it draws itself for each of the six sides, or hides (`hidden`). Without that the sheet would be pasted on every side as it is, with hard edges.
 - `U.later` is a list of promises for what loads after the first picture, for tests.

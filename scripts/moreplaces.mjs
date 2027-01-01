@@ -940,7 +940,8 @@ for (const l of REGIONS.trim().split('\n')) {
   const [names, kind, cc, lat, lon, ...box] = l.split('|');
   for (const n of names.split('/')) taken.set(words(n), { kind, cc, lat, lon, box });
 }
-for (const d of DISPUTED) for (const n of d.n.split(' / ')) taken.set(words(n), {});
+// only those that somebody claims are found by their names there (areas() in js/core/geo.js), and Hans Island has been shared
+for (const d of DISPUTED) if (d.by) for (const n of d.n.split(' / ')) taken.set(words(n), {});
 const rows = [],
   put = (names, kind, cc, lat, lon, box) => {
     names = names
@@ -1209,6 +1210,7 @@ for (const { n, kind, cc, lat, lon, names } of famous.sort((a, b) => b.n - a.n))
     .find(
       x =>
         x.lat &&
+        x.kind !== 'River' && // the Tiber Island is no part of the Tiber
         wet(x.kind) === wet(kind) &&
         Math.hypot(x.lat - lat, (((x.lon - lon + 540) % 360) - 180) * Math.cos(lat / 57.3)) < (x.box.length ? 3 : 0.3),
     );

@@ -359,7 +359,7 @@ export function addresses(files) {
 export const UNASKED = Object.fromEntries(
   Object.entries({
     'a link that a reader may follow': `
-      adsb.fi adsb.lol amtraker.com annuaire-entreprises.data.gouv.fr apps.dos.ny.gov atlasofsurveillance.org banks.data.fdic.gov
+      ted.europa.eu www.contractsfinder.service.gov.uk adsb.fi adsb.lol amtraker.com annuaire-entreprises.data.gouv.fr apps.dos.ny.gov atlasofsurveillance.org banks.data.fdic.gov
       browser.dataspace.copernicus.eu bsky.app comptroller.texas.gov contentcredentials.org creativecommons.org data.worldbank.org
       deflock.me droughtmonitor.unl.edu egov.sos.state.or.us esahubble.org esawebb.org eventhorizontelescope.org exoplanetarchive.ipac.caltech.edu
       explore.panoramax.fr explorer.ooni.org firms.modaps.eosdis.nasa.gov fts.unocha.org github.com go.ifrc.org gpsjam.org haveibeenflocked.com ica.justice.gov.il

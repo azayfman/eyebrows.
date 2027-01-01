@@ -360,6 +360,7 @@ export function copyBox({ small = false, names = ['Save everything', 'Open every
     );
   const soon = () => el.isConnected && draw();
   for (const e of ['copied', 'saved', 'cases', 'dropped']) bus.addEventListener(e, soon);
+  addEventListener('hb:cases', soon); // opened, or no longer locked
   draw().catch(() => set(say, ''));
   return el;
 }

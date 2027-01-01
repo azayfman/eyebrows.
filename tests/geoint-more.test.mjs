@@ -477,23 +477,24 @@ async function drawing(finger) {
   await on(60, -58);
   await sees(side, /Draw it again/);
   // 60 to the right and 58 up is 46.0 degrees; a pixel at zoom 16 is 0.7865 m there
-  check(who + 'the direction is filled in', near(+(await dir.inputValue()), 46, 0.3), await dir.inputValue());
-  check(who + 'and the length', near(+(await len.inputValue()), 65.6, 0.6), await len.inputValue());
+  // a press lies on a whole pixel, which is a third of a degree, or a minute of the clock, here or there
+  check(who + 'the direction is filled in', near(+(await dir.inputValue()), 46, 0.7), await dir.inputValue());
+  check(who + 'and the length', near(+(await len.inputValue()), 65.6, 0.9), await len.inputValue());
   check(who + 'the pin stays where it was', /48\.858300,2\.294500/.test(await address()), await address());
   check(
     who + 'the height follows from a known time',
-    await sees(side, /At the time above, an object with a shadow of 66 m is 43 m high/),
+    await sees(side, /At the time above, an object with a shadow of 6[56] m is 4[23] m high/),
     await words(side),
   );
   await press('What time was it?');
   check(
     who + 'the answer is set as the time above, so the lines show it',
     (await sees(side, /Between 13:2\d UTC and 13:3\d UTC/)) &&
-      /^2026-06-21T13:3[01]$/.test(await clock.inputValue()) &&
+      /^2026-06-21T13:3[0-2]$/.test(await clock.inputValue()) &&
       (await sees(side, /Shadow points\s*4[56]\.\d° \(north-east\)/)),
     await words(side),
   );
-  check(who + 'and it is in the address', await at(/t=2026-06-21T13:3[01]/), await address());
+  check(who + 'and it is in the address', await at(/t=2026-06-21T13:3[0-2]/), await address());
   if (!finger) {
     // the tip is moved
     const b = await map.boundingBox(),

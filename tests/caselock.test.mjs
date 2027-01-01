@@ -519,6 +519,73 @@ await together(
       check('but one can start anew when both are lost', !empty.cases.length && !empty.files.length, empty);
       check('all this without errors', !errs.length && !errs2.length, [errs, errs2]);
     },
+    /* what Settings and the question say, when it was not there that the cases were opened or the lock was taken off */
+    async () => {
+      const c = await context(br, { kept: true }),
+        { p, errs } = await open(c, base, '#/investigate/graph');
+      await graph(p);
+      const id = await p.evaluate(async pass => {
+          const G = await import('./js/inv/model.js');
+          await G.fresh();
+          G.add('org', 'First', {});
+          G.changed();
+          await G.flush();
+          await (await import('./js/core/sealed.js')).start(pass);
+          return G.M.c.id;
+        }, PASS),
+        said = p =>
+          p.evaluate(
+            () =>
+              [...document.querySelectorAll('dialog h3')].find(x => /A lock for/.test(x.textContent)).nextElementSibling
+                .innerText,
+          ),
+        says = (p, t) => yes(p.waitForSelector(`dialog[aria-label=Settings] ${t}`, { timeout: 20000 * SLOW })),
+        { p: q, errs: errs2 } = await open(c, base, '#/fusion');
+      await q.waitForSelector('#view .panel', { timeout: 20000 * SLOW });
+      await settings(q);
+      const sentence = await q.innerText('dialog p:has-text("Settings, watch words and briefings still lie open")'),
+        seen = await spy(c);
+      check(
+        'Settings names all that can still be seen: the number of a case with its day too',
+        seen.includes(id) && /how many there are, how large they are and their case numbers[^]*the day/.test(sentence),
+        sentence,
+      );
+      await says(q, 'form.unlock');
+      // in the small window, which any other part of the app opens too
+      await q.evaluate(() => void import('./js/core/store.js').then(m => m.casesOpen()));
+      await q.waitForSelector('dialog[aria-label="Your cases are locked"] form.unlock', { timeout: 20000 * SLOW });
+      await typeIt(q, PASS, 'dialog[aria-label="Your cases are locked"]');
+      check(
+        'opened in the small window, Settings behind it knows it',
+        await says(q, 'button:text-is("Lock my cases now")'),
+        await said(q),
+      );
+      check('and does not go on asking', !(await q.$('dialog form.unlock')), await said(q));
+      check('nor say that the copy will ask', await says(q, 'p:text-matches("No copy of everything|Last copy of everything")'));
+      check('it says that the file is not locked', await q.isVisible('dialog p:has-text("The file itself is not locked")'));
+      // a third tab asks for the passphrase while the second one takes the lock off, and the first one is where it was put on
+      const { p: r, errs: errs3 } = await open(c, base, '#/investigate/graph');
+      await r.waitForSelector(asked, { timeout: 20000 * SLOW });
+      await settings(p);
+      await says(p, 'button:text-is("Lock my cases now")');
+      q.once('dialog', d => d.accept());
+      await q.click('dialog button:text-is("Take the lock off")');
+      check('without the lock Settings offers it again', await says(q, 'button:text-is("Lock my cases")'));
+      check('and the file needs no warning any more', !(await q.isVisible('dialog p:has-text("The file itself is not locked")')));
+      check('so does it in another tab', await says(p, 'button:text-is("Lock my cases")'), await said(p));
+      check('where the passphrase was asked for, the cases open by themselves', await yes(graph(r)), await r.innerText('#view'));
+      const kept = await p.evaluate(async () => {
+        const G = await import('./js/inv/model.js'),
+          { raw, caseLock } = await import('./js/core/store.js');
+        G.add('org', 'Second', {});
+        G.changed();
+        await G.flush();
+        return [!!(await raw.get('cases', caseLock.ID)), (await raw.all('cases')).filter(c => c.iv).length, caseLock.on()];
+      });
+      check('the tab in which it was put on does not put it back when it writes', kept.join() === 'false,0,false', kept);
+      await p.click('dialog button:text-is("Close")');
+      check('none of this makes an error', !errs.length && !errs2.length && !errs3.length, [errs, errs2, errs3]);
+    },
   ],
   e => check('no step breaks off', false, e.stack),
 );

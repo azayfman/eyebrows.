@@ -227,6 +227,7 @@ export function guard(onShut) {
     if (e.key === P + 'shut' || e.key === P + 'caseshut') look();
     // locked in another tab: what this one shows was open until now
     if (e.key === P + 'caselock' && e.newValue && !e.oldValue && caseLock.shut()) forgetCases();
+    if (e.key === P + 'caselock' && !e.newValue) lockGone().catch(console.error);
   });
   document.addEventListener('visibilitychange', () => document.hidden || look());
   setInterval(look, 6e4);
@@ -366,6 +367,14 @@ const found = () =>
     r => r?.lock && JSON.stringify(r.lock) !== JSON.stringify(get('caselock')) && setLock(r.lock),
     () => (looked = null),
   ));
+/* The lock is gone from the settings: taken off in another tab, or another page of this address deleted it. The database knows. */
+const lockGone = async () => {
+  const r = await raw.get('cases', caseLock.ID);
+  if (r?.lock) return setLock(r.lock);
+  theLock = null; // or this tab would go on locking what it writes
+  holdKey();
+  dispatchEvent(new Event('hb:cases'));
+};
 /** What opens and closes the records, when cases are locked and this tab has the key. Nothing when there is no lock. */
 async function sealing() {
   if (await caseLock.closed()) throw new Locked();

@@ -422,13 +422,13 @@ export async function partOf() {
       of = new Map();
     for (const l of DISTRICTS.trim().split('\n')) {
       const [city, cc, all] = l.split('|');
-      for (const x of all.split('/')) {
+      for (const x of all.split(';')) {
         const [name, lat] = x.split('@'),
           k = `${name}|${cc}`;
         of.set(k, [...(of.get(k) || []), { city, lat }]);
       }
     }
-    parts = c => of.get(`${c[0]}|${c[1]}`)?.find(x => !x.lat || Math.abs(x.lat - c[3]) < 0.1)?.city || '';
+    parts = c => of.get(`${c[0]}|${c[1]}`)?.find(x => !x.lat || Math.abs(x.lat - c[3]) < 0.011)?.city || '';
   }
   return parts;
 }

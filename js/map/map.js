@@ -25,7 +25,7 @@ import { frugal, saving, setSaving } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { GROUPS, LAYERS, MODULES, MEASURES, NOTYET, code3 } from './layers.js';
-import { shapeOf, shapes, signOf, swatch } from './marks.js';
+import { SHAPES, colorsOf, shapeOf, shapes, signOf, swatch } from './marks.js';
 import { borders, countries, countryAt, dest, km, nearestCity, seaAt, STATES, sun } from '../core/geo.js';
 import { lineChart } from '../core/charts.js';
 import { dist, imperial } from '../core/units.js';
@@ -237,13 +237,15 @@ function build() {
       ...[...S.on].filter(shown).map(id => {
         const d = shown(id),
           t = d.asOf ? dated(d.asOf) : d.updated ? when(d.updated) : '',
+          key = d.key || LAYERS[id].key || [],
+          colors = colorsOf(LAYERS[id], d),
           none = d.type === 'points' && !area.any(d), // that there is none is worth knowing as well, but not the names of 35 sources
           source = d.mode !== 'yours' && !(none && d.source?.length > 90) && d.source;
         return {
           name: [nameOf(id), d.kind].filter(Boolean).join(', only: '),
-          color: LAYERS[id].color,
+          color: colors.length < 2 ? colors[0] : colors.find(c => !key.some(k => k[0] === c)), // the others stand in the key
           from: [none && 'none known here', source, t && (d.mode === 'copy' ? `as of ${t}` : t)].filter(Boolean).join(', '),
-          key: (none ? [] : d.key || LAYERS[id].key || []).map(([c, t]) => [c, typeof t === 'function' ? t() : t]),
+          key: (none ? [] : key).map(([c, t]) => [c, typeof t === 'function' ? t() : t, SHAPES[shapeOf(LAYERS[id], c)]]),
         };
       }),
       S.choro?.classes && { name: S.choro.M.name, color: S.choro.classes[0][0], from: S.choro.M.source, key: S.choro.classes },

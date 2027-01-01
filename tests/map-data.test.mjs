@@ -1,6 +1,7 @@
 // What the map's layers make of their sources: right places, right times, and a word about what is missing.
 import zlib from 'node:zlib';
 import { checks, serve, browser, context, open } from './lib.mjs';
+import { ioda } from './ioda.mjs';
 
 const { check, done } = checks('map data');
 const files = {}, // copies made up for this test
@@ -70,6 +71,16 @@ const asked = [],
     list: [],
     photos: [{ id: 'S2X', bbox: [1, 1, 3, 3], properties: { datetime: iso(now - 72 * H), 'eo:cloud_cover': 3 } }],
   };
+const outages = ioda([
+  { cc: 'IR', ago: 30, hours: 12, deep: 97, alarm: 40 },
+  { cc: 'IR', source: 'gtr', ago: 20, hours: 1, deep: 30 },
+  { cc: 'KM', source: 'ping-slash24', ago: 100, hours: 10, deep: 45, alarm: 21 },
+  { cc: 'PF', source: 'ping-slash24', ago: 240, hours: 240, deep: 26, real: 1 }, // back after an hour, but IODA's list lets it go on
+  { cc: 'PR', source: 'merit-nt', ago: 5, hours: 4, deep: 90 },
+  { cc: 'CO', source: 'gtr', ago: 8, hours: 3, deep: 40 },
+  ...['AD', 'AG', 'BB', 'BT', 'CF', 'CV', 'DJ', 'DM', 'ER', 'FJ', 'FM', 'GD', 'GY', 'KI', 'KN', 'KP', 'LC', 'LS', 'MC', 'MH', 'PW', 'TO', 'TV', 'VA'] // prettier-ignore
+    .map((cc, i) => ({ cc, ago: 240, hours: 240, deep: 1 + i / 2 })),
+]);
 const answers = {
   'mosaic/register': (url, r) => (pics.ask.push(JSON.parse(r.postData())), J({ searchid: 'abc123' })),
   'stac/v1/search': url => {
@@ -221,25 +232,7 @@ const answers = {
     ]),
   'ioda.inetintel': url => {
     asked.push(url);
-    const until = +new URL(url).searchParams.get('until'),
-      // how many hours ago it began, how many it lasted, and how deep it was in per cent
-      drop = (code, datasource, ago, hours, deep) => ({
-        location: 'country/' + code,
-        start: until - ago * 3600,
-        duration: hours * 3600,
-        datasource,
-        score: deep * hours * 60,
-      });
-    return J({
-      data: [
-        drop('IR', 'bgp', 30, 12, 60),
-        drop('IR', 'gtr', 20, 1, 30),
-        drop('KM', 'ping-slash24', 100, 10, 20),
-        drop('PR', 'merit-nt', 5, 4, 90),
-        ...['AD', 'AG', 'BB', 'BT', 'CF', 'CV', 'DJ', 'DM', 'ER', 'FJ', 'FM', 'GD', 'GY', 'KI', 'KN', 'KP', 'LC', 'LS', 'MC', 'MH', 'PW', 'TO', 'TV', 'VA'] // prettier-ignore
-          .map((c, i) => drop(c, 'bgp', 240, 240, 1 + i / 2)),
-      ],
-    });
+    return J(outages(url));
   },
   'open-meteo.com': url => {
     asked.push(url);
@@ -986,8 +979,9 @@ check(
   'an outage says how deep it was and how much of it lies in the 24 hours',
   JSON.stringify(down[0]) ===
     JSON.stringify([
-      ['Iran', 'Very large drop: 60% for 6 h', '6 h of these 24 hours', 'Routes announced (BGP)', 'Size is how much was gone: v'.slice(0, 27)],
-      ['Puerto Rico', 'Drop in background traffic only', '4 h of these 24 hours', 'Background traffic (telescope)', 'Only the background traffic'],
+      ['Iran', 'Very large drop: up to 97% for 6 h', '6 h of these 24 hours', 'Routes announced (BGP)', 'Size is how much was gone: v'.slice(0, 27)],
+      ['Puerto Rico', 'Drop in background traffic only', '4 h of these 24 hours', 'Background traffic (telescope)', 'Only Google traffic or backg'.slice(0, 27)],
+      ['Colombia', 'Drop in Google traffic only', '3 h of these 24 hours', 'Google traffic', 'Only Google traffic or backg'.slice(0, 27)],
     ]), // prettier-ignore
   down[0],
 );
@@ -997,8 +991,8 @@ check(
   down[1],
 );
 check(
-  'colours by outage are how deep it was, and only of drops that can be trusted',
-  JSON.stringify(down[2]) === '[["IRN",60],["COM",20]]',
+  'colours by outage are how deep it was at the worst moment, and only of drops that can be trusted',
+  JSON.stringify(down[2]) === '[["IRN",97],["COM",45]]',
   down[2],
 );
 check(

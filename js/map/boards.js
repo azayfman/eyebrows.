@@ -32,26 +32,29 @@ import {
   SIGNALS,
   aidPlans,
   ioda,
+  looked,
   newestFirst,
   openAppeals,
+  outageDrops,
   outbreakNotices,
   paidShare,
-  recentDrops,
+  unreadWords,
 } from './layers.js';
 import { maker, countNames } from './names.js';
 import {
   LONGEST,
   SIZE,
   WITNESSES,
-  depth,
   landName,
   lasted,
   leftOut,
+  listed,
   losses,
   ofOne,
   percent,
   sizeName,
   sizeStep,
+  weakName,
 } from './outages.js';
 import { routePlanner } from './route.js';
 import { wall } from './wall.js';
@@ -310,6 +313,11 @@ async function outages(ctx, arg) {
       o = { timeout: 50000 },
       most = 92 * 86400, // IODA gives the signals of less than 100 days in one answer
       starts = Array.from({ length: Math.ceil((now - from) / most) }, (_, i) => from + i * most);
+    const all = outageDrops(days),
+      others = all.then(
+        x => x.rows,
+        () => [],
+      );
     const [sig, ev, sum] = await Promise.allSettled([
       Promise.all(
         starts.map(a =>
@@ -323,17 +331,20 @@ async function outages(ctx, arg) {
       ioda(
         `outages/events?entityType=country&entityCode=${[...new Set([cc, ...WITNESSES])]}&from=${now - back * 86400}&until=${now}&limit=5000`,
         o,
-      ),
-      recentDrops(),
+      ).then(async v => {
+        const { own, left } = ofOne(cc, v.data || [], await others);
+        return { ...listed(await looked(own, now)), left };
+      }),
+      all,
     ]);
     if (sig.reason && ev.reason && sum.reason) throw sig.reason;
     const span = sum.value ? Math.round((sum.value.until - sum.value.from) / 86400) : 28,
       N = { bgp: 'var(--c1)', 'ping-slash24': 'var(--c2)', 'merit-nt': 'var(--c3)', gtr: '#e3c34d' };
-    const all = (sig.value || []).flatMap(x => x.data.flat()),
+    const parts = (sig.value || []).flatMap(x => x.data.flat()),
       series = Object.keys(N)
         .map(id => {
           const at = new Map(); // where two answers meet, the later one has the whole of that day
-          for (const s of all)
+          for (const s of parts)
             if (s.datasource === id)
               s.values.forEach((v, i) => {
                 const t = s.from + i * s.step;
@@ -357,54 +368,49 @@ async function outages(ctx, arg) {
         h(
           'div',
           h('h3', `Past drops here, last ${back === 365 ? 'year' : back + ' days'}, largest first`),
-          part(ev, 'The list of past drops', v => {
-            const { own, left } = ofOne(cc, v.data || [], sum.value?.rows),
-              weak = x => x.datasource.startsWith('merit'),
-              hours = x => depth(x).h;
-            return [
-              own.length
-                ? table(
-                    [
-                      { t: 'Started', f: x => when(x.start * 1e3), sort: x => x.start },
-                      {
-                        t: 'Lasted',
-                        f: x => (x.duration >= LONGEST ? 'Two weeks or more' : lasted(x.duration)),
-                        sort: x => x.duration,
-                      },
-                      { t: 'Seen in', f: x => SIGNALS[x.datasource] || x.datasource },
-                      { t: 'Fell by', n: 1, f: x => percent(depth(x).deep), sort: x => depth(x).deep },
-                      { t: 'Size', f: x => (weak(x) ? 'Background only' : sizeName(x)), sort: x => (weak(x) ? -1 : sizeStep(x)) },
-                    ],
-                    own.sort((a, b) => weak(a) - weak(b) || sizeStep(b) - sizeStep(a) || hours(b) - hours(a)),
-                    { max: 25 },
-                  )
-                : h(
-                    'p',
-                    { class: 'note' },
-                    `No drops of its own recorded in the last ${back === 365 ? 'year' : back + ' days'}.`,
-                  ),
-              left > 0 &&
-                h(
-                  'p',
-                  { class: 'fine' },
-                  `Left out: ${plural(left, 'drop')} that many countries had at the same moment. Then the fault is with the measuring.`,
-                ),
-            ];
-          }),
+          part(ev, 'The list of past drops', ({ drops, usual, unread, left }) => [
+            drops.length
+              ? table(
+                  [
+                    { t: 'Started', f: x => when(x.start * 1e3), sort: x => x.start },
+                    {
+                      t: 'Lasted',
+                      f: x => (x.duration >= LONGEST ? 'Two weeks or more' : lasted(x.duration)),
+                      sort: x => x.duration,
+                    },
+                    { t: 'Seen in', f: x => SIGNALS[x.datasource] || x.datasource },
+                    { t: 'Fell by up to', n: 1, f: x => percent(x.deep), sort: x => x.deep },
+                    { t: 'Size', f: x => weakName(x) || sizeName(x), sort: x => (weakName(x) ? -1 : sizeStep(x)) },
+                  ],
+                  drops,
+                  { max: 25 },
+                )
+              : h('p', { class: 'note' }, `No drops of its own recorded in the last ${back === 365 ? 'year' : back + ' days'}.`),
+            left > 0 &&
+              h(
+                'p',
+                { class: 'fine' },
+                `Left out: ${plural(left, 'drop')} that many countries had at the same moment. Then the fault is with the measuring.`,
+              ),
+            usual > 0 &&
+              h('p', { class: 'fine' }, `Also left out: ${plural(usual, 'drop')} no deeper than this signal often falls anyway.`),
+            unread > 0 &&
+              h('p', { class: 'fine' }, `${plural(unread, 'more drop')} could not be checked, because the signal did not load.`),
+          ]),
         ),
         h(
           'div',
           h('h3', `Biggest drops anywhere, last ${days === 1 ? '24 hours' : `${Math.min(days, span)} days`}`),
           part(sum, 'The list of countries', ({ rows, until }) => {
-            const { lands, shared } = losses(rows, until - Math.min(days, span) * 86400, until),
+            const { lands, shared, unread } = losses(rows, until - Math.min(days, span) * 86400, until),
               sure = lands.filter(x => !x.weak),
-              weak = lands.filter(x => x.weak && depth(x.drops[0]).deep >= 20).map(x => landName(x.cc));
+              weak = lands.filter(x => x.weak && x.drops[0].deep >= 20).map(x => landName(x.cc));
             return [
               days > span && h('p', { class: 'fine' }, `IODA lists all countries together for no more than ${span} days.`),
               bars(
                 sure.map(x => [landName(x.cc), sizeStep(x.drops[0]), null, x.cc, x.drops[0]]),
                 {
-                  fmt: (_, [, , , , x]) => `${sizeName(x)}, ${percent(x.deep)} for ${lasted(x.secs)}`,
+                  fmt: (_, [, , , , x]) => `${sizeName(x)}, ${percent(x.deep)}, ${lasted(x.secs)}`,
                   len: v => (v + 1) / 4,
                   onpick: r => {
                     st.cc = r[3];
@@ -413,14 +419,15 @@ async function outages(ctx, arg) {
                   },
                 },
               ),
-              h(
-                'p',
-                { class: 'fine' },
-                `The largest drop of each country: how much was gone, and for how long in this period. ${SIZE}`,
-              ),
+              h('p', { class: 'fine' }, `The largest drop of each country, and how long it lasted in this period. ${SIZE}`),
               shared && h('p', { class: 'fine' }, leftOut(shared, when) + '.'),
               weak.length > 0 &&
-                h('p', { class: 'fine' }, `Only in background traffic, which often falls without an outage: ${weak.join(', ')}.`),
+                h(
+                  'p',
+                  { class: 'fine' },
+                  `Only in Google or background traffic, which often falls without an outage, for example on a holiday: ${weak.join(', ')}.`,
+                ),
+              unread.length > 0 && h('p', { class: 'fine' }, unreadWords(unread) + '.'),
             ];
           }),
         ),

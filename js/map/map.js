@@ -4,7 +4,7 @@ import * as maplibregl from '../../vendor/maplibre-gl.mjs';
 import { h, panel, when, num, toast, debounce, plural, compact } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
-import { borders, commonName, countryAt, dest, km, nearestCity } from '../core/geo.js';
+import { borders, commonName, countryAt, dest, km, nearestCity, nearTo, STREET } from '../core/geo.js';
 import { LAYERS, MODULES, MEASURES } from './layers.js';
 import { SHAPES, colorsOf, shapeOf } from './marks.js';
 import { hasFeed } from './feed.js';
@@ -486,7 +486,7 @@ function build() {
         others: p.others,
         place: p,
         mine: p.own,
-        zoomTo: p.country || p.area ? 0 : undefined,
+        zoomTo: p.zoomTo ?? nearTo(p),
         track: p.track, // a line to draw, such as the way of a flight
       };
     P.card.select(d, [p.lon, p.lat]);
@@ -545,7 +545,9 @@ function build() {
     else if (p?.name) {
       const [name, ...within] = p.name.split(', ');
       if (p.wide === 'area') within.unshift('Area');
-      S.go({ ...p, name, sub: within.join(', '), country: p.wide === 'country', area: p.wide === 'area' }, true);
+      // the address does not say whether it is a house or a park, so closer begins where the reader stands
+      const zoomTo = p.wide ? 0 : Math.min(STREET, v.view?.zoom ?? STREET);
+      S.go({ ...p, name, sub: within.join(', '), country: p.wide === 'country', area: p.wide === 'area', zoomTo }, true);
     } else if (p) P.ground.place(p.lon, p.lat);
     // Back to where the reader is, which only this browser knows
     else if (!v.view && home && history.state?.own != null) {

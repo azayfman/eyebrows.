@@ -1,7 +1,7 @@
 // The search of the universe: one field, results while one types, Enter flies there.
 import { COMPACT, h, nextId, num, set } from '../../core/dom.js';
 import { get as pref, put } from '../../core/store.js';
-import { answer } from '../names.js';
+import { answer, starNumber } from '../names.js';
 import { NOTE, kindsFor } from './kinds.js';
 import { away } from './words.js';
 import { icon } from './icons.js';
@@ -106,6 +106,7 @@ export function makeFind(U, H) {
     }
     if (soon || warming) return [`“${w}” is not here yet. Some parts are still loading.`, true];
     if (H.more()) return [`Nothing here is called “${w}”. Some parts are still loading, so it may turn up in a moment.`, true];
+    if (starNumber(w)) return [`No star here has the number “${w}”.${gap ? ' ' + gap : ''}`];
     return [
       `Nothing here is called “${w}”. ${gap || `Try another spelling or a catalogue number${none ? '' : ', or look through the lists'}.`}`,
     ];
@@ -176,12 +177,17 @@ export function makeFind(U, H) {
       const first = top?.whole && top.rank >= 50 ? byKind([top]) : [];
       return [...first, ['Lists', whole], ...byKind(first.length ? got.slice(1) : got)];
     }
+    // HD 34 is another star than HD 34085: where no star has this number, Enter leads nowhere
+    if (got.length && starNumber(mine.words) && !got.some(x => x.whole)) {
+      mine.none = true;
+      return [['Numbers that begin like it', got]];
+    }
     // a few things that only begin like this, and nothing that is called so: perhaps it was meant to be something else
     if (got.length > 3 || got.some(x => x.whole) || H.loading() || warming) return byKind(got);
     const close = (await U.items.close(mine.words)).filter(x => !got.some(y => y.item === x)).map(withKind);
     if (top) return [...(close.length ? [['Did you mean?', close]] : []), ...byKind(got)];
     const on = { item: { id: 'list:', list: '', name: 'Look through the lists of everything' } };
-    mine.none = !close.length;
+    mine.none = !close.length || starNumber(mine.words); // a slip may be offered, but another number is another star
     return [...(close.length ? [['Did you mean?', close]] : []), ['', [on]]];
   }
   async function make(mine) {
@@ -332,7 +338,7 @@ export function makeFind(U, H) {
       let wait = 0;
       if (H.loading() || (!top && H.more())) wait = Infinity;
       // no town beats a planet or M1, and the mere beginning of a name is not worth a long wait for the towns
-      else if (warming && sure < 50) wait = top && sure < 0 ? (until ||= now + 2500) - now : Infinity;
+      else if (warming && sure < 50) wait = top && sure < 0 && !made?.none ? (until ||= now + 2500) - now : Infinity;
       if (sure >= 80 || wait <= 0) break;
       state();
       await new Promise(ok => {

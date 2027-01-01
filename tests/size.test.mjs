@@ -32,6 +32,9 @@ for (const [dir, most] of Object.entries(FOLDERS)) {
   const sum = files.reduce((s, [f, n]) => s + (f.startsWith(dir) ? n : 0), 0) / MB;
   check(`${dir} has at most ${most} MB`, sum <= most, Math.round(sum));
 }
+// the numbers of the stars are fetched by everybody who opens the search of the universe
+const stars = files.find(([f]) => f === 'data/universe/core/stars-numbers.bin.gz')?.[1];
+check('the HD and HR numbers of the stars stay a small file', stars > 0 && stars < LARGE, stars);
 /* The same input must give the same bytes, or every run of a script adds a new version of all its files to the history. */
 const loose = files
   .filter(([f]) => /^scripts\/universe\/.*\.py$/.test(f))

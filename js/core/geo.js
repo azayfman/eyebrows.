@@ -840,6 +840,21 @@ async function areas() {
   }
   return regions;
 }
+/**
+ * The country, or the state, sea or other area of the list, that somebody put a thing into the middle of because nothing closer was
+ * known: { box, country }, or null. An area has to be in the name of the thing as well, because its middle is only good to some kilometres.
+ * A thing that is a country itself can also stand elsewhere in it.
+ */
+export async function middleOf({ kind, label, lat, lon }) {
+  const ctry = await countries(),
+    there = (y, x) => Math.abs(y - lat) < 1e-5 && Math.abs(x - lon) < 1e-5,
+    code = kind === 'country' && landOf(label, ctry),
+    c = ctry.find(c => there(c.y, c.x)) || (code && ctry.find(c => c.a2 === code || c.n === code));
+  if (c) return { box: c.main, country: true };
+  const called = plain(label),
+    a = (await areas()).find(a => there(a.lat, a.lon) && a.names.some(n => called.includes(plain(n))));
+  return a ? { box: a.box } : null;
+}
 let deeper;
 /* For look-ups that should ask nobody: lesser known places, and the English names of the smaller cities too. */
 async function deepLists() {
@@ -996,7 +1011,15 @@ const likest = l => l.reduce((a, b) => (b && (!a || b.n > a.n) ? b : a), null),
       ...(like.english && { english: true }),
       ...(like.named && { named: true }),
     };
-const zoomOf = b => Math.max(2, Math.min(12, Math.log2(360 / Math.max(b[2] - b[0], (b[3] - b[1]) * 1.6, 0.01))));
+const fitting = b => Math.log2(360 / Math.max(b[2] - b[0], (b[3] - b[1]) * 1.6, 0.01)),
+  zoomOf = b => Math.max(2, Math.min(12, fitting(b)));
+/** The zoom that shows a street and its houses, for what stands at an address. */
+export const STREET = 15;
+/**
+ * How near one has to come to see what a place from findPlaces() is, as zoomTo in js/map/layers.js: 0 for a country or an area, whose
+ * position is only somewhere in its middle, and less than STREET for a town or a park, which is more than its middle.
+ */
+export const nearTo = p => (p.country || p.area ? 0 : p.box ? Math.min(STREET, fitting(p.box)) : p.pop ? 11 : STREET);
 // a box over the date line ends in the east at more than 180
 const within = (b, lat, lon) =>
   (lon < b[0] ? lon + 360 : lon) >= b[0] && (lon < b[0] ? lon + 360 : lon) <= b[2] && lat >= b[1] && lat <= b[3];

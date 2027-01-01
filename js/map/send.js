@@ -1,5 +1,5 @@
 // What goes from the map to a case: everything known about the thing chosen, in words that are still true next year.
-import { nearestCity, STATES } from '../core/geo.js';
+import { nearestCity, STATES, STREET } from '../core/geo.js';
 import { regionName, toDate } from '../core/dom.js';
 import { fleeting } from '../core/here.js';
 
@@ -126,7 +126,8 @@ export async function forCase(d, at) {
     label: label.replace(/\s+/g, ' ').trim(),
     facts,
     url: first?.[1] || d.home, // without a page of its own: that of the publisher
-    ...(where && { lat: +where[1].toFixed(6), lon: +where[0].toFixed(6) }),
+    // and how exact that is: a storm is not in the street where its dot lies
+    ...(where && { lat: +where[1].toFixed(6), lon: +where[0].toFixed(6), zoomTo: +(d.zoomTo ?? STREET).toFixed(1) }),
     ...(happened && { at: typeof time === 'number' ? time : stamp(time) }),
     from: who(d.by || d.source) || who(d.layer) || 'the map',
     note: [sub !== d.kind && sub, d.text].filter(Boolean).join('. ').slice(0, 600),

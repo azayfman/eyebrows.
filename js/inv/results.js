@@ -107,7 +107,7 @@ export function results(title) {
     G.step();
     const had = new Set(G.M.c.nodes.map(x => x.id)),
       // what is known about it decides which one of this name in the case is meant, or that it is none of them
-      n = G.add(root.kind, root.label, { lat: root.lat, lon: root.lon, by: title, like: known(), far: 30 }),
+      n = G.add(root.kind, root.label, { lat: root.lat, lon: root.lon, zoomTo: root.zoomTo, by: title, like: known(), far: 30 }),
       of = new Map(); // lookup -> the item that its answer is about
     for (const [k, v] of filled(root.given)) G.putFact(n, k, v, chosen?.src || title);
     for (const id of ids) {
@@ -540,7 +540,7 @@ export function results(title) {
     g.note = r.note || '';
     g.deeper = r.deeper;
     g.failed = r.failed || [];
-    if (r.at) [root.lat, root.lon] = r.at;
+    if (r.at) [root.lat, root.lon, root.zoomTo] = [...r.at, r.zoomTo];
     for (const i of r.items || []) {
       const one = { ...i, label: clean(i.kind, i.label) };
       put(one);

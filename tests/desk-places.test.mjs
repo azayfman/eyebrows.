@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { serve, browser, context, open, checks, together, phone, SLOW } from './lib.mjs';
 import { bestSide, boxOn, zoomOn } from '../js/map/side.js';
+import { nearTo } from '../js/core/geo.js';
 const sideways = { ...phone, viewport: { width: 750, height: 342 } };
 const { check, done } = checks('desk-places'),
   { base, close } = await serve(),
@@ -93,6 +94,16 @@ const spots = (...l) => l.map(name => ({ name, lat: TOWNS[name][0], lon: TOWNS[n
     canada,
   );
   check('a box over the date line too', Math.abs(fiji.at.lon) > 179 && Math.abs(fiji.at.lat + 12.5) < 3, fiji);
+}
+{
+  const at = { lat: 44.6, lon: -110.5 },
+    box = d => [at.lon - d, at.lat - d, at.lon + d, at.lat + d],
+    near = [{ country: true, box: box(5) }, { area: 1, box: box(0.2) }, { box: box(0.5) }, { pop: 5000 }, { box: box(0.001) }, {}]; // prettier-ignore
+  check(
+    'how near to go to a country, a state, a park, a town, a house and a position',
+    near.map(p => Math.round(nearTo({ ...at, ...p }))).join() === '0,0,8,11,15,15',
+    near.map(p => nearTo({ ...at, ...p })),
+  );
 }
 const card = p => p.locator('.sidepanel, .panel', { has: p.locator('button:text-is("Show on the graph")') }).last();
 const jobs = [
@@ -393,6 +404,142 @@ const jobs = [
     }, text);
     check('the app can read its own file', back.lines === 2 && back.points >= 4 && !back.lost, back);
     check('file without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
+  /* what only stands in the middle of a country or an area is never shown as the field that lies there */
+  async () => {
+    const { ctx, p, errs } = await start({}, '#/map/world'),
+      saves = () => p.evaluate(() => [...document.querySelectorAll('button')].filter(b => /^Saved/.test(b.textContent)).length);
+    // chosen on the map and saved with the button of its card
+    const chosen = await S(p, async S => {
+      await S.ready;
+      const { localPlaces } = await import('./js/core/geo.js'),
+        l = [];
+      for (const name of ['France', 'Bavaria', 'Paris']) l.push((await localPlaces(name))[0]);
+      return [...l, { name: '1 Example Street', sub: 'Exampletown', lat: 50.12345, lon: 8.54321, zoom: 16 }];
+    });
+    for (const x of chosen) {
+      await S(p, (S, x) => S.go(x), x);
+      await p.click('button:text-is("Save to case")');
+      check(`${x.name} is saved from its card`, await until(p, saves));
+    }
+    await S(p, (S, x) => S.select({ title: 'Drought in Exampleland', kind: 'Drought', at: '2026-12-30', facts: [], zoomTo: 0 }, [x.lon + 1, x.lat]), chosen[0]); // prettier-ignore
+    await p.click('button:text-is("Save to case")');
+    check('a drought is saved from its card', await until(p, saves));
+    // from before the position said how exact it is, and from lookups
+    await G(
+      p,
+      async (G, [france, bavaria]) => {
+        const { localPlaces } = await import('./js/core/geo.js'),
+          [nigeria] = await localPlaces('Nigeria'),
+          at = ({ lat, lon }) => ({ lat, lon });
+        G.add('country', 'Nigeria', at(nigeria));
+        G.add('country', 'Spain', { lat: 40.1, lon: -3.3 });
+        G.add('event', 'Outbreak: Nigeria, 3 Dec 2026', at(nigeria));
+        G.add('place', 'Bavaria, seen before', at(bavaria));
+        G.add('place', 'A shed', at(bavaria)); // such round numbers can also be a place of its own
+        G.add('event', 'Report of a protest', { lat: 12.3456, lon: 7.6543 });
+        G.add('place', 'Lyon, France', { lat: 45.7485, lon: 4.8467, facts: { Population: '522,969' } });
+        G.add('place', 'A warehouse', { lat: 51.4444, lon: 4.1111 });
+        G.add('country', 'France', at(france)); // is there already
+        G.changed();
+      },
+      chosen,
+    );
+    await S(p, S => S.show('mycase'));
+    const near = await until(p, () =>
+      S(p, S => {
+        const d = S.data.mycase;
+        return d?.n === 13 && Object.fromEntries(d.rows.map((n, i) => [n.label, d.get(i).zoomTo ?? 'street']));
+      }),
+    );
+    check(
+      '“Go closer” knows what is as large as a country, and what stands in a street',
+      near &&
+        ['France', 'Bavaria, Germany', 'Nigeria', 'Spain', 'Outbreak: Nigeria, 3 Dec 2026', 'Bavaria, seen before'].every(
+          k => near[k] === 0,
+        ) &&
+        near['Drought in Exampleland, 30 Dec 2026'] === 0 &&
+        ['Paris, France', 'Lyon, France', 'Report of a protest'].every(k => near[k] === 11) &&
+        near['1 Example Street, Exampletown'] === 15 &&
+        ['A warehouse', 'A shed'].every(k => near[k] === 'street'),
+      near,
+    );
+    const zoomFrom = async (label, from) => {
+      await S(
+        p,
+        (S, [label, zoom]) => {
+          const n = S.data.mycase.rows.find(n => n.label === label);
+          S.choose('mycase', n);
+          S.map.stop();
+          S.map.jumpTo({ center: [n.lon, n.lat], zoom });
+        },
+        [label, from],
+      );
+      await p.click('button:text-is("Go closer")');
+      return until(p, () =>
+        S(p, (S, from) => !S.map.isMoving() && S.map.getZoom() > from + 1 && Math.round(S.map.getZoom() * 10) / 10, from),
+      );
+    };
+    const france = await zoomFrom('France', 4.8);
+    check('from the dot of France it goes two steps, not down to a field', france === 6.8, france);
+    const house = await zoomFrom('1 Example Street, Exampletown', 4.8);
+    check('from that of an address down to the street', house === 15, house);
+    // and the other ways to the map
+    const shown = (label, how) =>
+        p.evaluate(
+          async ([label, how]) => {
+            const { M } = await import('./js/inv/model.js'),
+              n = M.c.nodes.find(n => n.label === label);
+            if (how === 'item') return (await import('./js/inv/desk.js')).toMap(n);
+            await (await import('./js/inv/onmap.js')).showCase(new Set([n.id]));
+          },
+          [label, how],
+        ),
+      sees = (w, s, e, n, most) =>
+        until(p, () =>
+          S(
+            p,
+            (S, [w, s, e, n, most]) => {
+              const b = S.map.getBounds();
+              return !S.map.isMoving() && S.map.getZoom() < most && b.contains([w, s]) && b.contains([e, n]);
+            },
+            [w, s, e, n, most],
+          ),
+        ),
+      where = () => S(p, S => [S.map.getZoom(), S.map.getBounds().toArray(), S.sel?.title]);
+    await shown('France', 'item');
+    check('“Show on the map” shows all of France', await sees(-4, 43, 7.5, 50.5, 7), await where());
+    await shown('1 Example Street, Exampletown', 'item');
+    check('of an address the town', await sees(8.5, 50.1, 8.58, 50.15, 12.1), await where());
+    await shown('Bavaria, Germany', 'item');
+    check('of a state all of it', await sees(9.2, 47.5, 13.5, 50.3, 8), await where());
+    await shown('Nigeria');
+    check('“On the map” with one country chosen shows all of it', await sees(3, 5, 14, 13, 7.5), await where());
+    await shown('Drought in Exampleland, 30 Dec 2026');
+    check('and of a drought the countries around it', await sees(-1, 44, 8, 49, 6), await where());
+    // what is known stays with the item
+    const kept = await G(p, async G => {
+      const of = l => G.M.c.nodes.find(n => n.label === l),
+        shed = of('A shed'),
+        had = [shed.zoomTo];
+      G.add('place', 'A shed', { lat: shed.lat, lon: shed.lon, zoomTo: 14 });
+      had.push(shed.zoomTo);
+      G.add('place', 'A shed', { lat: shed.lat, lon: shed.lon, zoomTo: 3 });
+      had.push(shed.zoomTo);
+      const bare = G.add('place', 'A field'),
+        full = G.add('place', 'A meadow', { lat: 1.2345, lon: 2.3456, zoomTo: 9 });
+      G.merge([bare.id, full.id]);
+      had.push((of('A field') || of('A meadow')).zoomTo);
+      shed.zoomTo = 'x';
+      G.changed();
+      await G.flush();
+      const { idb } = await import('./js/core/store.js'),
+        again = G.tidied(await idb.get('cases', G.M.c.id)).nodes; // as it is read after a reload
+      return [...had, again.find(n => n.label === 'France').zoomTo, again.find(n => n.label === 'A shed').zoomTo ?? null];
+    });
+    check('how exact a position is stays with the item, also when two are joined and after a reload', JSON.stringify(kept) === '[null,14,14,9,0,null]', kept); // prettier-ignore
+    check('near and far without errors', !errs.length, errs.join(' | '));
     await ctx.close();
   },
   /* what was saved from the map */

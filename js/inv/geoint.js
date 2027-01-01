@@ -397,9 +397,11 @@ export function geoTab() {
   };
   /** Keeps the pin, the tab and the time in the address, so that a reload shows them again and the address can be passed on. */
   function write() {
-    if (mine === null || !/^#\/investigate\/geoint(\/|$)/.test(location.hash)) return;
-    mine = pin && !pin.own ? addressOf(pin) : '#/investigate/geoint';
-    if (location.hash !== mine) history.replaceState(history.state, '', mine);
+    // any other address belongs to Back, Forward or a link that was just pressed, and is about to be opened
+    if (location.hash !== mine || !/^#\/investigate\/geoint(\/|$)/.test(mine)) return;
+    const l = pin && !pin.own ? addressOf(pin) : '#/investigate/geoint';
+    if (l !== mine) history.replaceState(history.state, '', l);
+    mine = location.hash;
   }
 
   /** Stands in where the browser cannot draw a map, so that everything beside it goes on working. */

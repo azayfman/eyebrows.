@@ -2993,6 +2993,18 @@ main {
     bottom: 54px;
     width: min(420px, 60vw);
   }
+  /* a long list stands in two columns, because one of them would end below the screen without a sign of it */
+  .menu:has(> button:nth-of-type(6)) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 6px;
+    width: min(560px, 96vw);
+    max-width: none;
+    max-height: calc(100vh - 16px);
+  }
+  .menu .mh {
+    grid-column: 1 / -1;
+  }
   .side .panel,
   .side.r {
     max-height: 70vh;

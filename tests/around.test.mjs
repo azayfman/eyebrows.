@@ -25,6 +25,10 @@ const srv = await serve(p => {
         { id: 'b', geometry: { coordinates: [-87.6, 42.4, 5] }, properties: { mag: 2.1, place: 'near Oldtown', time: Date.now() - 5 * 36e5, url: 'https://example.org/r' } }, // prettier-ignore
       ],
     },
+    // one report about 20 km from the middle of Stockholm
+    'polisen.se/api/events': [
+      { id: 1, datetime: new Date(Date.now() - 36e5).toISOString().slice(0, 19).replace('T', ' ') + ' +00:00', name: 'Example, Brand, Stockholm', summary: 'Example', url: '/x', type: 'Brand', location: { name: 'Stockholm', gps: '59.5,18.1' } }, // prettier-ignore
+    ],
   };
 
 for (const [on, opts] of [
@@ -89,6 +93,21 @@ for (const [on, opts] of [
   await q.press('Enter');
   await p.getByText('is a whole country').waitFor();
   check(`${on}: fits the width`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  // where little happens, the police and fire services are asked about a wider circle, and that one is told
+  await q.fill('59.33, 18.07');
+  await q.press('Enter');
+  await row('Emergency calls').waitFor({ timeout: 90e3 });
+  t = await says(row('Emergency calls'));
+  check(`${on}: the circle is the one that was really searched`, /1 within 60 km.*19(\.\d)? km/.test(t), t);
+  const words = await p.evaluate(async () => {
+    const { circleWords } = await import(new URL('js/inv/around.js', document.baseURI).href);
+    return [{ km: 5 }, { km: 1, circles: [60] }, { km: 1, circles: [1, 50] }, { km: 0 }].map(r => circleWords(r, k => `${k} km`));
+  });
+  check(
+    `${on}: with two circles both are told`,
+    words.join('|') === 'within 5 km|within 60 km|within 1 km, or 50 km where little happens|at this place',
+    words,
+  );
 
   /* ---- the line with the parts ---- */
   const bar = p.locator('.tabbar'),

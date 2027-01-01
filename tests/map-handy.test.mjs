@@ -84,6 +84,12 @@ const jobs = [
     );
     const words = await p.locator('.nearhere [data-id=quakes]').innerText();
     check('with how many and how far', /\b1$/.test(words.trim()) && /within .*km.*nearest 11(\.\d)? km away/s.test(words), words);
+    const first = await p.evaluate(() => {
+      const card = document.querySelector('.side.r .panel'),
+        top = s => card.querySelector(s).getBoundingClientRect().top;
+      return [top('.nearhere'), top('dl.facts'), top('.nearhere ~ .row .btn'), top('.seltitle')];
+    });
+    check('it stands right below the name, above the details and the buttons', first[0] < first[1] && first[0] < first[2] && first[0] - first[3] < 70, first); // prettier-ignore
     check(
       'the card has the weather and the clock',
       await until(p, () => /Weather\s*21\.5 °C/.test(document.querySelector('.side.r').textContent)),
@@ -98,6 +104,18 @@ const jobs = [
       'older photos are one press away',
       (await right.getByRole('button', { name: 'Older photos' }).count()) === 1,
       await right.innerText(),
+    );
+    const kept = await p.evaluate(async () => {
+      const { forCase } = await import(new URL('js/map/send.js', document.baseURI).href);
+      return forCase(
+        { ...S.sel, facts: [...S.sel.facts, ['Weather', 'Did not load: example', 'now'], ['Lasting', 'yes']] },
+        S.at,
+      );
+    });
+    check(
+      'what is only true at this moment does not go into a case: no weather, no Sun, no clock',
+      kept.facts.Lasting === 'yes' && !/Weather|Sun|Local time|Did not load/.test(JSON.stringify(kept)),
+      kept,
     );
     await p.locator('.nearhere [data-id=quakes]').click();
     check(
@@ -115,6 +133,21 @@ const jobs = [
       await until(p, () => !/Satellite photo/.test(document.querySelector('.side.r').textContent)),
       await right.innerText(),
     );
+    // the card of the next thing begins at its name, and the same thing written anew stays where it was read
+    const card = () => p.evaluate(() => document.querySelector('.side.r .panel .body').scrollTop),
+      down = () => p.evaluate(() => (document.querySelector('.side.r .panel .body').scrollTop = 1e4)).then(card);
+    const far = await down();
+    await p.evaluate(() => dispatchEvent(new Event('hb:units'))); // as when miles are chosen: everything is written anew
+    check('a card that was scrolled stays there while it is the same thing', far > 50 && Math.abs((await card()) - far) < 40, [
+      far,
+      await card(),
+    ]);
+    await p.evaluate(() => S.go({ lat: 20, lon: 20, name: 'Sampleville', sub: 'Elsewhere', zoom: 9 }));
+    await until(p, () => document.querySelector('.seltitle')?.textContent === 'Sampleville');
+    check('the card of the next place begins at its name', (await card()) === 0, await card());
+    await down();
+    await p.evaluate(() => S.select({ title: 'A reader', layer: 'Test', facts: [['One', 'two']] }, [20, 20]));
+    check('that of a thing on the map as well', (await card()) === 0, await card());
     // a spot that somebody pressed asks first
     await p.evaluate(() => S.map.jumpTo({ center: [10, 10], zoom: 9 }));
     await p.evaluate(() => S.near());
@@ -328,7 +361,28 @@ const jobs = [
     check('sideways: the bar above is one row', top.h < 62, top);
     check('the tabs at the bottom stay in sight and can be pressed', tabs.bottom <= 342 && tabs.h >= 40, tabs);
     check('most of the height is the map', tabs.y - top.bottom > 200, [top, tabs]);
+    // the card of what was chosen takes the height there is
+    await p.evaluate(() => S.go({ lat: 10, lon: 10, name: 'Exampletown', sub: 'Somewhere', zoom: 9 }));
+    await until(p, () => document.querySelector('.nearhere [data-id=quakes]'));
+    const card = await p.evaluate(() => {
+      const r = document.querySelector('.side.r').getBoundingClientRect(),
+        q = document.querySelector('.nearhere [data-id=quakes]').getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, h: r.height, row: q.bottom };
+    });
+    check('the card of a place uses the whole height beside the map', card.h > 200 && card.bottom <= tabs.y + 1, [card, tabs]);
+    check('and what is near is in sight without scrolling', card.row <= card.bottom, card);
+    await p.locator('.side.r').getByRole('button', { name: 'Close', exact: true }).tap();
     await p.locator('#top > .secs').tap();
+    const list = await p.evaluate(() => {
+      const m = document.querySelector('.menu').getBoundingClientRect(),
+        l = [...document.querySelectorAll('.menu button')].map(b => b.getBoundingClientRect());
+      return {
+        n: l.length,
+        out: l.filter(b => b.top < m.top || b.bottom > m.bottom || b.bottom > innerHeight || b.right > innerWidth).length,
+        low: Math.min(...l.map(b => b.height)),
+      };
+    });
+    check('all sections are in sight at once, each large enough for a finger', list.n >= 9 && !list.out && list.low >= 40, list);
     await p.locator('.menu button', { hasText: 'Earth' }).first().tap();
     check(
       'the sections are in a list',

@@ -422,8 +422,17 @@ export function highway(xml, tz) {
 async function highways(q) {
   const old = copy('california');
   if (!hasRelay()) return old(q);
-  const rows = await all(q, [q.get(CHP, 'text', 'relay').then(t => highway(t, q.tz)), old(q)]);
-  if (!q.partly) q.made = undefined; // with the list itself nothing is out of date
+  return both(
+    q,
+    q.get(CHP, 'text', 'relay').then(t => highway(t, q.tz)),
+    old(q),
+  );
+}
+/** The list of what goes on now, and the copy for what is over by now. Only without the list itself is anything out of date. */
+export async function both(q, now, old) {
+  let live = false;
+  const rows = await all(q, [now.then(l => ((live = true), l)), old]);
+  if (live) q.made = undefined;
   return rows;
 }
 
@@ -721,7 +730,7 @@ export const MORE = [
     lat: 37.2,
     lon: -119.3,
     reach: 680,
-    wide: 5,
+    wide: 10,
     box: [32.5, -124.5, 42.05, -114.35],
     // the square around the state holds half of Nevada
     within: ({ lat, lon }) => lon < -120 || lat < 39 - (lon + 120) * 0.745,

@@ -588,21 +588,23 @@ export function near(ctx, wish) {
   }
   /*
    * How many calls there were. Lists that know only of wildfires or crashes are called what they are: when they have nothing, that does not
-   * mean that nobody has called for help.
+   * mean that nobody has called for help. Lists that are asked about a larger circle get a sentence of their own, or their circle would
+   * seem to hold for all.
    */
-  function rung(heard, ringing, place, short) {
-    const only = !heard.some(p => isFull(p.s)),
-      n = ringing.length,
-      reach = top(heard, p => reachOf(p.s));
+  const rung = (heard, ringing, place, short) =>
+    [...new Set(heard.map(p => reachOf(p.s)))]
+      .sort((a, b) => a - b)
+      .map(reach => {
+        const l = heard.filter(p => reachOf(p.s) === reach);
+        return within(reach, l, ringing.filter(r => l.some(p => p.s === r.s)).length, place, short);
+      });
+  function within(reach, heard, n, place, short) {
+    const only = !heard.some(p => isFull(p.s));
     return [
       n ? h('b', plural(n, only ? 'report' : 'emergency call')) : only ? 'Nothing' : 'No emergency calls',
       only && ` about ${abouts(heard)}`,
       ` in the last ${top(heard, p => hoursOf(p.s))} hours`,
-      heard.some(p => reachOf(p.s) > now.km)
-        ? ` within ${round(reach)}. `
-        : short
-          ? '. '
-          : ` ${place}${n ? '' : ` in what ${names(heard)} published`}. `,
+      reach > now.km ? ` within ${round(reach)}. ` : short ? '. ' : ` ${place}${n ? '' : ` in what ${names(heard)} published`}. `,
     ];
   }
   /* A call is not a crime, so the two are not counted under the wrong name. */

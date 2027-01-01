@@ -117,7 +117,8 @@ export default {
       // redirects are not followed, so an allowed host cannot send the relay elsewhere
       const r = await fetch(u, {
         redirect: 'manual',
-        headers: { 'User-Agent': 'public-data-relay/1.0', Accept: 'application/json' },
+        // anything will do as well: the Highway Patrol has only XML, and answers 406 to who wants nothing but JSON
+        headers: { 'User-Agent': 'public-data-relay/1.0', Accept: 'application/json, */*;q=0.5' },
         cf: { cacheTtlByStatus: { '200-299': 15, '300-599': 0 }, cacheEverything: true },
         signal: AbortSignal.timeout(45000),
       });

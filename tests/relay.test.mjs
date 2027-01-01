@@ -3,8 +3,10 @@ import relay from '../relay/worker.js';
 import { checks } from './lib.mjs';
 const { check, done } = checks('relay');
 const asked = [];
-globalThis.fetch = async u => {
+globalThis.fetch = async (u, { headers } = {}) => {
   asked.push(String(u));
+  // like the server of the Highway Patrol, which has only XML
+  if (/chp/.test(u) && !/\*\/\*/.test(headers?.Accept)) return new Response('', { status: 406 });
   return new Response('{}', { status: 200 });
 };
 const rq = (url, origin = 'http://localhost:8123', method = 'GET') =>

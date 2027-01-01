@@ -1,5 +1,6 @@
 import { snap } from '../core/net.js';
-import { num, usd, day, plural } from '../core/dom.js';
+import { num, usd, day, plural, regionName } from '../core/dom.js';
+import { STATES } from '../core/geo.js';
 import { Q, tools, list, stopped } from './ask.js';
 import { agree, bare, differ, inFull, keyOf, oneOff, siteOf, words as norm } from './kinds.js';
 // Companies and people in public registers.
@@ -564,13 +565,34 @@ export async function openalex(n, t = tools()) {
 }
 
 /* ---- legal entity numbers ---- */
+/* Registers whose numbers the company registers in registers.js use as well: with one of them the right company is read there. */
+const HOME = {
+  RA000189: ['FR', s => s.replace(/\s/g, '')],
+  RA000472: ['NO', s => s.replace(/\s/g, '')],
+  RA000188: ['FI'],
+  RA000163: ['CZ'],
+  RA000484: ['PL'],
+  RA000681: ['BR', s => s.replace(/\D/g, '')],
+  RA000548: ['CH'],
+  RA000549: ['CH'],
+};
+/** "US-DE" -> "Delaware, United States" */
+const law = code => {
+  const [cc, part] = String(code || '').split('-'),
+    land = regionName(cc);
+  return !part ? land : cc === 'US' && STATES[part] ? `${STATES[part]}, ${land}` : `${land} (${part})`;
+};
+const homeNumber = e => {
+  const [cc, same = s => s] = HOME[e.registeredAt?.id] || [];
+  return cc && e.registeredAs ? `${cc} ${same(e.registeredAs)}` : '';
+};
 export async function gleif(n, t = tools()) {
   const G = 'https://api.gleif.org/api/v1/lei-records',
     known = /^[A-Z0-9]{18}\d\d$/.exec(n.facts?.LEI || '')?.[0],
     named = x => [x.attributes.entity.legalName, ...(x.attributes.entity.otherNames || [])].map(y => y.name),
     head = x => {
       const a = x.attributes.entity.headquartersAddress;
-      return [a.city, a.region?.split('-')[1], a.country].filter(Boolean).join(', ');
+      return [a.city, a.country === 'US' && STATES[a.region?.slice(3)], regionName(a.country)].filter(Boolean).join(', ');
     },
     // the legal name can be in any script, and the English one then stands beside it
     english = ({ attributes: { entity: e } }) =>
@@ -579,7 +601,8 @@ export async function gleif(n, t = tools()) {
       'Legal name': x.attributes.entity.legalName.name,
       'Name in English': english(x),
       LEI: x.id,
-      'Registered in': x.attributes.entity.jurisdiction,
+      'Company number': homeNumber(x.attributes.entity),
+      'Registered in': law(x.attributes.entity.jurisdiction),
       'Entity status': x.attributes.entity.status === 'ACTIVE' ? 'Active' : x.attributes.entity.status?.toLowerCase(),
       Registered: x.attributes.entity.creationDate ? day(x.attributes.entity.creationDate) : '',
     });
@@ -624,7 +647,8 @@ export async function gleif(n, t = tools()) {
       c,
       facts: {
         LEI: a.id,
-        'Registered in': a.attributes.entity.jurisdiction,
+        'Company number': homeNumber(a.attributes.entity),
+        'Registered in': law(a.attributes.entity.jurisdiction),
         'Legal name': english(a) ? a.attributes.entity.legalName.name : '',
       },
     }),
@@ -675,7 +699,8 @@ export async function sec(n, t = tools()) {
       'Name at the SEC': r.name,
       'Trades as': r.tickers?.join(', '),
       'Business type (SEC)': r.sicDescription,
-      'Incorporated in': r.stateOfIncorporationDescription || r.stateOfIncorporation,
+      // it writes "DE" in both fields for a US state
+      'Incorporated in': STATES[r.stateOfIncorporation] || r.stateOfIncorporationDescription || r.stateOfIncorporation,
       'Former names': r.formerNames?.map(x => x.name).join(', '),
       'Insider trading reports, last 12 months': num(trades),
       'Insiders, on the SEC’s own page': ownPage(cik),
@@ -880,6 +905,13 @@ export async function littlesis(n, t = tools()) {
       facts: { Described: x.blurb },
       url: x.url,
     })),
-    note: `${l.length ? `${plural(l.length, 'person or body', 'people and bodies')} with a position there${(r.meta?.pageCount || 1) > 1 ? ' (the first page of more)' : ''}.` : 'No positions are recorded.'} LittleSis is written by volunteers and does not say here whether a position is still held. Text: LittleSis, CC BY-SA 4.0.`,
+    note: `${
+      !l.length
+        ? 'No positions are recorded.'
+        : (want === 'Org'
+            ? `${plural(l.length, 'person or body', 'people and bodies')} with a position there`
+            : `${plural(l.length, 'company or body', 'companies and bodies')} where this person has or had a position`) +
+          ((r.meta?.pageCount || 1) > 1 ? ' (the first page of more).' : '.')
+    } LittleSis is written by volunteers and does not say here whether a position is still held. Text: LittleSis, CC BY-SA 4.0.`,
   };
 }

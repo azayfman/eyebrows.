@@ -352,7 +352,10 @@ export function permitted(policy) {
 const MANY = 40;
 def('permits', ['domain'], 'Website', 'Outside services it may use', 'MDN Observatory', async (n, t) => {
   const d = n.label,
-    r = await t.ask('MDN Observatory', 'https://observatory-api.mdn.mozilla.net/api/v2/analyze?host=' + Q(d), { ttl: 36e5 });
+    r = await t.ask('MDN Observatory', 'https://observatory-api.mdn.mozilla.net/api/v2/analyze?host=' + Q(d), {
+      ttl: 36e5,
+      timeout: 25e3, // for a site that nobody asked about today it opens the site first
+    });
   if (!r.scan?.response_headers) throw new Error(r.scan?.error || r.message || 'It could not open this site');
   const policy = r.scan.response_headers['content-security-policy'] || '',
     P = permitted(policy),
@@ -612,6 +615,8 @@ def('wayback', ['domain', 'url'], 'Website', 'Oldest copy in the Internet Archiv
     : { note: 'The Internet Archive names no copy of this address.' };
 });
 /* Two lists of known breaches. Each has some that the other lacks. */
+/* When a breach happened. Of many only the month is known, and the lists then give the first day of it. */
+export const leakDay = d => (/^\d{4}-\d\d-01/.test(d || '') ? day(d.slice(0, 10)).replace(/^1 /, '') : day(d?.slice(0, 10)));
 const leakName = x => x.breachID.replace(/[-_]+/g, ' ').trim(),
   leakUrl = x => 'https://xposedornot.com/breach/' + Q(x.breachID),
   plainName = s => s.toLowerCase().replace(/[^a-z0-9]|(19|20)\d\d$/g, '');
@@ -651,7 +656,7 @@ def('breach', ['domain'], 'Website', 'Known data breaches of this site', 'Have I
       c: x.IsFabricated ? 1 : doubt(x) ? 2 : 3,
       by: 'Have I Been Pwned',
       facts: {
-        Date: day(x.BreachDate),
+        Date: leakDay(x.BreachDate),
         Accounts: num(x.PwnCount),
         'What leaked': x.DataClasses.join(', '),
         Doubt: doubt(x),
@@ -667,7 +672,7 @@ def('breach', ['domain'], 'Website', 'Known data breaches of this site', 'Have I
         c: y.verified ? 3 : 2,
         by: 'XposedOrNot',
         facts: {
-          Date: day(y.breachedDate?.slice(0, 10)),
+          Date: leakDay(y.breachedDate),
           Accounts: num(y.exposedRecords),
           'What leaked': y.exposedData?.join(', '),
           Doubt: y.verified ? '' : 'Not confirmed',
@@ -695,7 +700,7 @@ def('leaks', ['email'], 'Accounts', 'Known data breaches with this address', 'Xp
     facts: hit.length
       ? {
           'Known data breaches': num(hit.length),
-          'Newest breach': day(hit[0].breachedDate?.slice(0, 10)),
+          'Newest breach': leakDay(hit[0].breachedDate),
           'Passwords leaked': with_ ? `In ${num(with_)} of them` : 'In none of them',
         }
       : {},
@@ -705,7 +710,7 @@ def('leaks', ['email'], 'Accounts', 'Known data breaches with this address', 'Xp
       rel: 'was in',
       c: x.verified ? 3 : 2,
       facts: {
-        Date: day(x.breachedDate?.slice(0, 10)),
+        Date: leakDay(x.breachedDate),
         Site: x.domain,
         'What leaked': x.exposedData?.join(', '),
         Doubt: x.verified ? '' : 'Not confirmed',
@@ -870,13 +875,20 @@ def('mentions', ['domain'], 'News and posts', 'Who links to it', 'Hacker News, B
       url: 'https://news.ycombinator.com/item?id=' + h.objectID,
     })),
     note: [
-      here.length > 6 ? `${here.length} discussions found, 6 added.` : here.length || !a ? '' : 'No discussion on Hacker News.',
+      here.length > 6
+        ? `${a.nbHits > a.hits.length ? `About ${num(a.nbHits)}` : here.length} discussions found, ${a.nbHits > a.hits.length ? 'the 6 that fit best' : '6'} added.`
+        : here.length || !a
+          ? ''
+          : 'No discussion on Hacker News.',
       b && !b.posts.length ? 'No Bluesky posts link to it.' : '',
     ]
       .filter(Boolean)
       .join(' '),
   };
 });
+/* mailboxes of a role: the same word at another site is somebody else */
+const ROLE_BOX =
+  /^(abuse|accounts?|accounting|admin|administrator|all|billing|book(ings?|keeping)?|careers?|compliance|contact(-?us)?|customer-?(care|service|support)|data-?protection|dpo|editor|editorial|enquir(y|ies)|events?|everyone|feedback|finance|general|hello|help(desk)?|hi|host(ing|master)?|hr|info|information|inquir(y|ies)|invoices?|it|jobs?|kontakt|legal|mail(box)?|mailer-daemon|marketing|media|membership|news(letter|room)?|no-?reply|do-?not-?reply|notifications?|office|orders?|payments?|postmaster|press|privacy|purchasing|reception|recruit(ing|ment)|reservations?|returns|root|sales|security|services?|shop|staff|store|subscribe|support|sysadmin|team|tech|technical|tickets?|training|unsubscribe|web|webmaster|website|welcome)$/i;
 def('todomain', ['url', 'email'], 'Website', 'Split into its parts', 'This page', async (n, t) => {
   if (n.kind === 'url')
     return { items: [{ kind: 'domain', label: new URL(n.label).hostname.replace(/^www\./, ''), rel: 'on site', c: 3 }] };
@@ -884,6 +896,8 @@ def('todomain', ['url', 'email'], 'Website', 'Split into its parts', 'This page'
     u = n.label.slice(0, at),
     d = n.label.slice(at + 1),
     free = isFree(d),
+    user = u.split('+')[0],
+    shared = ROLE_BOX.test(user),
     mx = await t.soft('Google Public DNS', dnsAsk(t, d, 'MX')),
     M = (mx || []).filter(x => x.type === 15).sort((x, y) => parseInt(x.data) - parseInt(y.data)),
     refuses = M.length === 1 && /\s\.$/.test(M[0].data);
@@ -899,11 +913,12 @@ def('todomain', ['url', 'email'], 'Website', 'Split into its parts', 'This page'
               ? 'No, this domain does not exist'
               : 'It names no mail server',
       'Mail run by': refuses ? '' : M[0]?.data.split(/\s+/)[1]?.replace(/\.$/, ''),
+      'Shared mailbox': shared ? `Yes, “${user}” stands for a role and not for a person` : '',
       'Free mail service': free ? 'Yes' : 'Not one this page knows',
     },
     items: [
       !free && { kind: 'domain', label: d, rel: 'at', c: 3 },
-      { kind: 'username', label: u.split('+')[0], rel: 'uses name', c: 1 },
+      !shared && { kind: 'username', label: user, rel: 'uses name', c: 1 },
     ].filter(Boolean),
   };
 });
@@ -1215,9 +1230,9 @@ def('openalex', ['person'], 'Public record', 'Research papers and employers', 'O
 def('littlesis', ['person', 'org'], 'Company', 'Board members and other positions', 'LittleSis', littlesis);
 def('wdorg', ['org'], 'Company', 'Owners, leaders, head office, website', 'Wikidata', (n, t) => wikidata(n, false, t));
 def('gleif', ['org'], 'Company', 'Legal entity and parent company', 'GLEIF', gleif);
-def('registers', ['org'], 'Company', `Company registers (${REGISTERS.registers})`, 'National registers', registers);
-def('states', ['org'], 'Company', `US state registers (${REGISTERS.states})`, 'State registers', states);
-def('overseas', ['org'], 'Company', `Company registers (${REGISTERS.overseas})`, 'National registers', overseas);
+def('registers', ['org'], 'Company', `Company registers (${REGISTERS.registers})`, 'Registers in Europe', registers);
+def('states', ['org'], 'Company', `US state registers (${REGISTERS.states})`, 'US state registers', states);
+def('overseas', ['org'], 'Company', `Company registers (${REGISTERS.overseas})`, `Registers of ${REGISTERS.overseas}`, overseas);
 def(
   'records',
   ['org'],
@@ -1838,7 +1853,9 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
     ]),
     x = k?.vulnerabilities.find(v => v.cveID === id),
     used = !k ? 'Not known: the CISA list did not answer' : x ? `Yes, listed ${day(x.dateAdded)}` : 'Not on the CISA list',
-    odds = e?.data?.[0] && (e.data[0].epss * 100).toFixed(1) + '%';
+    // an estimate is never certain, and never nothing
+    p = e?.data?.[0] ? e.data[0].epss * 100 : NaN,
+    odds = isNaN(p) ? '' : p >= 99.9 ? 'over 99.9%' : p < 0.1 ? 'under 0.1%' : p.toFixed(1) + '%';
   if (!a)
     return {
       facts: x ? { 'Used in real attacks': used } : {},

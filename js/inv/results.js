@@ -2,7 +2,7 @@ import { h, set, panel, btn, link, download, plural, spinner, compact, toast, ta
 import * as G from './model.js';
 import { kindName, clean } from './model.js';
 import { shortAnswer } from './brief.js';
-import { byId, outs } from './lookups.js';
+import { byId, forKind, outs } from './lookups.js';
 import { short } from './ask.js';
 import { PICK } from './companies.js';
 import { differ } from './kinds.js';
@@ -93,6 +93,8 @@ export function results(title) {
     seen = r => !view || r.sure === view,
     has = g => g.rows.length > 0 || g.facts.length > 0;
   /** What is known about the thing itself, for the next lookup: the first source in the list wins. */
+  /** Who says a detail: the lookup's source, or the one of its offices that it comes from. */
+  const saidBy = (id, k) => found.get(id)?.from[k] || byId(id).src;
   const known = () => Object.fromEntries([...all().flatMap(g => g.facts), ...filled(root.given)].reverse());
   const asked = () => ({ kind: root.kind, label: root.label, facts: known(), lat: root.lat, lon: root.lon });
 
@@ -109,7 +111,7 @@ export function results(title) {
       if (other && l.length && !l.some(r => r.id === id)) continue;
       const m = other ? G.add(root.kind, root.label, { by: title, like: facts }) : n;
       // every detail keeps its source, and two sources that disagree both keep theirs
-      for (const [k, v] of Object.entries(facts)) G.putFact(m, k, v, byId(id).src);
+      for (const [k, v] of Object.entries(facts)) G.putFact(m, k, v, saidBy(id, k));
       G.dropTwins(m);
       of.set(id, m);
     }
@@ -205,7 +207,13 @@ export function results(title) {
           'dl',
           { class: 'said' },
           g.facts.map(([k, v]) =>
-            h('div', h('dt', k), ' ', h('dd', web(v) ? link('Open', v, { 'aria-label': `Open: ${k}` }) : String(v))),
+            h(
+              'div',
+              h('dt', k),
+              ' ',
+              h('dd', web(v) ? link('Open', v, { 'aria-label': `Open: ${k}` }) : String(v)),
+              g.from[k] && h('span', { class: 'fine' }, ` ${g.from[k]}`),
+            ),
           ),
         ),
       l.map(rowEl),
@@ -304,7 +312,9 @@ export function results(title) {
       empty = quiet.filter(id => !failed.includes(id) && !unfit.includes(id)),
       able = ids.length - unfit.length,
       nothing = !waiting.size && ids.length > 0 && !all().some(has),
-      told = found.get(empty[0]);
+      told = found.get(empty[0]),
+      // what else can be asked about this, once the first answers are in
+      more = root && !waiting.size ? forKind(root.kind).filter(L => !ids.includes(L.id) && L.fits(asked())) : [];
     set(
       end,
       nothing &&
@@ -360,6 +370,18 @@ export function results(title) {
                 );
               }),
             ),
+      more.length > 0 &&
+        h(
+          'details',
+          { class: 'grp more', open: nothing },
+          h('summary', `More sources: ${plural(more.length, 'lookup')} not asked yet`),
+          h(
+            'div',
+            { class: 'row' },
+            more.map(L => btn(L.name, () => also([L.id]), 'sm', { 'data-tip': `Asks ${L.src}` })),
+            more.length > 1 && btn('Ask them all', () => also(more.map(L => L.id)), 'sm hot'),
+          ),
+        ),
       root &&
         h(
           'div',
@@ -403,7 +425,7 @@ export function results(title) {
       csv([
         ['Kind', 'Result', 'Link', 'How sure', 'Source', 'Details', 'Address'],
         ...ids.flatMap(id =>
-          (found.get(id)?.facts || []).map(([k, v]) => ['Detail', String(v), k, '', byId(id).src, '', web(v) ? v : '']),
+          (found.get(id)?.facts || []).map(([k, v]) => ['Detail', String(v), k, '', saidBy(id, k), '', web(v) ? v : '']),
         ),
         ...rows().map(r => [
           kindName(r.i.kind),
@@ -425,7 +447,7 @@ export function results(title) {
   /** Forgets what a lookup said, but not which of its results are on the graph already. */
   const forget = id => {
     const on = found.get(id)?.on;
-    found.set(id, { rows: [], facts: [], note: '', failed: [], on: on || new Set() });
+    found.set(id, { rows: [], facts: [], from: {}, note: '', failed: [], on: on || new Set() });
   };
   /** Takes down what a lookup has found, or has found so far. */
   function keep(id, r) {
@@ -443,6 +465,7 @@ export function results(title) {
       };
     g.rows = [];
     g.facts = filled(r.facts);
+    g.from = r.from || {};
     g.note = r.note || '';
     g.deeper = r.deeper;
     g.failed = r.failed || [];
@@ -484,6 +507,12 @@ export function results(title) {
     }
     waiting.delete(id);
     draw(id);
+  }
+  /** Asks further lookups about the same thing; their answers come below the others. */
+  function also(more) {
+    ids.push(...more);
+    more.forEach(id => ask(id));
+    draw();
   }
   function giveUp() {
     turn.stop.abort();

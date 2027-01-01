@@ -4,7 +4,7 @@ import { get, snap, hasRelay } from '../core/net.js';
 import * as G from './model.js';
 import { clean } from './model.js';
 import { guess, valid, regBase, SAMPLE } from './kinds.js';
-import { byId, pagesLeft } from './lookups.js';
+import { byId, pagesLeft, leakDay } from './lookups.js';
 import { listsOf } from './companies.js';
 import { results } from './results.js';
 import { aboutNumber } from './ships.js';
@@ -77,6 +77,7 @@ const T = {
           'registers',
           'states',
           'overseas',
+          'littlesis',
           'sec',
           'spend',
           'records',
@@ -87,7 +88,7 @@ const T = {
           'wiki',
         ],
       ],
-      ['person', 'Director or owner', 'Full name', ['wdperson', 'lists', 'icij', 'frreg']],
+      ['person', 'Director or owner', 'Full name', ['wdperson', 'littlesis', 'openalex', 'lists', 'icij', 'frreg']],
       ['crypto', 'Crypto wallet', 'Address, or a name such as example.eth', ['holder', 'lists', 'extorted', 'wallet']],
     ],
   ],
@@ -405,7 +406,7 @@ function threatLists(b) {
           max: 60,
           onpick: x =>
             toG('event', x.Title + ' breach', {
-              facts: { Date: day(x.BreachDate), Accounts: num(x.PwnCount) },
+              facts: { Date: leakDay(x.BreachDate), Accounts: num(x.PwnCount) },
               url: 'https://haveibeenpwned.com/Breach/' + x.Name,
               by: 'Have I Been Pwned',
             }),

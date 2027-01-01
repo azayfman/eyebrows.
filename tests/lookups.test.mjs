@@ -655,6 +655,51 @@ check('nothing is called unpublished while a source is still being asked', /Look
 r = await brief({ behind: { facts: [], rows: [] }, rdap: regist([SELLER], [['registered to', 'Example Ltd']]) });
 check('a named owner leads', r['Who is behind it'].a === 'The name is registered to Example Ltd.', r);
 
+/* small things that said more than their source does */
+r = await run('todomain', 'email', 'Info@company.example', {
+  'dns.google': { Status: 0, Answer: [{ type: 15, data: '10 mx.company.example.' }] },
+});
+check(
+  'the mailbox of a role gives no username',
+  labels(r) === 'company.example' && /stands for a role/.test(r.facts['Shared mailbox']),
+  r,
+);
+r = await run('todomain', 'email', 'j.smith+news@company.example', {
+  'dns.google': { Status: 0, Answer: [{ type: 15, data: '10 mx.company.example.' }] },
+});
+check('the mailbox of a person does', labels(r) === 'company.example | j.smith' && !r.facts['Shared mailbox'], r);
+r = await run('mentions', 'domain', 'talked.example', {
+  'hn.algolia.com': {
+    nbHits: 412,
+    hits: Array.from({ length: 30 }, (_, i) => ({
+      url: 'https://talked.example/' + i,
+      title: 'T' + i,
+      objectID: i,
+      created_at: '2026-01-02',
+    })),
+  },
+  searchPosts: { posts: [] },
+});
+check(
+  'the number of discussions is the one of the source, not the size of a page',
+  /^About 412 discussions found/.test(r.note),
+  r.note,
+);
+r = await run('leaks', 'email', 'someone@leaky.example', {
+  'check-email': { breaches: [['Monthly', 'Daily']] },
+  'v1/breaches': {
+    exposedBreaches: [
+      { breachID: 'Monthly', breachedDate: '2026-12-01T00:00:00+00:00', exposedRecords: 5, exposedData: [] },
+      { breachID: 'Daily', breachedDate: '2026-10-17T00:00:00+00:00', exposedRecords: 5, exposedData: [] },
+    ],
+  },
+});
+check(
+  'a breach of which only the month is known has no day',
+  r.facts['Newest breach'] === 'Dec 2026' && r.items.map(i => i.facts.Date).join() === 'Dec 2026,17 Oct 2026',
+  r,
+);
+
 /* what a website connects to */
 const report = (policy, end = 'https://www.brandsite.org/') => ({
   'observatory-api.mdn': {
@@ -687,12 +732,12 @@ check(
 r = await run(
   'permits',
   'domain',
-  'brandsite.org',
-  report("default-src 'self' de.brandsite.org en.brandsite.org fr.brandsite.org it.brandsite.org pics.net"),
+  'manylang.org',
+  report("default-src 'self' de.manylang.org en.manylang.org fr.manylang.org it.manylang.org pics.net"),
 );
 check(
   'the site’s own names, such as one for each language, are one row',
-  labels(r) === 'pics.net | de.brandsite.org' && /^3 more names that belong to brandsite\.org/.test(r.items[1].about.Also),
+  labels(r) === 'pics.net | de.manylang.org' && /^3 more names that belong to manylang\.org/.test(r.items[1].about.Also),
   r.items,
 );
 check('a list that also allows any site says so', /also allows any site at all/.test(r.note) && !/anything/.test(r.note), r.note);
@@ -1515,6 +1560,110 @@ check(
   r.items.some(
     i => i.label === 'Nordfirma s.r.o. (Czechia)' && !i.facts['Company number'] && i.noNumber && !/ico=/.test(i.url),
   ) && /Slovakia: none.*1 similar/.test(r.note),
+  r,
+);
+
+/* Switzerland is asked for the beginning of a name, and for Poland and Brazil the number comes from the list of legal entity numbers */
+const quiet = {
+    'api.gouv.fr': { total_results: 0, results: [] },
+    'enheter?': {},
+    'prh.fi': { companies: [] },
+    'ares.gov.cz': { ekonomickeSubjekty: [] },
+    'rik.ee': { data: [] },
+    'statistics.sk': { results: [] },
+  },
+  triple = o => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value }])),
+  entity = (name, registeredAs) => ({ data: [{ id: 'L1', attributes: { entity: { legalName: { name }, registeredAs } } }] });
+let sparql = '';
+r = await run('registers', 'org', 'Cafe Zürn AG', {
+  ...quiet,
+  'ld.admin.ch': url => {
+    sparql = new URL(url).searchParams.get('query');
+    const firm = { c: 'https://register.ld.admin.ch/zefix/company/7', type: 'Aktiengesellschaft', uid: 'CHE100200300' };
+    return {
+      results: {
+        bindings: [
+          triple({ ...firm, name: 'Café Zürn AG', street: 'Testweg 1', zip: '8000', town: 'Zürich' }),
+          triple({ ...firm, name: 'Café Zürn SA', street: 'Testweg 1', zip: '8000', town: 'Zürich' }),
+          triple({ ...firm, c: 'x/8', name: 'Café Zürn AG', street: 'Rue 2', zip: '1200', town: 'Genève' }),
+          triple({ c: 'x/9', type: 'Einzelunternehmen', uid: 'CHE100200301', name: 'Cafe Zürn, Anna Muster' }),
+        ],
+      },
+    };
+  },
+  'api.gleif.org': { data: [] },
+});
+check(
+  'Switzerland: accents do not matter, two seats are one company, and people who trade under their own names are left out',
+  labels(r) === 'Café Zürn AG (Switzerland CHE-100.200.300)' &&
+    r.items[0].facts.Address === 'Testweg 1, 8000 Zürich' &&
+    r.items[0].facts['Second seat'] === 'Rue 2, 1200 Genève' &&
+    /firm\/7$/.test(r.items[0].url) &&
+    /Switzerland: found/.test(r.note) &&
+    /"\^\[c[^\]]*\]\[a[^\]]*\]f\[e[^\]]*\] z/.test(sparql),
+  { r, sparql },
+);
+const krs = {
+  odpis: {
+    naglowekA: { numerKRS: '0000000123', dataRejestracjiWKRS: '19.07.2001' },
+    dane: {
+      dzial1: {
+        danePodmiotu: { nazwa: 'TESTOWA SPÓŁKA AKCYJNA', formaPrawna: 'SPÓŁKA AKCYJNA', identyfikatory: { nip: '5' } },
+        siedzibaIAdres: {
+          adres: { ulica: 'PRÓBNA', nrDomu: '7', miejscowosc: 'PŁOCK', kodPocztowy: '09-411' },
+          adresStronyInternetowej: 'WWW.TESTOWA.EXAMPLE',
+        },
+        kapital: { wysokoscKapitaluZakladowego: { wartosc: '1451177,50', waluta: 'PLN' } },
+      },
+      dzial2: { reprezentacja: { sklad: [{ nazwisko: 'SECRET' }] } },
+    },
+  },
+};
+r = await run('registers', 'org', 'Testowa SA', {
+  ...quiet,
+  'ld.admin.ch': { results: { bindings: [] } },
+  'api.gleif.org': entity('TESTOWA SPÓŁKA AKCYJNA', '0000000123'),
+  'api-krs.ms.gov.pl': krs,
+});
+check(
+  'Poland: read by the number that the list of legal entity numbers has, without the people in it',
+  r.items[0]?.label === 'TESTOWA SPÓŁKA AKCYJNA (Poland 0000000123)' &&
+    r.items[0].facts.Address === 'Próbna 7, 09-411 Płock' &&
+    r.items[0].facts.Registered === '2001-07-19' &&
+    r.items[0].facts['Share capital'] === '1,451,177.5 PLN' &&
+    !/SECRET/i.test(JSON.stringify(r)),
+  r,
+);
+r = await run('registers', 'org', 'Some name', { 'api-krs.ms.gov.pl': krs }, { facts: { 'Company number': 'PL 0000000123' } });
+check(
+  'Poland: a company with its number is read at once',
+  /read by its number/.test(r.note) && /Testowa/i.test(r.facts['Name in the register']),
+  r,
+);
+r = await run('overseas', 'org', 'Empresa Teste', {
+  'data.gov.il': { result: { total: 0, records: [] } },
+  'data.gov.sg': { result: { total: 0, records: [] } },
+  'datos.gov.co': [],
+  'api.gleif.org': entity('EMPRESA TESTE S.A.', '12.345.678/0001-90'),
+  'brasilapi.com.br/api/cnpj/v1/12345678000190': {
+    razao_social: 'EMPRESA TESTE S.A.',
+    cnpj: '12345678000190',
+    logradouro: 'DO TESTE',
+    descricao_tipo_de_logradouro: 'AVENIDA',
+    numero: '65',
+    municipio: 'RIO DE JANEIRO',
+    uf: 'RJ',
+    descricao_situacao_cadastral: 'ATIVA',
+    data_inicio_atividade: '1966-09-28',
+    qsa: [{ nome_socio: 'ANA SECRET' }],
+  },
+});
+check(
+  'Brazil: read by number, without the names of its owners',
+  labels(r) === 'EMPRESA TESTE S.A. (Brazil 12345678000190)' &&
+    r.items[0].facts.Address === 'Avenida Do Teste 65, Rio De Janeiro, RJ' &&
+    !r.items[0].facts.Closed &&
+    !/SECRET/.test(JSON.stringify(r)),
   r,
 );
 

@@ -2560,6 +2560,7 @@ Midwest/American Midwest/US Midwest/Midwestern United States|Region|US|42|-93|-1
 Midžor|Mountain||43.39|22.68
 Miercurea Cuic|Town|RO|46.36|25.52
 Migingo Island|Island|KE|-0.88|33.94
+Mihama in Fukui/Mihama|Town|JP|35.6|135.94
 Mikhalkino|Village|RU|69.42|161.48
 Mikhaylov Island|Island|AQ|-66.84|85.6
 Mikhaylova|Village|RU|75.09|86.98
@@ -3420,6 +3421,7 @@ Port Maria|Town|JM|18.38|-76.9
 Port Morant|Town|JM|17.89|-76.33
 Port Pirie|Town|AU|-33.19|137.99
 Port St. Johns|Town|ZA|-31.63|29.53
+Port of Shimizu/Shimizu/Shimizu Port|Port|JP|35.02|138.5
 Port-Menier|Village|CA|49.82|-64.35
 Portachuelo|Town|BO|-17.36|-63.4
 Poveglia|Island|IT|45.38|12.33
@@ -5799,7 +5801,6 @@ Tirat Karmel|IL|Tirat Hakarmel/Tirat Carmel
 Tirmiz|UZ|Termez
 Tiruchirappalli|IN|Tiruchi
 Tirupati|IN|Tirumala - Tirupati
-Toda|JP|Shimotoda
 Tokat|TR|Evdokia/Eudoxia
 Tongshan|CN|Xuzhou
 Toretsk|UA|Dzerzhyns'k/Dzerzhinsk

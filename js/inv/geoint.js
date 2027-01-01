@@ -1,6 +1,6 @@
 import { h, set, panel, btn, tabs, facts, link, copy, toast, spinner, compact, regionName } from '../core/dom.js';
 import { get, health } from '../core/net.js';
-import { parseCoords, eitherWay, notAName, onePlace, km, dest, nearestCity } from '../core/geo.js';
+import { parseCoords, eitherWay, notAName, onePlace, km, dest, nearestCity, withThe } from '../core/geo.js';
 import { geoLink, readGeoLink } from '../core/coords.js';
 import { goHere, here } from '../core/here.js';
 import * as U from '../core/units.js';
@@ -666,7 +666,7 @@ export function geoTab() {
     ask(city, async () => {
       const c = await nearestCity(lat, lon);
       return c
-        ? `${c.name}, ${regionName(c.cc) || c.cc}. Its middle is ${c.d < 1 ? `less than ${U.dist(1)}` : U.dist(c.d)} away`
+        ? `${c.name}, ${regionName(c.cc) || c.cc}. Its middle is ${c.d < 1 ? `less than ${U.dist(1)}` : U.dist(c.d)} away${c.over ? `, across the border: this spot is in ${withThe(regionName(c.over) || c.over)}` : ''}`
         : 'None in the built-in list';
     });
     older.taken(t => !signal.aborted && (shot.textContent = t));

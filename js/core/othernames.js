@@ -1,4 +1,5 @@
-// Made by scripts/othernames.mjs from GeoNames (CC BY 4.0). Other names of the cities with 500,000 people or more, in Europe 150,000: name|country|others
+// Made by scripts/othernames.mjs from GeoNames (CC BY 4.0). Other names of the cities with 500,000 people or more, in Europe 150,000,
+// and the one that smaller towns have in that list where theirs here is another: name|country|others
 export const OTHERNAMES = `
 Dubai|AE|Dabei/Dibai/Dibay/Doubayi/Dubae/Dubaija/Dubaj/Dubajo/Dubajus/Dubay/Dubayy/Fort Dabei/Ntoumpai
 Sharjah|AE|Al Sharjah/Ash 'Mariqah/Ash Shariqa/Ash Shariqah/Ash ’Mariqah/Charjah/Sardza/Sardzsa/Sarika/Sarja/Sarjo/Sarza/Schardscha/Shardza/Shardzha/Sharga/Sharijah/Shariqah/Szardza/Xarja/Xarjah
@@ -25,6 +26,7 @@ San Miguel de Tucumán|AR|San Migel De Tukuman/Tucuman/Tukuman/Tukumanas
 Salta|AR|Sal'ta
 Rosario|AR|Rasarya/Rosarijas/Rozariyo/Urbs Rosariensis
 Córdoba|AR|Cordova/Corduba/Kordava/Kordoba/Kordobo/Kordov/Kordova/Kordova khot/Kordovae/Kuorduoba
+Las Heras|AR|Ciudad de Las Heras
 Vienna|AT|Bec/Bech/Becs/Dunaj/Fiena/Veen/Vena/Viden/Viden'/Vieden/Viena/Vienne/Vieno/Viin/Vin/Vindobona/Vine/Viyana/Vjena/Vjenna/Vyana/Wean/Wene/Wenen/Wieden/Wien/Wjedzyn
 Salzburg|AT|Estado de Salzburgo/Ijolati Zaltsburg/Saizburg/Salcburg/Salcburk/Salisburgh/Salisburgium/Salisburgo/Salisburgu/Salisburgum/Saltsmpournk/Saltzburg/Salzbourg/Salzburgo/Salzbursko/Zal'cburg/Zalcburg/Zalcburga/Zalcburgas/Zaltsburq
 Linz|AT|Lentia/Linc/Linca/Lincas/Linec/Lints
@@ -136,24 +138,51 @@ Abidjan|CI|Abican/Abidzan/Abidzana/Abidzanas/Abidzans/Abidzhan/Abidzhan shaary/A
 Santiago|CL|Ciles Santjagas/CiudadSantiago/Sanctiacobi/Sant'jago/Santianko/Santjago/Santjago de Chile/Santjago de Chili/Stgo.
 Yaoundé|CM|Giaounte/Jande/Jaunde/Jaundeh/Jaundeo/Yaunde/Yawunde
 Douala|CM|Doula/Dual/Duala/Dualao/Ntouala
+Longchuan|CN|Zhangfeng
+Eryuan|CN|Zibihu
+Tengchong|CN|Tengyue
+Fugong|CN|Shangpa
+Bainang|CN|Luobuqiongzi
+Ruili|CN|Mengmao
+Lancang|CN|Menglang
 Lhasa|CN|Lasa/Lasao/Lassa/Lhassa/Lhasza/Lkhas/Lkhasa/Lkhasa shaary/Lkhasae/Lkhase
+Yongping|CN|Bonan
 Kashgar|CN|Kachgar/Kaixgar/Kaschgar/Kasgar/Kasgara/Kasgaras/Kashi/Kashi Shi/Kashkar/Kasjgar/Kaszgar/Kaxgar/Kona Shahr/Qashqar/Qasqar/Qeshqer/Qeshqer Shehiri
+Lanping|CN|Jinding
+Hotan|CN|Gujangbagh
+Dêgê|CN|Gengqing
 Baoshan|CN|Bao Son/Baoshan'/Yungchang
 Ürümqi|CN|Dihua/Dikhua/O'rumchi/OEremce/Ouroumtchi/Ouroumtsi/Tihwa/Tihwafu/Tikhua/Tikhva/UEruemci/UEruemcsi/UEruemqi/Urumchi/Urumchy/Urumci/Urumcio/Urumcis/Urumczi/Urumi City/Urumptsi/Urumtschi/Urumtsi/Urumutsi/Urunchi/Wulumuqi/Wurumch'ih/Wurumch’ih/Öremçe/Ürümcsi
 Shihezi|CN|Shikhedze/Shikhedzy/Shikhehczy/Shixenze/Xihənzə
+Shawan|CN|Sandaohezi
 Korla|CN|Khorol khot/Koria/Kourla/Ku'erle/Ku'erle Shi/Kuerhlei/Kuerhli/Kuerle/Kuriya/Kurla/Kurlya/Ku’erle/Ku’erle Shi/Sayibage
+Korgas|CN|Qarasu
+Hoxud|CN|Tewulike
+Dushanzi|CN|Xininglu
+Altay|CN|Jinshanlu
 Aqsu|CN|Ak Su Yangi Shahr/Akesu/Akesu Shi/Akoso/Aksou/Aksu/Aksu New City/New Aksu
 Zunyi|CN|Cuenji/Cunji/Czun'i/Dzuni/Gunji/Tsunyi/Tuan Nghia/Zunji
+Kangxian|CN|Zuitai
 Zoucheng|CN|Czouchehn/Czouchen/Trau Thanh/Tsou/Tsowhsien/Zouxian
+Maqu|CN|Nima
 Ziyang|CN|Czyjan/Tszoyan/Tzeyang/Yanjiang
+Tongnan|CN|Zitong
 Zigong|CN|Cigung/Czygun/Dzigongas/Dzugun/Tu Cong/Tzekung/Tzeliuching/Tzeliutsing/Tzuliutsing
 Zhuzhou|CN|Chu Chau/Chuchow/Chzhuchzhou/Cyu Cou/Dzhudzhou/Dzudzou/Dzudzov/Gugou/Jianning/Zhutsjou
 Zhumadian|CN|Chzhumadjan'
 Zhuanghe|CN|Chwangho/Chzhuankheh
 Zhoukou|CN|Chu Khau/Chzhouko/Chzhoukou/Dzoukou/Juko shehiri/Tsjoukou
+Zhongxian|CN|Báigōng Jiēdào
+Siyang|CN|Zhongxing
+Huaping|CN|Zhongxin
 Zhongwei|CN|Chzhunvehj/Chzhunvey/Trung Ve
+Luxi|CN|Zhongshu
+Youyang|CN|Zhongduo
+Xingwen|CN|Gusong
+Yizheng|CN|Zhenzhou
 Zhenjiang|CN|Chenkiang/Chinkiang/Chinkiang Fu/Chinking/Chzhehn'czjan/Tantuhsien
 Zhengzhou|CN|Cencou/Cengcou/Cheng/Chengchow/Chzhehnchzhou/Chzhenchzhou/Cjencjou/Csengcsou/Cwngcouh/Czengczou/Dzendzou/Dzengdzou/Dzengdzov/Dzhundzhou/Genggouo/Trinh Chau/Tsentsoou/Zengzou/Zhengtsjou
+Ceheng|CN|Zhelou
 Zhaotong|CN|Chieu Thong/Chzhaotun/Zizipuwu
 Zhaoqing|CN|Chzhaocin/Dzaocing/Koyiu/Koynihsien/Shiu Hing/Shiuhing/Shiuhingfu/Trieu Khanh
 Zhanjiang|CN|Chankiang/Chzhan'czjan/Fort Bayard/Kwangchow/Kwangchowan/Kwangchowwan/Tram Giang/Tsamkong
@@ -163,17 +192,26 @@ Zibo|CN|Czybo/Dzubo/Truy Bac/Zhangdian
 Anyang|CN|Ahn Yang/An Duong/An'jan/An'jang/Anjan/Anjang/Anjangas/Changteh/Changten/Dengtalu/Zhangde
 Zaozhuang|CN|Czaochzhuan/Tao Trang/Tsaochwang/Tssaochwang
 Kunshan|CN|Kun'shan'/Kunsan/Kunsanas/Yushan Zhen
+Jinghong|CN|Yunjinghong
 Yunfu|CN|Jun'fu/Van Phu/Wanfow
 Yuncheng|CN|Anyi/Anyihsien/Jun'chehn/Juncheng/Van Thanh/Yun'chen/Yun’chen
 Yulin|CN|Jujlin'/Ngoc Lam/Watlam/Yoglinz
+Yuanshi|CN|Huaiyang
 Yuanping|CN|Juan'pin
 Yongzhou|CN|Junchzhou/Langlin/Lingling/Yungchow
+Qingshui|CN|Yongqing
+Shuangfeng|CN|Yongfeng
+Yongsheng|CN|Yongbei
 Yishui|CN|Ishuj
+Qiongzhong|CN|Yinggen
+Yingcheng|CN|Chengzhong
 Yinchuan|CN|In'chuan'/Inchuan/Incuanas/Jinchuan/Jincuan/Ngan Xuyen/Ningsia/Ningsiafu/Thanh pho Ngan Xuyen/Yinzconh
 Yichun|CN|Ichun'/Nghi Xuan/Yuanchow
 Yixing|CN|Ihing/Isin/Yicheng/Yicheng Jiedao
 Yichang|CN|Ican/Ichan/Ichang/Jicang/Jichang/Nghi Xuong
 Yibin|CN|Ibin/Ibin'/Jibin/Nghi Tan/Suchow/Suifu/Xufu/Xuzhou Cheng
+Jianshi|CN|Yezhou
+Rongcheng|CN|Yatou
 Yantai|CN|Chefoo/Chifu/Jan'taj/Jantai/Jantaj/Yen GJai/Yên Đài
 Yangzhou|CN|Duong Chau/Inciue/Janchzhou/Jancjou/Jandzhou/Jangdzou/Jangdzov/Kiangtu/Yangchow/Yangjo shehiri/Yangtsjou/İnçiü
 Zhangjiagang|CN|Chzhanczjagan/Shazhou/Yangshe
@@ -181,22 +219,39 @@ Yangquan|CN|Duong Tuyen/Jancjuan/Jancjuan'/Jangcuen
 Yangpu|CN|Janpu
 Yancheng|CN|Diem Thanh/Jan'chehn/Jancengo/Jancheng/Jenchun
 Ya'an|CN|Jaan'/Yachow/Ya’an/Yucheng/Yucheng Qu
+Xuwen|CN|Xucheng
 Shangrao|CN|Kuanghsin/Kwangsin/Shangzhao/Shanzhao/Sjangrao/Thuong Nhieu/Xuri
+Gongxian|CN|Xunchang
+Guangchang|CN|Xujiang
 Xuhui|CN|Siccawei/Sukhuj
 Xuchang|CN|Hsuchow/Jiangguanchi/Sjujchan/Syuychan
 Xuancheng|CN|Ningkwo/Ningkwofu/Suan'chehn/Suancheng/Xuanzhou
+Shishou|CN|Xiulin
+Jinxi|CN|Xiugu
+Nanxiong|CN|Xiongzhou
+Guixi|CN|Huayuan
 Xinzhou|CN|Han Chau/Hsin/Sin'chzhou/Sin'dzhou/Sinchow/Sinhsien/Xinfu Qu/Xinxian
 Xinyu|CN|Sin'juj/Tan Du
 Xinyang|CN|Czinan'/Sinyang
 Xinxiang|CN|Hsinghsiang/Nangandao/Sin'sjan/Singsieng
 Xining|CN|Hszining/Shinin/Shining shehiri/Sihningz/Siniin/Sinin/Sining/Siningas/Siningfu/Sinino/Tay Ninh
+Xinhua|CN|Shangmei
 Xingtai|CN|Hinh GJai/Hình Đài/Setay/Shun'de/Shunteh/Shuntehfu/Shun’de/Singtai/Singtaj/Sintaj/Yingtaihsien
+Qin'an|CN|Xingguo
 Ankang|CN|Hingan/Hinganfu/Xing'an/Xing’an
+Honghu|CN|Xindi
 Feicheng|CN|Fehjchehn/Feychen/Xincheng
+Nan'an|CN|Ximeicun
+Xihua|CN|Wacheng Neighborhood
+Helan|CN|Xigang
+Weishan|CN|Xiazhen
 Xiaogan|CN|Hieu Cam/Siaokan/Siaokanhsien/Sjaogan'
 Xianyang|CN|Ham Duong/Hszienjang/San'jan/Sianjangas/Sienjan/Sienyanghsien/Sjan'jan/Sjanjang/Sjanjango/Syanyan
+Jinnan|CN|Xianshuigu
+Jiangdu|CN|Xiannü
 Xianning|CN|Sjan'nin
 Zhuhai|CN|Chau Hai/Chu Hai/Chu Hoi/Chyu Hoy/Chzhukhaj/Dzhukhaj/Dzukhaj/Guhaj/Heung chau/Huengchow/Juxey shehiri/Xiangzhou/Zyu Hoi
+Xiangyin|CN|Wenxing
 Xiangtan|CN|Siangtan/Siangtanhsien/Sjangtan/Sjantan/Sjantan'/Tuong GJam/Tương Đàm
 Xiangyang|CN|Fancheng/Fancheng Zhen/Hsziangjang/Siangfan/Siangyang/Sjan'jan/Sjangjang/Sjanujan/Tuong Duong/Xiangfan/Xiangfan Shi/Xiangyangfu
 Xi’an|CN|Hsi Gnan Fu/Hsingan/Sian/Sian'/Siana/Sianas/Sianfu/Siano/Siking/Singan/Singano/Sjan/Tay An/Xi'an/Xi'an Shi/Xian
@@ -213,11 +268,15 @@ Wenchang|CN|Mencheong/Mencheonghsien/Van Xuong/Vehn'chan/Vun Sio/Wencheng/Wenche
 Weinan|CN|Vehjnan'/Veinan/Vejnan/Veynan/Vi Nam
 Weihai|CN|Uy Hai/Vehjkhaj/Veihai
 Weifang|CN|Duy Phuong/Vehjfan/Vejfan/Vejfang
+Zichang|CN|Wayaobu
 Wanxian|CN|Gaosuntang/Vansjan'/Wanshien
 Wanning|CN|Maning/Manning/Manyun/Van Leng/Van'nin/Wancheng
+Tongzi|CN|Loushanguan
 Tianshui|CN|Tjan'shuj
+Pengzhou|CN|Tianpeng
 Tianjin|CN|Tehnd'iin/Thien Tan/Tiandzinas/Tianjing/Tiantzin/Tiencin/Tiencsin/Tiendzin/Tientsin/Tjan'czin'/Tjandzin/Tjandzina/Tjangino/Tjencin/Tyan'czin'/Tyantszin
 Tengzhou|CN|Chengtangcun/T'eng/Tehnchzhou/Teng Xian/T’eng
+Guangde|CN|Taozhou
 Tangshan|CN|GJuong Son/Tan'nksan/Tangsan/Tangsanas/Tangsano/Tanshan/Tanshan'/Tongshan/Đường Sơn
 Tanggu|CN|Taku/Tango
 Taizhou|CN|T'ai/Taichow/Taitsjou/Tajchzhou/Tajdzhou/Tajdzou/Tajgou/Teyju shehiri/Thai Chau/T’ai
@@ -226,15 +285,24 @@ Taicang|CN|Chengxiang/Chengxiang Zhen/Tajcan
 Tai’an|CN|Tai'an/Taianfu/Tajan'
 Suzhou|CN|Suchow/Suchzhou/Suxian
 Suqian|CN|Sucjan'/Sutsien/Sutsienhsien
+Huantai|CN|Suozhen
 Suizhou|CN|Suejdzou/Suichow/Suixian/Sujchzhou/Tuy Chau
+Suining|CN|Suicheng
 Suining|CN|Sujnin/Suynin/Toai Ninh
 Songjiang|CN|Sunchiang/Sunczjan/Sungkiang/Sunkiang/Sunkiangfu
+Xiapu|CN|Songcheng
+Shennongjia|CN|Songbai
 Sishui|CN|Syshuj/Szeshuihsien
+Changhai|CN|Dachang Shandao
+Wuhua|CN|Shuizhai
+Junan|CN|Shizilu
 Shiyan|CN|Shijan'/Shijen/Shujen/Thap Yen
 Shijiazhuang|CN|Chentow/Shicziyajuan/Shiczjachzhuan/Shihjiazhuang/Shihkiachwan/Shihkiachwang/Shitszyachzhuan/Shizhjazhuan/Shudzjadzhuan/Siciyajuang/Sicsiacsuang/Sidziadzuangas/Sidzjadzuana/Sidzjadzuang/Sigjaguango/Sitziazouank/Swzgyahcuengh/Thach Gia Trang
 Shenzhen|CN|Bao'an/Sam Zan/Sencjen/Sencsen/Sendzenas/Senjeno/Senzden/Senzen/Sham Chan/Sham Chun/Sham Chun Hu/Shehn'chzhehn'/Shen'chzhen'/Shendzen/Shenzen/Shiem Chun/Shumchun/Shundzhun/Tham Quyen/Tschhimtschun
+Shenxian|CN|Yanta
 Shaoxing|CN|Saosing/Shaohing/Shaohingfu/Shaosin/Shaosing/Shawshin shehiri/Sjaoxing/Thieu Hung
 Shaoguan|CN|Kakong/Kiukianghsien/Kukiang/Kukong/Saoguan/Shaoguan'/Shaokwan/Shiuchow/Shiukuan/Thieu Quan
+Shanxian|CN|Shancheng
 Shantou|CN|Chaoshan/Ciu San/Laiwu/San GJau/San Tau/Santau/Santou/Santouo/Santov/Shan'tou/Shantow/Sjantou/Swatow/Sán Đầu
 Shangluo|CN|Shanchzhou/Shangchow/Shangxian/Shangzhou/Shanlo/Shansyan
 Shangqiu|CN|Kweiteh/Shanciu/Shangkiu/Shangkiuhsien
@@ -249,31 +317,49 @@ Jieyang|CN|Chien Yang/Czejan/Kiehyang/Kityang/Rongcheng/Yet Duong
 Quzhou|CN|Ch'u/Chuchowfu/Ch’ü/Cjujchzhou/Cu Chau/Quxian
 Qujing|CN|Cjujczin/Khuc Tinh/Kutsing/Kutsinghsien
 Quanzhou|CN|Chinchew/Chinchu/Chuanchowfu/Chueenju shehiri/Chüenju shehiri/Ciuandzou/Cjuan'chzhou/Quantsjou/Tsingkianghsien/Tsinkiang/Tuyen Chau/Zaitun/Zayton
+Qixia|CN|Zhuangyuan
+Yuanjiang|CN|Qionghu
 Qinzhou|CN|Ch'in/Chinchow/Ch’in/Cin'chzhou/Ginhcouh/Kham Chau/Yamchow/Yamhsien
 Qinhuangdao|CN|Ching Wang Tao/Chinwangtao/Chinxuangdaw shehiri/Cin'khuandao/Cinhuangdao/Cinhuangdauo/Cinkhuandao/Cinkhuangdao/Cjinhuandao/Tan Hoang GJao/Tần Hoàng Đảo
 Jinjiang|CN|Czin'czjan/Qingyang/Qingyang Zhen/Tan Giang
+Xishui|CN|Qingquan
 Qingpu|CN|Cinpu/Tsingpi hsien/Tsingpu/Tsingpu hsien
 Huai'an|CN|Huaiyin/Huai’an/Hwaiyin/Khuajan/Khuajan'/Qingjiang/Tsingkiangpo/Tsinkiangpu
+Gaoxian|CN|Qingfu
 Qingdao|CN|Chindao/Cindao/Cingdao/Cjindao/Csingtao/Sindao/Thanh GJao/Thanh Đảo/Tsin'nktao/Tsingtao/Tsingtau
 Qingyuan|CN|Cinujuan'/Qingcheng/Thanh Vien/Tsingyuan/Tsingyun/Tsingyunhsien
+Nanfeng|CN|Qincheng
+Gonghe|CN|Qabqa
+Puyang County|CN|Puyang Chengguanzhen
 Pujiang|CN|Pujan/Pukiang/Pukianghsien/Puyang/Puyang Jiedao
 Putian|CN|Hinghwa/Hinghwafu/Phu GJien/Phủ Điền/Putjan'/Putjen/Putyen shehiri
+Chibi|CN|Puqi
 Pudong|CN|Pho GJong/Phố Đông/Pootung/Pudun
+Pingyao|CN|Gutao
 Pingxiang|CN|Binh Huong/Dingsiang/Pingsiang/Pingsjang/Pinsjan
 Pingliang|CN|Binh Luong/Pilian/Pinljan/Pinlyan
 Pingdu|CN|Pindu
 Pingdingshan|CN|Binh GJinh Son/Bình Đỉnh Sơn/Pindinshan/Pindinshan'/Pindinshan’/Pingdingsano/Pingdingsjan
+Peixian|CN|Peicheng
 Guang’an|CN|Guang'an/Guanuan'/Kwangan/Kwanganchow/Nonghui
+Ningxiang|CN|Yutan
+Ningqiang|CN|Hanyuan
 Ningbo|CN|Ninbo/Ningpo/Ninh Ba
 Neijiang|CN|Nehjczjan/Neikiang/Neikianghsien/Nejgjan/Noi Giang
+Nanxian|CN|Nanzhou
 Nanyang|CN|Nam Duong/Nan'jan/Nanjang/Nenyang shehiri
 Nantong|CN|Nam Thong/Nan'tun/Nantun/Nantung/Nentung shehiri/Tunchow/Tungchow
 Nanning|CN|Nam Ninh/Namzningz/Nan'nin/Nanin/Naning/Naningas/Naningo/Nannina/Nanninq
+Yiyuan|CN|Nanma
+Nanbu|CN|Nanlong
 Nanjing|CN|Nam Kinh/Namkin/Nan'czin/Nan'zhin/Nanchino/Nanchinum/Nandzing/Nandzjina/Nankijn/Nankin/Nankinas/Nanking/Nankingo/Nanquim/Nanquin/Nantsin'nk/Nanzging
 Nanchong|CN|Nam Sung/Nan'chun/Nanchung/Nan’chun/Shun'tsin/Shunking/Shun’tsin
 Nanchang|CN|Nam Xuong/Nan'chan/Nancan/Nancana/Nancang/Nancangas/Nancano/Nancianga/Nancsang/Nanzcangh
+Shizhu|CN|Nanbin
+Mile|CN|Miyang
 Minhang|CN|Minkhan
 Mingguang|CN|Jiashan/Mingkwang/Minguan
+Midu|CN|Micheng
 Mianyang|CN|Mien Duong/Mienchow/Mienjan/Mjan'jan/Mjenjang/Myan'yan/Myan’yan
 Meizhou|CN|Kaying/Mai Chau/Mehjchzhou/Meixian
 Meishan|CN|Mehjshan'/Meichow/Meyshan'/Meyshan’/Mi Son
@@ -281,39 +367,56 @@ Wuchuan|CN|Meilu/Muiluk/Uchuan'
 Maoming|CN|Chaozhou/Mau Danh
 Ma’anshan|CN|Ma'anshan/Ma'anshan Shi/Maan'shan'
 Luzhou|CN|Khehfehj/Lo Chau/Luchow/Luchzhou/Ludzhou/Ludzou/Lutsjou
+Huangzhong|CN|Lushar
 Luoyang|CN|Honanfu/Lac Duong/Lajan/Lojan/Lojan shaary/Lojang/Louogian'nk/Luojan/Luojang/Luojangas/Luojango
 Luohe|CN|Lokheh/Luokhe/Thap Ha
+Lujiang|CN|Lucheng
 Luancheng|CN|Luan'chehn/Luan'chen/Luan’chen/Lwanchenghsien
 Lu’an|CN|Liuanchow/Lu'an/Lu'an Shi/Luan'
 Longyan|CN|Long Nham/Longyen shehiri/Lungyenchow/Lunujan'
+Yimen|CN|Longquan
+Liyang|CN|Licheng
 Liuyang|CN|Guankou/Liujang
 Puning|CN|Liusha/Pho Ninh
 Liuzhou|CN|Lieu Chau/Linzhou/Liuchow/Liuchowfu/Ljuchzhou/Ljudzou/Mapinghsien
 Linyi|CN|Ichow/Ichowfu/Lam Nghi/Lin'i/Linji/Liuyihsien/Yichow
+Qionglai|CN|Linqiong
 Linfen|CN|Lam Phan/Lin'fehn'/Lin'fyn'/Pingyang/Pingyangfu/Saratsi/Yaodu Qu
+Liling|CN|Xishan
+Zengcheng|CN|Licheng
 Liaocheng|CN|Liaoceng/Lieu Thanh/Ljaochehn/Ljaocheng/Tungchangfu
 Wuwei|CN|Liangzhou/Uvehj
 Lianjiang|CN|Liancheng/Limkong/Ljan'czjan/Lunkong
 Leshan|CN|Kiating/Kiatingfu/Lac Son/Lehshan'
+Lechang|CN|Lecheng
 Lanzhou|CN|Kaolan/Lan Chau/Lan'chzhou/Lan'chzhou shaary/Lan'zhou/Lanchjou/Lanchow/Lanchowfu/Lancjou/Lancsou/Landzhou/Landzou/Landzov/Langouo/Lantsjou/Lantsoou/Lanzcouh
 Langfang|CN|Anci/Lanfan
 Laiyang|CN|Lajjan
 Laiwu|CN|Lai Vu/Laju
 Laibin|CN|Lai Tan/Laiping/Lajbin'/Leizbingz
+Xiahe|CN|Labuleng
+Pingyang|CN|Kunyang
 Kunming|CN|Con Minh/Gvwnhmingz/Kounmink/Kuenming/Kun'min/Kun'min shaary/Kun'min'/Kunmina/Kunmingas/Kunmingo/Kunminq/Yunnanfu
 Kaifeng|CN|Kai Feng/Kajfehn/Kajfen/Kajfeng/Kajfyn/Kayfin/Keyfeng shehiri/Khai Phong
+Rudong|CN|Juegang
+Jonê|CN|Liulin
 Jiujiang|CN|Ciuciang/Cuu Giang/Czjuczjan/Dzjudzjan/Kiukiang
 Jining|CN|Csining/Czinin/Dzining/Gjining/Te Ninh/Tsining/Đining
 Jinhua|CN|Czin'khua/Kim Hoa/Kinhwa/Kinhwafu
 Jingzhou|CN|Czinchzhou/Dzindzhou/Jiangling/Jingtsjou/Kiangling/Kingchow/Kingchowfu/Kingling/Kinh Chau
 Jingmen|CN|Czinmehn'/King monn/Kingmen/Kinh Mon
+Tianmen|CN|Jingling
 Jing’an|CN|Czinan/Jing'an
 Jinan|CN|Cijnanz/Cinanum/Csinan/Czinan'/Dzinan/Dzinanas/Dzjinana/Ginano/Szinan/Te Nam/Tsinah/Tsinan/Tzinan/Zhinan'
+Jiangjin|CN|Jijiang
+Yinan|CN|Jiehu
 Jiaxing|CN|Czjasin/Dziasingas/Dzjasin/Gia Hung/Kashing
 Jiaozuo|CN|Czjaoczo/Gjaoguo/Tieu Tac/Tsiaotso/Tszyaotszochzhen
 Jiaozhou|CN|Chiao/Czjaochzhou/Jiaocheng/Jiaoxian/Kiaochow/Kiaohsien
+Fengcheng|CN|Jianguang
 Jiangmen|CN|Czjanmehn'/Czjanmen'/Czjanmyn'/Dziangmenas/Dzjanmun/Giang Mon/Gjanmen/Kongmoon/Kongmoon City/Kongmun/Pakhai/Sunwui/Wom Moon/Đangmen
 Yangjiang|CN|Duong Giang/Janczjan/Jiangcheng/Yeungkong
+Nancheng|CN|Jianchang
 Ji’an|CN|Czian'/Ji'an/Ji'an Shi/Kian/Kianfu/Luling
 Guangyuan|CN|Guangjuen/Guanujuan'/Jialing/Kwangyuan/Kwangyuanhsien/Quang Nguyen
 Qionghai|CN|Cjunkhaj/Jiaji/Jiaji Zhen/Kachek/Katchek
@@ -321,85 +424,129 @@ Jiading|CN|Czjadin/Kiating/Kiating Ku
 Huzhou|CN|Huchow/Huchowfu/Huhinghsien/Khuchzhou/Wuhing/Wuxing/Wuxing Qu
 Cixi|CN|Cysi/Hushan/Xushan/Xushan Jiedao
 Huizhou|CN|Hue Chau/Huitsjou/Hujdzov/Khojchzhou/Khuehjchzhou/Khuejchzhou/Khuejdzou/Waichow/Waichowfu/Waiyeung/Weichow/Xuyjo shehiri
+Shexian|CN|Huicheng
+Huilai|CN|Huicheng
 Huangshi|CN|Hoang Thach/Huangsi/Huangsji/Hwangshih/Khuangshi/Khuanshi/Khuanshu/Shi hui yao/Shihhweiyao/Shihpao/Shikhoyya
 Huainan|CN|Khuajnan'
+Huaiji|CN|Huaicheng
 Huaihua|CN|Hoai Hoa/Khuajkhua/Yushuwan
+Shenqiu|CN|Huaidian
 Huaibei|CN|Hoai Bac/Huaibejus/Huajbej/Huaybey/Khuajbehj/Khuajbej
 Hongkou|CN|Hongkew/Khunkou
 Heze|CN|Caozhou/Ha Trach/Hotseh/Khece/Khehczeh/Ts'aochow/Tsaochowfu/Ts’aochow
 Heshan|CN|Ijan/Yiyang/Yiyang Shi
+Jiexi|CN|Hepo
 Hengyang|CN|Hanh Duong/Henchow/Hengchow/Hengchowfu/Hengjang/Hengjangas/Khehnujan/Khengjang/Khunjan/Xengyang shehiri
 Hengshui|CN|Hanh Thuy/Khehnshuj/Khengshuej/Khenshuy
 Hefei|CN|Chefei/Hefej/Hefejo/Hefejus/Hefey/Heyfey/Hofej/Hop Phi/Hozfeiz/Khefej/Khehfehj/Khufej/Luchow/Luchowfu/Lunchow
+Sheyang|CN|Hede
 Hebi|CN|Hac Bich/Hopitsi/Khebi/Khehbi
+Menyuan|CN|Haomen
 Hanzhong|CN|Han Trung/Hantai/Hantai Qu/Khan'chzhun/Khan’chzhun/Nan'chzhen/Nan’chzhen
+Xihe|CN|Hanyuan
+Pengshui|CN|Hanjia
 Hangzhou|CN|Chan'nktsoou/Hancheum/Hanczou/Handzou/Hang Chau/Hangchow/Hangcsou/Hangdzou/Hanggouo/Hangtsjou/Hangzcouh/Khanchzhou/Khandzhou/Khangdzou/Khangzhou/Khanzhou/Xanchjou/Xangzhou
+Kaizhou|CN|Hanfeng
 Changzhi|CN|Cangdzi/Cangi/Chanchzhi/Chandzhu/Changdzi/Handian/Lu'an/Lu'anfu/Lu’an/Lu’anfu/Truong Tri
 Handan|CN|Ham GJan/Handanas/Handano/Hàm Đan/Khan'dan'/Khandan
 Jiaojiang|CN|Czjaoczjan/Haimen
 Haikou|CN|Hai Khau/Haijgouj/Haikow/Hajkou/Hajkouo/Haykou/Heihow/Hoi Hao/Hoihau/Hoihow/Khajkou/Xeyko shehir
+Qijiang|CN|Gunan
 Yongkang|CN|Guli
 Guiyang|CN|Guejang/Guejjan/Guijang/Guijangas/Guijango/Gujjan/Guyan/Guyyan/Gveiyangz/Kweichu/Kweiyang/Kweiyangfu/Queiyanga/Quy Duong/Quyinq
 Guilin|CN|Guejlin/Gujlin/Gujlin'/Gveilinz/Kweilin/Que Lam
 Guigang|CN|Guicheng/Guixian/Gujgan/Gveigangj/Kuei/Kweihsien/Quy Cang
 Guangzhou|CN|Cantao/Canton/Guanchjou/Guanchzhou/Guanczou/Guand'ou/Guandzhou/Guandzou/Guangdzou/Guangdzov/Guangjow/Guangsu/Guanzhou/Gvangjcouh/Gwong Zau/Hiroshu/Kanton/Kantono/Koshu/Kouan'nktsoou/Kwangchow/Kwangtsjou/Kwong Chau/Puyun/Quancheum/Quancjou/Quang Chau/Shengcheng
+Chengkou|CN|Gecheng
 Ganzhou|CN|Cam Chau/Gan'chzhou/Gandzou/Gandzov/Gantsjou/Kan/Kanchow
 Fuzhou|CN|Fuchow/Fuchzhou/Linchwan/Linchwanhsien/Phu Chau
 Fuzhou|CN|Focheum/Foochow/Foutsoou/Fouzhou/Fuchau/Fucheu/Fuchzhou/Fucjou/Fucsou/Fudzhou/Fudzou/Fugouo/Futsjou/Fuzcouh/Fuzov/Min Hsien/Minhow/Phuc Chau
 Fuyang|CN|Fowyang/Fujan/Inchzhou/Phu Duong/Puyanghsien/Ruyin/Yingchow
+Luxian|CN|Fuji
 Foshan|CN|Fachan/Fak San/Fatshan/Fo Shan/Fosan/Fosanas/Foshan'/Fosjan/Fuk Shan/Fut Shan/Hotokeyama/Namhoi/Nanhoi/Nom Hoy/Phat Son
+Yihuang|CN|Fenggang
+Enping|CN|Encheng
+Ji'an County|CN|Dunhou
+Yunan|CN|Ducheng
 Xinyi|CN|Dongzhen/Sin'i
 Dongying|CN|Dun'in/Dungjing/Dunuin/GJong Dinh/Shengli/Shengli Jiedao/Đông Dinh
 Dongsheng|CN|Dunshehn/Dunshen
+Binhai|CN|Dongkan
+Lufeng|CN|Donghai
 Dongguan|CN|Dongwen shehiri/Dunguan/Dunguan'/GJong Hoan/Ntonkouan/Tungkuan/Tungkun/Đông Hoản
 Haiyang|CN|Dongcun/Khajjan
 Dezhou|CN|Dedzou/Degou/Dehchzhou/Detsjou/GJuc Chau/Techow/Tehchow/Tehetsouen/Đức Châu
 Deyang|CN|Dehjan/GJuc Duong/Tehyang/Đức Dương
+Dengfeng|CN|Songyang
 Daye|CN|Dae
 Dazhou|CN|Dachzhou/Dasyan'/Dasyan’/Daxian/GJat Chau/Suting/Suydin/Đạt Châu
+Huaxian|CN|Daokou
+Huiyang|CN|Danshui
+Dangtu|CN|Gushu
 Dalian|CN|Dairen/Dal'niy/Daljan'/Dalny/Dal’niy/Lueda/Lueta/Luta/Lüda/Ntalian
 Chuzhou|CN|Ch'u/Chuchow/Chuchzhou/Chudzhou/Chudzou/Chuju shehiri/Chutsjou/Chuxian/Ch’u/Tru Chau
 Chuxiong|CN|Chusjun/Luchengzhen/Tsuyung
 Yiwu|CN|Choucheng
 Chongqing|CN|Chongking/Chuncin/Chungking/Congcing/Congcingas/Congcingo/Csungking/Cuncjina/Cunkinq/Trung Khanh/Tsjoengking/Yuzhou
+Zizhong|CN|Chonglong
 Chizhou|CN|Chichau/Chichzhou/Chihchow/Guichi/Kweichih/Kweighih/Tche Tcheou
 Chenzhou|CN|Ch'en/Chehn'chzhou/Chenchow/Ch’en
+Juxian|CN|Chengyang
 Jiangyin|CN|Chengjiang/Chengjiang Jiedao/Czjanuin'/Kiang Ying/Kiangyin
 Chengdu|CN|Cendu/Cengdu/Cengduo/Chehndu/Chendu/Chundu/Csengtu/Cwngzduh/Thanh Do/Tianfu/Tin fu/Tsen'nkntou/Txengdu
 Chaozhou|CN|Caodzou/Caogou/Chao'an/Chaochow/Chaochowfu/Chaochzhou/Chaodzou/Chaotsjou/Chao’an/Chau chu fu/Chauchow/Trieu Chau
 Changzhou|CN|Cangdzou/Cangdzov/Canggouo/Chanchzhou/Chandzhou/Changchow/Changdzou/Changtsjou/Chanzhou khot/Csangcsou/Thuong Chau/Wujin/Wutsin
 Changzhi|CN|Chanchzhi/Shitougeta
+Rongchang|CN|Changyuan
 Changsha|CN|Cangsa/Cangzsah/Cansa/Changsja/Chansha/Csangsa/Truong Sa/Tsan'nksa
 Changning|CN|Channin
+Qichun|CN|Caohe
 Cangzhou|CN|Canchzhou/Candzhou/Cangdzou/Cangou/Cangzou/Changhsien/Thuong Chau/Tsan'syan'/Tsang/Tsangchow/Tsan’syan’
 Bozhou|CN|Bac Chau/Bochzhou/Boxian/Pochow
 Baise|CN|Baicheng/Baicheng Jiedao/Baksaek/Bose/Bose Zhen/Boze/Poseh
+Yixian|CN|Biyang
 Binzhou|CN|Beizhen/Bin'chzhou/Bindzhou/Bintsjou/Tan Chau
 Bijie|CN|Bicze/Prefecture de Bijie/Tat Tiet
+Lanling|CN|Bianzhuang
 Bengbu|CN|Bang Phu/Bangbu/Behnbu/Benbu/Bunbu
 Beijing|CN|Bac Kinh/Baekging/Bak Ging/Bak Ping/Behehzhin/Beising/Beixin/Bejdzing/Bejing/Beyjing/Beȝcinȝ/Dai Dou/Pechin/Pechino/Pechinu/Pechinum/Pecinum/Peken/Pekin/Pekin'/Pekina/Pekinas/Peking/Pekini/Pekino/Peping/Pequim/Pequin/Peycing/Pikkin/Yin Ging
 Beihai|CN|Bac Hai/Baekhaij/Behjkhaj/Beihajus/Bejkhaj/Beyhay/Pakhoi
+Maiji|CN|Beidao
+Dongfang|CN|Basuo
+Chongren|CN|Bashan
+Baoting|CN|Baocheng
 Shaoyang|CN|Baoqing/Paoking/Saojan/Shaojan/Shaojang/Sjaoyang/Thieu Duong
 Baoding|CN|Bao GJinh/Baodina/Baodingas/Bawding shehiri/Bảo Định/Prefettura di Baoding/Tsingyuan
 Shangyu|CN|Baiguan/Pekwan/Pokwan/Shanujuj
+Tongliang|CN|Bachuan
+Le'an|CN|Aoxi
+Anxiang|CN|Shenliu
 Anshun|CN|An Thuan/An'shun'/Anshunfu/Ansunas
 Anqing|CN|An Khanh/An'cin/Ancin/Ancing/Ancingas/Anking/Ganking/Hwaining/Nganking
+Maguan|CN|Mabai
 Suzhou|CN|Soochow/Soutsoou/Suchjou/Suchzhou/Sudzhou/Sudzou/Sugouo/Sutsjou/Szucsou/To Chau
 Zhoushan|CN|Chzhoushan'/Dinghai Qu
+Wujiang|CN|Songling
 Banan|CN|Longzhouwan
 Nanhai|CN|Nan'khaj
 Yueyang|CN|Juehjan/Juejang/Nhac Duong/Yochau/Yochow/Youchou/Youchow
 Zhangjiakou|CN|Changchiakow/Changkiakow/Chzhanczjakou/Chzhantseyakou/Dzhandzjakou/Ganjakou/Kalgan/Khaalgan/Truong Gia Khau
 Yingkou|CN|Eiko/Inkou/Newchwang/Yingkow
+Jianping|CN|Yebaishou
+Fenglin|CN|Xinqing
 Xinmin|CN|Sin'min'/Sinmin
+Benxi County|CN|Xiaoshi
 Tonghua|CN|Thong Hoa/Tunghwa/Tunkhua
 Siping|CN|Ssupingkai/Supin/Sypin/Szeping/Szepingkai/Tu Binh
 Shuangyashan|CN|Shuangjashan/Shuanujashan'/Song Ap Son
 Shenyang|CN|Moukden/Mukden/Sen'gian'nk/Senjana/Senjang/Senjangas/Senjango/Senyanq/Shehn'jan/Shehn'jan khot/Shen'jan/Shengking/Shenjang/Shunjan/Sjenyang/Swnjyangh/Tham Duong
 Qiqihar|CN|Ciciharas/Ciciharo/Cicikar/Cicikhar/Jijihaer/Lungkiang/Qiqiha'er/Qiqiha'er Shi/Qiqihaer/Qiqiha’er/Qiqiha’er Shi/Te Te Cap Nhi/Tsitsihar/Zizikar
+Yuanbaoshan|CN|Pingzhuang
+Nancha|CN|Lianhe
 Mudanjiang|CN|Mau GJon Giang/Mudan'czjan/Mudancjan/Mudandziangas/Mudandzjan/Mutankiang/Mẫu Đơn Giang
 Lingyuan|CN|Kienchang/Linujuan'
 Liaoyang|CN|Liaojangas/Lieu Duong/Ljaojan/Ljaojang
+Tongyu|CN|Kaitong
 Jinzhou|CN|Cam Chau/Chin/Chinchow/Czin'chzhou/Dzindzou/Gjingou/Jintsjou/Kinchou/Kintschou
 Jilin|CN|Cat Lam/Csilin/Czilin'/Dzilin/Dzilinas/Gilino/Girin/Girin khot/Kilin/Kirin/Yungki
 Jiamusi|CN|Czjamusy/Dziamusi/Giai Moc Tu/Gjamusi/Hwachwan/Kiamusas/Kiamusze
@@ -407,11 +554,14 @@ Huludao|CN|Khuludao/Koroto
 Hohhot|CN|Choech Chot/Chöch Chot/Hohotas/Hohoto/Hoxhot/Huhe Hoter/Huhehaote/Huhehot/Huhhot/Khokh khot/Khokhot/Koekxot shehiri/Kweihwa/Kweisui/Kökxot shehiri/Suiyuan
 Hegang|CN|Hac Cuong/Hegangas/Hingshanchen/Hinshanchen/Hsiangyuantun/Hsinganchen/Khegan/Khegang/Khehgan/Khugan/Sinshan Chzhen
 Harbin|CN|Cap Nhi Tan/Charbin/Charbinas/Charmpin/Ha'erbin/Harbina/Harbino/Harbinq/Ha’erbin/Kharbin/Pinkiang/Xarbin
+Beizhen|CN|Beining
 Fuxin|CN|Fusin/Fusin'/Fusinas/Phu Tan
 Fushun|CN|Fushun'/Fusjun/Fusun/Fusunas/Fusuno/Phu Thuan
+Fengzhen|CN|Beichengqu
 Datong|CN|Dagu/Daido/Datongas/Datongo/Datun/Datung/GJai GJong/Đại Đồng
 Daqing|CN|Anda/DaCing/Dachin/Dacin/Dacyn/GJai Khanh/Sartu/Taching/Đại Khánh
 Dandong|CN|Andong/Antung/Dan'dun/Dandun/Dandung/GJan GJong/Đan Đông
+Da'an|CN|Dalai
 Chengde|CN|Cengde/Chehndeh/Chengteh/Jehoi/Jehol/Thua GJuc/Thừa Đức/Tschongto
 Changchun|CN|Cancun/Cancuna/Cangcun/Cangcunas/Cangcuno/Cangzcenh/Chanchun/Chanchun'/Changchuen/Csangcsun/Hsinking/Truong Xuan/Tschangtung
 Benxi|CN|Ban Khe/Behn'si/Ben'si/Bensi/Bunsi/Pen Shi/Penki/Penkihu
@@ -420,16 +570,25 @@ Anshan|CN|An Son/An'shan'/Ansanas/Ansano/Ansjan/Anxan
 Hondlon|CN|Khundlun
 Qingshan|CN|Cinshan'
 E’zhou|CN|E'zhou/E'zhou Shi/Ezhou/Wuchang
+Binchuan|CN|Jinniu
 Panzhihua|CN|Pan'chzhikhua
+Mohe|CN|Xilinji
 Zhongshan|CN|Chzhunshan'/Dzungshan/Jongshen shehiri/Trung Son/Zongsan
 Changshu|CN|Chanshu
+Yujiang|CN|Dengbu
+Têwo|CN|Dianga
 Hezhou|CN|Ha Chau/Hohcouh/Khehchzhou
 Zhu Cheng City|CN|Chzhuchehn
+Bayan Obo|CN|Tongyangdao
 Huangpu|CN|Khvanpu
 Ulanqab|CN|Ulanchab
 Ordos|CN|Erdos
+Wuxi|CN|Chengxiang
 Taizhou|CN|Taitsjou/Tajchzhou/Thai Chau
+Dazu|CN|Tangxiang
 Liupanshui|CN|Ljupan'shuj/Luc Ban Thuy
+Golmud|CN|Guōlèmùdé
+Keriya|CN|Mugala
 Rizhao|CN|Nhat Chieu/Zhichzhao/Zhidzao/Zhudzhao
 Puyang|CN|Boc Duong/Pujan/Pujang
 Xuzhou|CN|Pengcheng/Sjudzou/Sjujchzhou
@@ -469,6 +628,7 @@ Ostrava|CZ|Ostraba/Ostrawa
 Brno|CZ|Berno/Bruenn/Bruna/Brunn/Burno/Mprno
 Wuppertal|DE|Boupertal/Vupertal/Vupertal'/Vupertale/Vupertalis/Vuppertal/Vuppertal'/Wupperdaal
 Wiesbaden|DE|Aquae Mattiacae/Aquae Mattiacorum/Aquae Matticae/Uisibada/Visbadehn/Visbaden/Visbadene/Vizmpanten/Vysbadenas/Wiasban/Wisibada/Wissbade
+Bad Krozingen|DE|Unterkrozingen
 Stuttgart|DE|Estugarda/Shhutgart/Shtutgart/Shtutgarti/Shtuttgart/Stocarda/Stoccarda/Stoutnkarde/Stucarda/Stuggart/Stutgardia/Stutgartas/Stutgarte/Stutgarto/Stutqart
 Solingen|DE|Solich/Zolin'nken/Zolingen/Zolingenas/Zolingene
 Saarbrücken|DE|Saarbrecken/Saarbrigge/Saarbrjuken/Saarbrjukken/Saarbruecken/Saarbruekken/Saarbruken/Saarbrükken/Saarmpryken/Saravipons/Sarbriken/Sarbriukenas/Sarbruch/Sarbrukeno/Sarebryken/Sarrebruck/Zaarbruekken/Zaarbrükken/Zarbrikene
@@ -902,39 +1062,176 @@ Florence|IT|Fflorens/Firenca/Firence/Firense/Firenz/Firenze/Firenzi/Flarehncyja/
 Brescia|IT|Bresha/Breshia/Bresia/Bressia/Brixia
 Bologna|IT|Baljon'ja/Bologne/Bolon'ja/Bolona/Bolonha/Bolonia/Bolonija/Bolonja/Bolonjo/Bolonya/Bononia/Bulaggna/Bulogna
 Bari|IT|Bario/Baris/Barium/Bary/Mpari
+Fonte Nuova|IT|Tor Lupara
+Buccinasco|IT|Romano Banco
 New Kingston|JM|Nev Kingston
 Kingston|JM|Kin'nkston/Kingstono
 Irbid|JO|Arbela/Irbidas/Irbido
 Zarqa|JO|Az Zarqa'/Az Zarqā’/Kalaat el Zerka/Qal'at az Zarqa'/Zarka/Zerka
 Amman|JO|Ama/Aman/Amanas/Amani/Amano/Amans/Ammana/Rabbah/Rabbath Ammon
+Yosano|JP|Yotsutsuji
 Yokohama|JP|Iokogama/Jakagama/Jokohama/Jokohamo/Jokokhama
+Higashiomi|JP|Youkaichi
+Yatsushiro|JP|Honmachi
+Konan|JP|Yamashita
+Kami|JP|Tosayamadachō-nakano
+Kitahiroshima|JP|Yae
+Kotoura|JP|Yabase
+Asago|JP|Wadayama
+Seiyo|JP|Uwa
 Utsunomiya|JP|Ucunomija
+Noto|JP|Ushitsu
+Hioki|JP|Umeki
+Satsuma|JP|Tsuruda
+Kusu|JP|Tsukawaki
+Chikujo|JP|Tsuiki
+Ogimi|JP|Tsuha
+Kawagoe|JP|Toyoda
 Tokyo|JP|Edo/Tochiu/Tocio/Tokija/Tokijas/Tokio/Toquio
+Nishitokyo|JP|Nishi-Tokyo-shi
+Tamaki|JP|Tamaru
+Ayagawa|JP|Takinomiya
+Taketa|JP|Takedamachi
+Yoro|JP|Takada
+Kitajima|JP|Takabō
+Yoshida|JP|Sumiyoshi
 Shizuoka|JP|Shidzuoka/Siduoka/Sidzuok/Sidzuoka/Sizuoka
+Kumakogen|JP|Shinagawa
+Oyodo|JP|Shimobuchi
+Sanuki|JP|Shido
+Ashikita|JP|Sashiki
 Sakai|JP|Sacaia/Sacaium
+Meiwa|JP|Saikū
+Makinohara|JP|Sagara
+Shika|JP|Oshima
 Osaka|JP|Osaacke/Osaca/Osako/Oszaka
+Kumatori|JP|Ōkubo-naka
 Okayama|JP|Okajama
+Nagayo|JP|Obita
+Harima|JP|Higashinozoe
+Kamiamakusa|JP|Ōyanomachi-noboritate
+Fukusaki|JP|Nishitawara
 Niigata|JP|Nigita
 Nagoya|JP|Nagoia/Nagoja/Nagojo/Naqoya
+Uchinada|JP|Mukai-awagasaki
+Togo|JP|Morowa
+Moroyama|JP|Morohongō
+Daisen|JP|Mikuriya
+Bungo-Ono|JP|Mie
+Yurihama|JP|Matsuzaki
+Hakusan|JP|Matsutō
 Kyoto|JP|Kejuots/Kijota/Kiotas/Kioto/Kjoto/Kyotu/Kyotum/Quioto
+Ono|JP|Kurono
+Sera|JP|Kōzan
+Nagaokakyo|JP|Kōtari
+Yazu|JP|Kōge
 Kobe|JP|Kobeh/Kobeo/Kompe
 Kitakyushu|JP|Kitakiusiu/Kitakjushju/Kitakjushu/Kitakjusju/Kitakjusu/Kitakyuesue/Kitakyusyu/Kitakyüşü
+Kitanakagusuku|JP|Kishaba
+Minowa|JP|Kinoshita
 Kawasaki|JP|Cita de Kawasaki/Kauasaki/Kavasaki/Kavasakis/Kavaszaki
 Kawaguchi|JP|Kauaguchi/Kavaguchi/Kavagucis/Kavaguti/Kavaquci/Kawagutsi
+Kami|JP|Kasumi
+Kan'onji|JP|Kan’onjichō
+Haebaru|JP|Kanegusuku
+Mitaka|JP|Kamirenjaku
+Oizumi|JP|Kamikoizumi
+Taka|JP|Kajiya
 Kagoshima|JP|Kagosima
+Kamisato|JP|Ishigami
+Ikeda|JP|Ikeno
+Miyoshi|JP|Ikedachō
+Ibigawa|JP|Ibi
+Takanezawa|JP|Hōshakuji
+Ikaruga|JP|Hōryūji
+Nakanoto|JP|Hitoto
 Hiroshima|JP|Chirosima/Hirosima/Hirosimo/Hiroszima/Hiroxima/Khiroshima/Khirosima
 Himeji|JP|Himeci/Himedi/Himegi/Himezi/Khimedzhi/Khimedzi/Khimehdzi/Khimeđi
+Mimasaka|JP|Hayashino
 Hamamatsu|JP|Hamamacu/Hamamatu/Khamamacu
+Mizuho|JP|Hakonegasaki
 Hachiōji|JP|Hachiouji/Haciodzis/Haciogi/Hatiozi/Khachiodzhi/Khachiodzi/Khatiodzi
-Funabashi|JP|Funabasi/Furabeshi/Honcho/Hunabasi
+Tateyama|JP|Gohyakkoku
+Funabashi|JP|Honchō/Funabasi/Furabeshi/Hunabasi
 Fukuoka|JP|Fucuoca/Fukuoko/Hukuoka
+Aisho|JP|Echigawa
+Aizubange|JP|Bange
+Kamitonda|JP|Asso
+Fukuchi|JP|Akaike
 Aihara|JP|Aikhara/Sagamihara
+Shinkamigotō|JP|Kamigotō
+Aikawa|JP|Minawa
+Samukawa|JP|Nihammatsu
+Oi|JP|Kamiōi
+Toda|JP|Shimotoda
 Matsuyama|JP|Macujama/Matsujama/Matuyama
+Ainan|JP|Mishōhirajō
+Tobe|JP|Haramachi
+Yokoshibahikari|JP|Yokoshiba
+Kahoku|JP|Yachi
+Shichigahama|JP|Shōbudahama
 Sendai|JP|Sendaj
+Tomisato|JP|Ryōgoku
+Misato|JP|Rokugō
+Ibaraki|JP|Okunoya
+Ogawara|JP|Ōkawara
+Kami|JP|Naka-niida
+Nishigo|JP|Kumakura
+Misato|JP|Kogota-ekimae
+Shirosato|JP|Ishitsuka
+Naka|JP|Inada
+Shiwa|JP|Hizume
+Tone|JP|Fukawa
 Chiba|JP|Ciba/Tiba
+Sakae|JP|Ajiki
+Bihoro|JP|Motomachi
+Shinhidaka|JP|Shizunai-furukawachō
+Makubetsu|JP|Sarubetsu
 Sapporo|JP|Sapara/Saporas/Saporo/Sapporum/Szapporo
+Nanae|JP|Honchō
+Mitane|JP|Moritake
+Oirase|JP|Hitokawame
+Kazuno|JP|Hanawa
+Uda|JP|Ōuda-yamaguchi
+Aizumisato|JP|Aizu-misato Machi
+Gonohe|JP|Hakurōmachi
+Nanbu|JP|Nanaku
+Ina|JP|Shinden
+Mimata|JP|Mochibaru
+Meiwa|JP|Ōwa
+Yoshioka|JP|Ogura
+Namegawa|JP|Yamata
+Yoshimi|JP|Ōgushi
+Aizumi|JP|Yakami
+Miki|JP|Hiragi
+Kanan|JP|Kanō
+Inagawa|JP|Kimokawa
+Aridagawa|JP|Itogawa
+Koryo|JP|Hikiso
+Kawai|JP|Takatsukadai
+Sangō|JP|Tatsuno-kita
+Heguri|JP|Fuki
+Seika|JP|Sugai
+Eiheiji|JP|Iijima
+Nakagawa|JP|Katanawa
+Shiroishi|JP|Higashigō
+Yoshinogari|JP|Ishinari
+Miyaki|JP|Nakatsukuma
+Kiyama|JP|Sonobe
+Okagaki|JP|Yurigaoka
+Mizumaki|JP|Miyaodai
+Kurate|JP|Inokura
+Kaisei|JP|Kanaishima
+Nagaizumi|JP|Nakatogari
+Shimizu|JP|Fushimi
+Kannami|JP|Kamizawa
 Edogawe|JP|Edogave/Edogawa/Edogawa City
 Sagamihara|JP|Sagamikhara
+Sanyo-Onoda|JP|Sanyōonoda
+Mihama|JP|Kaminoma
+Shimamoto|JP|Minase
+Katsuragi|JP|Nakaiburi
+Manno|JP|Shioiri
 Setagaya|JP|Setagaja
 Nairobi|KE|Nairoba/Nairobia/Nairobis/Nairoby/Nairompi/Nairovi/Najrobi/Najrobio/Najrobo/Nayiiroobii/Nayrobi/Nayroobi/Nayropi/Nayrubi
 Mombasa|KE|Mambasa/Mombaaso/Mombaca/Mombaso/Mombassa/Mompasa/Mvita
@@ -1103,13 +1400,19 @@ Kathmandu|NP|Catmandu/Catmandum/Kantipur/Kantipura/Katemandu/Kathmandau/Kathmand
 Auckland|NZ|Aucland/Aucopolis/Auklando/Awklanda/Oklan/Okland/Oklandas/Oklant/Oklend/Oklenda
 Muscat|OM|Maeskat/Mascat/Mascate/Maskat/Maskata/Maskatas/Maskate/Maskato/Masqat/Masquat/Maszkat/Mouskat/Muskat
 Trujillo|PE|Troxillo/Truchiljas/Truhillu/Trukhijo/Trukhil'jo/Trukhil'o/Trukhiljo/Trukhillo/Turgalium
+San Juan Bautista|PE|San Juan
 Piura|PE|P'jura/Piwra/Pjura/Pjuro
 Chiclayo|PE|Chiclaium/Chiklajo/Chiklayu/Chyklaja/Ciklajus
 Lima|PE|Limae/Limaq/Lime/Limma/Limo/Lioma
+Villa María del Triunfo|PE|Villa Poeta José Gálvez Barrenechea
 Callao|PE|El Callao/Kajao/Kal'jaa/Kal'jao/Kalao/Kaljao/Kallao/Kallaw/Kalyao/Regio de Callao
 Arequipa|PE|Arecipa/Arehkipa/Arekip/Arekipa/Arekipo/Arikipa/Ariqipa
+Veintiséis de Octubre|PE|San Martin
+Manantay|PE|San Fernando
+Cerro Colorado|PE|Cono Norte
 Zamboanga|PH|Syudad han Zamboanga
 Taguig|PH|Tagig
+Daraga|PH|Tagas
 Quezon City|PH|Kezon Siti/Kezonurbo/Q.C
 Paranaque City|PH|Paranakue
 Manila|PH|Mainile/Manilae/Manilla/Manillah/Manille/Manilo/Manyl/Maynila/Menila
@@ -1273,6 +1576,7 @@ Malatya|TR|Malat'ja/Malateia/Malatia/Malatija/Malatiyah/Malatja/Meleti/Meletiye/
 Konya|TR|Conia/Gonea/Gonia/Iconio/Iconium/Ikonio/Ikonion/Ikoniow/Ko'niya/Kon'ja/Koni/Konia/Konieh/Konija/Konja/Konjao/Kuniyah/Kuon'ja/Qonia/Qonya/Qonye
 Kayseri|TR|Casarea/Cearee/Cesarea/Cesarea de Capadocia/Cesarea in Cappadocia/Cesaree/Eusebeia/Gayseri/Kaisareia/Kaisaria/Kaisarie/Kaisarije/Kaiseri/Kaiseris/Kaisserieh/Kaizarie/Kajseri/Kajsery/Kesaria/Khuajseri/Mazaca/Qaisariye/Qayseri
 İzmir|TR|Azmir/Esmirna/Ismir/Izmira/Izmiras/Izmiro/Smirna/Smirne/Smyrna/Smyrne/Yazmir/Zmiwrnia
+Defne|TR|Hıdırbey
 Gaziantep|TR|Aintab/Antep/Ayintap/Dilok/Gaziantepa/Gaziantepas/Gaziantepo/Gazijantehp/Gazijantep/Guaziantep/Nkaziantep/Qazianteb/Qaziantep
 Eskişehir|TR|Dorylaeum/Ehskishehkhir/Ehskishekhir/Eski Shahr/Eski Shehir/Eski shehr/Eskischehir/Eskisechir/Eskisechiras/Eskiseher/Eskisehira/Eskisheher/Eskishekhir/Əskişəhər
 Erzurum|TR|Anastasiopolis/Anastasioupolis/Anastasupolis/Arzirum/Carana/Ehrzorum/Ehrzurum/Erserum/Erzeroum/Erzerum/Erzirom/Erzirum/Erzuruma/Erzurumas/Kalikala/Karin/Theodosiopolis/Theodosioupoli/Theodosioupolis/Ərzurum
@@ -1289,6 +1593,7 @@ Esenler|TR|Ehsenler/Litros
 Bursa|TR|Boursa/Brossa/Broussa/Brousse/Brusa/Brussa/Bursae/Burso/Prousa/Prusa/Prusa ad Olympum
 Bağcılar|TR|Badzilaras rajons/Bagdzhylar/Cifitburgaz/Ciftburgaz
 Çankaya|TR|Chankaja
+Yeşilyurt|TR|Yakınca
 Bahçelievler|TR|Bakhcheliehvler
 Nilüfer|TR|Niljufer/Niluefer
 Taipei|TW|GJai Bac/Pan Kiao/Taibei Shi/Taibei Shih/Taibejus/Taipeh/Taipeia/Taipeium/Taipejus/Tajbehj/Tajbej/Tajpej/Tajpeo/Tayipeh/Taypey/Đài Bắc

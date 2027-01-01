@@ -737,8 +737,10 @@ Chongqing|Municipality|CN|30|107.7|105.3|28.2|110.2|32.2
 Chontales|Department|NI|12|-85.1|-85.7|11.6|-84.6|12.6
 Christ Church Nichola Town|Parish|KN|17.4|-62.8|-62.8|17.3|-62.7|17.4
 Christ Church|Parish|BB|13.1|-59.5|-59.6|13.1|-59.5|13.1
+Chubu/Chūbu Region/Chubu Region|Region|JP|36.1|137.8|135.4|34.6|139.9|38.6
 Chubut|Province|AR|-44|-67.9|-72.1|-46|-63.6|-42
 Chugach Mountains|Mountains||61|-145.3|-149.9|60|-140.7|62
+Chugoku/Chūgoku Region/Chugoku Region|Region|JP|34.9|132.7|130.8|33.7|134.5|36.4
 Chukchi Peninsula|Peninsula||66.4|-175.2|-179.1|64.3|-169.7|68.5
 Chukchi Sea|Sea||68.5|-170.4|175.6|65.7|203.5|71.4
 Chukha/Chhukha|District|BT|27|89.5|89.3|26.7|89.8|27.3
@@ -1395,6 +1397,7 @@ Hodh Ech Chargui/Hodh ech Chargui|Region|MR|18|-7.2|-9.1|15.5|-5.4|23.1
 Hodh El Gharbi/Hodh el Gharbi|Region|MR|16.5|-9.7|-11.1|15.4|-8.3|17.7
 Hoh Xil Hu|Lake||35.6|91.1|91|35.5|91.3|35.7
 Hokkaidō|Circuit|JP|43.4|142.8|139.3|41.4|145.8|45.5
+Hokuriku/Hokuriku Region|Region|JP|36.6|137|135.4|35.3|139.9|38.6
 Holguín|Province|CU|20.8|-76.2|-76.7|20.4|-74.7|21.3
 Hollick-Kenyon Plateau|Plateau||-79.2|-98.7|-109.1|-82.5|-88.3|-76
 Homs/Homs (Hims)|Province|SY|34.2|38.1|36.1|33.1|40.2|35.4
@@ -1587,7 +1590,9 @@ Kanem|Prefecture|TD|15.3|15.8|13.6|13.2|16.7|16.9
 Kangwon/Kangwŏn-do|Province|KP|38.7|127.5|126.7|38.2|128.4|39.4
 Kankan|Prefecture|GN|10.1|-9.1|-10|9.3|-8.1|10.7
 Kano State/Kano|State|NG|11.7|8.5|7.7|10.5|9.4|12.6
+Kansai/Kansai Region/Kinki/Kinki Region|Region|JP|34.8|135.6|134.3|33.4|136.9|35.8
 Kansas|State|US|38.5|-98.3|-102.1|37|-94.6|40
+Kanto/Kantō Region/Kanto Region|Region|JP|36.1|139.6|138.4|34.9|140.9|37.2
 Kaohsiung/Kaohsiung City|Special Municipality|TW|23|120.6|120.2|22.5|121|23.5
 Kaolack|Region|SN|13.9|-16|-16.4|13.6|-15.4|14.4
 Kapisa|Province|AF|35|69.7|69.3|34.6|69.9|35.2
@@ -3601,6 +3606,8 @@ Tobago/Eastern Tobago|Region|TT|11.3|-60.6|-60.7|11.2|-60.5|11.4
 Tobago/Western Tobago|Region|TT|11.2|-60.8|-60.8|11.1|-60.6|11.3
 Tocantins|State|BR|-10.2|-48.3|-50.7|-13.4|-45.8|-5.2
 Tochigi Prefecture/Tochigi|Prefecture|JP|36.7|139.8|139.3|36.2|140.3|37.1
+Tohoku/Tōhoku Region/Tohoku Region|Region|JP|38.9|140.6|139.1|36.8|142.1|41.6
+Tokai/Tōkai Region/Tokai Region|Region|JP|35.1|137.3|135.9|33.7|139.2|36.5
 Tokat|Province|TR|40.4|36.6|35.5|39.9|37.6|40.9
 Tokelau|Region|TK|-9.3|-171.2|-172.5|-9.4|-171.2|-8.5
 Toktogul/Toktogul Res.|Lake||41.8|73|72.6|41.7|73.3|41.9

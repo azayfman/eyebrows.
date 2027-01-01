@@ -31,6 +31,7 @@ const FILES = [
   'js/astro/pictures.js',
   'js/astro/series.js',
   'js/astro/view.js',
+  'js/backup.js',
   'js/cams/big.js',
   'js/cams/camera.js',
   'js/cams/cams.js',

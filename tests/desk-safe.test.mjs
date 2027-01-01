@@ -318,6 +318,11 @@ await Promise.all([
           q.locator('.stack button:text-is("Open everything")').click(),
         ]);
         await c.setFiles({ name: 'highbrow.zip', mimeType: 'application/zip', buffer: data });
+        // the settings that are in the file too have a test of their own, tests/backup.test.mjs
+        const ask = q.locator('dialog[aria-label="What should be loaded?"]');
+        await ask.locator('label:has-text("Settings") input').uncheck();
+        await ask.locator('button:text-is("Go on")').click();
+        await ask.waitFor({ state: 'detached' });
       };
       const all = q =>
         q.evaluate(async () => {

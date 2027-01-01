@@ -2397,6 +2397,13 @@ select.found {
   .goto.top input {
     border-radius: var(--r);
   }
+  /* while one types, the name of the app makes room for the words */
+  #top:has(.goto.top input:focus) .logo b {
+    display: none;
+  }
+  .goto.top input:focus {
+    width: calc(27vw + 76px);
+  }
   /* the list of the search takes the whole width, under the first line */
   .goto.top {
     position: static;

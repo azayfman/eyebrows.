@@ -4,7 +4,9 @@
 //   load()                      data for the whole world
 //   view: { from, load(bounds, zoom, { signal }) }   data for the part in view, from that zoom on
 //   every                       milliseconds between refreshes while it is on screen
-//   key                         [[colour, meaning], ...] when colours differ. A meaning can be a function, for words that depend on the units
+//   key                         [[colour, meaning, some], ...] when colours differ. A meaning can be a function, for words that depend on the units.
+//                               some: words for those of a group that have it, "with video", where "9 has video" would be no English
+//   what                        what many of them are called in a group, when that is not the name
 //   only                        [words, name]: a choice to show only a part. It is kept under that name, and load() looks it up
 //   heavy                       true when it needs a file of more than half a megabyte: those start after the others
 //   needs()                     a sentence when something must be set up first, otherwise ''
@@ -21,7 +23,7 @@
 //   heat   from 0 to 1 for each point: from far away a warmth, and only what has 1 is a dot      glow  a picture of the world to lay under the points
 //   paths  shapes under the points, each with the number i of the point it belongs to and its part: cone, past, ahead or time
 //   what  what the points are called in a group, when that is not the layer's name
-//   here(l)  words for the points l in view, shown in place of how many they are
+//   here(l)  words for the points l in view, shown in place of how many they are      many(l)  how many things they stand for, when that is not one each
 //   aged   when the source did not answer and its last answer from this device is shown: the time of that one
 //   dots   true: areas also get a dot, to be found from far away      attribution  credit that must stand on the map itself
 // 'tiles' are vector tiles of the source itself, which nobody has a list of: see js/map/photos.js.
@@ -32,10 +34,11 @@ import { byCode, km, compass } from '../core/geo.js';
 import { num, big, usd, ago, when, day, regionName, utc, plural, toDate } from '../core/dom.js';
 import { dist, temp } from '../core/units.js';
 import { get as pref } from '../core/store.js';
-import { maker, countriesIn } from './names.js';
+import { maker, countriesIn, lower } from './names.js';
 import { GROUPS as CRIMES, LIVE } from '../crime/groups.js';
 import { isChannel } from '../cams/camera.js';
 import { isMilitary, planeType } from './planes.js';
+import { SIZE, landName, lasted, leftOut, losses, percent, sizeName, sizeStep, withOthers } from './outages.js';
 
 /* A point set: positions in typed arrays, descriptions made only when asked for. */
 export function points(rows, la, lo, describe, meta = {}) {
@@ -187,14 +190,14 @@ async function devices(q, max, b, signal) {
     part: e.partial ? 'OpenStreetMap ran out of time, so some are missing. Move closer' : '',
   };
 }
-const grid = (id, title, text, zoomTo) => async () => {
+const grid = (id, one, many, text, zoomTo) => async () => {
   const s = await snap(id);
   return {
     ...points(
       s.data.rows,
       r => r[0],
       r => r[1],
-      r => ({ title: `${num(r[2])} ${title}`, sub: 'in this square', text, zoomTo }),
+      r => ({ title: plural(r[2], one, many), sub: 'in this square', text, zoomTo }),
       fromSnap(s),
     ),
     weight: s.data.rows.map(r => r[2]),
@@ -409,32 +412,18 @@ export const SIGNALS = {
   'gtr-norm': 'Google traffic',
   'gtr-sarima': 'Google traffic',
 };
-/**
- * How much of a country's internet was lost, in hours with everything down. IODA's score of one signal is the share that was lost, in
- * per cent, times the minutes it lasted. Its overall score multiplies those of all signals, so it runs from ten to hundreds of
- * millions and cannot be compared between countries; the signal that shows most can. IODA sets the overall score to 0 where it does
- * not trust what it sees, and so does this. weak: only the background traffic fell, which happens by itself all the time.
- */
-export function lossOf(scores) {
-  const l = Object.entries(scores).filter(([k]) => k !== 'overall'),
-    weak = l.every(([k]) => k.startsWith('merit'));
-  return {
-    h: scores.overall ? Math.max(...l.map(x => x[1]), l.length ? 0 : scores.overall) / 6000 : 0,
-    weak: !!l.length && weak,
-  };
+/** Every drop of a whole country in the last four weeks, for all who ask about some part of them: { rows, from, until }, in seconds. */
+export async function recentDrops() {
+  const until = Math.floor(Date.now() / 6e5) * 600,
+    most = 5000, // in one answer, the oldest first
+    ask = async days => {
+      const from = until - days * 86400,
+        j = await ioda(`outages/events?entityType=country&from=${from}&until=${until}&limit=${most}`, { timeout: 45000 });
+      return { rows: j.data || [], from, until };
+    },
+    all = await ask(28); // as many days as it gives for all countries at once
+  return all.rows.length < most ? all : ask(8);
 }
-const SIZES = [
-  [24, 'Very large'],
-  [6, 'Large'],
-  [1, 'Medium'],
-  [0, 'Small'],
-];
-/** 0 for a small loss to 3 for a very large one. */
-export const lossStep = h => 3 - SIZES.findIndex(s => h >= s[0]);
-export const lossName = h => SIZES[3 - lossStep(h)][1];
-export const lossTime = h => (h < 0.1 ? 'minutes' : h < 1 ? `${Math.round(h * 60)} min` : `${num(Math.round(h))} h`);
-export const LOSS =
-  'Size is how much was lost and for how long, by the signal that shows most. Very large: as much as a day or more with everything down. Small: less than an hour. A drop in one signal only can be a fault in the measuring.';
 const WEAK = 'Only the background traffic fell, which happens often without an outage, so this is drawn small.';
 /** By GDELT's group. Its own words sound like facts ("Armed fighting"), but a machine reading of a news story can only be a possibility. */
 const REPORT = {
@@ -876,7 +865,8 @@ export async function outbreakNotices() {
 /**
  * Red Cross appeals that have not ended yet. Amounts are in Swiss francs. A regional appeal is filed under the country whose office
  * runs it: the one for Ukraine under Hungary. So `at` holds the countries it is for: those of the emergency it belongs to, or those
- * its name tells. `filed` is the name of the country it is filed under, when that is another one.
+ * its name tells. `filed` is the name of the country it is filed under, when that is another one. unsure: which countries it is for did
+ * not load, so it stands where it is filed.
  */
 export async function openAppeals() {
   const go = 'https://goadmin.ifrc.org/api/v2/',
@@ -891,13 +881,23 @@ export async function openAppeals() {
       const home = code(x.country),
         named = countriesIn(x.name, names);
       let at = named.length ? named : home ? [home] : [];
+      let unsure = false;
       // only the few large appeals whose name does not settle it are worth a question of their own
       if (x.event && x.atype === 1 && !named.includes(home)) {
-        const e = await get(`${go}event/mini/?limit=1&id=${x.event}`, o).catch(() => null),
-          l = [...new Set((e?.results?.[0]?.countries_for_preview || []).map(code).filter(Boolean))];
-        if (l.length) at = l;
+        const ask = async (kind, field) => {
+          const e = await get(`${go}${kind}/?limit=1&id=${x.event}`, o);
+          return [...new Set((e.results?.[0]?.[field] || []).map(code).filter(Boolean))];
+        };
+        try {
+          // the short answer often has more countries than the full one, and sometimes none
+          let l = await ask('event/mini', 'countries_for_preview');
+          if (!l.length) l = await ask('event', 'countries');
+          if (l.length) at = l;
+        } catch {
+          unsure = !named.length; // it stands where it is filed, which may be the wrong place
+        }
       }
-      return { ...x, at, filed: home && !at.includes(home) ? home.n : '' };
+      return { ...x, at, filed: home && !at.includes(home) ? home.n : '', unsure };
     }),
   );
 }
@@ -1009,7 +1009,7 @@ export const GROUPS = [
       color: '#f0b541',
       note: 'From OpenStreetMap. Counts from far away, each camera from close up. Plate readers have their own layer',
       load: async () => {
-        const d = await grid('surv', 'cameras and sensors', 'Move closer to see each camera.', 13)();
+        const d = await grid('surv', 'camera or sensor', 'cameras and sensors', 'Move closer to see each camera.', 13)();
         // copies made before plate readers were taken out count them here too
         return (await snap('surv')).data.noalpr ? d : { ...d, note: d.note || 'This copy still counts plate readers as well' };
       },
@@ -1036,8 +1036,8 @@ export const GROUPS = [
       color: '#4fc3f7',
       note: 'From the road authorities of 35 cities, states, provinces and countries. Pictures refresh every 20 seconds.',
       key: [
-        ['#c6ff4d', 'Has video'],
-        ['#4fc3f7', 'Sends pictures'],
+        ['#c6ff4d', 'Has video', 'with video'],
+        ['#4fc3f7', 'Sends pictures', 'with pictures only'],
       ],
       load: async () => {
         const s = await snap('cams');
@@ -1056,6 +1056,7 @@ export const GROUPS = [
     {
       id: 'views',
       name: 'Parks, volcanoes and sea',
+      what: 'cameras in parks, at volcanoes and at sea',
       color: '#7ddc8a',
       note: 'Cameras of US national parks, volcano observatories in the US and New Zealand, ocean buoys, and rivers and harbours in other countries',
       load: async () => {
@@ -1088,7 +1089,7 @@ export const GROUPS = [
       name: 'Phone cells',
       color: '#9be564',
       note: 'What phones connect to, from OpenCelliD. One mast has many cells: one for each network, band and direction.',
-      load: grid('cells', 'phone cells', 'Move closer to see each mast.', 12),
+      load: grid('cells', 'phone cell', 'phone cells', 'Move closer to see each mast.', 12),
       view: { from: 11.5, load: async b => (await import('./cells.js')).cellsHere(b) },
     },
   ]),
@@ -1104,6 +1105,7 @@ export const GROUPS = [
     {
       id: 'flockother',
       name: 'Other Flock equipment',
+      what: 'pieces of Flock equipment',
       color: '#d98cff',
       note: 'Video cameras, gunshot microphones and drone docks on OpenStreetMap',
       view: {
@@ -1118,6 +1120,7 @@ export const GROUPS = [
     {
       id: 'gone',
       name: 'Planned and removed',
+      what: 'cameras and plate readers',
       color: '#ffe066',
       note: 'Plate readers and cameras that are not up yet, or no longer there',
       key: [
@@ -1194,48 +1197,45 @@ export const GROUPS = [
       id: 'outages',
       name: 'Internet outages',
       color: '#ff5d8f',
-      note: 'Countries with drops in the last 24 hours. The larger the circle, the more was lost',
+      note: 'Countries with drops in the last 24 hours. The larger the circle, the more was gone',
       every: 6e5,
       load: async () => {
-        const now = Math.floor(Date.now() / 1e3 / 600) * 600,
-          j = await ioda(`outages/summary?entityType=country&from=${now - 86400}&until=${now}`, { timeout: 45000 }),
-          m = await byCode();
-        const rows = j.data.map(d => ({ d, c: m.get(d.entity.code), ...lossOf(d.scores) })).filter(x => x.c && x.h > 0);
-        return {
-          ...points(
-            rows,
-            x => x.c.y,
-            x => x.c.x,
-            x => ({
-              id: x.d.entity.code,
-              title: x.d.entity.name,
-              sub: x.weak ? 'Drop in background traffic only' : `Possible internet outage, ${lossName(x.h).toLowerCase()}`,
-              kind: 'Outage',
-              seen: now * 1e3,
-              facts: [
-                ['Size', lossName(x.h)],
-                ['As if all was down for', lossTime(x.h)],
-                ['Drops', x.d.event_cnt],
-                [
-                  'Seen in',
-                  [
-                    ...new Set(
-                      Object.keys(x.d.scores)
-                        .filter(k => k !== 'overall')
-                        .map(k => k.split('.')[0])
-                        .map(k => SIGNALS[k] || k),
-                    ),
-                  ].join(', '),
-                ],
-              ],
-              text: x.weak ? WEAK : LOSS,
-              board: ['outages', x.d.entity.code],
-              links: [['Open in IODA', 'https://ioda.inetintel.cc.gatech.edu/country/' + x.d.entity.code]],
-            }),
+        const [{ rows, until }, m] = await Promise.all([recentDrops(), byCode()]),
+          { lands, shared } = losses(rows, until - 86400, until),
+          line = x => `${percent(x.deep)} for ${lasted(x.secs)}`,
+          dots = points(
+            lands.map(x => ({ ...x, c: m.get(x.cc) })),
+            x => x.c?.y,
+            x => x.c?.x,
+            ({ cc, weak, drops }) => {
+              const x = drops[0];
+              return {
+                id: cc,
+                title: landName(cc),
+                sub: weak ? 'Drop in background traffic only' : `${sizeName(x)} drop: ${line(x)}`,
+                kind: 'Outage',
+                seen: until * 1e3,
+                facts: [
+                  ['Fell by', percent(x.deep)],
+                  ['Lasted', x.secs > 86000 ? 'All of these 24 hours' : `${lasted(x.secs)} of these 24 hours`],
+                  ['Began', when(x.start * 1e3)],
+                  ['Seen in', SIGNALS[x.datasource] || x.datasource],
+                  ...drops
+                    .slice(1, 6)
+                    .map(y => ['Also', `${line(y)}, ${when(y.start * 1e3)}, ${SIGNALS[y.datasource] || y.datasource}`]),
+                  drops.length > 6 && ['Not listed', plural(drops.length - 6, 'more drop')],
+                ].filter(Boolean),
+                text: weak ? WEAK : [x.others && withOthers(x.others), SIZE].filter(Boolean).join(' '),
+                board: ['outages', cc],
+                links: [['Open in IODA', 'https://ioda.inetintel.cc.gatech.edu/country/' + cc]],
+              };
+            },
             live('IODA', 'https://ioda.inetintel.cc.gatech.edu/'),
-          ),
-          size: rows.map(x => (x.weak ? 0.12 : [0.12, 0.3, 0.6, 1][lossStep(x.h)])),
-          left: j.data.filter(d => !m.has(d.entity.code)).length,
+          );
+        return {
+          ...dots,
+          note: leftOut(shared, when),
+          size: dots.rows.map(x => (x.weak ? 0.12 : [0.12, 0.3, 0.6, 1][sizeStep(x.drops[0])])),
         };
       },
     },
@@ -2073,6 +2073,7 @@ export const GROUPS = [
     },
     {
       id: 'warneu',
+      heavy: true,
       name: 'Severe weather (Europe)',
       color: '#9d6bff',
       note: 'What the weather services of 39 countries warn for, passed on by MeteoAlarm. Some warnings start later',
@@ -2273,11 +2274,11 @@ export const GROUPS = [
       color: '#c792ea',
       note: 'Click one to listen. From the Radio Browser, a list kept by volunteers, as far as a web page can play them',
       key: [
-        ['#c792ea', 'Its own place'],
-        ['#8a8792', 'Only the state or country is known'],
+        ['#c792ea', 'Its own place', 'with a place of their own'],
+        ['#8a8792', 'Only the state or country is known', 'with only the state or country known'],
       ],
       load: async () => {
-        const d = await grid('radio', 'radio stations', 'Move closer to see each station.', 8)(),
+        const d = await grid('radio', 'radio station', 'radio stations', 'Move closer to see each station.', 8)(),
           square = v => Math.floor(v * 2),
           loose = new Map(); // of each square, how many stations stand there only because nobody knows more
         for (const [la, lo, n = 0] of (await snap('radio')).data.rough || []) {
@@ -2323,11 +2324,11 @@ export const GROUPS = [
       color: '#6fbf73',
       note: 'From a list the US Department of Defense publishes. It does not name every site',
       key: [
-        ['#6fbf73', 'Army'],
-        ['#5b9bff', 'Navy and Marines'],
-        ['#9fd8ff', 'Air Force and Space Force'],
-        ['#e0c36a', 'National Guard'],
-        ['#b7bfcc', 'Others'],
+        ['#6fbf73', 'Army', 'of the Army'],
+        ['#5b9bff', 'Navy and Marines', 'of the Navy and Marines'],
+        ['#9fd8ff', 'Air Force and Space Force', 'of the Air Force and Space Force'],
+        ['#e0c36a', 'National Guard', 'of the National Guard'],
+        ['#b7bfcc', 'Others', 'of others'],
       ],
       load: async () => (await usa()).militarySites(),
     },
@@ -2360,6 +2361,7 @@ export const GROUPS = [
       id: 'harm',
       heavy: true,
       name: 'Harm to civilians in Ukraine',
+      what: 'cases of harm to civilians',
       color: '#ffa3b1',
       note: 'Incidents since February 2022 that Bellingcat has collected from posts and news',
       load: async () => (await conflict()).civilianHarm(),
@@ -2370,11 +2372,11 @@ export const GROUPS = [
       color: '#ff8a80',
       note: 'Reports counted by a computer (GDELT), not confirmed events',
       key: [
-        ['#ffd166', REPORT[14]],
-        ['#7fb8ff', REPORT[17]],
-        ['#ff9f6b', REPORT[18]],
-        ['#ff5d5d', REPORT[19]],
-        ['#d14fff', REPORT[20]],
+        ['#ffd166', REPORT[14], 'about protests'],
+        ['#7fb8ff', REPORT[17], 'about possible arrests or seizures'],
+        ['#ff9f6b', REPORT[18], 'about possible violent crime'],
+        ['#ff5d5d', REPORT[19], 'about possible fighting'],
+        ['#d14fff', REPORT[20], 'about possible mass killing'],
       ],
       load: async () => {
         const s = await snap('gdelt'),
@@ -2457,7 +2459,8 @@ export const GROUPS = [
                   ? `${big(+x.amount_funded)} of ${big(+x.amount_requested)} CHF received`
                   : 'no amount given') +
                 (x.at.length > 1 ? `, for ${x.at.length} countries` : '') +
-                (x.filed ? `, filed under ${x.filed}` : ''),
+                (x.filed ? `, filed under ${x.filed}` : '') +
+                (x.unsure ? ', filed here (which countries it is for did not load)' : ''),
             ),
             links: [['IFRC GO', 'https://go.ifrc.org/']],
           }),
@@ -2508,7 +2511,7 @@ export const GROUPS = [
       name: 'Reported crimes',
       color: '#f0413e',
       note: 'Around the place you look for on the board. Reports at one and the same point are drawn side by side',
-      key: CRIMES.map(([, name, color]) => [color, name]),
+      key: CRIMES.map(([id, name, color]) => [color, name, id === 'other' ? 'of other kinds' : `of ${lower(name)}`]),
       load: async () => (await crime()).load('crime'),
     },
     {
@@ -2620,19 +2623,13 @@ export const MEASURES = [
     name: 'Internet drops, last 7 days',
     source: 'IODA',
     url: 'https://ioda.inetintel.cc.gatech.edu/',
-    fmt: lossTime,
-    note: 'As if everything had been down for that long, by the signal that shows most. Drops seen only in background traffic are left out.',
+    fmt: percent,
+    note: 'How much was gone in the deepest drop. Drops seen only in background traffic, and those of very many countries at the same moment, are left out.',
     load: async () => {
-      const now = Math.floor(Date.now() / 36e5) * 3600,
-        j = await ioda(`outages/summary?entityType=country&from=${now - 7 * 86400}&until=${now}`, { ttl: 18e5, timeout: 60000 }),
-        m = await byCode();
+      const [{ rows, until }, m] = await Promise.all([recentDrops(), byCode()]),
+        { lands } = losses(rows, until - 7 * 86400, until);
       return Object.assign(
-        new Map(
-          j.data
-            .map(d => ({ c: m.get(d.entity.code), ...lossOf(d.scores) }))
-            .filter(x => x.c && x.h > 0 && !x.weak)
-            .map(x => [code3(x.c), x.h]),
-        ),
+        new Map(lands.filter(x => !x.weak && m.has(x.cc)).map(x => [code3(m.get(x.cc)), Math.max(...x.drops.map(d => d.deep))])),
         { years: 'the last 7 days' },
       );
     },

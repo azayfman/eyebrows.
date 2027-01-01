@@ -2,6 +2,7 @@
 // The numbers come from scripts/universe/galaxies-web.py: two boxes around us and one that repeats for everything further out.
 import { MPC } from '../space.js';
 import { hidden } from './cloud.js';
+import { CHOSEN } from './galaxy.js';
 
 /** Radius in megaparsecs of all that can be seen: the oldest light comes from there. */
 export const EDGE = 13880;
@@ -39,6 +40,7 @@ export function threads(U) {
         uniform sampler3D near, tile; uniform vec3 uCam; uniform mat3 uTurn; uniform vec2 uView, uOnly; uniform float uReach, uThick, uGlow; uniform vec4 uSpot;
         in vec2 vQ; out vec4 outC;
         const mat3 TURN = mat3(.36, .48, -.8, -.8, .6, 0., .48, .64, .6);
+        ${CHOSEN}
         float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         /* how much a place glows (0 empty, 1 the middle of a great cluster); s: how coarse, in megaparsecs */
         float matter(vec3 p, float s){
@@ -65,7 +67,8 @@ export function threads(U) {
             if (e > .01) e = min(1., (e - .8 * matter(p, s_ * 3.2 + 7.)) / (.56 * WEAK)); if (e < .01) continue;
             // threads are as blue as the young galaxies along them, the knots where they meet as golden as the old ones in there
             vec3 col = mix(mix(vec3(.12, .27, .95), vec3(.44, .56, 1.), smoothstep(.1, .5, e)), vec3(1.15, .76, .44), smoothstep(.33, .7, e));
-            if (uOnly.x > 0.) { float x = distance(dir * t, uSpot.xyz) / uSpot.w; e *= mix(1., mix(.12, 1.15, smoothstep(mix(1.3, 1.75, uOnly.y), 1., x)), uOnly.x); }
+            // far out the threads are made up and know nothing of the voids: inside a chosen one there are none
+            if (uOnly.x > 0.) { e *= mix(1., mix(.12 - .09 * uOnly.y, 1.15, chosen(dir * t, uSpot, uOnly.y)), uOnly.x) * mix(1., smoothstep(.5, 1.05, distance(dir * t, uSpot.xyz) / uSpot.w), uOnly.x * uOnly.y); }
             sum += col * pow(e, 1.4) * exp(-q * q) * 2.1 / n;
           }
           outC = vec4(sum * uGlow, 1.);
@@ -124,7 +127,7 @@ export function threads(U) {
 
   /** One box of numbers for the graphics card. */
   async function box(name) {
-    const b = new Uint8Array(await U.load(`galaxies/web-${name}${SIDE < 256 ? '-' + SIDE : ''}.bin.gz`, 'buffer', 'later')),
+    const b = new Uint8Array(await U.load(`galaxies/web-${name}${SIDE < 256 ? '-' + SIDE : ''}.bin.gz`, 'buffer', 'soon')),
       row = SIDE * SIDE;
     // what is written is the density (each layer as the difference to the last). What is looked at is how much it glows, since the
     // smaller copies for the distance are averages, and an average of light is right where one of density would hide all threads

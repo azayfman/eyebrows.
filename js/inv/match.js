@@ -328,9 +328,41 @@ function agree(p, q, l, near) {
 
 /* ---- the comparison of what lies on each other ---- */
 /**
+ * The share of a picture of w × k dots that lies on one of W × K, with the layout t from the first to the second, and by how many
+ * dots of the second it reaches beyond the edge at most. Worked out from the corners: counting dots loses a line at each edge,
+ * which is much on the small preview inside a photo.
+ */
+export function shared(w, k, W, K, t) {
+  let l = [
+    [0, 0],
+    [w, 0],
+    [w, k],
+    [0, k],
+  ].map(([x, y]) => put(t, x, y));
+  const room = l => Math.abs(l.reduce((s, [x, y], i) => s + x * l[(i + 1) % l.length][1] - y * l[(i + 1) % l.length][0], 0)) / 2,
+    all = room(l),
+    beyond = Math.max(0, ...l.map(([x, y]) => Math.max(-x, -y, x - W, y - K)));
+  // cut off along each of the four edges
+  for (const [n, edge, way] of [
+    [0, 0, 1],
+    [0, W, -1],
+    [1, 0, 1],
+    [1, K, -1],
+  ])
+    l = l.flatMap((p, i) => {
+      const q = l[(i + 1) % l.length],
+        [a, b] = [(p[n] - edge) * way, (q[n] - edge) * way],
+        out = a >= 0 ? [p] : [];
+      if (a >= 0 !== b >= 0) out.push([0, 1].map(m => p[m] + ((q[m] - p[m]) * a) / (a - b)));
+      return out;
+    });
+  return [all ? room(l) / all : 0, beyond];
+}
+/**
  * Lays b over a with the layout t (from dots of b to dots of a) and compares small squares. Gives
  * { same: share of the squares with something in them that agree, parts: [boxes in a that differ], much: share that differs,
- *   aShown, bShown: how much of each picture the other one shows }.
+ *   aShown, bShown: how much of each picture the other one shows,
+ *   aOver, bOver: how far each reaches beyond the other, in dots of the coarser of the two }.
  */
 function over(a, b, t) {
   const size = reads(t).size, // dots of a for one dot of b
@@ -355,7 +387,6 @@ function over(a, b, t) {
       inside++;
       g[o] = read(B.g, B.w, B.k, X, Y);
     }
-  const aShown = inside / (w * k);
   if (inside < 900) return null;
   // along the edge of what is shared, what lies outside would count as a difference
   const inner = blur(ok, w, k, 3);
@@ -474,21 +505,17 @@ function over(a, b, t) {
       squares: group.map(c => [c.cx / cw, c.cy / ck, 1 / cw, 1 / ck]),
     });
   }
-  // how much of b lies on a
-  let on = 0;
-  const S = 60;
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const [u, v] = put(t, ((x + 0.5) / S) * b.w, ((y + 0.5) / S) * b.k);
-      if (u >= 0 && v >= 0 && u <= a.w && v <= a.k) on++;
-    }
+  const [aShown, aOver] = shared(a.w, a.k, b.w, b.k, i),
+    [bShown, bOver] = shared(b.w, b.k, a.w, a.k, t);
   return {
     same,
     busy: busy.length,
     parts: parts.sort((m, n) => n.n - m.n),
     much: much / l.length,
     aShown,
-    bShown: on / S / S,
+    bShown,
+    aOver: aOver * Math.min(1, size),
+    bOver: bOver * Math.min(1, 1 / size),
     gain: tone.gain,
     rest: middle(l.map(c => c.wide)),
   };

@@ -1,5 +1,5 @@
 // One thing or two: things of one name whose facts differ stay apart, what was refused stays away, and nothing sent here is lost.
-import { serve, browser, context, open, checks } from './lib.mjs';
+import { serve, browser, context, open, checks, told } from './lib.mjs';
 const { check, done } = checks('desk-same'),
   { base, close } = await serve(),
   br = await browser(),
@@ -75,6 +75,107 @@ const agree = await run(async () => {
   return G.M.c.nodes.filter(n => n.kind === 'person').map(n => `${n.label} ${n.facts.Born || ''}`);
 });
 check('the same name and year of birth is one person', agree.length === 2 && agree[0] === 'Eva Eksempel 1970-05-01', agree);
+
+/* ---- what a lookup says about somebody else of the same name ---- */
+const other = await run(async () => {
+  const G = await import('./js/inv/model.js'),
+    { put2graph } = await import('./js/inv/jobs.js'),
+    { sendToGraph } = await import('./js/inv/desk.js'),
+    W = { id: 'wdperson', src: 'Wikidata' },
+    wiki = { Born: '1984-03-02', 'Wikidata number': 'Q61', Described: 'politician' },
+    job = { kind: 'org', label: 'Example University', rel: 'works for', c: 2 },
+    out = {};
+  const now = () => ({
+    items: G.M.c.nodes.map(n => [n.label, n.facts.Born || '', n.facts['Wikidata number'] || '']),
+    links: G.M.c.edges.map(e => `${G.node(e.a).label} ${e.label} ${G.node(e.b).label} ${e.c}`),
+  });
+  /** A person, named by a register or typed, and then what a lookup by name gave. */
+  const go = async (facts, r, by = 'Register') => {
+    await G.fresh();
+    const n = G.add(
+      'person',
+      'Kari Eksempel',
+      { facts, by },
+      { node: G.add('org', 'Test Fisk AS'), rel: 'has board member', c: 3 },
+    );
+    put2graph(n, r, W);
+    G.changed();
+    return now();
+  };
+  out.differs = await go({ Born: '1961' }, { facts: wiki, items: [job] });
+  out.nameOnly = await go({}, { facts: wiki, items: [job] });
+  out.agrees = await go({ Born: '1984' }, { facts: wiki, items: [job] });
+  out.company = await go({}, { facts: { ...wiki, Described: 'head of Test Fisk' }, items: [job] });
+  out.typed = await go({}, { facts: wiki, items: [job] }, 'You');
+  // joining the offered one settles it
+  await go({ Born: '1961' }, { facts: wiki, items: [job] });
+  G.merge(G.M.c.nodes.filter(n => n.kind === 'person').map(n => n.id));
+  put2graph(
+    G.M.c.nodes.find(n => n.kind === 'person'),
+    { facts: wiki, items: [job] },
+    W,
+  );
+  G.changed();
+  out.joined = now();
+  // a company with another number, and a town of the same name far away
+  await G.fresh();
+  put2graph(
+    G.add('org', 'Kite', { facts: { LEI: '529900EXAMPLE0000001' }, by: 'GLEIF' }),
+    { facts: { LEI: '529900EXAMPLE0000002', Founded: '1990' } },
+    { id: 'wdorg', src: 'Wikidata' },
+  );
+  put2graph(
+    G.add('place', 'Paris', { lat: 33.66, lon: -95.55, by: 'Census' }),
+    { at: [48.85, 2.35], facts: { 'Found as': 'Paris, France', People: '2,100,000' } },
+    { id: 'where', src: 'OpenStreetMap' },
+  );
+  G.changed();
+  out.more = G.M.c.nodes.map(n => [n.label, n.facts.Founded || n.facts.People || '']);
+  // sent from another screen of the site: two of one name whose dates differ
+  await G.fresh();
+  await sendToGraph('person', 'Eva Prove', { facts: { Born: '1950' }, from: 'A' });
+  await sendToGraph('person', 'Eva Prove', { facts: { Born: '1970' }, from: 'B' });
+  out.sent = now().items;
+  return out;
+});
+const two = [
+  ['Test Fisk AS', '', ''],
+  ['Kari Eksempel', '1961', ''],
+  ['Kari Eksempel (politician)', '1984-03-02', 'Q61'],
+];
+check(
+  'a lookup that found somebody born in another year writes nothing on this person and offers the other one',
+  JSON.stringify(other.differs.items) === JSON.stringify(two) &&
+    other.differs.links.join() ===
+      'Test Fisk AS has board member Kari Eksempel 3,Kari Eksempel may be Kari Eksempel (politician) 1',
+  other.differs,
+);
+check(
+  'of somebody whom a register named, the name alone is not enough',
+  other.nameOnly.items.length === 3 && !other.nameOnly.items[1][2] && !/University/.test(other.nameOnly.links.join()),
+  other.nameOnly,
+);
+check(
+  'the same year of birth, or the same company, is',
+  [other.agrees, other.company].every(o => o.items.length === 3 && o.items[1][2] === 'Q61' && /University/.test(o.links.join())),
+  [other.agrees, other.company],
+);
+check('and what the person typed is looked up by its name', other.typed.items[1][2] === 'Q61', other.typed);
+check(
+  'the offered one can be joined, and the lookup then writes on it',
+  other.joined.items.filter(x => /Kari/.test(x[0])).length === 1 && /University/.test(other.joined.links.join()),
+  other.joined,
+);
+check(
+  'a company with another number and a town far away are not this one',
+  other.more.length === 4 &&
+    !other.more[0][1] &&
+    other.more[1][1] === '1990' &&
+    !other.more[2][1] &&
+    /France/.test(other.more[3]),
+  other.more,
+);
+check('two people sent from elsewhere stay two', other.sent.map(x => x[1]).join() === '1950,1970', other.sent);
 
 /* the buttons for it */
 await run(async () => {
@@ -285,6 +386,63 @@ check(
   old.n.join() === 'Acme Ltd,Ann Leemine' && old.e === 1 && !old.bin && !old.no && old.w.join() === 'a' && old.a.length === 1,
   old,
 );
+
+/* ---- Identity intel: a search that found somebody else of a name in the case ---- */
+{
+  const S = v => ({ rank: 'normal', mainsnak: { datavalue: { value: v } } }),
+    kari = {
+      id: 'Q61',
+      labels: { en: { value: 'Kari Eksempel' } },
+      descriptions: { en: { value: 'politician' } },
+      claims: {
+        P31: [S({ id: 'Q5' })],
+        P569: [S({ time: '+1984-03-02T00:00:00Z', precision: 11 })],
+        P108: [S({ id: 'Q62' })],
+      },
+    },
+    uni = { id: 'Q62', labels: { en: { value: 'Example University' } } },
+    wikidata = url =>
+      url.includes('wbsearchentities')
+        ? { search: [{ id: 'Q61', match: { text: 'Kari Eksempel' } }] }
+        : { entities: { Q61: kari, Q62: uni } },
+    ctx = await context(br, { answers: { 'wikidata.org': wikidata } }),
+    { p, errs } = await open(ctx, base, '#/investigate/identity');
+  await p.getByRole('tab', { name: /^Public figure/ }).click();
+  await p.evaluate(async () => {
+    const G = await import('./js/inv/model.js'),
+      { put2graph } = await import('./js/inv/jobs.js');
+    await G.fresh();
+    const who = { kind: 'person', label: 'Kari Eksempel', rel: 'has board member', c: 3, facts: { Born: '1961' } };
+    put2graph(G.add('org', 'Test Fisk AS'), { items: [who] }, { id: 'registers', src: 'Register' });
+    G.changed();
+  });
+  const field = p.locator('.work input:visible').first(),
+    all = p.getByRole('button', { name: 'Add all to graph' });
+  await field.fill('Kari Eksempel');
+  await field.press('Enter');
+  await all.click();
+  const now = () =>
+    p.evaluate(async () => {
+      const G = await import('./js/inv/model.js');
+      return {
+        people: G.M.c.nodes.filter(n => n.kind === 'person').map(n => [n.facts.Born, n.facts['Wikidata number'] || '']),
+        job: G.M.c.edges.filter(e => G.node(e.b).label === 'Example University').map(e => G.node(e.a).facts.Born),
+      };
+    });
+  const r = await now();
+  check(
+    'it is added as a person of its own, with what belongs to it',
+    JSON.stringify(r.people) === '[["1961",""],["1984-03-02","Q61"]]' && r.job.join() === '1984-03-02',
+    r,
+  );
+  check(
+    'and the page says that another one of this name is in the case',
+    /in the case already.*born 1961/.test(await told(p)),
+    await told(p),
+  );
+  check('Identity intel without errors', !errs.length, errs.join(' | '));
+  await ctx.close();
+}
 check('no errors', !errs.length, errs.join(' | '));
 await br.close();
 close();

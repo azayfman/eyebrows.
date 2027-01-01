@@ -305,6 +305,14 @@ const aimed = await uni(U => {
 });
 check('a direction towards it means it', aimed === 'M42', aimed);
 
+await uni(U => U.jump('homunculus'));
+check(
+  'around a small nebula between bright stars these step back',
+  await until(
+    U => U.layers.get('nebulae').list.find(o => o.id === 'homunculus').cloud?.fade === 1 && U.veil.uVeilOnly.value > 0.95,
+  ),
+);
+
 await uni(U => U.jump('Crab Pulsar'));
 check('the Crab Pulsar has a body, field lines and beams', await until(U => U.layers.get('pulsars').near.children[0]?.visible));
 const beam = await light();
@@ -325,12 +333,10 @@ check('the Milky Way shines from outside', galaxy.mean > 5 && galaxy.top > 80, g
 
 // a part of the galaxy has no edge: its line and its name show it as long as it is chosen
 await uni(U => U.jump('milkyway:perseus'));
-const line = await until(U => {
-  return U.layers.get('milkyway').line > 0.95 && U.layers.get('milkyway').line;
-});
-check('an arm that one flies to is drawn as a line', line, line);
+const line = await until(U => U.layers.get('milkyway').line() > 0.95);
+check('an arm that one flies to is drawn as a line', line, await uni(U => U.layers.get('milkyway').line()));
 await uni(U => U.jump('M42'));
-check('and the line goes when something else is chosen', await until(U => U.layers.get('milkyway').line === 0));
+check('and the line goes when something else is chosen', await until(U => U.layers.get('milkyway').line() === 0));
 
 await uni(U => U.jump('milkyway:perseus', { far: 1e15 }));
 await uni(U => U.draw());

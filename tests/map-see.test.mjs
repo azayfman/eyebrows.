@@ -197,13 +197,23 @@ const jobs = [
     const zoom = await p.evaluate(() => S.map.getZoom());
     await row.hover();
     await p.mouse.wheel(0, 150);
-    await sleep(400);
+    await until(p, () => document.querySelector('.pills').scrollLeft > 100).catch(() => {});
     const wheeled = await left();
     check('the mouse wheel moves the row', wheeled > 100, wheeled);
     check('and not the map', (await p.evaluate(() => S.map.getZoom())) === zoom);
+    // pressed only while the row stands still: it glides, and the arrow goes as soon as the end is reached
+    const still = async () => {
+      for (let was = -1, is = await left(); was !== is; is = await left()) {
+        was = is;
+        await sleep(300);
+      }
+    };
+    await still();
     for (let i = 0; i < 12 && (await p.locator('.push.right').isVisible()); i++) {
+      const was = await left();
       await p.locator('.push.right').click();
-      await sleep(600);
+      await until(p, x => document.querySelector('.pills').scrollLeft > x, was);
+      await still();
     }
     const end = await row.evaluate(r => r.scrollLeft + r.clientWidth >= r.scrollWidth - 5);
     check('the arrow goes on to the last button and then leaves', end && !(await p.locator('.push.right').isVisible()));
@@ -235,6 +245,7 @@ const jobs = [
       });
       check('a message of the map covers none of its buttons', /ctl-measure/.test(clear), clear);
     }
+    await until(p, () => S.map.loaded() && !S.map.isMoving());
     const dot = await p.evaluate(() => {
       const d = S.data.quakes,
         m = S.map.getContainer().getBoundingClientRect();
@@ -251,6 +262,7 @@ const jobs = [
     await until(p, () => !S.map.isMoving());
     const seen = () =>
       p.evaluate(() => {
+        if (!S.at) return { none: true, sel: S.sel?.title, card: [0, 0, 1e4, 1e4], map: [1, 1] };
         const q = S.map.project(S.at),
           m = S.map.getContainer().getBoundingClientRect(),
           c = document.querySelector('.side.r').getBoundingClientRect();
@@ -280,7 +292,10 @@ const jobs = [
       check('on a phone only a few photos are fetched ahead, one step closer', z.length > 0 && z.length <= 12 && new Set(z).size === 1, z); // prettier-ignore
       await p.evaluate(async () => (await import(new URL('js/core/saver.js', document.baseURI).href)).setSaving(true));
       await p.evaluate(() => S.map.jumpTo({ center: [32, -14], zoom: 9 }));
+      // the photos of the place itself come first, and a slow machine takes its time over them
       await sleep(1200);
+      await until(p, () => S.map.loaded() && !S.map.isMoving());
+      await sleep(600);
       photos.length = 0;
       await sleep(3000);
       check('and none with "Save data"', !photos.length, photos.length);

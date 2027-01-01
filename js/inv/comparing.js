@@ -1,5 +1,5 @@
 // "Compare pictures" in Media forensics, and the small preview that many photos carry inside.
-import { h, set, panel, num, toast } from '../core/dom.js';
+import { h, set, panel, num, toast, modal, btn } from '../core/dom.js';
 import { alikeAll, canvas, gist, openPicture, shrink } from './picture.js';
 import { inverse } from './match.js';
 import { sha256 } from './evidence.js';
@@ -70,46 +70,144 @@ function marked(pic, parts, to, frame) {
   }
   return c;
 }
-/** Both pictures side by side, with what differs. a, b: { view, gist }, x: what alike() said. */
-export function sideBySide(a, b, x, names) {
-  const back = inverse(x.t),
-    [A, B] = [a.gist.look, b.gist.look],
-    there = (u, v) => {
-      const [p, q] = [u * A.w, v * A.k];
-      return [(back[0] * p + back[1] * q + back[2]) / B.w, (back[3] * p + back[4] * q + back[5]) / B.k];
-    },
-    here = (u, v) => {
-      const [p, q, t] = [u * B.w, v * B.k, x.t];
-      return [(t[0] * p + t[1] * q + t[2]) / A.w, (t[3] * p + t[4] * q + t[5]) / A.k];
-    },
-    all = f => [f(0, 0), f(1, 0), f(1, 1), f(0, 1)];
+/** How b lies on a when that is not known: in the middle, as large as it fits. */
+const middling = (A, B) => {
+  const f = Math.min(A.w / B.w, A.k / B.k);
+  return [f, 0, (A.w - B.w * f) / 2, 0, f, (A.k - B.k * f) / 2];
+};
+const put = (t, x, y) => [t[0] * x + t[1] * y + t[2], t[3] * x + t[4] * y + t[5]];
+/** Both pictures side by side, with what differs. a, b: { f, view, gist }, x: what alike() said. A press shows them large. */
+function sideBySide(a, b, x) {
+  const [A, B] = [a.gist.look, b.gist.look],
+    t = x.t || middling(A, B),
+    back = inverse(t),
+    there = (u, v) => (([p, q]) => [p / B.w, q / B.k])(put(back, u * A.w, v * A.k)),
+    here = (u, v) => (([p, q]) => [p / A.w, q / A.k])(put(t, u * B.w, v * B.k)),
+    all = f => [f(0, 0), f(1, 0), f(1, 1), f(0, 1)],
+    has = w => x.how.includes(w),
+    one = (pic, c, second) =>
+      h(
+        'figure',
+        h(
+          'button',
+          { type: 'button', class: 'look', 'aria-label': `See ${pic.f.name} large`, onclick: () => closer(a, b, x, second) },
+          c,
+        ),
+        h('figcaption', pic.f.name),
+      );
   return h(
     'div',
     { class: 'imgbox pair' },
-    h(
-      'figure',
-      marked(a.view, x.parts, (u, v) => [u, v], x.aShown < 0.985 && all(here)),
-      h('figcaption', names[0]),
+    one(
+      a,
+      marked(a.view, x.parts, (u, v) => [u, v], (has('cut') || has('moved')) && all(here)),
+      false,
     ),
-    h('figure', marked(b.view, x.parts, there, x.bShown < 0.985 && all(there)), h('figcaption', names[1])),
+    one(b, marked(b.view, x.parts, there, (has('framed') || has('moved')) && all(there)), true),
   );
 }
+/**
+ * Two pictures large, the second laid over the first exactly where it belongs. A press goes from one to the other, and what was
+ * changed jumps to the eye, because nothing else moves.
+ */
+function closer(a, b, x, second) {
+  const [A, B] = [a.gist.look, b.gist.look],
+    t = x.t || middling(A, B),
+    c = canvas(1, 1),
+    stage = h('button', { type: 'button', class: 'flip', onclick: () => flip() }, c),
+    which = [a, b].map((v, i) => btn(`${i ? 'Second' : 'First'}: ${v.f.name}`, () => flip(i === 1), 'sm')),
+    part = h(
+      'select',
+      { 'aria-label': 'What to look at', onchange: () => draw() },
+      h('option', { value: -1 }, 'The whole picture'),
+      x.parts.map((_, i) =>
+        h('option', { value: i, selected: !i }, x.parts.length > 1 ? `Part ${i + 1} that differs` : 'The part that differs'),
+      ),
+    ),
+    pics = [a.view, b.view];
+  /** What is shown, in dots of the first picture. */
+  const region = () => {
+    const q = x.parts[+part.value];
+    if (!q) {
+      // all of both
+      const l = [[0, 0], [A.w, A.k], ...[[0, 0], [B.w, 0], [B.w, B.k], [0, B.k]].map(([u, v]) => put(t, u, v))], // prettier-ignore
+        [u, v] = [0, 1].map(n => l.map(p => p[n]));
+      return [Math.min(...u), Math.min(...v), Math.max(...u), Math.max(...v)];
+    }
+    // the part with enough around it to know where one is
+    const room = Math.max(0.6 * Math.max(q.w * A.w, q.h * A.k), 0.06 * Math.max(A.w, A.k));
+    return [
+      Math.max(0, q.x * A.w - room),
+      Math.max(0, q.y * A.k - room),
+      Math.min(A.w, (q.x + q.w) * A.w + room),
+      Math.min(A.k, (q.y + q.h) * A.k + room),
+    ];
+  };
+  function draw() {
+    const [l, o, r, u] = region(),
+      wide = Math.min(stage.parentElement.clientWidth || 600, (innerHeight * 0.66 * (r - l)) / (u - o)),
+      f = (wide * Math.min(2, devicePixelRatio || 1)) / (r - l),
+      p = c.getContext('2d');
+    c.width = Math.max(1, Math.round((r - l) * f));
+    c.height = Math.max(1, Math.round((u - o) * f));
+    c.style.width = wide + 'px';
+    p.imageSmoothingQuality = 'high';
+    p.setTransform(f, 0, 0, f, -l * f, -o * f);
+    p.save();
+    if (second) p.transform(t[0], t[3], t[1], t[4], t[2], t[5]);
+    p.drawImage(pics[+second], 0, 0, second ? B.w : A.w, second ? B.k : A.k);
+    p.restore();
+    p.strokeStyle = '#ffd873';
+    p.lineWidth = (2 * c.width) / wide / f;
+    for (const q of x.parts) p.strokeRect(q.x * A.w, q.y * A.k, q.w * A.w, q.h * A.k);
+    stage.setAttribute('aria-label', `${[a, b][+second].f.name}. Press for the other one`);
+    which.forEach((w, i) => w.setAttribute('aria-pressed', i === +second));
+  }
+  function flip(to = !second) {
+    second = to;
+    draw();
+  }
+  const d = modal(
+    'Look closely',
+    h('div', { class: 'row closerow' }, which, x.parts.length > 0 && part),
+    h('div', { class: 'flipbox' }, stage),
+    h(
+      'p',
+      { class: 'fine' },
+      `Press the picture to go from one to the other.${x.t ? ' Both lie exactly on each other, so only what was changed moves.' : ''}`,
+    ),
+  );
+  d.classList.add('closer');
+  draw();
+  addEventListener('resize', draw);
+  d.addEventListener('close', () => removeEventListener('resize', draw));
+  // small copies first, then sharper ones from the files
+  for (const [i, v] of [a, b].entries())
+    openPicture(v.f)
+      .then(img => {
+        const f = Math.min(1, SHARP / Math.max(img.width, img.height));
+        if (d.isConnected) pics[i] = shrink(img, img.width * f, img.height * f);
+        img.close();
+        if (d.isConnected) draw();
+      })
+      .catch(() => 0); // the small copy stays
+}
+const SHARP = 2400;
 const LARGE = 640,
   view = img => {
     const f = Math.min(1, LARGE / Math.max(img.width, img.height));
     return shrink(img, img.width * f, img.height * f);
   };
 
-export function comparePanel(dropZone) {
-  const cmp = h('div');
-  let comparing = null;
+/** stage(): makes the large field beside the panel free and gives { box, mine }. mine() is false once something else was put there. */
+export function comparePanel(dropZone, stage) {
   async function compare(fs) {
     if (fs.length < 2) return toast('Choose two or more pictures.');
-    const me = (comparing = Symbol()),
+    const { box, mine } = stage(),
       step = h('span', 'Reading the pictures…'),
       l = [],
       bad = [];
-    set(cmp, h('p', { class: 'note', role: 'status' }, h('span', { class: 'spin' }), ' ', step));
+    set(box, h('p', { class: 'note', role: 'status' }, h('span', { class: 'spin' }), ' ', step));
     for (const [i, f] of fs.entries()) {
       step.textContent = `Reading picture ${i + 1} of ${fs.length}…`;
       try {
@@ -119,7 +217,7 @@ export function comparePanel(dropZone) {
       } catch {
         bad.push(f.name);
       }
-      if (comparing !== me) return;
+      if (!mine()) return;
     }
     const [a, ...r] = l;
     step.textContent = 'Comparing…';
@@ -130,9 +228,9 @@ export function comparePanel(dropZone) {
           n => (step.textContent = `Comparing, ${n} of ${r.length} done…`),
         )
       : [];
-    if (comparing !== me) return;
+    if (!mine()) return;
     set(
-      cmp,
+      box,
       bad.length > 0 &&
         h(
           'p',
@@ -148,13 +246,24 @@ export function comparePanel(dropZone) {
             const x = b.sha === a.sha ? { verdict: 'file', like: 1, how: [], parts: [], t: null } : said[i],
               [tone, name] = SAID[x.verdict],
               more = told(x),
-              show = x.t && (x.parts.length > 0 || x.how.some(w => w in HOW));
+              // "look yourself" needs something to look at
+              show = x.verdict === 'similar' || (x.t && (x.parts.length > 0 || x.how.some(w => w in HOW)));
             return h(
               'li',
               h(
                 'div',
                 { class: 'row nowrap top' },
-                !show && shrink(b.view, 56, Math.min(80, (56 * b.k) / b.w)),
+                !show &&
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'look',
+                      'aria-label': `See ${b.f.name} large`,
+                      onclick: () => closer(a, b, x, true),
+                    },
+                    shrink(b.view, 56, Math.min(80, (56 * b.k) / b.w)),
+                  ),
                 h(
                   'div',
                   { class: 'grow' },
@@ -173,14 +282,14 @@ export function comparePanel(dropZone) {
                   h('p', { class: 'note' }, shares(x, 'the first picture')),
                 ),
               ),
-              show && sideBySide(a, b, x, [a.f.name, b.f.name]),
+              show && sideBySide(a, b, x),
             );
           }),
         ),
         h(
           'p',
           { class: 'fine' },
-          'Copies are found that were made smaller, saved again, recoloured, cut, framed, turned, tilted or mirrored. Parts that differ stay bright, the rest is dark. Very small changes, and changes to a copy of poor quality, can be missed, so look at both yourself.',
+          'Press a picture to see both large, one exactly over the other. Copies are found that were made smaller, saved again, recoloured, cut, framed, turned, tilted or mirrored. Parts that differ stay bright, the rest is dark. Very small changes, and changes to a copy of poor quality, can be missed, so look at both yourself.',
         ),
       ],
     );
@@ -196,7 +305,6 @@ export function comparePanel(dropZone) {
         'Is it the same picture, even after cutting, resizing or saving again? And was something in it changed?',
       ),
       dropZone('Drop two or more pictures, or press to choose', 'image/*,.heic,.heif,.avif', compare, true),
-      cmp,
     ),
     { hide: false },
   );
@@ -289,8 +397,11 @@ export async function previewOf(source, exifr, img) {
   if (cut)
     return {
       canvas: clean,
-      text: `${base} It shows more than the picture.`,
-      said: [2, 'The preview inside shows more than the picture: the picture was cut later. The preview is shown below.'],
+      text: `${base} It shows more than the picture, as far as its few pixels tell.`,
+      said: [
+        2,
+        'The preview inside shows more than the picture, so the picture was probably cut after the preview was made. The preview is shown below.',
+      ],
     };
   return { canvas: clean, text: x.verdict === 'plain' ? base : `${base} It shows the same as the picture.`, said: null };
 }

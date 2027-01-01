@@ -4,7 +4,8 @@ import { secret, get as pref, put as keepPref } from '../core/store.js';
 import { num, day, when, regionName, plural } from '../core/dom.js';
 import { km, onePlace, borders, countryAt, STATES } from '../core/geo.js';
 import { Q, tools, mentions, list } from './ask.js';
-import { findClaims } from './claims.js';
+import { affected, versionsOf } from './versions.js';
+import { findClaims, claimFits, claimKeys } from './claims.js';
 import { record, whoisPage } from './rdap.js';
 import { SITES, sweep, posts, newsAbout, webSearch } from './accounts.js';
 import { watchlists, icij, wikidata, openalex, gleif, sec, spend, littlesis } from './companies.js';
@@ -383,7 +384,9 @@ export function pagesLeft() {
 }
 const countPages = heads => {
   const [left, of, reset] = ['remaining', 'limit', 'reset'].map(k => parseInt(heads.get('x-rate-limit-' + k), 10));
-  if (left >= 0 && of && reset) keepPref('pages', { left, of, until: reset * 1000 });
+  if (!(left >= 0 && of && reset)) return;
+  keepPref('pages', { left, of, until: reset * 1000 });
+  dispatchEvent(new Event('hb:pages')); // screens that say how many are left
 };
 const usedUp = () => {
   const until = pagesLeft()?.until;
@@ -1211,17 +1214,13 @@ async function allClaims(t) {
   return whole.rows;
 }
 def('ransom', ['org', 'domain'], 'Threats', 'Named by a ransomware gang?', 'ransomware.live', async (n, t) => {
-  const org = n.kind === 'org',
-    q = org ? bare(n.label) : regBase(n.label),
-    site = x => {
-      const h = String(x[5] || '')
-        .replace(/^https?:\/\//, '')
-        .split('/')[0];
-      return isHost(h) ? regBase(h) : isHost(x[0]) ? regBase(x[0]) : '';
+  const { site, name, said } = claimKeys(n.kind, n.label),
+    how = claimFits(n.kind, n.label),
+    has = name.length > 3 && [n.label, name, said].filter(Boolean).map(mentions),
+    fits = x => {
+      const h = how(x[0], x[5]);
+      return h === 'same' ? 2 : h || (has && has.some(f => f(x[0]))) ? 1 : 0;
     },
-    has = mentions(n.label),
-    fits = x =>
-      !org ? (site(x) === q ? 2 : 0) : bare(x[0]) === q ? 2 : q.length > 3 && (has(x[0]) || mentions(q)(x[0])) ? 1 : 0,
     named = l =>
       l
         .map(x => [x, fits(x)])
@@ -1264,9 +1263,9 @@ def('ransom', ['org', 'domain'], 'Threats', 'Named by a ransomware gang?', 'rans
       .map(x => {
         const who = {
           same: n.label,
-          site: `A website called “${q}”`,
-          name: `A company called “${q.split('.')[0]}”`,
-          start: `A name that begins with “${n.label}”`,
+          site: `A website called “${said || name}”`,
+          name: `A company called “${said}”`,
+          start: `A name that begins with “${said || n.label}”`,
         }[x.how];
         return {
           kind: 'event',
@@ -1274,7 +1273,7 @@ def('ransom', ['org', 'domain'], 'Threats', 'Named by a ransomware gang?', 'rans
           rel: x.how === 'same' ? 'claimed victim' : 'similar name claimed',
           c: x.how === 'same' ? 2 : 1,
           facts: { Date: day(x.day), Gang: x.gang, Country: regionName(x.land) },
-          url: 'https://www.ransomware.live/search?q=' + Q(q),
+          url: 'https://www.ransomware.live/search?q=' + Q(site || name),
         };
       }),
     l = end([...new Map([...now, ...old].map(i => [i.label, i])).values()]),
@@ -1773,70 +1772,6 @@ def('state', ['country'], 'Public record', 'Censorship and network size', 'OONI,
 });
 
 /* ---- weaknesses, money, transport ---- */
-/** The affected versions of one entry, in words. An entry is a stretch of versions, and its state can change along the way. */
-function stretch(v) {
-  const end = v.lessThan || v.lessThanOrEqual || '',
-    open = /\*/.test(end), // "*", or "2.*": there is no end to it
-    none = x => !x || /^(0|n\/a|unspecified|unknown|not specified|-)$/i.test(x),
-    at = [{ at: v.version, status: v.status }, ...(v.changes || [])],
-    out = [];
-  at.forEach((p, i) => {
-    if (p.status !== 'affected') return;
-    const next = at.slice(i + 1).find(q => q.status !== 'affected'),
-      to = next?.at || (open ? '' : v.lessThan),
-      upto = !next && !open && v.lessThanOrEqual;
-    if (i && at[i - 1].status === 'affected') return; // told with the one before
-    if (to) out.push(none(p.at) ? `before ${to}` : `${p.at} to before ${to}`);
-    else if (upto) out.push(none(p.at) ? `up to ${upto}` : p.at === upto ? p.at : `${p.at} to ${upto}`);
-    else if (!none(p.at)) out.push(open ? `${p.at} and later` : p.at);
-    else if (open) out.push('all');
-  });
-  return out;
-}
-/**
- * What a record says about products: { products, safe, makers }. The list called "affected" also names products that are not,
- * to clear them, so the state of each entry counts and not its place on the list.
- */
-export function affected(l = []) {
-  const products = new Map(),
-    safe = new Set(),
-    makers = new Map();
-  for (const x of l) {
-    const known = y => y && !/^(n\/a|unknown|unspecified)$/i.test(y.trim()) && y.trim(),
-      name = known(x.product) || known(x.packageName) || '',
-      maker = known(x.vendor) || '',
-      vs = x.versions || [],
-      says = [x.defaultStatus, ...vs.flatMap(v => [v.status, ...(v.changes || []).map(c => c.status)])].filter(Boolean),
-      sure = says.includes('affected') || !says.length;
-    if (!name && !maker) continue;
-    if (!sure && !says.includes('unknown')) {
-      safe.add(name || maker);
-      continue;
-    }
-    // everything is affected but for the versions named, which are the repaired ones
-    const fixed = vs.filter(v => v.status === 'unaffected'),
-      versions = [
-        ...vs.flatMap(stretch),
-        ...(x.defaultStatus === 'affected' && !vs.some(v => v.status === 'affected')
-          ? fixed.length
-            ? fixed.map(v => (/^\*$/.test(v.lessThan || '') ? `before ${v.version}` : `all but ${v.version}`))
-            : ['all']
-          : []),
-      ],
-      id = `${maker}|${name}`.toLowerCase(),
-      p = products.get(id) || products.set(id, { name: name || maker, versions: [], sure }).get(id);
-    p.sure ||= sure;
-    p.versions = [...new Set([...p.versions, ...versions])];
-    if (!maker) continue;
-    const k = maker.toLowerCase(),
-      m = makers.get(k) || makers.set(k, { name: maker, products: [] }).get(k);
-    m.sure ||= sure;
-    if (!m.products.includes(p)) m.products.push(p);
-  }
-  const all = [...products.values()];
-  for (const p of all) safe.delete(p.name);
-  return { products: all, safe: [...safe], makers };
-}
 def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRST, CISA', async (n, t) => {
   const id = n.label.toUpperCase(),
     [a, e, k] = await Promise.all([
@@ -1867,7 +1802,7 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
       .find(Boolean),
     hit = affected(c.affected),
     makers = [...hit.makers.values()],
-    versions = p => p.name + (p.versions.length ? `: ${list(p.versions, 6)}` : '');
+    versions = p => [p.name, versionsOf(p)].filter(Boolean).join(': ');
   return {
     facts: {
       Title: c.title,
@@ -1894,12 +1829,8 @@ def('cve', ['cve'], 'Threats', 'What it is, and is it being used?', 'MITRE, FIRS
         ),
         Versions:
           m.products.length === 1
-            ? list(m.products[0].versions, 6)
-            : m.products
-                .filter(p => p.versions.length)
-                .slice(0, 3)
-                .map(versions)
-                .join('; '),
+            ? versionsOf(m.products[0])
+            : m.products.filter(versionsOf).slice(0, 3).map(versions).join('; '),
       },
     })),
     note: [

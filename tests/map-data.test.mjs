@@ -124,13 +124,17 @@ const answers = {
     J({
       results: /id=77\b/.test(url)
         ? [{ countries_for_preview: [{ iso: 'EG' }, { iso: null, name: 'MENA Region' }, { iso: 'JO' }] }]
-        : [],
+        : [{ countries_for_preview: [] }],
     }),
+  'v2/event/?': url =>
+    /id=88\b/.test(url) ? J({ results: [{ countries: [{ iso: 'CD' }, { iso: 'UG' }] }] }) : { status: 503, body: '' },
   'goadmin.ifrc.org': () =>
     J({
       results: [
         { ...appeal, name: 'Ukraine and impacted countries crisis', country: { iso: 'HU', name: 'Hungary' }, event: 5 },
         { ...appeal, name: 'Middle East Crisis', country: { iso: 'LB', name: 'Lebanon' }, event: 77 },
+        { ...appeal, name: 'EVD Regional Appeal', country: { iso: 'UG', name: 'Uganda' }, event: 88 },
+        { ...appeal, name: 'Regional Response', country: { iso: 'PA', name: 'Panama' }, event: 99 },
         {
           name: 'Kenya floods',
           amount_requested: '3000000',
@@ -204,13 +208,23 @@ const answers = {
     ]),
   'ioda.inetintel': url => {
     asked.push(url);
-    const drop = (code, scores) => ({ entity: { code, name: code }, scores, event_cnt: 1 });
+    const until = +new URL(url).searchParams.get('until'),
+      // how many hours ago it began, how many it lasted, and how deep it was in per cent
+      drop = (code, datasource, ago, hours, deep) => ({
+        location: 'country/' + code,
+        start: until - ago * 3600,
+        duration: hours * 3600,
+        datasource,
+        score: deep * hours * 60,
+      });
     return J({
       data: [
-        drop('IR', { 'bgp.median': 177304, 'gtr.median': 1111, overall: 197e6 }),
-        drop('KM', { 'ping-slash24.median': 12000, overall: 12000 }),
-        drop('PR', { 'merit-nt.median': 781308, overall: 781308 }),
-        drop('GE', { 'merit-nt.median': 1924296, overall: 0 }),
+        drop('IR', 'bgp', 30, 12, 60),
+        drop('IR', 'gtr', 20, 1, 30),
+        drop('KM', 'ping-slash24', 100, 10, 20),
+        drop('PR', 'merit-nt', 5, 4, 90),
+        ...['AD', 'AG', 'BB', 'BT', 'CF', 'CV', 'DJ', 'DM', 'ER', 'FJ', 'FM', 'GD', 'GY', 'KI', 'KN', 'KP', 'LC', 'LS', 'MC', 'MH', 'PW', 'TO', 'TV', 'VA'] // prettier-ignore
+          .map((c, i) => drop(c, 'bgp', 240, 240, 1 + i / 2)),
       ],
     });
   },
@@ -384,7 +398,7 @@ files['data/warnareas.json'] = JSON.stringify({
     source: 'MeteoAlarm',
     data: {
       rows: [
-        ['FR', 'Rhône', 'FR001', [[4, 'wind', at(-2), at(5)], [2, 'rain', at(3), at(9)]]],
+        ['FR', 'Rhône', 'FR001', [[4, 'wind', at(-2), at(5)], [2, 'Coastalevent', at(3), '']]],
         ['CH', 'Oron', [[6, 46, 7, 46, 7, 47, 6, 46], [8, 46, 9, 46, 9, 47, 8, 46]], [[2, 'snow ice', at(-9), at(-1)], [2, 'thunderstorms', at(1), at(2)]]],
         ['FR', 'Over', 'FR001', [[3, 'fog', at(-9), at(-1)]]],
         ['PL', 'Unknown', 'PL999', [[2, 'fog', at(-9), at(1)]]],
@@ -392,6 +406,7 @@ files['data/warnareas.json'] = JSON.stringify({
       world: [
         ['CN', 4, 30, [[4, 'rain storm', 2, at(4), ['Chongren', 'Julu']], [3, 'cold wave', 5, at(-1), []], [1, 'gale', 20, at(6), []]]],
         ['AR', 2, 7, [[2, 'Viento', 7, at(-1), []]]],
+        ['HK', 3, 5, [[3, 'HeavySnow Advisory', 1, '', ['Peak'], 1], [2, 'FROST', 4, at(-1), [], 3]]],
       ], // prettier-ignore
     },
   });
@@ -720,6 +735,12 @@ check(
   land('Egypt'),
 );
 check(
+  'the full answer is asked when the short one names no country',
+  ['Uganda', 'Democratic Republic of the Congo'].every(n => /EVD Regional.*for 2 countries$/m.test(land(n)?.text)),
+  aid[0].items.map(x => [x.title, x.text]),
+);
+check('and when it does not come, that is said', /Regional Response.*did not load/.test(land('Panama')?.text), land('Panama'));
+check(
   'people who need protection but are not called refugees are counted as well',
   aid[2].every(l => l.find(x => x[0] === 'VEN')[1] === 6459716 && l.find(x => x[0] === 'COL')[1] === 2812242) &&
     aid[2][0].find(x => x[0] === 'UKR')[1] === 5224131 &&
@@ -760,22 +781,28 @@ check(
   euro,
 );
 check(
-  'an area says all its warnings, without those that are over',
-  euro.items[1].title === 'Wind and 1 more warning' &&
-    euro.items[1].facts[1].join().startsWith('Wind, red,Now, until') &&
-    euro.items[1].facts[2].join().startsWith('Rain, yellow,') &&
+  'an area says all its warnings in plain words, without those that are over',
+  euro.items[1].title === 'Strong wind and 1 more warning' &&
+    euro.items[1].facts[1].join().startsWith('Strong wind, red,Now, until') &&
+    euro.items[1].facts[2].join().startsWith('High waves or flooding at the coast, yellow,From') &&
+    euro.items[1].facts[2].join().endsWith('no end given') &&
     euro.items[0].title === 'Thunderstorms',
   euro.items,
 );
 const others = await inPage(async m => {
   const d = await m.LAYERS.warnworld.load();
-  return { n: d.n, w: d.weight, total: d.total, parts: d.parts.map(p => p.of[0]), item: d.get(0).title, sub: d.get(0).sub };
+  return { n: d.n, w: d.weight, total: d.total, parts: d.parts.map(p => p.of[0]), item: d.get(0).title, sub: d.get(0).sub, open: d.get(1).facts.map(f => f[0] + ': ' + f[1].textContent) }; // prettier-ignore
 });
 check(
   'the other countries have a ring with how many warnings are in force, by severity',
-  others.n === 1 && others.w[0] === 25 && others.total === 25 && others.parts.join() === '2,0,0,23,0' &&
+  others.n === 2 && others.w[0] === 25 && others.total === 29 && others.parts.join() === '2,0,0,23,0' &&
     others.item === 'China: 25 weather warnings' && /extreme/.test(others.sub), // prettier-ignore
   others,
+);
+check(
+  'a warning without an end still holds',
+  others.open.join('; ') === 'Heavy Snow Advisory: 1, severe, no end givenPeak; Frost: 3, moderate, no end given',
+  others.open,
 );
 /* sensors */
 const air = await inPage(m => m.all('air'));
@@ -924,23 +951,28 @@ check(
 
 /* outages: an answer of our own */
 const down = await inPage(async m => [
-  (await m.all('outages')).items.map(x => [x.title, x.sub, x.facts.find(f => f[0] === 'Seen in')[1], x.text.slice(0, 27)]),
+  (await m.all('outages')).items.map(x => [x.title, x.sub, ...['Lasted', 'Seen in'].map(k => x.facts.find(f => f[0] === k)[1]), x.text.slice(0, 27)]), // prettier-ignore
+  (await m.LAYERS.outages.load()).note,
   [...(await m.MEASURES.find(x => x.id === 'ioda').load())].map(x => [x[0], Math.round(x[1] * 10) / 10]),
 ]);
 check(
-  'an outage is told in words, not in a score of millions',
+  'an outage says how deep it was and how much of it lies in the 24 hours',
   JSON.stringify(down[0]) ===
     JSON.stringify([
-      ['IR', 'Possible internet outage, very large', 'Routes announced (BGP), Google traffic', 'Size is how much was lost a'],
-      ['KM', 'Possible internet outage, medium', 'Networks answering (ping)', 'Size is how much was lost a'],
-      ['PR', 'Drop in background traffic only', 'Background traffic (telescope)', 'Only the background traffic'],
-    ]),
+      ['Iran', 'Very large drop: 60% for 6 h', '6 h of these 24 hours', 'Routes announced (BGP)', 'Size is how much was gone: v'.slice(0, 27)],
+      ['Puerto Rico', 'Drop in background traffic only', '4 h of these 24 hours', 'Background traffic (telescope)', 'Only the background traffic'],
+    ]), // prettier-ignore
   down[0],
 );
 check(
-  'colours by outage are hours, and only of drops that can be trusted',
-  JSON.stringify(down[1]) === '[["IRN",29.6],["COM",2]]',
+  'what many countries lose at one moment is a fault of the measuring: it is left out, and told',
+  /^Left out: 24 countries that fell by 1 to 13% together/.test(down[1]),
   down[1],
+);
+check(
+  'colours by outage are how deep it was, and only of drops that can be trusted',
+  JSON.stringify(down[2]) === '[["IRN",60],["COM",20]]',
+  down[2],
 );
 check(
   'outage questions carry a mark of this site, so that a cached answer for another site is not used',

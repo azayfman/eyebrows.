@@ -187,6 +187,59 @@ check(
     r.items[3].rel === 'may affect product of',
   r,
 );
+/* every maker fills in the same fields in a way of its own: these are the shapes of Chrome, curl, Jenkins, the Linux kernel,
+   NetScaler, PAN-OS, GitHub and Confluence */
+const git = (a, b) => ({ status: 'affected', version: a.repeat(40), lessThan: b.repeat(40), versionType: 'git' }),
+  fine = (version, lessThan) => ({ status: 'unaffected', version, lessThan }),
+  hit = (version, lessThan, more) => ({ status: 'affected', version, lessThan, ...more }),
+  versions = async list => {
+    const l = (await weak('CVE-2024-' + (1000 + versions.n++), list)).facts.Affected.split('; ');
+    return l.map(x => x.replace(/^.*?: /, ''));
+  };
+versions.n = 0;
+const told = await versions([
+  product('A', 'Browser', undefined, [hit('138.0.1', '138.0.1')]),
+  product('B', 'Fetcher', undefined, [hit('8.4.0', '8.4.0'), fine('7.69.0', '7.69.0')]),
+  product('C', 'Builder', 'affected', [fine('0', '1.606'), fine('2.442', '*'), fine('2.426.3', '2.426.*'), fine('2.440.1', '2.440.*')]), // prettier-ignore
+  product('D', 'Kernel', 'unaffected', [git('a', 'b'), git('a', 'c')]),
+  product('D', 'Kernel', 'affected', [
+    { status: 'affected', version: '2.6.26' },
+    fine('0', '2.6.26'),
+    { status: 'unaffected', version: '5.4.286', lessThanOrEqual: '5.4.*' },
+    { status: 'unaffected', version: '4.19.324', lessThanOrEqual: '4.19.*' },
+    { status: 'unaffected', version: '6.13', lessThanOrEqual: '*', versionType: 'original_commit_for_fix' },
+  ]),
+  product('E', 'Only code', 'unaffected', [git('a', 'b')]),
+  product('F', 'Gate', undefined, [hit('14.1', '43.56'), hit('13.1', '58.32')]),
+]);
+check(
+  'versions: the same number twice means "before it", what was repaired in between is told, and nobody gets to read code numbers',
+  told.join('; ') ===
+    'before 138.0.1; 7.69.0 to before 8.4.0; 1.606 to before 2.442 (also repaired in 2.426.3, 2.440.1); ' +
+      '2.6.26 to before 6.13 (also repaired in 4.19.324, 5.4.286); change aaaaaaaaaa to before change bbbbbbbbbb; ' +
+      '14.1 before build 43.56, 13.1 before build 58.32',
+  told,
+);
+const more = await versions([
+  product('G', 'Wall', 'unaffected', [
+    hit('10.2.0', '10.2.7-h24', { changes: ['10.2.7-h24', '10.2.13-h3', '10.2.8-h21'].map(at => ({ at, status: 'unaffected' })) }), // prettier-ignore
+  ]),
+  product('H', 'Library', undefined, ['>= 2.0, < 2.4.1', '< 1.9.3', '= 3.0.0', '<= 0.5'].map(version => ({ status: 'affected', version }))), // prettier-ignore
+  product('I', 'Wiki', undefined, [
+    ...['>= 8.0.1', '>= 8.0.0'].map(version => ({ status: 'affected', version })),
+    { status: 'unaffected', version: '>= 8.3.3' },
+  ]),
+  product('J', 'Script', undefined, [hit('8.1.*', '8.1.29'), { status: 'affected', version: '7.x' }]),
+  product('K', 'Package', 'affected', [fine('0:8.7p1-38', '*')]),
+  product('L', 'Suite', 'affected', [{ status: 'unaffected', version: '4.2' }]),
+]);
+check(
+  'versions: several repairs of one series, and the signs that some makers write',
+  more.join('; ') ===
+    '10.2.0 to before 10.2.13-h3 (also repaired in 10.2.7-h24, 10.2.8-h21); 2.0 to before 2.4.1, before 1.9.3, 3.0.0, up to 0.5; ' +
+      '8.0.0 and later (repaired in 8.3.3); 8.1 to before 8.1.29, 7.x; before 8.7p1-38; all but 4.2',
+  more,
+);
 r = await run('posts', 'topic', 'zebra', { bsky: bad, 'algolia.com': { hits: [] }, mastodon: [], lemmy: { posts: [] } });
 check('posts: a silent site is named', r.failed?.[0]?.site === 'Bluesky' && !r.error, r);
 r = await run('posts', 'topic', 'giraffe', {});
@@ -315,14 +368,26 @@ check(
     !asked.length,
   [r, asked],
 );
+r = await run('ransom', 'org', 'acme.com');
+check(
+  'ransomware: a company typed as its web address is found by that, and by the name in it',
+  r.items.map(i => `${i.c} ${i.label}`).join(' | ') ===
+    '2 acme.com: claimed by gangthree, 2 Jan 2021 | 1 Acme Ltd: claimed by gangone, 20 Dec 2026 | ' +
+      '1 A name that begins with “acme”: claimed by gangtwo, 6 May 2024 | 1 A company called “acme”: claimed by gangold, 27 Oct 2023',
+  r,
+);
+r = await run('ransom', 'org', 'Pineapple.com, Inc.');
+check('ransomware: and so is one that has its web address as its name', r.items[0]?.c === 2 && r.items[0].facts.Gang === 'gangtwo', r); // prettier-ignore
 r = await run('ransom', 'domain', 'shop.mueller-logistik.de');
 check('ransomware: a website by its registered name', r.items[0]?.c === 2 && r.items[0].facts.Gang === 'gangtwo', r);
-r = await run('ransom', 'org', 'Acme', { 'data.ransomware.live': [{ post_title: 'Acme Energy', group_name: 'gangfour', published: '2019-03-04T00:00:00Z', description: 'secret', post_url: 'http://x.onion/' }] }, {}, { itself: true }); // prettier-ignore
+r = await run('ransom', 'org', 'Acme', { 'data.ransomware.live': [{ post_title: 'Acme Energy', group_name: 'gangfour', published: '2019-03-04T00:00:00Z', description: 'secret', post_url: 'http://x.onion/' }, { post_title: 'Somebody Holding', website: 'https://www.somebody.com/en', group_name: 'gangfive', published: '2020-03-04T00:00:00Z' }] }, {}, { itself: true }); // prettier-ignore
 check(
   'ransomware: the source’s own list gives the names, and nothing of what the gangs published',
   labels(r) === 'Acme Energy: claimed by gangfour, 4 Mar 2019' && !/secret|onion/.test(JSON.stringify(r)),
   r,
 );
+r = await run('ransom', 'org', 'somebody.com', {}, {}, { itself: true });
+check('ransomware: in the source’s own list a web address is found too', r.items[0]?.c === 2 && r.items[0].facts.Gang === 'gangfive', r); // prettier-ignore
 {
   await ctx.route('**/data/claims.json*', x => x.fulfill({ status: 404 }));
   const { p: other } = await open(ctx, base);
@@ -969,6 +1034,68 @@ r = await run(
   { facts: { 'Wikidata number': 'Q5000' } },
 );
 check('the chosen entry is used from then on', r.items[0]?.rel === 'holds the post' && r.items[0].c === 3, r);
+/* what is known already rules out a namesake, and picks the right one of several */
+const born = (id, name, t, precision, about) =>
+    ent(id, name, { P31: [claim('Q5')], P39: [claim('Q7')], P569: [{ mainsnak: { datavalue: { value: { time: t, precision } } } }] }, about), // prettier-ignore
+  reg = (id, name, lei) => ent(id, name, { P452: [claim('Q9')], P1278: [{ mainsnak: { datavalue: { value: lei } } }] }, 'maker');
+r = await run(
+  'wdperson',
+  'person',
+  'Kari Eksempel',
+  { wikidata: wd([{ id: 'Q61' }], { Q61: born('Q61', 'Kari Eksempel', '+1984-03-02T00:00:00Z', 11, 'politician') }) },
+  { facts: { Born: '1961' } },
+);
+check(
+  'somebody of the same name with another year of birth is offered as another person, with the reason',
+  !Object.keys(r.facts || {}).length &&
+    labels(r) === 'Kari Eksempel (politician)' &&
+    r.items[0].rel === 'may be' &&
+    r.items[0].c === 1 &&
+    /somebody else.*born 1961 and 1984/.test(r.note),
+  r,
+);
+r = await run(
+  'wdperson',
+  'person',
+  'Ola Eksempel',
+  {
+    wikidata: wd([{ id: 'Q62' }, { id: 'Q63' }], {
+      Q62: born('Q62', 'Ola Eksempel', '+1984-03-02T00:00:00Z', 11, 'politician'),
+      Q63: born('Q63', 'Ola Eksempel', '+1961-00-00T00:00:00Z', 9, 'judge'),
+    }),
+  },
+  { facts: { Born: '1961-05-02' } },
+);
+check(
+  'of two people with one name the one born in that year is taken',
+  r.facts?.['Wikidata number'] === 'Q63' && r.items.every(i => i.rel !== 'may be') && /date of birth/.test(r.note),
+  r,
+);
+r = await run(
+  'wdorg',
+  'org',
+  'Kitex',
+  { wikidata: wd([{ id: 'Q64' }], { Q64: reg('Q64', 'Kitex Inc', '529900EXAMPLE0000002') }) },
+  { facts: { LEI: '529900EXAMPLE0000001' } },
+);
+check(
+  'a company with another register number writes nothing on this one',
+  !Object.keys(r.facts || {}).length && r.items.length === 1 && r.items[0].rel === 'may be' && /different LEI/.test(r.note),
+  r,
+);
+r = await run(
+  'wdorg',
+  'org',
+  'Kitey',
+  {
+    wikidata: wd([{ id: 'Q65' }, { id: 'Q66' }], {
+      Q65: reg('Q65', 'Kitey Inc', '529900EXAMPLE0000002'),
+      Q66: reg('Q66', 'Kitey AG', '529900EXAMPLE0000001'),
+    }),
+  },
+  { facts: { LEI: '529900EXAMPLE0000001' } },
+);
+check('the one with the same register number is taken', r.facts?.['Wikidata number'] === 'Q66' && /and number/.test(r.note), r);
 r = await run('openalex', 'person', 'Ann Example', {
   openalex: {
     results: [

@@ -34,6 +34,7 @@ export function plain(name) {
   else
     s = s
       .replace(/['`"’‘ʻʼ′“”]/g, '')
+      .replace(/[¹²³⁴⁵⁶⁷⁸⁹]/g, c => c.normalize('NFKC')) // Theta¹ Orionis
       .replace(/[α-ω]/g, c => ` ${GREEK[GREEK.indexOf(c) + 1] || c} `)
       .replace(/[^\p{L}\p{N}*]+/gu, ' ');
   s = s.trim();

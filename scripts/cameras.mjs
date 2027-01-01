@@ -590,8 +590,8 @@ export async function roadCameras({ prev, extra }) {
             while (end.length && !end.at(-1)) end.pop();
             return [[name, la, lo, pic, by, ...end]];
           }
-          // the picture shows nothing: the camera stays if its video plays
-          return live && (on.has(live) || /\.mp4/.test(live)) ? [[name, la, lo, '', by, live]] : [];
+          // the picture shows nothing: the camera stays if its video plays (the clips of London show the same as its pictures)
+          return on.has(live) ? [[name, la, lo, '', by, live]] : [];
         })
         .filter(x => x[3] || !x[6]),
     ),

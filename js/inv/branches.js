@@ -132,9 +132,10 @@ export function branchView(opts) {
           title: KINDS[r.n.kind][0],
           onclick: () => pick([r.n.id]),
         },
-        nameOf(r.n),
+        h('span', { class: 'nm' }, nameOf(r.n)),
+        // inside the button, so that the frame of a chosen one goes around both
+        about(r, plain) && h('span', { class: 'fine' }, about(r, plain)),
       ),
-      about(r, plain) && h('span', { class: 'fine' }, about(r, plain)),
     );
   const isOpen = b => !!opts.found() || (turned.get(b.title) ?? (!narrow.matches || b.links <= 3));
   function branch(b, own) {

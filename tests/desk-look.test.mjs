@@ -232,6 +232,120 @@ const jobs = [
     check('side without errors', !errs.length, errs.join(' | '));
     await ctx.close();
   },
+  /* countries written in two letters, parts of a kind, and who owns whom */
+  async () => {
+    const { ctx, p, errs } = await start();
+    const r = await p.evaluate(async () => {
+      const G = await import('./js/inv/model.js'),
+        { plain } = await import('./js/inv/questions.js'),
+        main = G.add('org', 'Example Energy ASA', { facts: { 'Registered in': 'NO' } }),
+        firm = (label, land, by = 'GLEIF') =>
+          G.add('org', label, { facts: { 'Registered in': land }, by }, { node: main, rel: 'owns', c: 2 });
+      firm('EXAMPLE ENERGY ARGENTINA AS', 'NO');
+      firm('EXAMPLE ENERGY INSURANCE AS', 'NO');
+      firm('EXAMPLE ENERGY UK LIMITED', 'GB');
+      firm('EXAMPLE ENERGY HOLDINGS INC.', 'US-DE');
+      firm('EXAMPLE ENERGY DEUTSCHLAND GMBH', 'DE');
+      firm('EXAMPLE ENERGY INDIA LIMITED', 'IN');
+      G.add('org', 'Example Energy (Norway 123456789)', { facts: { 'Company number': 'NO 123456789' }, by: 'Norway' });
+      G.add('org', 'Example Supply', { facts: { Address: 'Santa Fe, New Mexico' }, by: 'Register' });
+      G.add('org', 'Example Works', { facts: { Address: 'Gary, Indiana' }, by: 'Register' });
+      for (const [l, rel] of [
+        ['Ann Example', 'has director'],
+        ['Bob Example', 'has adviser'],
+      ])
+        // prettier-ignore
+        G.add('person', l, { by: 'Register' }, { node: main, rel, c: 3 });
+      G.add('domain', 'example.org');
+      G.add('domain', 'shop.example.org');
+      G.changed();
+      return Object.fromEntries(
+        [
+          'Which companies are in Norway?',
+          'Which companies are registered in Norway?',
+          'Which companies are in the United States?',
+          'Which companies are in the US?',
+          'Which companies are in Germany?',
+          'Which companies are in the UK?',
+          'Which companies are in India?',
+          'Which companies are in Mexico?',
+          'Show all women',
+          'How many men are there?',
+          'How many people are there?',
+          'How many subdomains are there?',
+          'Which companies are owned by Example Energy ASA?',
+          'Which companies own Example Energy ASA?',
+          'Which companies are linked?',
+          'Which company has the most employees?',
+        ].map(t => [t, plain(t)]),
+      );
+    });
+    const is = (t, start, sure, name = t) => {
+      const a = r[t];
+      check(name, a.sure === sure && start.test(a.t) && !/ {2}|“”/.test(a.t), a);
+    };
+    is('Which companies are in Norway?', /^4 of 10 /, true, 'two letters that stand alone are a country');
+    is('Which companies are registered in Norway?', /^4 of 10 /, true);
+    is('Which companies are in the United States?', /^3 of 10 [^]*HOLDINGS[^]*Supply[^]*Works/, true);
+    is('Which companies are in the US?', /^3 of 10 /, true);
+    is('Which companies are in Germany?', /^1 of 10 [^]*DEUTSCHLAND/, true, 'US-DE is Delaware and DE is Germany');
+    is('Which companies are in the UK?', /^1 of 10 [^]*UK LIMITED/, true);
+    is('Which companies are in India?', /^1 of 10 [^]*INDIA LIMITED/, true, 'Indiana is not India');
+    is('Which companies are in Mexico?', /not answered/, false, 'New Mexico is not Mexico');
+    is('Show all women', /not answered/, false, 'all people are not the answer to a question for women');
+    is('How many men are there?', /not answered/, false);
+    is('How many people are there?', /^2 items/, true);
+    is('How many subdomains are there?', /^1 of 2 /, true);
+    is('Which companies are owned by Example Energy ASA?', /^6 of 6 [^]*Example Energy ASA owns EXAMPLE ENERGY/, true);
+    is('Which companies own Example Energy ASA?', /not answered[^]*other way round/, false);
+    is('Which companies are linked?', /not answered/, false);
+    is('Which company has the most employees?', /not answered[^]*“most”/, false);
+    check('questions without errors', !errs.length, errs.join(' | '));
+    await ctx.close();
+  },
+  /* messages leave the questions free */
+  async () => {
+    for (const [what, opts] of [
+      ['a large window', { viewport: { width: 1440, height: 900 } }],
+      ['a phone', phone],
+    ]) {
+      const { ctx, p, errs } = await start(opts);
+      await p.evaluate(async () => {
+        const G = await import('./js/inv/model.js'),
+          { toast } = await import('./js/core/dom.js');
+        G.add('org', 'Example Ltd');
+        G.add('person', 'Ann Example');
+        G.changed();
+        toast('Public figure profile: nothing new. ' + 'The one of this name there is somebody else. '.repeat(3), 'stay');
+      });
+      /** Whether a press in the middle of it reaches it, once it is on the screen. */
+      const free = sel =>
+        until(
+          () =>
+            p.evaluate(sel => {
+              const el = document.querySelector(sel);
+              el.scrollIntoView({ block: 'nearest' });
+              const r = el.getBoundingClientRect(),
+                hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+                toast = document.querySelector('#toasts').getBoundingClientRect();
+              return { ok: el.contains(hit), toast: [toast.top, toast.bottom], at: [r.top, r.bottom] };
+            }, sel),
+          a => a.ok,
+          4,
+        );
+      const field = await free('.ask input'),
+        ask = await free('.ask button');
+      check(`${what}: a message does not lie over the field for questions`, field.ok && ask.ok, [field, ask]);
+      check(`${what}: it is still on the screen`, ask.toast[0] >= 0 && ask.toast[1] > ask.toast[0] + 20, ask.toast);
+      await p.fill('.ask input', 'How many people are there?');
+      await p.click('.ask button:text-is("Ask")');
+      await p.locator('.qa .answer').waitFor();
+      const answer = await free('.qa .answer');
+      check(`${what}: nor over the answer`, answer.ok, answer);
+      check(`${what}: messages without errors`, !errs.length, errs.join(' | '));
+      await ctx.close();
+    }
+  },
   /* questions with a condition, and what only shares a name */
   async () => {
     const { ctx, p, errs } = await start();

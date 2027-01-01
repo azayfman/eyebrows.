@@ -23,6 +23,12 @@ export function lasting(v) {
   if (m) s = stamp(new Date(+m[3], MONTHS.indexOf(m[2]), +m[1], +m[4], +m[5]));
   return s.trim();
 }
+/* "CelesTrak, orbits from 3 days ago" is CelesTrak. */
+const who = s =>
+  String(s || '')
+    .split(', ')
+    .filter(x => !PASSING.test(x))
+    .join(', ');
 const BARE = /^(Harm to civilians|Outbreak|Ransomware|Appeal)$/; // their titles are only the name of a country or place
 const WHEN = /^(When|Seen|Heard|Measured|Looked up)$/; // said better by the time of the thing itself
 /* Many things share a title: every fire, every plate reader. Those get the name of the nearest town and their position. */
@@ -78,10 +84,10 @@ export async function forCase(d, at) {
     kind,
     label: label.replace(/\s+/g, ' ').trim(),
     facts,
-    url: first?.[1],
+    url: first?.[1] || d.home, // without a page of its own: that of the publisher
     ...(where && { lat: +where[1].toFixed(6), lon: +where[0].toFixed(6) }),
     ...(happened && { at: typeof time === 'number' ? time : stamp(time) }),
-    from: d.by || d.source || d.layer || 'the map',
+    from: who(d.by || d.source) || who(d.layer) || 'the map',
     note: [sub !== d.kind && sub, d.text].filter(Boolean).join('. ').slice(0, 600),
   };
 }

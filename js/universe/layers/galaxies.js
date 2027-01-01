@@ -520,7 +520,7 @@ export default {
         want ??= (await U.load('galaxies/index.json', 'json')).filter(x => x[1] <= most).map(x => x[0]);
         await Promise.allSettled(
           want.map(async file => {
-            read(await U.load(file, 'buffer', 'later'), true);
+            read(await U.load(file, 'buffer', 'soon'), true);
             want = want.filter(x => x !== file);
             U.emit('more');
           }),
@@ -771,6 +771,7 @@ export default {
         seen.bent = bent.mesh.visible;
         seen.crowds = crowds;
         seen.gas = hot.mesh.visible;
+        seen.only = focus.on > 0.9 ? focus.id : null;
         open.value += (to - open.value) * (Math.abs(to - open.value) > 0.3 && f.dt >= 0.1 ? 1 : Math.min(1, f.dt * 4));
         gaze.open = open.value;
         // eased, by the clock: the web must not flicker when one flies past something

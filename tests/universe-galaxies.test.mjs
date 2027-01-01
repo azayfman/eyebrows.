@@ -321,15 +321,21 @@ await shines('the most distant galaxy is not just black');
   const step = await uni(U => {
     U.draw();
     const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 42;
+    c.width = 256;
+    c.height = 168;
     const g = c.getContext('2d');
-    g.drawImage(U.canvas, 0, 0, 64, 42);
-    const d = g.getImageData(0, 0, 64, 42).data;
+    g.drawImage(U.canvas, 0, 0, 256, 168);
+    const d = g.getImageData(0, 0, 256, 168).data,
+      // the middle value of a square of 8 by 8: stars are points and do not count, an edge does
+      of = (x, y) => {
+        const v = [];
+        for (let i = 0; i < 64; i++) v.push(d[((y * 8 + (i >> 3)) * 256 + x * 8 + (i & 7)) * 4 + 2]);
+        return v.sort((a, b) => a - b)[32];
+      };
     let most = 0;
-    for (let y = 0; y < 42; y++)
-      for (let x = 1; x < 64; x++)
-        if (Math.hypot(x - 32, y - 21) > 19) most = Math.max(most, Math.abs(d[(y * 64 + x) * 4 + 2] - d[(y * 64 + x) * 4 - 2]));
+    for (let y = 0; y < 21; y++)
+      for (let x = 1; x < 32; x++)
+        if (Math.hypot(x - 16, y - 10.5) > 9.5) most = Math.max(most, Math.abs(of(x, y) - of(x - 1, y)));
     return most;
   });
   check('no hard edge crosses the sky around the most distant star', step < 40, step);
@@ -348,6 +354,19 @@ check('no cluster but one that crashes glows pink', await until(U => U.galaxies?
 await uni(U => (U.jump('Laniakea'), U.post.settle(), 1));
 check('the web comes when one is far enough outside', await until(U => U.galaxies?.web));
 check('close by, a galaxy of the surveys can be pointed at', await until(U => U.galaxies?.boxes > 0));
+// a wall or a void has no edge: while it is chosen all that does not belong to it steps back
+for (const name of ['Laniakea', 'Boötes Void']) {
+  const id = await uni(async (U, n) => {
+    const it = (await U.items.search(n, 1))[0];
+    U.choose(it);
+    U.jump(it.id);
+    return it.id;
+  }, name);
+  check(`${name} stands out while it is chosen`, await until((U, i) => U.galaxies?.only === i, id));
+  check(`and ${name} has a ring and keeps its name`, await uni((U, i) => U.items.find(i).area === 'ball', id));
+}
+await uni(U => U.choose(null));
+check('and then everything is as bright as before', await until(U => !U.galaxies?.only));
 await uni(U => (U.jump('cmb'), U.post.settle(), 1));
 check('the ball of the oldest light is drawn', await until(U => U.galaxies?.light));
 check('nothing went wrong on the page', !errs.length, errs.join('; '));

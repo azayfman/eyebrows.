@@ -1,8 +1,29 @@
 // The search at the top: places, screens, map layers, the Universe, websites and companies from one box, on a computer and a phone.
+import fs from 'node:fs/promises';
 import { serve, browser, context, open, checks, phone } from './lib.mjs';
 const { base, close } = await serve(),
   br = await browser(),
   { check, done } = checks('find');
+
+// a tab that is added to a board, to Investigate or to the Fusion Center can be found by its name
+{
+  const { SCREENS, BOARDTABS } = await import('../js/find-names.js'),
+    known = new Set([...SCREENS, ...BOARDTABS.map(b => b.slice(2))].map(s => s[0])),
+    tabs = async (file, from, to) => {
+      const s = await fs.readFile(new URL('../' + file, import.meta.url), 'utf8'),
+        i = s.indexOf(from);
+      return i < 0 ? [] : [...s.slice(i, s.indexOf(to, i)).matchAll(/\['\w+', '([^']+)'/g)].map(m => m[1]);
+    },
+    all = [
+      ...(await tabs('js/map/boards.js', "crimes = board('Crime'", '\n};')),
+      ...(await tabs('js/inv/desk.js', 'const TABS = [', '\n];')),
+      ...(await tabs('js/fusion/fusion.js', "['over', 'Overview']", 'filter(Boolean)')),
+    ],
+    // found under another name, or a part of a screen that is found
+    other = ['Near a place', 'Happening now', 'Overview', 'Ask', 'Search'],
+    lost = all.filter(n => !known.has(n) && !other.includes(n));
+  check('every tab can be found by its name', all.length > 40 && !lost.length, [all.length, lost]);
+}
 
 const asked = [],
   answers = {

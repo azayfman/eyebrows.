@@ -3,7 +3,8 @@ import * as G from './model.js';
 import { bus } from './model.js';
 import { byId, RECIPES } from './lookups.js';
 import { stopped } from './ask.js';
-import { ownBase, valid, SAMPLE } from './kinds.js';
+import { ownBase, valid, SAMPLE, agree, bare, differ, numbersOf, words } from './kinds.js';
+import { may, notThis, sameOrg } from './companies.js';
 // Running lookups: several at a time, each kind of lookup at an easy pace, every result into the case it was started in.
 /** Running jobs: { id, name, c: the case, text, done, total, silent: how many got no answer, now: Set of "item|lookup", stop() } */
 export const jobs = [];
@@ -77,11 +78,59 @@ function told(j, text) {
 }
 const quiet = j => (j.silent ? ` ${j.silent} of ${plural(j.done, 'lookup')} got no answer or only part of one.` : '');
 
+const FAR = 30, // km: two sources rarely give the same middle of a town
+  WIDE = 100, // and even less that of a region
+  given = o => Object.entries(o || {}).filter(([, v]) => v != null && v !== '');
+/**
+ * Most sources are asked by name, and a name can belong to several. What a result says about the item itself has to fit what is known:
+ * the year of birth, the numbers, the position. And of a person whom a register named, something besides the name has to agree: a date,
+ * a number, or a company that both are linked to. Else the result is about somebody else: then nothing is written on the item, and
+ * that other one is offered as “may be”. Gives the result to use.
+ */
+export function fitting(n, r, L) {
+  const facts = given(r.facts),
+    at = r.at?.every(Number.isFinite) ? r.at : null;
+  if (!facts.length && !at) return r;
+  const x = { kind: n.kind, facts: Object.fromEntries(facts), lat: at?.[0], lon: at?.[1] },
+    why = differ(n, x, { far: WIDE }),
+    number = facts.find(([k, v]) => numbersOf({ [k]: v }).length)?.[1];
+  if (!why && (n.kind !== 'person' || !number || agree(n, x) || G.byHand(n) || sameCompany(n, r))) return r;
+  const f = x.facts,
+    name = f['Wikidata entry'] || f['Legal name'] || (n.kind === 'place' && f['Found as']) || n.label,
+    hint = f.Described || (f.Born && `born ${String(f.Born).slice(0, 4)}`) || (name !== f['Found as'] && (number || L.src));
+  return {
+    ...r,
+    facts: {},
+    at: null,
+    items: [
+      may(n.kind, hint ? `${name} (${hint})` : name, f, f.Wikipedia, { at }),
+      ...(r.items || []).filter(i => i.rel === 'may be' && !i.on),
+    ],
+    note: notThis(n.kind, why),
+    other: true,
+  };
+}
+/** Whether a result about a person names a company or body that the person is linked to here. */
+function sameCompany(n, r) {
+  const said = ` ${words(r.facts.Described || '')} `;
+  return [...G.linked(n.id)]
+    .map(G.node)
+    .filter(o => o?.kind === 'org')
+    .some(o => {
+      const short = bare(o.label);
+      return (
+        (short.length > 3 && said.includes(` ${short} `)) ||
+        (r.items || []).some(i => i.kind === 'org' && i.rel !== 'may be' && sameOrg(i.label, o.label))
+      );
+    });
+}
 /** Puts what a lookup found on the graph of the case that is being written to. L: { id, src }. Gives the items it touched. */
 /* asked: the person chose these results one by one, so nothing is left out. Else what was deleted or refused before stays away,
    and the number of such results is in out.no. */
 export function put2graph(n, r, L, { asked = false } = {}) {
+  r = fitting(n, r, L);
   for (const [k, v] of Object.entries(r.facts || {})) G.putFact(n, k, v, L.src);
+  G.dropTwins(n);
   if (r.at && n.lat == null && r.at.every(Number.isFinite)) [n.lat, n.lon] = r.at;
   const out = [],
     no = new Set(),
@@ -114,7 +163,6 @@ export function put2graph(n, r, L, { asked = false } = {}) {
   out.no = no.size;
   return out;
 }
-const FAR = 30; // km: two sources rarely give the same middle of a town
 // lists of the newest things: an entry that drops off them has not gone anywhere
 const ROLLING = /^(news|posts|web|mentions|frreg|sec|wallet|ransom)$/;
 const NOTHING = { out: [], added: [], links: [], facts: [], lost: [], ok: false };
@@ -152,6 +200,7 @@ export async function runOn(c, n, id, { signal, step, run } = {}) {
       G.log(`${L.name}: ${r.note}`, true);
       return { ...NOTHING, note: r.note };
     }
+    r = fitting(m, r, L);
     G.step(`the results of “${L.name}”`, { run });
     const had = new Set(c.nodes.map(x => x.id)),
       hadLinks = new Set(c.edges.map(x => x.id)),
@@ -163,7 +212,7 @@ export async function runOn(c, n, id, { signal, step, run } = {}) {
       gaps = r.failed || [],
       lost = [];
     // only a complete answer can say that something is no longer there
-    if (!gaps.length && !ROLLING.test(id))
+    if (!gaps.length && !r.other && !ROLLING.test(id))
       for (const e of c.edges)
         if (e.via === id && (e.a === nid || e.b === nid) && e.seen < t0 && !e.gone) {
           e.gone = Date.now();

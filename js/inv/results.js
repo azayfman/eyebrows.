@@ -3,6 +3,7 @@ import * as G from './model.js';
 import { kindName, clean } from './model.js';
 import { byId, outs } from './lookups.js';
 import { PICK } from './companies.js';
+import { differ } from './kinds.js';
 import { put2graph } from './desk.js';
 // The Results panel of the searching screens: what each lookup found, in a fixed order, before any of it goes on the graph.
 const SURE = { 3: ['Certain', 'good'], 2: ['Likely', ''], 1: ['Name match only', 'warn'] };
@@ -47,6 +48,8 @@ function small(parts, most, sep = ' ') {
     : h('p', { class: 'fine' }, start);
 }
 const sentences = s => s.split(/(?<=[.!?”])\s+(?=[\p{Lu}“"\d])/u);
+/** A long detail ends after a whole word, with a sign that there is more: half a number would be a wrong one. */
+const short = s => (s.length > 200 ? s.slice(0, 200).replace(/[\s,;]+\S*$/, '') + ' …' : s);
 const web = v => /^https?:\/\//.test(v);
 const filled = o => Object.entries(o || {}).filter(([, v]) => v != null && v !== '');
 /** Keeps what is being read in its place while something is put in above it. */
@@ -72,7 +75,8 @@ export function results(title) {
     view = 0, // 0 all, or only the results that are this sure
     turn = {}; // the search on screen; the answers to an earlier one are dropped
   /* id -> { rows, facts, note, deeper, failed, error, how, el, on }
-     how: 'full', 'none' (no answer), or 'half' (it gave nothing while some of its sites were silent) */
+     how: 'full', 'none' (no answer), 'half' (it gave nothing while some of its sites were silent), or 'skip' (nobody was asked,
+     because the lookup is not for this kind of address or name: that is no fault, and asking again would not help) */
   const found = new Map(),
     waiting = new Set(); // lookups that have not answered yet
   const head = h('div'),
@@ -84,6 +88,7 @@ export function results(title) {
   const all = () => ids.map(id => found.get(id)).filter(Boolean),
     rows = () => all().flatMap(g => g.rows),
     count = how => all().filter(g => g.how === how).length,
+    skipped = id => found.get(id)?.how === 'skip',
     seen = r => !view || r.sure === view,
     has = g => g.rows.length > 0 || g.facts.length > 0;
   /** What is known about the thing itself, for the next lookup: the first source in the list wins. */
@@ -92,20 +97,37 @@ export function results(title) {
 
   function add(l) {
     G.step();
-    const n = G.add(root.kind, root.label, { lat: root.lat, lon: root.lon, by: title });
+    const had = new Set(G.M.c.nodes.map(x => x.id)),
+      // what is known about it decides which one of this name in the case is meant, or that it is none of them
+      n = G.add(root.kind, root.label, { lat: root.lat, lon: root.lon, by: title, like: known(), far: 30 }),
+      of = new Map(); // lookup -> the item that its answer is about
     for (const [k, v] of filled(root.given)) G.putFact(n, k, v, chosen.src);
-    // every detail keeps its source, and two sources that disagree both keep theirs
-    for (const id of ids) for (const [k, v] of found.get(id)?.facts || []) G.putFact(n, k, v, byId(id).src);
+    for (const id of ids) {
+      const facts = Object.fromEntries(found.get(id)?.facts || []),
+        other = differ(n, { kind: n.kind, facts }); // two sources can mean two of one name
+      if (other && l.length && !l.some(r => r.id === id)) continue;
+      const m = other ? G.add(root.kind, root.label, { by: title, like: facts }) : n;
+      // every detail keeps its source, and two sources that disagree both keep theirs
+      for (const [k, v] of Object.entries(facts)) G.putFact(m, k, v, byId(id).src);
+      G.dropTwins(m);
+      of.set(id, m);
+    }
     const touched = new Set();
     for (const r of l) {
-      put2graph(n, { items: [r.i] }, { src: r.src, id: r.id }, { asked: true });
+      put2graph(of.get(r.id) || n, { items: [r.i] }, { src: r.src, id: r.id }, { asked: true });
       r.g.on.add(r.key);
       touched.add(r.id);
     }
     G.changed();
     // a search may find details of the thing itself and nothing linked to it
     G.log(`${title}: ${l.length ? plural(l.length, 'result') + ' for ' : ''}${n.label} put on the graph`);
-    toast(l.length ? `${plural(l.length, 'item')} added to the graph` : `${n.label} added to the graph, with its details`);
+    const twin = !had.has(n.id) && G.namesakes(n).find(x => had.has(x.id)),
+      said = l.length ? `${plural(l.length, 'item')} added to the graph` : `${n.label} added to the graph, with its details`;
+    toast(
+      twin
+        ? `${said}. Another item of this name is in the case already: ${G.nameOf(twin)}. If both are one, join them on the graph.`
+        : said,
+    );
     drawHead();
     for (const id of touched) drawGroup(id);
   }
@@ -113,7 +135,7 @@ export function results(title) {
     const { i } = r,
       details = [...filled(i.facts).filter(([k]) => k !== 'Title'), ...filled(i.about)]
         .filter(([, v]) => String(v) !== i.label)
-        .map(([k, v]) => `${k}: ${String(v).slice(0, 160)}`),
+        .map(([k, v]) => `${k}: ${short(String(v))}`),
       [word, look] = SURE[r.sure],
       name = i.facts?.Title || i.label,
       to = i.url || (web(i.label) ? i.label : ''),
@@ -161,8 +183,7 @@ export function results(title) {
       'aria-label': `${word}: ${byId(id).name}`,
     });
   /** What went wrong with one lookup, with another try. */
-  const fault = (id, g) =>
-    h('p', { class: 'err' }, `${byId(id).name}: ${g.error || silent(g.failed)} `, !g.skipped && tryAgain(id));
+  const fault = (id, g) => h('p', { class: 'err' }, `${byId(id).name}: ${g.error || silent(g.failed)} `, tryAgain(id));
   const noteOf = g =>
     g.note.replace(PICK, 'Press “This is the one” beside the right one, and the search is done again with its number.');
   function drawGroup(id) {
@@ -232,7 +253,10 @@ export function results(title) {
       kinds = [3, 2, 1].map(c => [c, l.filter(r => r.sure === c).length]).filter(x => x[1]),
       good = all().filter(has).length,
       bad = ids.filter(id => found.get(id)?.how === 'none' || found.get(id)?.failed.length),
-      none = ids.filter(id => !waiting.has(id) && found.get(id) && !has(found.get(id)) && !bad.includes(id)).length;
+      none = ids.filter(
+        id => !waiting.has(id) && found.get(id) && !has(found.get(id)) && !bad.includes(id) && !skipped(id),
+      ).length,
+      unfit = count('skip');
     if (view && !kinds.some(x => x[0] === view)) view = 0;
     const bar =
       kinds.length > 1 &&
@@ -263,6 +287,7 @@ export function results(title) {
               ? `${plural(l.length, 'result')} from ${good} of ${plural(ids.length, 'lookup')}`
               : `Details from ${plural(good, 'lookup')}`,
             none && `${none} found nothing`,
+            unfit && `${unfit} ${unfit > 1 ? 'do' : 'does'} not fit`,
           ]
             .filter(Boolean)
             .join(', ') + '.',
@@ -274,7 +299,9 @@ export function results(title) {
   function drawEnd() {
     const quiet = ids.filter(id => found.get(id) && !waiting.has(id) && !has(found.get(id))),
       failed = quiet.filter(id => found.get(id).how === 'none' || found.get(id).failed.length),
-      empty = quiet.filter(id => !failed.includes(id)),
+      unfit = quiet.filter(skipped),
+      empty = quiet.filter(id => !failed.includes(id) && !unfit.includes(id)),
+      able = ids.length - unfit.length,
       nothing = !waiting.size && ids.length > 0 && !all().some(has),
       told = found.get(empty[0]);
     set(
@@ -283,11 +310,11 @@ export function results(title) {
         h(
           'p',
           { class: 'note' },
-          all().every(g => g.skipped)
+          !able
             ? 'Nothing was asked, so this says nothing about it.'
-            : count('none') >= ids.length
+            : count('none') >= able
               ? 'No source answered, so nothing was checked. Try again later.'
-              : count('none') + count('half') >= ids.length
+              : count('none') + count('half') >= able
                 ? 'Nothing found, but no source answered in full. Try again later.'
                 : count('none') + count('half')
                   ? 'Nothing found in the sources that answered.'
@@ -304,6 +331,15 @@ export function results(title) {
           failed.length > 1 &&
             btn('Ask all of these again', () => failed.forEach(id => (forget(id), ask(id, { fresh: true }))) || draw(), 'sm'),
         ),
+      unfit.map(id =>
+        h(
+          'p',
+          { class: 'fine' },
+          'Not asked: ',
+          h('b', byId(id).name),
+          ` ${found.get(id).note.replace(/ Nothing was asked\.$/, '')}`,
+        ),
+      ),
       // one lookup says why it found nothing; many of them would fill the screen with it
       empty.length === 1 && ids.length < 3
         ? [told.note && h('p', { class: 'fine' }, noteOf(told)), told.deeper && tryAgain(empty[0], true, told.deeper)]
@@ -421,7 +457,7 @@ export function results(title) {
         },
       });
       if (!mine()) return;
-      if (r.skipped) Object.assign(found.get(id), { how: 'none', skipped: true, error: r.note });
+      if (r.skipped) Object.assign(found.get(id), { how: 'skip', note: r.note });
       else {
         keep(id, r);
         found.get(id).how = r.failed?.length && !r.items?.length ? 'half' : 'full';

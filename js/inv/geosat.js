@@ -125,13 +125,12 @@ export const takenWords = m =>
 /* ---- older pictures, on the bar above the map ---- */
 /**
  * X: the desk, with { map(), pin(), ready() }. Gives { el, moved, taken }. moved(): the pin was set or moved. taken(f): f is
- * called with the sentence about the picture on the map, now and whenever it changes.
+ * called with the sentence about the picture on the map, now and whenever it changes, until another f takes its place.
  */
 export function olderPictures(X) {
   const el = h('div', { class: 'way' }),
     row = h('div', { class: 'row' }),
-    said = h('p', { class: 'fine', role: 'status' }),
-    heard = new Set();
+    said = h('p', { class: 'fine', role: 'status' });
   let all = null, // every version
     list = null, // those that differ at the pin, the newest first
     now = 0, // the one on the map
@@ -139,13 +138,15 @@ export function olderPictures(X) {
     stop = null,
     level = 0,
     square = '',
-    words = '';
+    words = '',
+    heard = null;
   const facts = new Map(), // what is known about a version at this spot
     key = v => v.id + '/' + level,
     tell = t => {
       words = t;
-      heard.forEach(f => f(t));
-    };
+      heard?.(t);
+    },
+    ASKING = 'Asking when it was taken…';
   /** Asks when a version was taken, once for each. */
   const ask = async (v, p, signal) => {
     const k = key(v);
@@ -154,28 +155,46 @@ export function olderPictures(X) {
     if (!signal.aborted) facts.set(k, m);
     return m;
   };
+  /** The pictures on the map: one, or two side by side with the older one on the left. */
+  const shown = () =>
+    !list?.length ? [all?.[0]] : X.map().two ? [list[Math.max(now, beside)], list[Math.min(now, beside)]] : [list[now]];
+  /** Says when they were taken, above the map and in the list beside it. Both always speak of what the map shows. */
   async function about(signal) {
     const p = X.pin(),
-      v = list ? list[now] : all?.[0];
-    if (!p || !v) return;
-    const newest = now ? '' : 'Newest picture. ',
-      put = (...t) => set(said, newest, ...t);
-    if (!facts.has(key(v))) put('Asking when it was taken…');
-    try {
-      const m = await ask(v, p, signal);
-      if (signal.aborted || (list ? list[now] : all[0]) !== v) return;
-      const t = takenWords(m);
-      put(t);
-      if (!now) tell(t);
-      options();
-    } catch {
-      if (signal.aborted || (list ? list[now] : all[0]) !== v) return;
-      put(
-        'When it was taken could not be asked. ',
-        btn('Try again', () => about(signal), 'sm'),
-      );
-      if (!now) tell('No answer from the source.');
-    }
+      l = shown(),
+      wrong = new Set(); // those the source gave no answer for
+    if (!p || !l[0]) return;
+    const sentence = v =>
+        wrong.has(v) ? 'When it was taken could not be asked.' : facts.has(key(v)) ? takenWords(facts.get(key(v))) : ASKING,
+      put = () => {
+        if (signal.aborted || String(shown().map(v => v?.id)) !== String(l.map(v => v.id))) return;
+        const text = l
+          .map((v, i) => (l.length > 1 ? ['Left: ', 'Right: '][i] : '') + sentence(v))
+          .join(' ')
+          .replace(/(Left|Right): (Taken|Put|Asking|When)/g, (_, where, w) => `${where}: ${w.toLowerCase()}`);
+        set(
+          said,
+          l.length < 2 && !now && 'Newest picture. ',
+          text,
+          wrong.size > 0 && [' ', btn('Try again', () => about(signal), 'sm')],
+        );
+        tell(
+          l.length > 1
+            ? `Two pictures side by side. ${text}`
+            : now
+              ? `${text} This is an older picture, chosen above the map.`
+              : text,
+        );
+        options();
+      };
+    put();
+    await Promise.all(
+      l.map(v =>
+        ask(v, p, signal)
+          .catch(() => wrong.add(v))
+          .then(put),
+      ),
+    );
   }
   const label = v => {
       const m = facts.get(key(v)),
@@ -195,6 +214,7 @@ export function olderPictures(X) {
       );
   /** Writes the dates into the lists as they come in, without closing a list that is open. */
   const options = () => {
+    X.map()?.two?.names.forEach(([el, v]) => (el.textContent = label(v)));
     for (const s of row.querySelectorAll('select')) [...s.options].forEach((o, i) => list[i] && (o.textContent = label(list[i])));
   };
   function draw() {
@@ -224,7 +244,7 @@ export function olderPictures(X) {
   async function open() {
     const p = X.pin(),
       { signal } = stop,
-      was = list?.[now],
+      was = [list?.[now], list?.[beside]],
       note = h('span', 'Looking for older pictures of this spot…');
     set(row, h('p', { class: 'note' }, h('span', { class: 'spin' }), ' ', note));
     try {
@@ -234,13 +254,15 @@ export function olderPictures(X) {
       });
       if (signal.aborted) return;
       list = l;
-      // the pin moved while an older picture was shown: the one that stood here at that time
-      now = was
-        ? Math.max(
-            0,
-            l.findIndex(v => v.d <= was.shown),
-          )
-        : 0;
+      // the pin moved while older pictures were shown: those that stood here at that time
+      [now, beside] = was.map(v => {
+        const i = v ? l.findIndex(x => x.d <= v.shown) : 0;
+        return Math.max(0, i < 0 ? l.length - 1 : i);
+      });
+      if (l.length < 2 && X.map().two) {
+        X.map().two.end();
+        X.map().two = null;
+      }
       put();
       draw();
       about(signal);
@@ -253,6 +275,7 @@ export function olderPictures(X) {
         h('span', { class: 'note' }, 'Older satellite pictures are not available right now.'),
         btn('Try again', open, 'sm'),
       );
+      about(signal); // what is on the map has a date all the same
     }
   }
   function show(i) {
@@ -286,7 +309,8 @@ export function olderPictures(X) {
     map.two = null;
     if (!on) {
       await put();
-      return draw();
+      draw();
+      return about(stop.signal);
     }
     if (now === beside) now = beside ? 0 : 1;
     // the older one belongs on the left
@@ -310,13 +334,13 @@ export function olderPictures(X) {
         class: 'swiper',
         'aria-label': 'Move the line between the two pictures',
       }),
-      name = v => h('span', { class: 'tag' }, label(v)),
+      names = [left, right].map(v => [h('span', { class: 'tag' }, label(v)), v]),
       cut = () => {
         pane.style.clipPath = `inset(0 ${100 - push.value}% 0 0)`;
         line.style.left = push.value + '%';
       };
     push.oninput = cut;
-    const all2 = h('div', { class: 'twopics' }, line, h('div', { class: 'row twonames' }, name(left), name(right)), push);
+    const all2 = h('div', { class: 'twopics' }, line, h('div', { class: 'row twonames' }, names[0][0], names[1][0]), push);
     // the picture lies under the pin, the line and its handle over everything
     map.getCanvas().after(pane);
     box.append(all2);
@@ -334,6 +358,7 @@ export function olderPictures(X) {
     map.on('move', follow);
     map.on('resize', size);
     map.two = {
+      names,
       end: () => {
         map.off('move', follow);
         map.off('resize', size);
@@ -343,6 +368,7 @@ export function olderPictures(X) {
       },
     };
     draw();
+    about(stop.signal);
   }
   /** The pin was set or moved. */
   async function moved() {
@@ -357,6 +383,8 @@ export function olderPictures(X) {
     const { signal } = stop;
     facts.clear();
     level = X.map().getZoom();
+    set(said);
+    tell(ASKING); // the sentence about the earlier place would be wrong here
     if (!all) {
       set(row, h('span', { class: 'note' }, 'Loading the list of satellite pictures…'));
       set(said);
@@ -388,7 +416,7 @@ export function olderPictures(X) {
   }
   set(el, row, said);
   draw();
-  return { el, moved, zoomed, taken: f => (heard.add(f), words && f(words)) };
+  return { el, moved, zoomed, taken: f => ((heard = f), words && f(words)) };
 }
 
 /* ---- photos and radar pictures of the Sentinel satellites ---- */

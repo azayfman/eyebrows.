@@ -34,7 +34,7 @@ Bent light belongs to one line of sight: ours. So it is drawn on a flat sheet at
 
 The Antennae, the Mice and the Tadpole are torn apart and have no disc to look down on. Their photographs with the long tails lie flat in our sky, since nobody can see how deep they are.
 
-A wall, a void or a supercluster has no edge that one could see. While one is chosen (`focus` in `galaxies.js`) it keeps its ring and its name (`area` of an item, `hud/labels.js`), the threads that glow are those at its distance instead of those far behind it, and all that does not belong to it is dim. Around a void its border shines.
+A wall, a void or a supercluster has no edge that one could see. While one is chosen (`focus` in `galaxies.js`) it keeps its ring and its name (`area` of an item, `hud/labels.js`), the threads that glow are those at its distance instead of those far behind it, and all that does not belong to it is dim. Around a void its border shines. Of a void only a slice across it is shown, always the one that faces the camera: what lies in front and behind would hide that it is empty. The generated threads know nothing of the real voids, so they are left out inside a chosen one.
 
 ## Sources
 
@@ -65,7 +65,7 @@ Photographs of discs, cut out with the [Legacy Survey viewer](https://www.legacy
 - `core/galaxies.json.gz`: galaxies with a name: `fields`, `list` (rows in that order; `ra`, `dec` degrees J2000, `d` Mpc today, `how` `z` for redshift, `mv` absolute brightness, `c` colour green minus red, `r` kpc, `ba` short by long side, `pa` degrees, `t` type −5 to 10, `kind` `lens`, `early`, `pair` or `group` where it is not just a galaxy), `known` (texts; `what` is the row “Kind” of something that is no galaxy). Small galaxies that carry only the name of a constellation are called “Draco Dwarf Galaxy” and so on (`DWARFS`).
 - `core/galaxies-great.json.gz`: clusters, superclusters, voids: `fields`, `list`; `r` in Mpc, `mass` in 10¹⁴ Suns, `long` the published length in millions of light years (`LENGTH` in `galaxies-great.mjs`; then the facts show it instead of the width).
 - `core/galaxies-near.bin.gz`, `galaxies/p<step>-<n>.bin.gz`, `galaxies/index.json` (`[file, step, galaxies]`; step 1 is loaded on every machine, 2 from medium, 3 on high): `GAL1`, number of boxes (uint32), for each box its middle and half its width (Mpc, four float32) and its number of galaxies n (uint32), then for each box x, y, z (3 × n int16, ± half the width) and brightness, colour, size, kind and flatness, axis (6 × n bytes, see `code`, `decode`, `pack` in `look/galaxy.js`). In a box the bright ones come first.
-- `galaxies/web-near|far.bin.gz`: 256³ bytes, x fastest, each layer of z as the difference to the one before; 255·(log₂(density) + 1)/6. Both boxes are 800 Mpc wide with the same cells: the real threads around us, and the computed universe, which repeats itself without a seam.
+- `galaxies/web-near|far.bin.gz`: 256³ bytes, x fastest, each layer of z as the difference to the one before; 255·(log₂(density) + 1)/6. Both boxes are 800 Mpc wide with the same cells: the real threads around us, and the computed universe, which repeats itself without a seam. What is too thin to glow (up to 43, `DARK` in `galaxies-web.py`) is written as 0, which packs better. `web-near|far-192` and `-128` are the same boxes with fewer cells, for phones and for those who save data (`sideOf` in `look/threads.js`). Both are fetched only on the way out of the Milky Way.
 - `galaxies/oldest-light.webp`: whole sky in galactic axes, 128 is the usual temperature, one step 2.4 µK.
 - `galaxies/look/<id>.webp`: the disc of a galaxy seen from above, from a photograph: old and young stars above dust and gas, each as the square root of a share of 6, 6, 4 and 4 times the usual. `index.json` says whose photograph.
 
@@ -79,7 +79,7 @@ node scripts/universe/galaxies.mjs $D great            # clusters and structures
 node --max-old-space-size=9000 scripts/universe/galaxies.mjs $D points
 node --max-old-space-size=9000 scripts/universe/galaxies.mjs $D places
 node --max-old-space-size=7000 scripts/universe/galaxies-threads.mjs $D
-python3 -I scripts/universe/galaxies-web.py $D         # numpy; the small universe takes about seven minutes
+python3 -I scripts/universe/galaxies-web.py $D         # numpy; the small universe takes about seven minutes; the step `small` alone needs no downloads
 python3 -I scripts/universe/galaxies-light.py $D       # numpy, pillow
 python3 -I scripts/universe/galaxies-looks.py $D       # numpy, pillow; needs the photographs in $D/img
 ```

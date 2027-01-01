@@ -59,6 +59,13 @@ export function unpack(a, b) {
   return [x / l, y / l, z / l];
 }
 
+/**
+ * For the shader: what is chosen stands out from the rest, 1 to 0. p: a place, spot: middle and radius of a wall or void, both from the
+ * camera; kind: 1 for a void. Of a void only a slice across it is shown, or what lies in front of it and behind it would hide that it is empty.
+ */
+export const CHOSEN = /* glsl */ `
+float chosen(vec3 p, vec4 spot, float kind){ vec3 v = p - spot.xyz; float far = length(spot.xyz), deep = dot(v, spot.xyz) / max(far * spot.w, 1e-6);
+  return (1. - smoothstep(mix(1., 1.3, kind), mix(1.3, 2.1, kind), length(v) / spot.w)) * mix(1., exp(-deep * deep * 9.), kind * smoothstep(1.2, 2.4, far / spot.w)); }`;
 /** Colour of a galaxy's light from its measured colour (green minus red): blue where stars are young, golden where they are old. */
 export const TINT = /* glsl */ `
 vec3 tint(float c){
@@ -80,7 +87,7 @@ export function specks(U, extra) {
       uHide: { value: Array.from({ length: 8 }, () => new THREE.Vector2(-1, 0)) },
       ...extra,
     },
-    vertexShader: `${COMMON}${LAMP}${TINT}
+    vertexShader: `${COMMON}${LAMP}${TINT}${CHOSEN}
       uniform float uHalf, uMore, uOpen, uReach; uniform vec2 uHide[8]; uniform vec4 uSpot; uniform vec2 uOnly;
       attribute vec4 p, a, b; varying vec3 vC; varying vec4 vN; varying vec3 vK;
       vec3 axis(vec2 e){ e = (e - 128.) / 127.; vec3 n = vec3(e, 1. - abs(e.x) - abs(e.y)); if (n.z < 0.) n.xy = (1. - abs(n.yx)) * vec2(n.x < 0. ? -1. : 1., n.y < 0. ? -1. : 1.); return normalize(n); }
@@ -93,7 +100,7 @@ export function specks(U, extra) {
         float gain = pow(uReach / 150., .75), x = D / (1.1 * uDpr), y = x * gain, k = sb * mix(1.6 * y / (1. + y), 1., smoothstep(.5, 1.6, x)) / (1. + pow(d / uReach, 1.7) * step(x, 1.));
         k *= uOpen * uMore;
         // a wall or a void is chosen: what does not belong to it steps back
-        if (uOnly.x > 0.) { float e = distance(at.xyz, (viewMatrix * vec4(uSpot.xyz, 1.)).xyz) / uSpot.w; k *= mix(1., mix(.05, 1.25, smoothstep(mix(1.3, 1.75, uOnly.y), 1., e)), uOnly.x); }
+        if (uOnly.x > 0.) { k *= mix(1., mix(.05, 1.25 + .6 * uOnly.y, chosen(at.xyz, vec4((viewMatrix * vec4(uSpot.xyz, 1.)).xyz, uSpot.w), uOnly.y)), uOnly.x); }
         for (int i = 0; i < 8; i++) if (uHide[i].x == float(gl_VertexID)) k *= uHide[i].y;
         k *= steady(d * 1e6);
         if (k < 2e-4) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; }
@@ -407,7 +414,28 @@ export function closeups(U, places = 6) {
   sheet.renderOrder = 5;
   sheet.visible = false;
   let made = 0,
-    target = null;
+    target = null,
+    side = null;
+  /** For hole.js: the whole galaxies as this camera sees them, small, in the place of the picture on the screen. */
+  sheet.userData.side = eye => {
+    side ||= new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, depthBuffer: false });
+    const { a, part } = quad.uniforms,
+      old = [a.value, part.value.clone()];
+    cam.quaternion.copy(eye.quaternion);
+    cam.projectionMatrix.copy(eye.projectionMatrix);
+    cam.projectionMatrixInverse.copy(eye.projectionMatrixInverse);
+    for (const k of keep.values()) k.mesh.material.uniforms.uPixel.value = 2 / side.width;
+    U.renderer.setRenderTarget(side);
+    U.renderer.setClearColor(0x000000, 1);
+    U.renderer.clear(true, false, false);
+    U.renderer.render(scene, cam);
+    a.value = side.texture;
+    part.value.set(1, 1);
+    return () => {
+      a.value = old[0];
+      part.value.copy(old[1]);
+    };
+  };
   return {
     mesh: sheet,
     dots,

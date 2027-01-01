@@ -1332,6 +1332,7 @@ export const viewCam = (by, r, pace = []) => ({
 const G = (id, name, layers) => ({ id, name, layers });
 const crime = () => import('../crime/layer.js'); // only fetched when somebody opens that section
 const usa = () => import('./usa.js');
+const hazards = () => import('./hazards.js');
 const conflict = () => import('./conflict.js');
 /** "Drought in A, B, C, D, E" as "Drought in A, B and 3 more countries": the full list stands in the panel. */
 export const fewPlaces = t => {
@@ -2434,6 +2435,46 @@ export const GROUPS = [
           only: strong,
         };
       },
+    },
+    {
+      id: 'usfires',
+      name: 'Wildfire outlines (US)',
+      color: '#e8591a',
+      note: 'The edges of the fires that the US agencies are working on, with name and size. Burned ground, not flames',
+      key: [
+        ['#ff5a36', 'Not contained yet, or not said'],
+        ['#ffb13d', 'Partly contained by fire lines'],
+        ['#8f8aa3', 'Contained all around, not declared out'],
+      ],
+      every: 18e5,
+      load: async () => (await hazards()).wildfires(),
+    },
+    {
+      id: 'rivers',
+      name: 'Rivers in flood (US)',
+      color: '#2f8fe0',
+      mixed: 3,
+      note: 'River gauges of the US weather service that stand above the level at which the river floods',
+      key: [
+        ['#c65bff', 'Major flooding'],
+        ['#ff5050', 'Moderate flooding'],
+        ['#ffa83d', 'Minor flooding'],
+      ],
+      every: 18e5,
+      load: async () => (await hazards()).rivers(),
+    },
+    {
+      id: 'cuts',
+      name: 'Power cuts (US and England)',
+      color: '#ffd21f',
+      note: 'The larger the circle, the more customers. Only where the lists may be read: California, the US utilities in a federal collection, and the south-east of England with London',
+      key: [
+        ['#ff4f6d', '1,000 customers and more'],
+        ['#ff9a3d', '100 to 999'],
+        ['#ffd21f', 'Fewer, or not said'],
+      ],
+      every: 18e5,
+      load: async () => (await hazards()).powerCuts(),
     },
     {
       id: 'storms',

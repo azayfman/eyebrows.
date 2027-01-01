@@ -115,6 +115,63 @@ for (const s of [
   'PSN 485130N0021740E',
 ])
   near(s, ...PARIS);
+/* Directions in other languages, and as words. What stands directly behind a number belongs to it: New York is not in Kyrgyzstan. */
+for (const s of [
+  '40.7128° N, 74.0060° Ouest',
+  '40.7128 Norte 74.0060 Oeste',
+  '40.7128 Nord, 74.0060 Ovest Nuova York',
+  '40.7128 N, 74.0060 West, New York',
+  '40.7128 N, 74.0060 vest',
+  '40.7128 n. Br., 74.0060 w. L.',
+  '40.7128° с. ш., 74.0060° з. д.',
+  '40,7128° N, 74,0060° W',
+  'New York 40.7128 (N), 74.0060 (W)',
+  '40.7128, 74.0060 degrees West',
+  '40 degrees 42 minutes 46 seconds north, 74 degrees 0 minutes 21.6 seconds west',
+  'New York: lat 40.7128, lon 74.0060 Oeste',
+  'West 74.0060, North 40.7128',
+  // a minus says it already, so an O behind it begins the next word
+  '40.7128, -74.0060 O',
+  '40.7128, -74.0060 West Broadway',
+])
+  near(s, ...NY);
+for (const [s, lat, lon] of [
+  [`19° 26' N, 99° 08' Oeste`, 19.43333, -99.13333], // Mexico City
+  ['Málaga 36.7213, 4.4214 Oeste', 36.7213, -4.4214],
+  ['33.8568 Sud, 151.2153 Est Sydney', -33.8568, 151.2153],
+  ['London 51.5N 0.12W', 51.5, -0.12],
+  ['52.5200 N, 13.4050 Ost', 52.52, 13.405],
+  // names that only look like directions
+  ['41.1579, -8.6291 O Porto', 41.1579, -8.6291],
+  ['Key West 24.5551, -81.7800', 24.5551, -81.78],
+  ['Key West 24.55 N 81.78 W', 24.55, -81.78],
+  ['N 40.71 W 74.01 North Bergen', 40.71, -74.01],
+  ['Gare de l’Est 48.8768, 2.3591', 48.8768, 2.3591],
+  ['48.8809, 2.3553 Nord-Ouest de Paris', 48.8809, 2.3553],
+  ['-33.8568, 151.2153 West Ryde', -33.8568, 151.2153],
+  ['53.3498, 6.2603 O’Connell', 53.3498, 6.2603],
+])
+  near(s, lat, lon);
+/* and the same for the order of the two numbers, in words or in code */
+for (const s of [
+  'Eiffel Tower lon/lat 2.2945 48.8584',
+  'Eiffel Tower lat/lon 48.8584 2.2945',
+  '2.2945, 48.8584 (lon/lat) Eiffel Tower',
+  'Eiffel Tower lng 2.2945 lat 48.8584',
+  'Länge, Breite: 2.2945, 48.8584 Eiffelturm',
+  'lon 2.2945, 48.8584',
+  '2.2945, lat 48.8584',
+  'fromLonLat([2.2945, 48.8584])',
+  'new google.maps.LatLng(48.8584, 2.2945)',
+  'POINT(2.2945 48.8584) Eiffel Tower',
+  '<wpt lat="48.8584" lon="2.2945">',
+])
+  near(s, ...PARIS);
+near('Hạ Long 20.9101, 107.1839', 20.9101, 107.1839); // the bay, not the longitude
+/* A way at Yandex has the latitude first, other than the rest of its links: the example in its own help for links, from one place in
+   Saint Petersburg to another. The end of the way counts, as with Google. */
+near('https://yandex.ru/maps/?rtext=59.967870,30.242658~59.898495,30.299559&rtt=mt', 59.898495, 30.299559);
+near('https://yandex.ru/maps/?ll=30.27,59.93&rtext=~59.898495%2C30.299559&rtt=auto', 59.898495, 30.299559);
 // the two numbers of Sydney can only be read in one way, whoever wrote them
 for (const s of ['https://example.com/map?pos=151.2153,-33.8568', 'https://example.com/map?pos=-33.8568,151.2153'])
   near(s, -33.8568, 151.2153);
@@ -128,6 +185,8 @@ for (const at of [PARIS, [-33.8568, 151.2153], [64.1466, -21.9426], [-54.8019, -
 for (const [s, two] of [
   ['https://example.com/map?pos=2.2945,48.8584', [2.2945, 48.8584]],
   ['https://example.com/#12/48.8584/2.2945', [48.8584, 2.2945]],
+  // a site that is known, but not this part of its links
+  ['https://yandex.com/maps/?text=48.8584,2.2945', [48.8584, 2.2945]],
 ]) {
   const r = eitherWay(s);
   check(
@@ -188,7 +247,44 @@ for (const [s, re] of [
   ['Paris someone@example.com', /e-mail/],
   ['WVWZZZ1JZXW00O001', /number of a vehicle/],
   ['VIN: 1HGCM82633A00435', /number of a vehicle/],
-  ['DE89370400440532013000', /no name of a place/],
+  ['DE89370400440532013000', /number of a bank account/],
+  ['DE89 3704 0044 0532 0130 00', /number of a bank account/],
+  ['0123456789abcdef', /no name of a place/],
+  ...['WVWZZZ 1JZXW00O001', 'WVWZZ Z1JZX W00O001', 'WVWZ ZZ1J ZXW0 0O001', 'WVWZZZ 1JZXW000001', '1HGCM 82633 A004352'].map(x => [
+    x,
+    /number of a vehicle/,
+  ]),
+  // sites with a name of one letter, with or without something in front, and links made unclickable
+  ...['t.co/AbCd123', 'g.co/kgs/AbCd12', 'see t.co/AbCd123', 'T.CO/AbCd123', 't[.]co/AbCd123', 'maps.app.goo.gl / AbCdEf123'].map(
+    x => [x, /short link/],
+  ),
+  ...[
+    't.me/somechannel/1234',
+    'x.com/someone/status/12345',
+    'm.example.com/someone',
+    '1.bp.example.com/a.jpg',
+    'hxxps://example[.]com/path',
+    'кремль.рф/news',
+  ].map(x => [x, /no position in this link/]),
+  ['name[at]example.org', /e-mail/],
+  ['/home/user/list.txt', /where a file is kept/],
+  // the letter O, which is west in one language and east in the other
+  ...[
+    '40.7128 N, 74.0060 O',
+    '40.7128° N, 74.0060° O',
+    `36° 43' 12" N, 4° 25' 13" O`,
+    'Málaga 36.7213, 4.4214 O',
+    'N 40.7128, O 74.0060 New York',
+    'Tour Eiffel 48,8584, 2,2945 O',
+    'New York: lat 40.7128, lon 74.0060 O',
+  ].map(x => [x, /letter O means west/]),
+  // what can be a direction or a name
+  ['40.7128, 74.0060, West', /“West” beside the numbers/],
+  ['52.5200, 13.4050 West Berlin', /“West” beside the numbers/],
+  ['40.7128, 74.0060 longitud oeste', /“oeste” beside the numbers/],
+  ['40.7128° N, 74.0060° V', /“V” beside the numbers/],
+  ['Terminal E 48.8584, 2.2945', /“E” beside the numbers/],
+  ['word '.repeat(300), /too long/],
 ])
   check(`“${s}” is refused with a sentence`, re.test(notAName(s)), notAName(s));
 for (const s of [
@@ -218,6 +314,18 @@ for (const s of [
   '5/12 Nguyễn Huệ',
   'Long Beach 90802',
   'Vin-sur-Caramy 83170',
+  // no links, no vehicles and no bank accounts
+  'St.Gallen/Winkeln',
+  'S.Marco/Venezia',
+  's.marco/venezia',
+  '5.OG/Hinterhaus',
+  'Washington D.C./Maryland',
+  'ул.Ленина/3',
+  'SALINA KS 67401-1234',
+  'Trujillo 157B 24881',
+  '1234 MAPLE AVE 90210',
+  'US 50 AT SIXTY FOOT RD',
+  '5 W 45th St',
   '',
 ])
   check(`“${s}” may be looked up`, notAName(s) === '', notAName(s));
@@ -314,6 +422,13 @@ const { base, close } = await serve(),
         'https://maps.app.goo.gl/AbCdEf123',
         '91.5, 10',
         'Eiffel Tower maps.app.goo.gl/AbCdEf123',
+        't.co/AbCd123',
+        'g.co/kgs/AbCd12',
+        't.me/somechannel/1234',
+        'x.com/someone/status/12345',
+        '40.7128 N, 74.0060 O',
+        '36° 43\' 12" N, 4° 25\' 13" O',
+        'WVWZZZ 1JZXW00O001',
         'geo:91,10',
         '4x.85, 2.29',
         '@48.8584,2.2945,17z',

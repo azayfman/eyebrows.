@@ -124,7 +124,8 @@ for (const [on, opts] of [
     await t.ok('and closes that list when the box is emptied', () => document.querySelector('.crimefind .sugg').hidden);
     await t.cams('Denver');
     await t.p.evaluate(() => history.go(-2)); // one step for the place, one for the screen
-    await t.ok('begins with the one chosen meanwhile', () => /,Denver$/.test(location.hash));
+    // not before one is back: Cameras, which one has just left, has the same end of its address
+    await t.ok('begins with the one chosen meanwhile', () => /^#\/map\/crime\/.*,Denver$/.test(location.hash));
     await t.go('#/map/crime/now');
     await t.ok('the live list opens', () => !document.querySelector('.crimefind') && document.querySelector('.crimeboard'));
     await t.help('Look for crimes near a place');

@@ -25,6 +25,7 @@ import { backwards, keyOf, onOwnClock, readDate, readSpan } from './kinds.js';
 import { evidenceOf } from './evidence.js';
 import { brief, briefCut } from './questions.js';
 import { events, spanOf } from './timeline.js';
+import { drawn } from './drawn.js';
 import { anew, caseList } from './caselist.js';
 import { showCase } from './onmap.js';
 import { PARTS, originText, pictures, report, reportPage } from './report.js';
@@ -554,7 +555,9 @@ export function caseTab() {
     );
   }
   const eventKey = n => `${M.c.id}|event|${n?.id || ''}`;
-  let withNames = false, // dates of items that only share a name are listed too
+  let onlyPicked = false, // only the items that are chosen on the graph
+    seenPart = {}, // the part of time that the drawn timeline shows, and of which case
+    withNames = false, // dates of items that only share a name are listed too
     ownOnly = false,
     sought = '', // what was typed under “Find in the timeline”
     which = '', // the links that are listed under Connections
@@ -571,13 +574,25 @@ export function caseTab() {
       }),
       mine = h('input', { type: 'checkbox', checked: ownOnly }),
       odd = h('input', { type: 'checkbox', checked: withNames }),
-      oddL = h('label', { class: 'ck' }, odd, h('span'));
-    const list = () => {
+      oddL = h('label', { class: 'ck' }, odd, h('span')),
+      some = h('input', { type: 'checkbox', checked: onlyPicked }),
+      someL = h('label', { class: 'ck' }, some, h('span'));
+    if (seenPart.id !== M.c.id) seenPart = { id: M.c.id };
+    const pic = drawn({ open: x => go(x.n), moved: () => listSoon(), view: seenPart });
+    /** part: only another part of time is shown, so the picture is up to date already. */
+    const list = part => {
       e = events().reverse();
       const q = fold(find.value),
-        fits = e.filter(x => (!ownOnly || x.own) && (!q || fold(x.what).includes(q))),
-        l = fits.filter(x => withNames || !x.unsure),
+        sel = [...M.sel].filter(node),
+        few = onlyPicked && sel.length,
+        fits = e.filter(x => (!ownOnly || x.own) && (!few || M.sel.has(x.n.id)) && (!q || fold(x.what).includes(q))),
+        drawnL = fits.filter(x => withNames || !x.unsure),
         k = fits.filter(x => x.unsure).length;
+      if (part !== true) pic.show(drawnL);
+      const l = pic.el.hidden ? drawnL : drawnL.filter(pic.shown),
+        rest = drawnL.length - l.length;
+      someL.hidden = !sel.length;
+      someL.lastChild.textContent = `Only the ${plural(sel.length, 'item')} chosen on the graph`;
       oddL.hidden = !k;
       oddL.lastChild.textContent = `Also ${plural(k, 'date')} of items that only share a name`;
       set(undo, G.nextUndo() && btn(`Undo ${G.nextUndo()}`, () => G.back(), 'sm'));
@@ -586,14 +601,19 @@ export function caseTab() {
         h(
           'p',
           { class: 'fine' },
-          `${plural(l.length, 'date')}, the newest first.${fits.length > l.length ? ` ${num(fits.length - l.length)} more hang on a name match only and are left out.` : ''}`,
+          `${plural(l.length, 'date')}, the newest first.${rest ? ` ${num(rest)} more ${rest > 1 ? 'lie' : 'lies'} outside the part of time that is drawn above.` : ''}${fits.length > drawnL.length ? ` ${num(fits.length - drawnL.length)} more ${fits.length - drawnL.length > 1 ? 'hang on a name match only and are' : 'hangs on a name match only and is'} left out.` : ''}`,
+          rest > 0 && [' ', btn('Show the whole time', () => pic.fit(), 'sm')],
         ),
         l.length
           ? longList(
               l,
               x => {
                 // one that was being changed is still open, with what was typed
-                if (x.own && drafted(eventKey(x.n))) return h('li', eventForm(x.n, list));
+                if (x.own && drafted(eventKey(x.n)))
+                  return h(
+                    'li',
+                    eventForm(x.n, () => list()),
+                  );
                 const li = h(
                   'li',
                   h(
@@ -606,7 +626,17 @@ export function caseTab() {
                       h('span', { class: 't' }, x.what, x.unsure && [' ', h('span', { class: 'tag warn' }, 'Not confirmed')]),
                       x.own && x.n.note && h('span', { class: 's' }, x.n.note),
                     ),
-                    x.own && btn('Edit', () => set(li, eventForm(x.n, list)), 'sm ghost', { 'aria-label': `Edit ${x.what}` }),
+                    x.own &&
+                      btn(
+                        'Edit',
+                        () =>
+                          set(
+                            li,
+                            eventForm(x.n, () => list()),
+                          ),
+                        'sm ghost',
+                        { 'aria-label': `Edit ${x.what}` },
+                      ),
                     x.own && btn('Delete', () => G.remove([x.n.id]), 'sm ghost bad', { 'aria-label': `Delete ${x.what}` }),
                   ),
                 );
@@ -621,7 +651,12 @@ export function caseTab() {
             ),
       );
     };
-    const soon = debounce(list, 200);
+    const soon = debounce(() => list(), 200),
+      listSoon = debounce(() => list(true), 120);
+    some.onchange = () => {
+      onlyPicked = some.checked;
+      list();
+    };
     find.oninput = () => {
       sought = find.value;
       soon();
@@ -639,11 +674,9 @@ export function caseTab() {
     drawAdd();
     list();
     live = [() => (box.contains(document.activeElement) && document.activeElement.matches('input, textarea') ? null : list())];
-    return h(
-      'div',
-      { class: 'cols2', style: { alignItems: 'start' } },
+    return [
       panel(
-        'Dates found in the material',
+        'When things happened',
         [
           h(
             'div',
@@ -652,13 +685,19 @@ export function caseTab() {
             h('label', { class: 'ck' }, mine, 'Only your own events'),
             undo,
           ),
+          someL,
           oddL,
-          box,
+          pic.el,
         ],
         { hide: false },
       ),
-      panel('Add an event of your own', add, { hide: false }),
-    );
+      h(
+        'div',
+        { class: 'cols2', style: { alignItems: 'start' } },
+        panel('Dates found in the material', box, { hide: false }),
+        panel('Add an event of your own', add, { hide: false }),
+      ),
+    ];
   }
 
   /* ---- report ---- */

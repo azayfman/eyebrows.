@@ -86,23 +86,24 @@ for (const [on, opts] of [
     await t.ok('Crime begins with it', () => /,Oslo$/.test(location.hash));
     await t.cams('Denver');
     await t.p.goBack();
-    await t.ok('back in Crime, the newer place is offered', button, ['.crimefind', 'Near Denver']);
-    await t.p.click('.crimefind button:text-is("Near Denver")');
+    await t.ok('back in Crime, the newer place is offered', button, ['.crimeboard', 'Near Denver']);
+    await t.p.click('.crimeboard button:text-is("Near Denver")');
     await t.ok('and Crime goes there', () => /,Denver$/.test(location.hash));
-    await t.not('then it is offered no longer', button, ['.crimefind', 'Near Denver']);
-    await t.cams('Boston');
+    await t.not('then it is offered no longer', button, ['.crimeboard', 'Near Denver']);
+    // in Cameras, London is no place to measure from but a group of cameras
+    await t.cams('London');
     await t.help('Look for crimes near a place');
-    await t.ok('the same when one comes through Help', button, ['.crimefind', 'Near Boston']);
+    await t.ok('the same when one comes through Help', button, ['.crimeboard', 'Near London']);
     await t.go('#/map/world');
-    await t.ok('and on the map itself', button, ['.strip', 'Show Boston']);
+    await t.ok('and on the map itself', button, ['.strip', 'Show London']);
     await t.end();
   });
   jobs.push(async () => {
     const t = await start(on + ', Crime without a place', '#/map/crime', opts);
     await t.ok('asks for one', () => /Type a place to see/.test(document.querySelector('.crimeboard')?.textContent));
-    await t.cams('Boston');
+    await t.cams('Denver');
     await t.p.goBack();
-    await t.ok('begins with the one chosen meanwhile', () => /,Boston$/.test(location.hash));
+    await t.ok('begins with the one chosen meanwhile', () => /,Denver$/.test(location.hash));
     await t.go('#/map/crime/now');
     await t.ok('the live list opens', () => !document.querySelector('.crimefind') && document.querySelector('.crimeboard'));
     await t.help('Look for crimes near a place');
@@ -120,14 +121,13 @@ jobs.push(async () => {
   await t.p.click('.strip button:text-is("Show your location")');
   await t.ok('and shows it', () => document.querySelector('.seltitle')?.textContent === 'Your location');
   for (const [name, right] of [
-    ['Crimes', () => [...document.querySelectorAll('.crimefind button')].some(b => b.textContent === 'Near your location')],
     ['Cameras', () => document.querySelector('.camscreen')],
     ['Night sky', () => document.querySelector('#astroplace')?.value === 'My location'],
     ['Open in Geoint', () => /Shown: your location/i.test(document.querySelector('.desk')?.textContent)],
+    // last, because another section of the map closes the card
+    ['Crimes', () => [...document.querySelectorAll('.crimefind button')].some(b => b.textContent === 'Near your location')],
   ]) {
     await t.go('#/map/world');
-    await t.comes(button, ['.strip', 'Show your location']);
-    if (!(await t.p.locator('.seltitle').isVisible())) await t.p.click('.strip button:text-is("Show your location")');
     await t.p.click(`[aria-label="More about this place"] button:text-is("${name}")`);
     await t.ok(`${name} has it`, right);
     check(`own place: and it never stands in the address of ${name}`, await bare(), t.p.url());

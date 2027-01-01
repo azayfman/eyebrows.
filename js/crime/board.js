@@ -80,8 +80,12 @@ function visit(ctx) {
     'hashchange',
     () => {
       if (location.hash === '#/map/crime/now' && !wide.on) S.openBoard('now');
-      // the way from Help and from the search at the top: to the box where one types a place
-      if (location.hash === '#/map/crime/near') S.el.querySelector('.crimefind') ? ctx.sheet('board') : S.openBoard('near');
+      // the way from Help and from the search at the top: to the box where one types a place, wherever the board was left
+      if (location.hash === '#/map/crime/near') {
+        const find = () => S.el.querySelector('.crimefind');
+        find() ? ctx.sheet('board') : S.openBoard('near');
+        addEventListener('hb:shown', () => setTimeout(() => find()?.scrollIntoView({ block: 'nearest' })), { once: true });
+      }
       const p = inAddress();
       if (p && !same(p, now.at)) S.openBoard('near', p);
     },
@@ -665,15 +669,16 @@ export function near(ctx, wish) {
       const p = here(),
         other = p?.name && p.by !== 'crime' && !same(p, now.at);
       there.hidden = !other;
+      // on a phone the board is left with the results in sight and the search above them, so it stands under their first line
+      (compact() ? head : me).after(there);
       set(there, other && btn('Near ' + (p.own ? 'your location' : p.name), () => (p.own ? goOwn(p.lat, p.lon) : go(p))));
     };
-  offer();
   // all through the visit, also while the map is out of the page: this board is still here when the reader comes back
   ctx.signal.addEventListener('abort', onHere(offer));
   const el = h(
     'div',
     { class: 'crimeboard' },
-    h('div', { class: 'row crimefind' }, box, me, there, middle),
+    h('div', { class: 'row crimefind' }, box, me, middle),
     h(
       'div',
       { class: 'row' },
@@ -701,9 +706,13 @@ export function near(ctx, wish) {
     out,
   );
   /* a phone was turned, a window made smaller, or the panels were hidden */
-  const turned = () => el.isConnected && now.at && draw();
+  const turned = () => {
+    offer();
+    if (el.isConnected && now.at) draw();
+  };
   matchMedia(COMPACT).addEventListener('change', turned, { signal: ctx.signal });
   addEventListener('hb:sides', turned, { signal: ctx.signal });
+  offer();
   // a visit without a place begins with the one that was looked at in another part of the app
   const elsewhere = () => {
       const p = here();

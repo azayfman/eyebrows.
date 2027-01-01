@@ -503,6 +503,23 @@ const calm = async () => {
      key('KeyS', true); run(6, () => (warp = Math.max(warp, U.u.uWarp.value))); key('KeyS', false); run(1); const b = await U.fly.back();
      return { v, near, warp, heard, b, home: away('earth') / U.viewing(U.items.find('earth')), none: await U.goTo('nothing') };`,
   );
+  // the old place fades away into the new one: that is the picture from just before, at every jump and not only at the first
+  const through = await uni(
+    p,
+    `const gl = U.renderer.getContext(), small = new THREE.WebGLRenderTarget(40, 30), b = new Uint8Array(4800), out = [];
+     const light = () => { U.renderer.readRenderTargetPixels(small, 0, 0, 40, 30, b); return b.reduce((s, v, i) => s + (i % 4 < 3 ? v : 0), 0) / 3600; };
+     const draw = () => { for (let i = 0; i < 30; i++) U.draw((T.now += 33)); };
+     await U.goTo('earth'); draw(); while (gl.getError());
+     for (const id of ['a galaxy', 'mars', 'a galaxy', 'earth']) {
+       U.post.end.uniforms.hold.value = 0; U.post.run(U.post.end, small); const before = light();
+       await U.goTo(id); U.post.copy(U.post.end.uniforms.held.value, small); const held = light(), wrong = gl.getError(); draw();
+       out.push([id, before, held, wrong]);
+     }
+     small.dispose(); return out;`,
+  );
+  check('at every jump the picture from just before is what fades away', through.every(x => Math.abs(x[1] - x[2]) < 2), through); // prettier-ignore
+  check('and these pictures are not all alike', Math.abs(through[0][1] - through[1][1]) > 8, through);
+  check('the graphics have nothing to complain about', through.every(x => !x[3]), through); // prettier-ignore
   check('with less motion one is there at once', got.v === true && Math.abs(got.near - 1) < 0.35, got);
   check('without any lines of light', got.warp === 0, got.warp);
   check('leave and arrive are told', got.heard.join() === 'leave,arrive a galaxy,leave', got.heard);

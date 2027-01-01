@@ -752,8 +752,11 @@ function landOf(name, all) {
   return short && !(form === 'state' && short === 'georgia') ? lands.get(landWords(short)) : undefined;
 }
 let others;
-/** Other names of large cities, such as Bombay and München, and of some small towns: Map of "name|country" -> [{ name, f }]. */
-async function otherNames() {
+/**
+ * Other names of large cities, such as Bombay and München, and of some small towns: Map of "name|country" -> [{ name, f, open, at }].
+ * open: a place elsewhere in that country has it as well. at: only the town of this latitude has it, as it stands in cities().
+ */
+export async function otherNames() {
   if (!others) {
     const { OTHERNAMES, OLDNAMES } = await import('./othernames.js');
     others = new Map(readNames(OTHERNAMES));
@@ -761,7 +764,7 @@ async function otherNames() {
     for (const l of OLDNAMES.trim().split('\n')) {
       const [, k, name, open, , at] = l.match(/^(.+\|..)\|([^?@]+)(\?)?(@(.+))?$/),
         f = plain(name);
-      others.set(k, [...(others.get(k) || []).filter(x => x.f !== f), { name, f, open: !!open, at }]);
+      others.set(k, [...(others.get(k) || []).filter(x => x.f !== f), { name, f, open: !!open, at, old: true }]);
     }
   }
   return others;
@@ -1223,6 +1226,8 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
   if (a) a.sure = !!a.same && out.every(o => o === a || !o.same || a.main?.includes(o) || beats(o));
   // the list does not know everything: a small town that is the only one in it may share its name with a better known place
   if (a?.sure && !rest.length) a.small = !a.country && !a.area && !nick && a.pop < 3e5;
+  // in the same country too, as Mihama in Japan does. The list of GeoNames has another name for such a town
+  else if (a?.sure && !deep && a.pop < 1e5) a.small = !!more.get(`${a.name}|${a.cc}`)?.some(x => x.old);
   // another name can also be one that only few use, or the real one of a place that is not in the list: then that is asked for too
   if (a?.whole) {
     if (out.some(o => o !== a && o.same && !a.main?.includes(o))) a.sure = false;

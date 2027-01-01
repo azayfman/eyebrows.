@@ -28,10 +28,14 @@ export const names = l => {
   }
   return [...by.values()];
 };
-const bare = key =>
+// the US writes center, organization and defense
+const BRITISH = { center: 'centre', defense: 'defence', theater: 'theatre', program: 'programme' },
+  bare = key =>
     key
       .split(' ')
       .filter(w => !FORM.has(w))
+      .map(w => BRITISH[w] || w.replace(/iz(?=ations?$)/, 'is'))
+      .sort()
       .join(' ') || key,
   // Ltd and Limited are one word
   LONG = { ltd: 'limited', co: 'company', corp: 'corporation', inc: 'incorporated' },
@@ -156,6 +160,7 @@ const ABOUT = [
   /yemen/i,
   /haiti/i,
   /central african|^car$/i,
+  // from here on no countries
   /chemical/i,
   /human rights|glomag|magnit/i,
   /qaida|qaeda|isil|sdgt|terror|taliban|afghan/i,
@@ -163,6 +168,12 @@ const ABOUT = [
 const about = x => ABOUT.flatMap((re, i) => (re.test(x.r[3]) ? [i] : []));
 const clash = (x, y) => {
   const [a, b] = [about(x), about(y)];
+  return a.length > 0 && b.length > 0 && !meet(a, b);
+};
+/* A ministry of defence under Syria is not the one under North Korea, and a centre under Syria may well be one for chemical weapons. */
+const LANDS = ABOUT.findIndex(re => re.test('chemical'));
+const abroad = (x, y) => {
+  const [a, b] = [x, y].map(z => about(z).filter(i => i < LANDS));
   return a.length > 0 && b.length > 0 && !meet(a, b);
 };
 /* How well a name must fit before it counts alone. */
@@ -229,7 +240,10 @@ export function joinedLists(all) {
             b.flatMap(x => x.born),
           ) >= 0
         );
-      const [p, q] = [a, b].map(l => l.flatMap(x => x.papers));
+      const [p, q] = [a, b].map(l => l.flatMap(x => x.papers)),
+        [v, w] = [a, b].map(l => l.some(x => x.keys.some(k => /\bmilitary\b.*\bwing\b/.test(k))));
+      // the military wing of a party is not the party
+      if (v !== w) return false;
       return ONE.every(re => {
         const [v, w] = [p, q].map(l => l.filter(x => re.test(x)));
         return !v.length || !w.length || meet(v, w);
@@ -285,6 +299,7 @@ export function joinedLists(all) {
         long: Math.max(...best.map(k => k.replaceAll(' ', '').length)),
         words: Math.max(...same.map(k => k.split(' ').length)),
         more: same.length > 1 || site,
+        many: same.filter(k => k.includes(' ') && k.length > 12).length,
         points: level + (site ? 1.5 : 0) + Math.min(exact, 9) / 10,
       };
     },
@@ -323,11 +338,12 @@ export function joinedLists(all) {
         return g !== f && g.points >= f.points && z.list === y.list && first(z.i) !== first(y.i) && !twins(z, y, x) && may(x, z);
       });
   for (const f of fits) for (const x of [f.x, f.y]) (those.get(x) || those.set(x, []).get(x)).push(f);
-  for (const f of fits) {
+  // first those that one list has twice, so that both are there when another list is looked at
+  for (const f of [...fits.filter(f => f.x.list === f.y.list), ...fits.filter(f => f.x.list !== f.y.list)]) {
     const { x, y } = f;
     if (first(x.i) === first(y.i) || !may(x, y) || rival(f, x, y) || rival(f, y, x)) continue;
     // one list has somebody twice when there are two reasons, such as Iran and Ukraine, and then under several equal names
-    const again = x.person ? twins(x, y) : f.level === MAIN && f.more && x.r[3] !== y.r[3];
+    const again = x.person ? twins(x, y) : ((f.level === MAIN && f.more) || (f.many > 2 && !abroad(x, y))) && x.r[3] !== y.r[3];
     if (x.list === y.list ? again : of(y).every(q => of(x).every(p => p.list !== q.list || twins(p, q, p === x ? y : x))))
       join(x, y);
   }

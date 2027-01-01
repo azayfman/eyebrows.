@@ -5,6 +5,7 @@ import { imperial, setUnits } from './core/units.js';
 import { saving, setSaving } from './core/saver.js';
 import { choices, choose, mayLook, mostLooks, setLook, testKey } from './core/claude.js';
 import * as update from './core/update.js';
+import { allowance } from './map/aloft.js';
 
 const mb = n => (n < 1e6 ? 'less than 1 MB' : n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toFixed(1) + ' GB');
 /** What the version line says after a look for a newer one. */
@@ -61,6 +62,17 @@ export function show(at) {
   if (vault.exists() && !vault.locked()) pass.placeholder = 'Leave empty to keep the one you have';
 
   const cleanRelay = () => rel.value.trim().replace(/\/+$/, '');
+  /** What the answer of the relay says about the live aircraft: whether it knows both sources, and how much is left of the first. */
+  const aboutAircraft = said => {
+    const a = allowance();
+    return [
+      !said.includes('opendata.adsb.fi') &&
+        ' It is an older one: with the newest relay/worker.js it also has a second source for live aircraft, for when the first has given all its answers of the day.',
+      a && ` ${a.left} of ${a.of} free questions for live aircraft are left today.`,
+    ]
+      .filter(Boolean)
+      .join('');
+  };
   const testRelay = async () => {
     const u = cleanRelay();
     if (!/^https:\/\/[^\s/]+/.test(u)) return set(relayMsg, 'The relay address must start with https://');
@@ -74,7 +86,7 @@ export function show(at) {
       set(
         relayMsg,
         r.ok && t.includes('ok')
-          ? 'The relay works.'
+          ? 'The relay works.' + aboutAircraft(t)
           : r.headers.get('X-Relay')
             ? 'The relay answered: ' + t
             : 'Something answers there, but it is not this relay.',

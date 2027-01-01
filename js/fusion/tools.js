@@ -191,6 +191,28 @@ async function alike(q) {
     l = places(all.filter(x => x.close >= (x.country ? Math.min(least, 4) : least))); // "Congo" is no mere basin
   return Object.assign(l, { clear: l.length === 1 && (best > 2 || (best === 2 && rest.length > 0)) });
 }
+/* Short forms that could be something else for a person who types, but not in the words of Claude. */
+const SHORT = {
+  BVI: 'British Virgin Islands',
+  CAR: 'Central African Republic',
+  KPK: 'Khyber Pakhtunkhwa',
+  RF: 'Russia',
+  USVI: 'US Virgin Islands',
+};
+/** The same name the way the lists have it: "Santiago (Chile)" and "Santiago Chile" are "Santiago, Chile", "Mt. Fuji" is Mount Fuji. */
+async function rewritten(q) {
+  const s = SHORT[q] || q.replace(/^(.+?)\s*\(([^()\d]+)\)$/, '$1, $2').replace(/^mt\.? /i, 'Mount '),
+    w = s.split(/\s+/);
+  if (s !== q || q.includes(',')) return s;
+  for (let i = Math.max(1, w.length - 4); i < w.length; i++) {
+    const land = w.slice(i).join(' ');
+    // "Gulf coast of Mexico", "Serbia and Montenegro"
+    if (/^(of|and|the|in|near|to)$/i.test(w[i - 1]) || /^(of|and|the|in|near|to)$/i.test(w[i])) continue;
+    if ((await look(land)).some(x => x.same && (x.country || x.sub === 'State, United States')))
+      return `${w.slice(0, i).join(' ')}, ${land}`;
+  }
+  return s;
+}
 /* What Claude is told to write in the next round. */
 const oneOf = l =>
   `Ask again with the one that is meant, written exactly like this:\n${l
@@ -210,20 +232,19 @@ async function place(name, say, step, signal, heard) {
     s = step(say(typed));
   let q = typed,
     l = await known(q);
-  // "Georgia (country)", "Santiago (Chile)"; but "Frankfurt (Oder)" is a name
-  if (!l.length) {
-    q = typed.replace(/^(.+?)\s*\(([^()\d]+)\)$/, '$1, $2');
-    if (q !== typed) l = await known(q);
-  }
+  // not before, since "Frankfurt (Oder)" is a name
+  const written = l.length ? q : await rewritten(q);
+  if (written !== q && (l = await known(written)).length) q = written;
   signal?.throwIfAborted();
   if (l.length === 1) return [l[0], s];
   if (l.length) {
     s.end(`“${q}” can mean ${num(l.length)} places, so Claude was asked which one`);
     throw new Error(`“${q}” can mean several places, so nothing was looked up yet. ${oneOf(l)}`);
   }
-  const other = heard(words(q));
+  const other = heard(words(q)) || heard(words(written));
   if (!other) {
-    const near = await alike(q);
+    let near = await alike(q);
+    if (!near.length && written !== q) near = await alike((q = written));
     signal?.throwIfAborted();
     if (near.clear) return [{ ...near[0], asked: q }, s];
     if (near.length) {
@@ -236,6 +257,7 @@ async function place(name, say, step, signal, heard) {
       );
     }
   }
+  q = written;
   const which = other ? 'and means another one than those of this app' : 'which this app does not know';
   if (!(await s.may(`Claude asks for the place “${q}”, ${which}. Ask the place search of OpenStreetMap?`))) {
     s.end(`Not searched for, as you wished: “${q}”`, true);

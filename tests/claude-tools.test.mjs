@@ -220,6 +220,9 @@ for (const [name, want] of Object.entries({
   'Islamic Republic of Iran': /^Place: Iran, Country/,
   "People's Republic of China": /^Place: China, Country/,
   'Republic of Georgia': /^Place: Georgia, Country/,
+  CAR: /^Place: Central African Republic, Country/,
+  'Palma Mozambique': /^Place: Palma, Town, Mozambique/,
+  'Athens Georgia': /^Place: Athens, Georgia, United States/,
   'State of Georgia': /^Place: Georgia, State, United States/,
 })) {
   r = await use('items_near', { place: name });
@@ -227,6 +230,7 @@ for (const [name, want] of Object.entries({
 }
 for (const [name, ...some] of [
   ['Frankfurt, Germany', 'Frankfurt am Main, Germany', 'Frankfurt (Oder), Germany'],
+  ['Frankfurt Germany', 'Frankfurt am Main, Germany', 'Frankfurt (Oder), Germany'],
   ['Newcastle, UK', 'Newcastle upon Tyne, United Kingdom', 'Newcastle under Lyme, United Kingdom'],
   ['Congo', 'Democratic Republic of the Congo, Country', 'Republic of the Congo, Country'],
   ['Korea', 'Republic of Korea, Country', 'Dem. Rep. Korea, Country'],
@@ -247,6 +251,11 @@ for (const [name, ...some] of [
     /No place is called just .* so Claude was asked/.test(r.said.at(-1)),
     r,
   );
+}
+/* what only shares a word is another place, and nothing is taken for it */
+for (const name of ['Gulf Coast, Mexico', 'Silver City', 'Berlin, France', 'Serbia and Montenegro']) {
+  r = await use('items_near', { place: name }, false);
+  check(`${name} is not taken for another place`, r.may.length === 1 && !r.t, r);
 }
 r = await use('crimes_near', { place: 'Frankfurt, Germany' }, false);
 check(

@@ -1173,7 +1173,9 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     });
   }
   const begins = nm === 'saint' ? 'st ' : nm,
-    only = deep && nations.findLast(x => x?.length === 2); // the country that was named: only its cities have to be compared
+    only = deep && nations.findLast(x => x?.length === 2), // the country that was named: only its cities have to be compared
+    byAlias = []; // cities of which only another name begins with the words
+  let largest = 0; // the people of the largest city that begins with them by its own name
   all.forEach((c, i) => {
     const same = folded[i] === nm || (!!nick && folded[i] === nick && c[5] > 5e5),
       names = (!only || c[1] === only) && !same && rowNames[i],
@@ -1191,6 +1193,7 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     }
     if (!same && !called && !like && !folded[i].startsWith(begins)) return;
     if (!fits(c[1], c[2], c[3], c[4])) return;
+    if (!same && !called && !like) largest = Math.max(largest, c[5]);
     out.push({
       name: c[0],
       sub: [STATES[c[2]] && c[1] === 'US' ? STATES[c[2]] : c[2], nameOf.get(c[1]) || c[1]].filter(Boolean).join(', '),
@@ -1209,7 +1212,10 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
         open: called.open,
       }),
     });
+    if (called && called.f !== nm && !like) byAlias.push(out.at(-1));
   });
+  // "San Franc" is San Francisco and not Quito, which is San Francisco de Quito in full, unless the other city is far larger
+  for (const o of byAlias) if (o.pop < largest * 20) o.rank = Math.min(o.rank, (largest * o.pop) / 4e7);
   /* "Bombay" is Mumbai and "Calcutta" is Kolkata, though a town in South Africa is called that too. But Bienne, which is also what some
      call Vienna, is first of all the town in Switzerland. The region around a city does not count against it. */
   const real = out.filter(o => o.same);

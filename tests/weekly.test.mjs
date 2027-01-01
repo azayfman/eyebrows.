@@ -55,7 +55,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     own = addresses([['scripts/asked.mjs', read('scripts/asked.mjs').split('/* ---------- every address in the code')[0]]]),
     // the sources in these files go through a list that the check asks as a whole, and its run names those that it did not reach
     lists =
-      /^js\/(crime\/|inv\/(accounts|companies|lookups|rdap|registers|wallets)\.js|map\/(air|conflict|fresh|glow|hazards|layers|photos|radio|trains|usa|weather)\.js|universe\/look\/bodies\.js)/;
+      /^js\/(crime\/|inv\/(accounts|companies|lookups|rdap|rdw|registers|wallets)\.js|map\/(air|conflict|fresh|glow|hazards|layers|photos|radio|trains|usa|weather)\.js|universe\/look\/bodies\.js)/;
   check('addresses are found in the code of the page', all.size > 300, all.size);
   const alone = [...all].filter(([name, files]) => !(name in UNASKED) && !own.has(name) && !files.some(f => lists.test(f)));
   check('each is asked by the weekly check, or stands in scripts/asked.mjs with the reason why not', !alone.length, alone);

@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { serve, browser, context, open, checks, together, phone, SLOW } from './lib.mjs';
 import { bestSide, boxOn, zoomOn } from '../js/map/side.js';
+const sideways = { ...phone, viewport: { width: 750, height: 342 } };
 const { check, done } = checks('desk-places'),
   { base, close } = await serve(),
   br = await browser({ maps: true });
@@ -58,6 +59,10 @@ const TOWNS = {
   'Cape Town': [-33.92, 18.42],
   Beijing: [39.9, 116.4],
   Washington: [38.9, -77.04],
+  'New York': [40.71, -74.01],
+  Santiago: [-33.45, -70.67],
+  Auckland: [-36.85, 174.76],
+  Almaty: [43.24, 76.9],
 };
 const spots = (...l) => l.map(name => ({ name, lat: TOWNS[name][0], lon: TOWNS[name][1] }));
 {
@@ -162,12 +167,19 @@ const jobs = [
     [phone, ['London', 'Tokyo'], []],
     [phone, ['Oslo', 'Lagos', 'Cape Town'], []],
     [phone, ['London', 'Dubai'], ['Sydney']],
+    // the best side is over a pole, where the map draws the globe larger
+    [phone, ['New York', 'Beijing'], []],
+    [phone, ['Santiago', 'Sydney', 'Cape Town'], []],
     // from a street, where the map is flat: the best side of the globe is far in the north
     [phone, ['London', 'Tokyo'], [], true],
     [{}, ['Beijing', 'Washington'], [], true],
+    // with the sheet of details opened by hand: they stand in what it leaves free
+    [phone, ['London', 'New York'], [], 'Details'],
+    [sideways, ['Tokyo', 'New York'], [], 'Details'],
+    [sideways, ['New York', 'Almaty'], ['Auckland'], 'Details'],
   ].map(([opts, seen, behind, close]) => async () => {
     const { ctx, p, errs } = await start(opts),
-      what = `${[...seen, ...behind].join(', ')}${opts === phone ? ' on a phone' : ''}${close ? ' from a street' : ''}`,
+      what = `${[...seen, ...behind].join(', ')}${opts === phone ? ' on a phone' : opts === sideways ? ' on a phone held sideways' : ''}${close === true ? ' from a street' : close ? ` with “${close}” open` : ''}`,
       inSight = l =>
         until(p, () =>
           S(
@@ -206,7 +218,14 @@ const jobs = [
       },
       spots(...seen, ...behind),
     );
-    if (close) {
+    if (close === 'Details') {
+      await p.evaluate(() => (location.hash = '#/map/world'));
+      await until(p, () => S(p, S => S.map.loaded()));
+      await p.getByRole('button', { name: close, exact: true }).first().tap();
+      check(`${what}: the sheet is open`, await until(p, () => S(p, S => S.covered().bottom > 200 || S.covered().right > 200)));
+      await p.evaluate(() => (location.hash = '#/investigate/graph'));
+      await until(p, () => p.evaluate(() => !document.querySelector('.mapview')));
+    } else if (close) {
       const [lat, lon] = TOWNS[seen[0]];
       await p.evaluate(hash => (location.hash = hash), `#/map/world/@${lat},${lon},15z`);
       check(

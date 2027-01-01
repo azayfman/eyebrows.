@@ -654,8 +654,6 @@ Abbey Road|Street|GB|51.53|-0.18
 Tiananmen Square/Tiananmen|Square|CN|39.9|116.39
 Tahrir Square|Square|EG|30.04|31.24
 Maidan Nezalezhnosti/Maidan|Square|UA|50.45|30.52
-Amazon River|River||-3.1|-60|-73.5|-5|-50|0.5
-River Thames/Thames|River|GB|51.5|-0.1|-2.1|51.3|0.7|51.8
 Thames|Town|NZ|-37.14|175.55
 Hanford Site/Hanford/Hanford Nuclear Reservation|Nuclear site|US|46.55|-119.5
 Three Mile Island|Nuclear power plant|US|40.15|-76.72

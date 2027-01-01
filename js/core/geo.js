@@ -751,7 +751,8 @@ const readAreas = text =>
     .map(l => l.split('|'))
     .map(([names, kind, cc, lat, lon, ...box]) => ({
       names: names.split('/'),
-      fold: names.split('/').map(plain),
+      // “River Danube” as well as “Danube River”
+      fold: names.split('/').flatMap(x => (/ River$/.test(x) ? [plain(x), `river ${plain(x.slice(0, -6))}`] : plain(x))),
       kind,
       cc,
       lat: +lat,
@@ -1048,11 +1049,20 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
     // "Black Sea, Ukraine": the list does not say which countries lie around a sea
     const loose = rest.length && !a.cc;
     if (loose ? !deep : rest.length && !a.cc.split(' ').some(k => fits(k, '', a.lat, a.lon))) continue;
+    // the river Irrawaddy is not the region of that name
+    if (a.kind === 'River' && !meant && KIND.test(q.split(',')[0].trim())) continue;
+    // the Colorado River of Texas is another one, and for "Nile, Egypt" the spot in Sudan is no answer: see where its spot lies
+    if (loose && a.kind === 'River') {
+      const at = inOutline(a.lat, a.lon);
+      if (!meant || !nations.every(x => x && (x === at?.a2 || x === at?.n))) continue;
+    }
     const same = meant && !loose;
     if (loose) like = meant ? { n: 5, plainly: true, named: true } : like?.n > 3 ? { ...like, n: 2 } : null;
     if (loose && !like) continue;
-    const big = Math.min(3e5, span(a.box)) * asTyped(a.names), // the larger of two with the same name stands first
-      known = /^(US|CA|AU|DE|IN|BR|GB|FR|IT|ES)$/.test(a.cc);
+    const river = a.kind === 'River',
+      // the larger of two with the same name stands first, and whoever types "Ohi" rather means the state than the river
+      big = Math.min(river && !same ? 1e5 : 3e5, span(a.box)) * asTyped(a.names),
+      known = !river && /^(US|CA|AU|DE|IN|BR|GB|FR|IT|ES)$/.test(a.cc);
     out.push({
       name: a.names[0],
       sub: [

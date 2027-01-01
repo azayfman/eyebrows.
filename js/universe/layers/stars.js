@@ -2,22 +2,7 @@
 import { dice } from '../glsl.js';
 import { LY, PC, SOL, length, place, say } from '../space.js';
 import { starfield, codeOfKelvin } from '../look/starfield.js';
-import {
-  RSUN,
-  UNSURE,
-  absOfSize,
-  explain,
-  fits,
-  isGiant,
-  kindOf,
-  life,
-  mass,
-  ordinary,
-  power,
-  radius,
-  undimmed,
-  words,
-} from '../look/starkind.js';
+import { RSUN, SOOT, SWINGS, UNSURE, explain, foundOf, judge, kindOf, life, power, words } from '../look/starkind.js';
 
 const TIERS = { low: 1, medium: 2, high: 3 }, // how many of the three parts of the catalogue are loaded
   COMPLETE = [9.75, 11, 11.9], // down to which brightness, seen from the Sun, nothing is missing then
@@ -63,8 +48,8 @@ export default {
     const [hipFile, list, index, heats] = await Promise.all([
         U.load('core/stars-hip.bin.gz?v=5'),
         U.load('core/stars-names.json.gz?v=7', 'json'),
-        U.load('core/stars-index.json?v=6', 'json'),
-        U.load('core/stars-heat.json.gz?v=3', 'json'),
+        U.load('core/stars-index.json?v=7', 'json'),
+        U.load('core/stars-heat.json.gz?v=5', 'json'),
       ]),
       names = renewed(list, index.late),
       field = starfield(U),
@@ -88,32 +73,34 @@ export default {
       extra,
       more,
       v,
-      unsure = false,
-      small = false,
+      ...found // what the builder has found out about it, see judge()
     }) {
       if (items.has(id)) return items.get(id);
       const [r, m, age, t, planets, stars] = known[id] || [],
         [text, notable, own = {}] = notes[id] || [];
-      if (t) [teff, unsure] = [t, false];
-      if (!unsure && !fits(sp, teff)) sp = '';
-      const far = length(at);
-      // Dust hides much of the light of far stars, and the hottest and coolest ones shine mostly in colours that no eye sees. Where the
-      // size has been measured, size and temperature tell how much light it really gives. Where not, and a hot star is fainter than any other
-      // like it, it gets the size and the mass that belong to its type. But not when its colour shows that there is no dust: then it is small.
-      const seen = r ? absOfSize(r, teff) : abs,
-        as = own.kind || kindOf(seen, teff, sp),
-        kind = small && !r && as === 'dwarf' && abs > ordinary(teff) + 2 ? 'faint' : as,
-        clear = r || unsure || small || far < 100 ? null : undimmed(abs, teff, kind),
-        real = clear ?? seen,
-        size = r || radius(real, teff),
-        // what stands before and behind a size and a mass that come from its type
-        [least, usual] = isGiant(sp)
-          ? ['at least ', 'as an ordinary star so hot']
-          : ['', sp ? 'usual for its type' : 'usual for a star so hot'],
-        heavy = m || (unsure ? null : mass(real, teff, kind)),
+      const far = length(at),
+        // Dust hides much of the light of far stars, the coolest giants change theirs all the time, and some types are slips: see there
+        star = judge({ ...found, abs, teff, sp, far, r, m, t, own: own.kind }),
+        { unsure, kind, real, size, how } = star,
+        full = how === 'type' || how === 'least';
+      ({ teff, sp } = star);
+      const least = how === 'least' ? 'at least ' : '',
+        usual = how === 'least' ? 'as an ordinary star so hot' : sp ? 'usual for its type' : 'usual for a star so hot',
+        // how the size is known when nobody has measured it
+        by = {
+          measured: '',
+          light: ` (estimated from light and temperature${kind === 'faint' && far > 100 ? ', if no dust dims it' : ''})`,
+          dust: ' (estimated from light and temperature, without the dust in front of it)',
+          type: ` (${usual}; dust hides much of its light)`,
+          least: ` (${usual}; dust hides much of its light)`,
+          swings: ' (usual for a giant that swells and shrinks so much)',
+          brown: ' (usual for a brown dwarf)',
+          red: ' (usual for so faint a red dwarf)',
+          white: ' (usual for a white dwarf)',
+        }[how],
         sort = unsure && kind !== 'wind' && !own.kind ? 'Star' : words(kind, teff),
         // nothing else stands as far away as the stars of the two Magellanic Clouds, which are all put into the middle of theirs
-        how = HOW[index.as[id] || (far > 45e3 && far < 65e3 && 'galaxy')] || '',
+        placed = HOW[index.as[id] || (far > 45e3 && far < 65e3 && 'galaxy')] || '',
         lum = power(real, teff);
       let pl;
       const it = {
@@ -128,7 +115,7 @@ export default {
         teff,
         lum,
         abs,
-        mass: heavy || undefined, // in suns, as `suns` is their number: the part for planets asks for both
+        mass: star.mass || undefined, // in suns, as `suns` is their number: the part for planets asks for both
         suns: stars,
         look: kind,
         flat: own.flat,
@@ -137,12 +124,14 @@ export default {
         text:
           text ||
           (sort === 'Star' ? UNSURE : `${sort}. ${explain(kind, teff)}`) +
-            (clear === null ? '' : ' Dust on the way to us hides much of its light.'),
+            (kind === 'giant' && found.soot ? ' ' + SOOT : '') +
+            (kind === 'giant' && found.swings ? ' ' + SWINGS : '') +
+            (full || (how === 'dust' && found.dust >= 0.75) ? ' Dust on the way to us hides much of its light.' : ''),
         facts: async () => {
           const span = !unsure && life(real, teff, kind),
             q = more ? await more().catch(() => []) : [];
           return [
-            ['Distance from the Sun', far < 3e5 ? `${number((far * PC) / LY, 4)} light years${how}` : say(far * PC, 3)],
+            ['Distance from the Sun', far < 3e5 ? `${number((far * PC) / LY, 4)} light years${placed}` : say(far * PC, 3)],
             ...(v === undefined ? [] : [['Brightness in our sky', `${v.toFixed(1)} mag${v < 6 ? ' (visible to the eye)' : ''}`]]),
             ['Kind', sort + (sp ? `, spectral type ${sp}` : '')],
             [
@@ -155,20 +144,21 @@ export default {
             ],
             [
               'Size',
-              unsure && !r
+              how === 'unknown'
                 ? 'not known'
-                : clear !== null
-                  ? `${least}${number(size)} × the Sun (${usual}; dust hides much of its light)`
-                  : `${number(size)} × the Sun${r ? '' : ` (estimated from light and temperature${kind === 'faint' && far > 100 ? ', if no dust dims it' : ''})`}`,
+                : `${least}${['swings', 'brown', 'red', 'white'].includes(how) ? 'about ' : ''}${number(size)} × the Sun${by}`,
             ],
-            ...(heavy
-              ? [['Mass', m ? `${number(m)} × the Sun` : clear !== null ? `${least}${number(heavy)} × the Sun (${usual})` : `${number(heavy)} × the Sun (estimated)`]] // prettier-ignore
+            ...(star.mass
+              ? [['Mass', `${m ? '' : least}${number(star.mass)} × the Sun${m ? '' : full ? ` (${usual})` : ' (estimated)'}`]]
               : []),
-            // within some 300 light years there is hardly any dust
-            ...(unsure
+            // within some 300 light years there is hardly any dust. (What a pulsing giant gives at its faintest tells nothing)
+            ...(unsure || how === 'swings'
               ? []
               : [
-                  [r || far < 100 ? 'Light' : 'Light that gets through to us', `${number(r ? lum : power(abs, teff))} × the Sun`],
+                  [
+                    r || far < 100 || found.soot ? 'Light' : 'Light that gets through to us',
+                    `${number(r || found.soot ? lum : power(abs, teff))} × the Sun`,
+                  ],
                 ]),
             ...(age ? [['Age', years(age * 1e9)]] : span ? [['Stars like it live for', 'about ' + years(span)]] : []),
             ...(stars > 1 ? [['Stars in its system', String(stars)]] : []),
@@ -239,8 +229,7 @@ export default {
       // what is known better than in that file, and the stars of which nobody can tell how hot they are (scripts/universe/stars-heat.mjs)
       sums = (l, h = 0) => l.map(s => (h += s)),
       better = new Map(sums(heats.hip).map((h, i) => [h, heats.t[i] * 10])),
-      unsure = new Set(sums(heats.unsure)),
-      small = new Set(sums(heats.small)),
+      found = foundOf(heats),
       late = new Map(index.late?.far);
     for (let i = 0, h = 0; i < N; i++) {
       hip[i] = h += step[i];
@@ -284,8 +273,7 @@ export default {
           at: [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]],
           abs: k[i * 2],
           teff: T[i],
-          unsure: unsure.has(hip[i]),
-          small: small.has(hip[i]),
+          ...found.get(hip[i]),
           v: V[i] / 100,
           sp: n?.[3],
           rank: n ? rankOf(n[1], V[i] / 100) : 2,

@@ -81,9 +81,10 @@ export const reference = {
     url: 'https://www.geonames.org/',
     min: 25000,
     keep: 0.9,
-    // the four parts of Macau that GeoNames files under China stand under Macau, like the rest of it. Towns in Japan that it has under the
-    // name of one of their quarters have their own, and parts of cities are where they are (geonames.json, by number, see districts.mjs)
-    v: 3,
+    // the four parts of Macau that GeoNames files under China stand under Macau, like the rest of it. Towns that it has under the name
+    // of one of their quarters, as in Japan and China, have their own, and parts of cities are where they are (geonames.json, by number,
+    // see districts.mjs)
+    v: 4,
     async run() {
       const { names, places } = JSON.parse(await fs.readFile(new URL('./geonames.json', import.meta.url), 'utf8'));
       const t = unzipFirst(await get('https://download.geonames.org/export/dump/cities15000.zip', { as: 'buffer' })).toString(

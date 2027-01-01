@@ -76,6 +76,22 @@ const REST = [
 ];
 /* A country launches something, and it does fly to space; words next to "launch" that no launch has and that only describe them. */
 const ROCKETS = [
+  ['SpaceX launches secret satellite', 'Amazon Leo 5'],
+  ['SpaceX launches 21 satellites for the military', 'Amazon Leo 5'],
+  ['SpaceX launches cargo mission to the space station', 'Amazon Leo 5'],
+  ['NASA launches moon rover', ''],
+  ['China launches weather satellite', ''],
+  ['China launches satellite internet', 'SatNet 10'],
+  ['Russia launches Progress cargo ship', ''],
+  ['Norway launches satellite', ''],
+  ['Europe launches climate satellite into orbit', ''],
+  ['Vega launches Biomass satellite', 'Iride 1'],
+  ['Starlink launches from Florida', ''],
+  ['Starlink launches tracker', ''],
+  ['rideshare mission launches', ''],
+  ['Transporter-17 launch', ''],
+  ['Transporter-17 launches', ''],
+  ['Transporter 17 launches', ''],
   ['Japan launches rocket', 'Radar 4'],
   ['Japan launches spy satellite', 'Radar 4'],
   ['China launches satellites', 'SatNet 10'],
@@ -110,7 +126,13 @@ const view = {
     first: true,
     countries: land,
   },
-  ask = q => analyst(q, view) || { t: '' },
+  ask = q => {
+    try {
+      return analyst(q, view) || { t: '' };
+    } catch (e) {
+      return { t: `no answer: ${e}` };
+    }
+  },
   LEO = 'Amazon Leo 5',
   S17 = 'Flight 17',
   VEGA = 'Iride 1';
@@ -286,6 +308,59 @@ const TABLE = [
   ['exciting launches in January', LEO, 5, /^No launch on the list has “exciting”, so I left that word out\.\n5 launches/],
   ['How many boring launches were there in 2026?', VEGA, 7, /“boring”, so I left that word out/],
   ['How much does the next Falcon 9 launch cost?', LEO, 3, /“cost”, so I left that word out/],
+  ['What flies after the 8th?', 'Weather 2', 8],
+  ['What goes up after the 20th?', 'Aspera', 6],
+  // short forms and figures, which are no words on their own
+  ['launches on 7.1.', LEO, 1, /^1 launch planned on 7 Jan 2027\.$/i],
+  ['launches on 7/1', LEO, 1, /^I read “7\/1” as 7 January, with the day first\.\n1 launch planned on 7 Jan 2027\./i],
+  ['launch T-0', LEO, 9],
+  ['launches in L.A.', LEO, 9, /^No launch on the list has “L\.A\.”, so I left that word out/i],
+  ['launch in 2.5 hours', LEO, 9, /^No launch is planned in the next 2\.5 hours/i],
+  ['launches on 31/13', LEO, 9, /^I could not use “31\/13”, so I left it out/i],
+  ['launches at 9:30', LEO, 9, /^I could not use “9:30”, so I left it out/i],
+  // what is to be left out
+  ['launches without Amazon Leo', 'Weather 2', 8, /^Left out, as you asked: “Amazon Leo”, 1 launch\.\nThe next launch/i],
+  ['launches not in January', 'Radar 4', 4, /^Left out, as you asked: “in January”/i],
+  ['launches except SpaceX', 'SatNet 10', 5, /^Left out, as you asked: “SpaceX”, 7 launches/i],
+  ['non-SpaceX launches', 'SatNet 10', 5, /^Left out, as you asked: “SpaceX”/i],
+  ["next launch that isn't SpaceX", 'SatNet 10', 5],
+  ['launches this month but not from China', LEO, 4, /^Left out, as you asked: “from China”/i],
+  [
+    'SpaceX launches without Starlink in January',
+    LEO,
+    2,
+    /^Left out, as you asked: “Starlink”.*\n2 launches with “SpaceX” planned in January/i,
+  ],
+  ['launches not between the 8th and the 20th', LEO, 7],
+  ['launches without cheese', LEO, 9, /^No launch on the list fits “cheese”, so there was nothing to leave out/i],
+  ['What launches in January and on a Friday?', LEO, 5, /“(on )?(a )?Friday”/i],
+  ['launches today and tomorrow', LEO, 9, /^No launch is planned in the next 24 hours and tomorrow/i],
+  ['launches neither from China nor by SpaceX', 'Aspera', 4, /^Left out, as you asked/],
+  ['which rockets have not launched yet?', LEO, 9, /^The next launch/],
+  // a series of satellites that the list does not have now
+  ['Sentinel-3 launches', LEO, 1, /^No planned launch with “Sentinel-3” is on the list\. The next one of all/i],
+  ['Progress launch', LEO, 1, /^No planned launch with “Progress” is on the list/i],
+  ['when does GPS launch?', LEO, 1, /^No planned launch with “GPS” is on the list/i],
+  // two sides
+  ['Who launched more, China or SpaceX', '', 5, /^Flown since 6 Dec 2026, .*: “SpaceX” 3, China 2\. “SpaceX” had more\.$/i],
+  ['did China launch more than SpaceX?', '', 5, /: “SpaceX” 3, China 2\. “SpaceX” had more/i],
+  ['us vs china launches', '', 11, /the United States 3, China 2/i],
+  [
+    'China vs US launches',
+    '',
+    11,
+    /the United States 3, China 2.*\nPlanned until 31 Mar 2027, .*: the United States 5, China 1\. The United States has more/i,
+  ],
+  [
+    'who launched more in December, Russia or China',
+    '',
+    2,
+    /^Flown in December 2026: China 2, Russia 0\. China had more\. The list goes back to 6 Dec 2026 only/i,
+  ],
+  ['who has more launches in January, China or Japan?', '', 1, /Planned in January 2027: China 1, Japan 0\. China has more/i],
+  ['launches by SpaceX or Rocket Lab in January', LEO, 4, /^4 launches of “SpaceX” or “Rocket Lab” planned in January/i],
+  ['what share of launches is Chinese', '', 3, /^Flown since 6 Dec 2026: 2 of 7 launches from China, 29 percent/i],
+  ['second last launch', 'Night Owl', 7, /^The second to last launch/i],
 ];
 /* As it is typed on a phone or by somebody in a hurry: a curly apostrophe or none, and small letters. */
 const forms = q => [
@@ -315,6 +390,28 @@ for (const [q, first] of ROCKETS)
       a.items?.map(i => i.title),
     ]);
   }
+/* With the article itself in the news: it is found, although those who launch something there fly rockets too. */
+const told = {
+  ...view,
+  items: [
+    ...view.items,
+    item('news', 'Blue Origin to lay off 1,400 workers', d(12, 31), { text: 'The rocket company announced layoffs on Friday.' }),
+    item('news', 'SpaceX tender offer values the company at a record', d(12, 31), { text: 'Employees can sell shares.' }),
+    item('news', 'Norway opens new forecast centre in Tromso', d(12, 31), {
+      text: 'Norway launched the forecast centre on Friday.',
+    }),
+    item('news', 'Starlink goes live in India', d(12, 31), { text: 'The internet service launched today.' }),
+  ],
+};
+for (const [q, has] of [
+  ['Blue Origin launches layoffs', /lay off/],
+  ['SpaceX launches tender offer', /tender/],
+  ['Norway launches forecast centre', /forecast/],
+  ['Starlink launches in India', /goes live/],
+]) {
+  const a = analyst(q, told);
+  check(`"${q}" finds the news on it`, has.test(a?.items?.[0]?.title), [a?.t, a?.items?.map(i => i.title)]);
+}
 check('“Switch 2” is looked for as a name', /mentions “Switch 2”/.test(ask('Switch 2 launches').t), ask('Switch 2 launches').t);
 /* ---- what is no question about rockets ---- */
 for (const [q, has] of [
@@ -373,6 +470,30 @@ for (const [q, has] of [
   ['Switch 2 launches'],
   ['PS6 launches'],
   ['F1 launches'],
+  // the last word of what is launched is no thing that flies, whoever launches it and whatever else is in the headline
+  ['Blue Origin launches layoffs'],
+  ['SpaceX launches tender offer'],
+  ['SpaceX launches legal battle'],
+  ['Rocket Lab launches share sale'],
+  ['NASA launches student contest'],
+  ['ISRO launches recruitment'],
+  ['Space Force launches cyber unit'],
+  ['Vulcan launches steel plant'],
+  ['Vega launches perfume'],
+  ['Falcon launches airline'],
+  ['Norway launches forecast centre'],
+  ['China launches space law'],
+  ['Iran launches satellite internet jamming'],
+  ['India launches moon bakery'],
+  ['Mars launches new chocolate bar'],
+  ['Kenya launches test flights'],
+  ['satellite phone launches'],
+  ['satellite TV launches'],
+  ['Range Rover launches'],
+  ['UN mission launches in Haiti'],
+  ['Starlink launches in India'],
+  ['When will Starlink launch in South Africa?'],
+  ['nuclear launch codes'],
 ])
   for (const f of forms(q)) {
     const a = ask(f);
@@ -404,7 +525,90 @@ for (const [q, want] of [
   ["china's next launch", 'china next launch'],
 ])
   check(`"${q}" in full`, inFull(q).replace(/ +/g, ' ') === want, inFull(q));
+{
+  const a = ask('Launches after January 10 until the end of the month');
+  check(
+    'two limits, the second of them there only once: the year is the right one, and nothing that has flown is listed',
+    /after 10 Jan 2027 until 31 Jan 2027/.test(a.t) &&
+      !/2026|Flown/.test(a.t) &&
+      a.items.every(i => i.at > d(1, 11, 0) && i.at < d(2, 1, 0)),
+    [a.t, a.items.map(i => i.title)],
+  );
+}
 /* ---- times that were not known before ---- */
+/* ---- short forms in the news: each has to stand in what is listed for it ---- */
+const short = {
+  ...view,
+  items: [...view.items, item('news', 'Court rules on AI models', d(12, 31)), item('news', 'A U-2 plane lands', d(12, 31))],
+};
+for (const [q, n, first] of [
+  ['A.I. news', 1, /AI models/],
+  ['U-2', 1, /U-2/],
+  ['T-72', 0],
+  ['X-9', 0],
+]) {
+  const a = analyst(q, short);
+  check(`"${q}" finds only what has it`, (a?.items?.length || 0) === n && (!n || first.test(a.items[0].title)), [
+    a?.t,
+    a?.items?.map(i => i.title),
+  ]);
+}
+
+/* ---- how strong the earthquakes asked about have to be ---- */
+const MAGS = [6.6, 6.5, 6.1, 5.5, 5, 4.6, 3.1, 2.7],
+  shakes = {
+    ...view,
+    items: [
+      ...view.items.filter(i => i.feed !== 'quakes'),
+      ...MAGS.map((mag, i) =>
+        item('quakes', `M ${mag.toFixed(1)}, ${10 + i} km N of ${i % 2 ? 'Town, Japan' : 'Place, Chile'}`, d(12, 31, i), { mag }),
+      ),
+    ],
+  };
+for (const [q, ...want] of [
+  ['Earthquakes above 6.5', 6.6, 6.5],
+  ['earthquakes above 6', 6.6, 6.5, 6.1],
+  ['earthquakes over 6,5', 6.6, 6.5],
+  ['M6.5+', 6.6, 6.5],
+  ['M6.5+ quakes', 6.6, 6.5],
+  ['quakes stronger than 5.5', 6.6, 6.5, 6.1, 5.5],
+  ['quakes > 6', 6.6, 6.5, 6.1],
+  ['anything above magnitude 6?', 6.6, 6.5, 6.1],
+  ['magnitude 6 or more', 6.6, 6.5, 6.1],
+  ['earthquakes with a magnitude of 6.5 or higher', 6.6, 6.5],
+  ['earthquakes of at least 6.5 on the Richter scale', 6.6, 6.5],
+  ['earthquakes bigger than six', 6.6, 6.5, 6.1],
+  ['6+ quakes', 6.6, 6.5, 6.1],
+  ['magnitude 6 earthquakes', 6.6, 6.5, 6.1],
+  ['M 6.1 earthquake', 6.1],
+  ['quakes between 5 and 6', 5.5, 5],
+  ['quakes from magnitude 4.5 to 5.5', 5.5, 5, 4.6],
+  ['earthquakes below 3', 2.7],
+  ['quakes weaker than 3.5', 3.1, 2.7],
+  ['earthquakes above 6.5 in Japan', 6.5],
+  ['earthquakes above 6 not in Japan', 6.6, 6.1],
+  ['earthquakes above 6 yesterday', 6.6, 6.5, 6.1],
+  ['earthquakes', 6.6, 6.5, 6.1, 5.5, 5, 4.6],
+]) {
+  const a = analyst(q, shakes),
+    got = (a?.items || []).filter(i => i.feed === 'quakes').map(i => i.mag);
+  check(`"${q}" are the right ones`, got.join() === want.join(), [a?.t, got.join()]);
+}
+for (const [q, says] of [
+  ['earthquakes above 7', /^No earthquake of M 7 or more .*The strongest on the list: M 6\.6\.$/],
+  ['any 7.1 quakes?', /^No earthquake of M 7\.1 .*The strongest on the list: M 6\.6\.$/],
+  ['earthquakes below 3', /^1 earthquake below M 3 .*Below M 4\.5 the list only has those in and around the United States/],
+  ['earthquakes not in Japan', /^Left out, as you asked: “in Japan”\.\n3 earthquakes of M 4\.5 or more/],
+  ['headlines without Chewy', /^Left out, as you asked: “Chewy”/],
+  ['homes without power', /^(?!Left out)/],
+  ['news on Iran but not Israel', /^Left out, as you asked: “Israel”/],
+  ['earthquakes within 100 km of Tokyo', /^I could not use “within 100 km”, so I left it out/],
+  ['magnitude seven', /^No earthquake of M 7 or more/],
+]) {
+  const a = analyst(q, shakes);
+  check(`"${q}" says so`, says.test(a?.t), a?.t);
+}
+
 const say = t => (t === Infinity ? 'open' : new Date(t).toLocaleDateString('sv'));
 for (const [q, want] of [
   ['from january to march 2027', '2027-01-01 2027-04-01'],
@@ -424,6 +628,41 @@ for (const [q, want] of [
   ['next week after tuesday', '2027-01-06 2027-01-11'],
   ['from the 10th to the 20th of next month', '2027-02-10 2027-02-21'],
   ['in march from the 10th on', '2027-03-10 2027-04-01'],
+  // an end that is there only once goes with the beginning right before it, and not with the one a year earlier
+  ['after january 10 until the end of the month', '2027-01-11 2027-02-01'],
+  ['after january 10 and before february 2027', '2027-01-11 2027-02-01'],
+  ['after jan 15 but before the end of january', '2027-01-16 2027-02-01'],
+  ['after january 5 until next friday', '2027-01-06 2027-01-09'],
+  ['after january 10 and before january 20, 2027', '2027-01-11 2027-01-20'],
+  // any two times with a word between them
+  ['between christmas and new year', '2026-12-25 2027-01-02'],
+  ['between boxing day and new years eve', '2027-12-26 2028-01-01'],
+  ['from monday to friday', '2027-01-04 2027-01-09'],
+  ['from tomorrow to the 10th', '2027-01-02 2027-01-11'],
+  // dates in figures
+  ['launches on 7.1.', '2027-01-07 2027-01-08'],
+  ['launches on 8.1', '2027-01-08 2027-01-09'],
+  ['after 31/12/2026', '2027-01-01 open'],
+  ['after 10.01', '2027-01-11 open'],
+  ['on 07/01/2027', '2027-01-07 2027-01-08'],
+  ['on 1/15', '2027-01-15 2027-01-16'],
+  ['before 15.01.27', '2027-01-01 2027-01-15'],
+  ['between 10/01 and 20/01', '2027-01-10 2027-01-21'],
+  ['from 10.1. to 20.1.', '2027-01-10 2027-01-21'],
+  ['above 6.5'],
+  ['earthquakes from 4.5 to 5.5'],
+  ['since 9/11'],
+  ['open 24/7'],
+  ['after 31/13'],
+  // parts of a month, and weeks
+  ['in the first week of january', '2027-01-01 2027-01-08'],
+  ['in the last week of january', '2027-01-25 2027-02-01'],
+  ['in the first two weeks of january', '2027-01-01 2027-01-15'],
+  ['in the week of january 10', '2027-01-04 2027-01-11'],
+  ['the week after next', '2027-01-11 2027-01-18'],
+  ['after this week', '2027-01-04 open'],
+  ['before friday', '2027-01-01 2027-01-08'],
+  ['after the 20th of next month', '2027-02-21 open'],
   ['up to 2000 people killed'],
   ['on the 7th fleet'],
   ['launches jan', '2027-01-01 2027-02-01'],

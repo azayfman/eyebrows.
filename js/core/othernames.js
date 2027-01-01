@@ -217,7 +217,7 @@ Wanxian|CN|Gaosuntang/Vansjan'/Wanshien
 Wanning|CN|Maning/Manning/Manyun/Van Leng/Van'nin/Wancheng
 Tianshui|CN|Tjan'shuj
 Tianjin|CN|Tehnd'iin/Thien Tan/Tiandzinas/Tianjing/Tiantzin/Tiencin/Tiencsin/Tiendzin/Tientsin/Tjan'czin'/Tjandzin/Tjandzina/Tjangino/Tjencin/Tyan'czin'/Tyantszin
-Chengtangcun|CN|T'eng/Tehnchzhou/Teng Xian/Tengzhou/Tengzhou Shi/T’eng
+Tengzhou|CN|Chengtangcun/T'eng/Tehnchzhou/Teng Xian/T’eng
 Tangshan|CN|GJuong Son/Tan'nksan/Tangsan/Tangsanas/Tangsano/Tanshan/Tanshan'/Tongshan/Đường Sơn
 Tanggu|CN|Taku/Tango
 Taizhou|CN|T'ai/Taichow/Taitsjou/Tajchzhou/Tajdzhou/Tajdzou/Tajgou/Teyju shehiri/Thai Chau/T’ai
@@ -243,7 +243,7 @@ Sanya|CN|Sama/Samah/San'ja/Sanj/Senya shehiri/Tam A/Ya Xian/Yehsien
 Sanming|CN|San'min/Senming shehiri/Tam Minh
 Sanmenxia|CN|San'mehn'sja/San'myn'sya/Sanmensja/San’myn’sya/Tam Mon Hiep
 Sanhe|CN|San'kheh/Sunhohsien
-Changsha|CN|Chansha/Kaiping/Sanbu
+Kaiping|CN|Changsha/Changsha Jiedao/Chansha/Sanbu
 Rui’an|CN|Rui'an/Zhujan'
 Jieyang|CN|Chien Yang/Czejan/Kiehyang/Kityang/Rongcheng/Yet Duong
 Quzhou|CN|Ch'u/Chuchowfu/Ch’ü/Cjujchzhou/Cu Chau/Quxian
@@ -256,7 +256,7 @@ Qingpu|CN|Cinpu/Tsingpi hsien/Tsingpu/Tsingpu hsien
 Huai'an|CN|Huaiyin/Huai’an/Hwaiyin/Khuajan/Khuajan'/Qingjiang/Tsingkiangpo/Tsinkiangpu
 Qingdao|CN|Chindao/Cindao/Cingdao/Cjindao/Csingtao/Sindao/Thanh GJao/Thanh Đảo/Tsin'nktao/Tsingtao/Tsingtau
 Qingyuan|CN|Cinujuan'/Qingcheng/Thanh Vien/Tsingyuan/Tsingyun/Tsingyunhsien
-Puyang|CN|Pujan/Pujiang/Pukiang/Pukianghsien
+Pujiang|CN|Pujan/Pukiang/Pukianghsien/Puyang/Puyang Jiedao
 Putian|CN|Hinghwa/Hinghwafu/Phu GJien/Phủ Điền/Putjan'/Putjen/Putyen shehiri
 Pudong|CN|Pho GJong/Phố Đông/Pootung/Pudun
 Pingxiang|CN|Binh Huong/Dingsiang/Pingsiang/Pingsjang/Pinsjan
@@ -286,7 +286,7 @@ Luohe|CN|Lokheh/Luokhe/Thap Ha
 Luancheng|CN|Luan'chehn/Luan'chen/Luan’chen/Lwanchenghsien
 Lu’an|CN|Liuanchow/Lu'an/Lu'an Shi/Luan'
 Longyan|CN|Long Nham/Longyen shehiri/Lungyenchow/Lunujan'
-Guankou|CN|Liujang/Liuyang/Liuyang Shi
+Liuyang|CN|Guankou/Liujang
 Puning|CN|Liusha/Pho Ninh
 Liuzhou|CN|Lieu Chau/Linzhou/Liuchow/Liuchowfu/Ljuchzhou/Ljudzou/Mapinghsien
 Linyi|CN|Ichow/Ichowfu/Lam Nghi/Lin'i/Linji/Liuyihsien/Yichow
@@ -338,7 +338,7 @@ Changzhi|CN|Cangdzi/Cangi/Chanchzhi/Chandzhu/Changdzi/Handian/Lu'an/Lu'anfu/Lu�
 Handan|CN|Ham GJan/Handanas/Handano/Hàm Đan/Khan'dan'/Khandan
 Jiaojiang|CN|Czjaoczjan/Haimen
 Haikou|CN|Hai Khau/Haijgouj/Haikow/Hajkou/Hajkouo/Haykou/Heihow/Hoi Hao/Hoihau/Hoihow/Khajkou/Xeyko shehir
-Guli|CN|Yongkang
+Yongkang|CN|Guli
 Guiyang|CN|Guejang/Guejjan/Guijang/Guijangas/Guijango/Gujjan/Guyan/Guyyan/Gveiyangz/Kweichu/Kweiyang/Kweiyangfu/Queiyanga/Quy Duong/Quyinq
 Guilin|CN|Guejlin/Gujlin/Gujlin'/Gveilinz/Kweilin/Que Lam
 Guigang|CN|Guicheng/Guixian/Gujgan/Gveigangj/Kuei/Kweihsien/Quy Cang
@@ -352,7 +352,7 @@ Xinyi|CN|Dongzhen/Sin'i
 Dongying|CN|Dun'in/Dungjing/Dunuin/GJong Dinh/Shengli/Shengli Jiedao/Đông Dinh
 Dongsheng|CN|Dunshehn/Dunshen
 Dongguan|CN|Dongwen shehiri/Dunguan/Dunguan'/GJong Hoan/Ntonkouan/Tungkuan/Tungkun/Đông Hoản
-Dongcun|CN|Haiyang/Khajjan
+Haiyang|CN|Dongcun/Khajjan
 Dezhou|CN|Dedzou/Degou/Dehchzhou/Detsjou/GJuc Chau/Techow/Tehchow/Tehetsouen/Đức Châu
 Deyang|CN|Dehjan/GJuc Duong/Tehyang/Đức Dương
 Daye|CN|Dae

@@ -148,6 +148,13 @@ const jobs = [
     await down();
     await p.evaluate(() => S.select({ title: 'A reader', layer: 'Test', facts: [['One', 'two']] }, [20, 20]));
     check('that of a thing on the map as well', (await card()) === 0, await card());
+    // a spot of the map has no name to go by, and its list of what is near is there all the same
+    await p.evaluate(() => (S.map.jumpTo({ center: [10, 10], zoom: 9 }), S.near()));
+    const nearby = unit => until(p, u => new RegExp(` ${u} away`).test(document.querySelector('.nearhere [data-id=quakes]')?.textContent), unit); // prettier-ignore
+    await nearby('km');
+    await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(true));
+    check('in miles what is near a spot is still listed', await nearby('mi'), await right.innerText());
+    await p.evaluate(async () => (await import('./js/core/units.js')).setUnits(false));
     // a spot that somebody pressed asks first
     await p.evaluate(() => S.map.jumpTo({ center: [10, 10], zoom: 9 }));
     await p.evaluate(() => S.near());

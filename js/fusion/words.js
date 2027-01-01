@@ -272,6 +272,17 @@ export function searchTerms(
     if (plainText(p).trim()) out.push({ say: p.trim(), test: x => wordsIn(x).text.includes(plainText(p)) });
     return ' ';
   });
+  // "7.1", "T-0": letters and figures that stand alone only mean something together
+  left = oneWord(left).replace(
+    /(?<![\p{L}\p{N}.])[\p{L}\p{N}](?:[.,:/-][\p{L}\p{N}])+(?![\p{L}\p{N}]|[.,:/-][\p{L}\p{N}])\.?/gu,
+    p => {
+      const say = p.replace(/\.$/, ''),
+        // "A.I" without its last dot is still AI
+        short = /^\p{L}(\.\p{L})+$/u.test(say) && say.replaceAll('.', '').toUpperCase();
+      out.push({ say, test: x => wordsIn(x).text.includes(plainText(say)) || (!!short && wordsIn(x).caps.has(short)) });
+      return ' ';
+    },
+  );
   for (const c of countries ? countries.named(left) : []) {
     left = left.replace(c.said, ' ');
     out.push({ say: c.said, test: x => x.cc.includes(c.land) || hasWord(x, c.said, true) });

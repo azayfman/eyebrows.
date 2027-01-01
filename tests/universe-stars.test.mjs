@@ -3,12 +3,25 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fromRaDec } from '../js/universe/space.js';
-import { absOfSize, fits, isGiant, kelvinOfType, kindOf, mass, power, radius, undimmed } from '../js/universe/look/starkind.js';
+import {
+  absOfSize,
+  fits,
+  foundOf,
+  isGiant,
+  judge as judged,
+  kelvinOfType,
+  kindOf,
+  mass,
+  power,
+  radius,
+  undimmed,
+  words as wordsFor,
+} from '../js/universe/look/starkind.js';
 import { LIST } from '../js/universe/layers/nebulae-great.js';
 import { renewed } from '../js/universe/layers/stars.js';
 import { BURST, PASSING } from '../scripts/universe/milkyway-known.mjs';
 import { against } from '../scripts/universe/milkyway-stars.mjs';
-import { heatOf, small as isSmall } from '../scripts/universe/stars-heat.mjs';
+import { dustOf, heatOf, small as isSmall } from '../scripts/universe/stars-heat.mjs';
 import { SLOW, browser, checks, context, open, rough, serve, together } from './lib.mjs';
 const { check, done } = checks('universe-stars');
 
@@ -594,6 +607,87 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
   );
 }
 
+{
+  // Every star of Hipparcos and every one with a name, as the app shows it: what it is called has to go with its size, its light and its type.
+  // 18 red giants were called brown dwarfs, 30 ordinary stars of exactly 7,500 K and 49 red dwarfs white ones, and hundreds of red dwarfs giants
+  const found = foundOf(heats),
+    type = new Map(names.names.map(n => [n[0], n[3]])),
+    all = [],
+    add = (id, name, d, v, teff, sp, more) => {
+      const [r, m, , t] = names.facts[id] || [],
+        abs = v + 5 - 5 * Math.log10(d),
+        s = judged({ ...more, abs, teff, sp, far: d, r, m, t, own: names.notes[id]?.[2]?.kind });
+      all.push({ id, name, abs, was: sp || '', ...s, called: wordsFor(s.kind, s.teff) });
+    };
+  for (const [h, i] of row)
+    add(
+      'star:' + h,
+      'HIP ' + h,
+      Math.hypot(...where(h)),
+      num(4 + N * 12, N, 2, i, b => b.readInt16LE()) / 100,
+      heatIn(h),
+      type.get(h),
+      found.get(h),
+    );
+  for (const m of names.more) add(m[0], m[1], Math.hypot(m[3], m[4], m[5]), m[6], m[7], m[8]);
+  const sure = all.filter(s => !s.unsure),
+    none = (what, f) => {
+      const odd = sure.filter(f).map(s => [s.id, s.name, s.was, s.abs, s.teff, s.size, s.called]);
+      check(what, !odd.length, [odd.length, odd.slice(0, 20)]);
+    },
+    plain = s => s.how !== 'measured';
+  check('all stars were asked', sure.length > 120000, sure.length);
+  none('a white dwarf is as small as one', s => s.kind === 'white' && (s.size > 0.04 || s.size < 0.002));
+  none('and nothing else is called one', s => /^White dwarf/.test(s.called) && s.kind !== 'white');
+  none('a star of 7,500 K or more is no dwarf by name', s => s.teff >= 7500 && s.kind === 'dwarf' && !/ star$/.test(s.called));
+  none('a type that begins with D stands beside white dwarfs only', s => /^D/.test(s.sp) && s.kind !== 'white');
+  none('a brown dwarf is small and gives hardly any light', s => s.kind === 'brown' && (s.size > 0.2 || s.abs < 12));
+  none('a carbon star is an old giant: no brown dwarf, and none that will explode', s => /^(C\d|N\d)/.test(s.was) && s.teff < 3700 && !['giant', 'dwarf'].includes(s.kind)); // prettier-ignore
+  none('a star whose type says that it is an ordinary one is no supergiant', s => /^[OB][\d.]*V(?!I)/.test(s.was) && s.kind === 'super' && s.how === 'dust' && s.size > 15); // prettier-ignore
+  none('a giant is wider than two Suns', s => s.kind === 'giant' && plain(s) && s.size < 2);
+  none('a red or orange dwarf is none of several Suns', s => s.kind === 'dwarf' && s.teff < 5200 && s.size > 4);
+  none('no star that burns hydrogen is smaller than 0.08 Suns', s => s.kind === 'dwarf' && plain(s) && s.size < 0.08);
+  none('a giant that pulses like Mira is hundreds of Suns wide', s => /^M[5-9][\d.]*(\/M\d)?p?e(-|$)/.test(s.was) && s.kind === 'giant' && plain(s) && s.size < 200); // prettier-ignore
+  // a few percent of its heat make a red giant twice as wide, so it has to have the heat of its type
+  const giants = all.filter(s => !s.unsure && /^M[0-6]III$/.test(s.was) && s.sp && plain(s) && s.kind === 'giant'),
+    hotter = giants.filter(s => s.teff < 3900 && Math.abs(Math.log(s.teff / kelvinOfType(s.was))) > 0.05);
+  check('red giants are as hot as their type', giants.length > 300 && hotter.length < giants.length * 0.1, [
+    giants.length,
+    hotter.length,
+    hotter.slice(0, 9).map(s => [s.id, s.name, s.was, s.teff]),
+  ]);
+  // Against what has been published. Dust: Simón-Díaz and others 2006, Martins and others 2005, North and others 2007 (Sigma Scorpii)
+  const by = new Map(all.map(s => [s.id, s])),
+    off = [
+      [48036, 'R Leonis', 'size', 300, 1.5],
+      [80473, 'Rho Ophiuchi', 'size', 8, 1.6],
+      [80112, 'Sigma Scorpii', 'size', 12.7, 1.3],
+      [18614, 'Xi Persei', 'size', 14, 1.3],
+      [109556, 'Lambda Cephei', 'size', 18, 1.3],
+      [111841, '10 Lacertae', 'size', 8.3, 1.45],
+      [26220, 'Theta¹ Orionis A', 'size', 6.3, 1.3],
+      [26220, 'Theta¹ Orionis A', 'mass', 14, 1.35],
+      // and these stand behind hardly any, and must not grow
+      [65474, 'Spica', 'size', 7.5, 1.3],
+      [30324, 'Mirzam', 'size', 9.7, 1.3],
+      [27366, 'Saiph', 'size', 22, 1.3],
+      [109268, 'Alnair', 'size', 3.4, 1.3],
+    ]
+      .map(([h, n, k, right, most]) => [n, k, by.get('star:' + h)?.[k], right, most])
+      .filter(([, , got, right, most]) => !(Math.exp(Math.abs(Math.log(got / right))) < most));
+  check('sizes and masses come near the published ones', !off.length, off);
+  const red = { sp: 'B2V', bv: 0.23, col: 0.33, v: 4.57, d: 111 };
+  check(
+    'dust is taken off only where a colour and a type show it',
+    dustOf(red, 20600) > 1 &&
+      dustOf({ ...red, bv: -0.22, col: -0.33 }, 20600) === 0 &&
+      dustOf({ ...red, bv: null, col: null }, 20600) === 0 &&
+      dustOf({ ...red, sp: '' }, 20600) === 0 &&
+      dustOf({ ...red, sp: 'A0V' }, 9700) === 0,
+    dustOf(red, 20600),
+  );
+}
+
 /* ---- in the page ---- */
 const FEW =
     readFileSync(new URL('../js/universe/layers.js', import.meta.url), 'utf8') +
@@ -685,6 +779,57 @@ const look = async () => {
     'a star that nobody can judge has no number for its heat and size',
     !dark.length && said('star:25916', 'Size'),
     same.rows,
+  );
+  // names over the facts of stars that were something else: giants called brown dwarfs, a red dwarf and an ordinary star called white dwarfs
+  const other = await uni(
+      p,
+      `const out = {};
+       for (const q of ['R Leonis', 'R Leporis', 'W Orionis', 'X Cancri', 'TY Fornacis', 'Gliese 3517', 'Gliese 632.2 B', 'HIP 80473', 'Theta¹ Orionis A', 'HIP 81702', 'NGC 6188']) {
+         const x = (await U.items.search(q, 3)).find(x => x.facts); if (!x) throw new Error('not found: ' + q); out[q] = { text: x.text, size: x.r / 695700, f: Object.fromEntries(x.facts.call ? await x.facts(0) : x.facts) }; }
+       return out;`,
+    ),
+    kind = q => other[q].f.Kind,
+    lightYears = q => +/[\d,]+/.exec(other[q].f['Distance from the Sun'] || other[q].f.Distance)?.[0].replaceAll(',', '');
+  check(
+    'R Leonis is a giant of some 300 Suns, and says where that is from',
+    /^Red giant/.test(kind('R Leonis')) &&
+      other['R Leonis'].size > 200 &&
+      other['R Leonis'].size < 450 &&
+      /swells and shrinks/.test(other['R Leonis'].f.Size) &&
+      !Object.keys(other['R Leonis'].f).some(k => /^Light/.test(k)),
+    other['R Leonis'],
+  );
+  check(
+    'carbon stars are red giants',
+    ['R Leporis', 'W Orionis', 'X Cancri'].every(
+      q =>
+        /^(Red|Dark red) giant/.test(kind(q)) &&
+        other[q].size > 100 &&
+        other[q].size < 700 &&
+        !/Too light|supernova/.test(other[q].text),
+    ),
+    other,
+  );
+  const both = q => [kind(q), other[q].text, other[q].f.Size, other[q].size];
+  check(
+    'what is no white dwarf is not called one, and what is one is small',
+    !/white dwarf/i.test(kind('TY Fornacis')) &&
+      !/type D/.test(kind('TY Fornacis')) &&
+      ['Gliese 3517', 'Gliese 632.2 B'].every(q => /^White dwarf/.test(kind(q)) === other[q].size < 0.05),
+    ['TY Fornacis', 'Gliese 3517', 'Gliese 632.2 B'].map(both),
+  );
+  check(
+    'Rho Ophiuchi and Theta¹ Orionis A have the size and mass that were measured, about',
+    other['HIP 80473'].size > 5 &&
+      other['HIP 80473'].size < 11 &&
+      /dust/.test(other['HIP 80473'].f.Size) &&
+      Math.abs(parseFloat(other['Theta¹ Orionis A'].f.Mass) - 14) < 4,
+    [other['HIP 80473'], other['Theta¹ Orionis A']],
+  );
+  check(
+    'HD 150136 stands beside the nebula that it lights, and no longer 183 light years from it',
+    Math.abs(lightYears('HIP 81702') - lightYears('NGC 6188')) < 8,
+    [lightYears('HIP 81702'), lightYears('NGC 6188')],
   );
   const big = k => parseFloat(said('Herschel 36', k));
   check(

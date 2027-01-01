@@ -58,7 +58,8 @@ const FIRST = 3; // lines that stand there at once. The others wait behind a but
 /**
  * The part of the card that lists what is near: one line for each layer that holds something, which shows it on the map.
  * place: { lat, lon, name, own }. auto: looks at once, unless data should be saved; otherwise a button does. show(row): puts it on
- * the map, or takes it off. isOn(id): whether the layer is on the map. Gives { el, stop, again }.
+ * the map, or takes it off. isOn(id): whether the layer is on the map. Gives { el, stop, again, looked }, the last one says whether it has
+ * looked already or does so now.
  */
 export function nearHere(place, { auto, show, isOn }) {
   const el = h('div', { class: 'atspot nearhere' }),
@@ -170,5 +171,5 @@ export function nearHere(place, { auto, show, isOn }) {
         title: 'Cameras, plate readers, earthquakes, warnings and more, with their numbers',
       }),
     );
-  return { el, stop: () => stop.abort(), again: () => rows.length && draw() };
+  return { el, stop: () => stop.abort(), again: () => rows.length && draw(), looked: () => busy || rows.length > 0 };
 }

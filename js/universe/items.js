@@ -43,19 +43,34 @@ export function registry() {
   /** How well names fit what has been typed, with how well known the thing is: [points, the name that fitted, points of the name alone]. */
   function fit(q, names, rank, begin) {
     let best = 0,
-      by;
+      by,
+      more; // from another way to read the words
+    const well = rank;
     names.forEach((t, i) => {
       let r = rate(q, t);
       if (begin && r !== 20 && r < 40) return;
-      // the whole name of something small, or a second name, does not beat what everybody means. But whoever types two words or more and hits
-      // the name exactly means that: "T Tauri" is the star, and not the T Tauri Nebula
-      if (r >= 100 && r < 200 && (i || (rank < 25 && q.parts.length < 2))) r -= 40;
+      // The whole name of something small, or a second name, does not beat what everybody means. But a second name that only says more than
+      // the first is as good: "Puebla, Mexico" is the city called Puebla, and not the small place that needs its country to be told apart.
+      // And two words or more that are a whole name beat all that only looks like it: "EP Eridani" is not Epsilon Eridani
+      const second = i && !t.startsWith(names[0] + ', ');
+      if (r >= 100 && r < 200 && (second || rank < 25)) r -= second || q.parts.length < 2 ? 40 : 8;
       if (r > best) ((best = r), (by = t));
     });
     // Another number that begins with this one. Of bare numbers it stands below everything that fits: 5000 is not Quaoar (50000). In a
     // catalogue it stands below what is called exactly so, but above small things that only begin alike: M3 offers M31 before M 3-19
     if (best === 5 || best === 1) rank = BARE.test(q.raw) ? rank / 20 : Math.min(rank, 50 + (rank - 50) / 12);
-    return best ? [best + rank, by, best] : null;
+    // "b Pictoris" is rather Beta Pictoris than its planet, Beta Pictoris b, that has these two words as well
+    if (best === 10 && q.other.length) rank /= 10;
+    const all = best && [best + rank, by, best];
+    // "o Ceti" is Mira, unless something is called o Ceti itself: that comes first, however little known
+    if (best < 60 && !begin)
+      for (const o of q.other)
+        for (const t of names) {
+          const r = rate(o, o.number ? t : t.replace(/[¹²³]/g, '')), // Albireo is Beta¹ Cygni
+            points = (r >= 100 ? o.points : r === 20 || r === 40 ? 19 : -99) + well / 25;
+          if (points > (more || all || [0])[0]) more = [points, t, 0];
+        }
+    return more || all || null;
   }
   const R = {
     /** Names a kind for lists: kind('planet', 'Planets', 10). A lower order comes first. */

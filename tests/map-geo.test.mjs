@@ -428,7 +428,8 @@ const found = await p.evaluate(async OTHER => {
   check('every line of the list of regions is whole', rows.length > 3900 && !broken.length, broken.slice(0, 9));
 }
 /* Where places lie, from other maps and not from the lists: name, latitude, longitude, and how many km off the spot may be. Seas and islands on
-   both sides of the date line, groups of islands whose name stood at the smallest of them, and mountains with their middle beside them. */
+   both sides of the date line, groups of islands whose name stood at the smallest of them, mountains with their middle beside them, and great rivers,
+   which give way to a country or a state of the same name. */
 const LIES = `
 Ross Sea|-75|-175|300
 Bering Sea|59|-178|300
@@ -477,7 +478,17 @@ Pernambuco|-8.3|-38|150
 Ceara|-5.2|-39.5|150
 Maranhao|-5|-45.3|150
 Henan|33.9|113.5|150
-Paraguay|-22|-60|300`
+Paraguay|-22|-60|300
+Danube|44.8|20.5|30
+River Danube|44.8|20.5|30
+Nile|21.8|31.3|30
+Mekong River|18|102.6|30
+Yangtze|30.6|114.3|30
+Jordan River|32.3|35.6|30
+Columbia River|45.6|-121.2|30
+River Nile|17.6|33.8|100
+Jordan|30.8|36.4|100
+Mississippi|32.9|-89.7|100`
     .trim()
     .split('\n')
     .map(l => l.split('|')),
@@ -544,7 +555,7 @@ Uruzgan, Afghanistan|32.63|65.87`
     led = Object.entries(TAKEN).filter(([, city], i) =>
       spots[LIES.length + SEATS.length + i].some(o => city.split('|').includes(o[0])),
     );
-  check(`${LIES.length} seas, islands, mountains and provinces are where they are on other maps`, !wrong.length, wrong);
+  check(`${LIES.length} seas, islands, mountains, rivers and provinces are where they are on other maps`, !wrong.length, wrong);
   check('a province has its capital in it, and not that of its neighbour', !out.length, out);
   check('the name of another place does not lead to a city that was once called so', !led.length, led);
 }
@@ -728,6 +739,40 @@ const STANDS = [
   ['Villa Allende', -31.295, -64.295, 'Villa Allende'],
   ['Ichikawa', 35.7289, 139.908, 'Ichikawa'],
   ['Funabashi station', 35.7017, 139.9853, 'Funabashi'],
+  // districts that no list marks as such by itself
+  ['Cheremushky, Odesa', 46.433, 30.713, 'Odesa'],
+  ['Airport, Odesa', 46.4268, 30.6765, 'Odesa'],
+  ['Frölunda torg, Gothenburg', 57.652, 11.911, 'Gothenburg'],
+  ['Torslanda, Gothenburg', 57.72, 11.82, 'Gothenburg'],
+  ['Electronic City, Bengaluru', 12.848, 77.663, 'Bengaluru'],
+  ['Bercham, Ipoh', 4.635, 101.126, 'Ipoh'],
+  ['Kampung Manjoi, Ipoh', 4.619, 101.056, 'Ipoh'],
+  ['Awoshi, Accra', 5.59, -0.28, 'Accra'],
+  ['Airport, Jeju', 33.507, 126.493, 'Jeju City'],
+  ['Bowthorpe, Norwich', 52.638, 1.219, 'Norwich'],
+  ['Novosilikatny, Barnaul', 53.305, 83.64, 'Barnaul'],
+  ['Airport, Chongqing', 29.719, 106.642, 'Chongqing'],
+  ['Airport, Abu Dhabi', 24.433, 54.651, 'Abu Dhabi'],
+  ['Airport, Mombasa', -4.035, 39.594, 'Mombasa'],
+  ['Airport, Aomori', 40.734, 140.689, 'Aomori'],
+  ['Sweileh, Amman', 32.023, 35.84, 'Amman'],
+  ['Sesvete, Zagreb', 45.831, 16.111, 'Zagreb'],
+  ['Katsuta, Hitachinaka', 36.394, 140.525, 'Hitachi-Naka'],
+  // in the city whose council they have, and not in the next one
+  ['University of Reading', 51.441, -0.942, 'Reading'],
+  ['Lower Earley', 51.427, -0.9198, 'Reading'],
+  // towns that the list has under the name of their centre
+  ['City hall, Pengzhou', 30.99, 103.958, 'Pengzhou'],
+  ['City hall, Heshan', 22.765, 112.964, 'Heshan'],
+  ['County seat, Boluo', 23.173, 114.289, 'Boluo'],
+  ['Huizhou, beside Boluo', 23.1115, 114.4152, 'Huizhou'],
+  ['Las Heras', -32.8517, -68.8281, 'Las Heras'],
+  ['Mendoza, beside Las Heras', -32.8895, -68.8458, 'Mendoza'],
+  ['Tengzhou', 35.0866, 117.1502, 'Tengzhou'],
+  ['Jinghong', 22.009, 100.797, 'Jinghong'],
+  ['Jiangjin', 29.29, 106.259, 'Jiangjin'],
+  ['City hall, Mitaka', 35.6835, 139.5597, 'Mitaka'],
+  ['Buccinasco', 45.42, 9.113, 'Buccinasco'],
 ];
 const stands = await p.evaluate(async l => {
   const g = await import(new URL('js/core/geo.js', document.baseURI).href);

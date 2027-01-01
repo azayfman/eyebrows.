@@ -348,17 +348,21 @@ export const surnameFirst = (a, b) =>
   SURNAME.test(a) &&
   /^\p{Lu}/u.test(b) &&
   isGiven(b) &&
-  (!isGiven(a) || FAMILY.has(fold(a))) &&
+  // “Ahmed, S.A.”: the first letters of names belong to somebody, and “Ahmed, Omar” may be two
+  (!isGiven(a) || FAMILY.has(fold(a)) || (FAMILIES.has(fold(a)) && /^\p{Lu}\./u.test(b))) &&
   !FORM.test(a) &&
   !FORM_CASED.test(a) &&
   !(TOWNS.get(fold(b)) && TOWNS.has(fold(a))) &&
   !isPlace(b);
 /* Names of families that are common and that names.js does not have. */
 const FAMILIES = new Set(
-    'adams allen baker bell bennett brown carter clark clarke collins cook cooper cox davies davis edwards evans foster fraser graham gray green hall harris harrison henderson hill hughes jackson jenkins kelly king lewis marshall mason miller mills mitchell moore morgan morris murphy murray palmer parker phillips powell price reynolds richards roberts robinson rogers russell simpson stewart sullivan thompson turner walker ward watson white wood wright young bakker bauer becker bernard dahl dupont fischer hansen hoffmann jansen johansen johansson koch kowalski larsen lefebvre leroy lindberg marino moreau neumann nielsen nilsson novak nowak olsen petersen popescu ricci richter romano ruiz schneider schröder schulz schwarz svensson torres visser wagner weber werner zimmermann'.split(
+    'adams allen baker bell bennett brown carter clark clarke collins cook cooper cox davies davis edwards evans foster fraser graham gray green hall harris harrison henderson hill hughes jackson jenkins kelly king lewis marshall mason miller mills mitchell moore morgan morris murphy murray palmer parker phillips powell price reynolds richards roberts robinson rogers russell simpson stewart sullivan thompson turner walker ward watson white wood wright young bakker bauer becker bernard dahl dupont fischer hansen hoffmann jansen johansen johansson koch kowalski larsen lefebvre leroy lindberg marino moreau neumann nielsen nilsson novak nowak olsen petersen popescu ricci richter romano ruiz schneider schröder schulz schwarz svensson torres visser wagner weber werner zimmermann andreasen chowdhury georgiou mensah atkinson carlson davidson dawson dickson ferguson gibson hanson hutchinson janssen larson lawson mccarthy mckenzie mclean morrison nelson olson patterson peterson richardson stevenson thomson abdullah adeyemi agarwal aguilar ahmad ahmed ali almeida alves aydin balogh banerjee barbieri barbosa baumann beck berg berger bertrand blanc bonnet boyer bruno burke byrne caruso carvalho castillo castro celik cerny chan cheng chevalier cho claes colombo conti cruz cunha das dekker delgado dias dijkstra dogan doyle dvorak engel esposito eze farkas fernandes ferreira flores fontaine fontana fournier franke friedrich gauthier giordano girard gomes goncalves grant greco guerin gunther hahn hartmann hassan herrera hofmann holm horvath huber hunt hunter hussein ibrahim inoue ito iyer jacobs joshi jung kaiser kang keller khalil kilic kimura kiss klein knight kobayashi kovacs kowalczyk kraus krause krawczyk kruger kucera laine lambert lange laurent lefevre lehmann lemaire liang lim lombardi lopes lund maes maier makela malik mancini mansour mariani martin martins matsumoto mayer mazur medina mehta meier meijer mendes mendoza mercier mertens mishra mohamed mohammed molina molnar monteiro morales moreira mulder munoz nagy nair nakamura navarro novotny nunes okafor okeke ortega ortiz owens ozdemir ozturk peeters perrin perry peters petit pinto popa prochazka radu rahman ramos rao reddy reis ribeiro rinaldi rivera rizzo rocha rodrigues romero ross roth roussel roux ryan sahin sanders santoro sasaki schafer schmid schmitt schmitz schreiber schulze shah shaw siddiqui smit soares sommer sousa stan stein stone svoboda szabo tan teixeira toth varga vargas verma vermeulen vieira vogel walsh webb wells west willems winkler winter wojcik wolf wong wouters yamada yamamoto yildirim yildiz yoshida'.split(
       ' ',
     ),
   ),
+  /* How names of families end, and those of firms hardly ever: Andersen, Johansson, Virtanen, Ionescu, Shevchenko, Papadopoulos. */
+  LIKE_FAMILY =
+    /^o['’]\p{L}{4,}$|[^aeious]sen$|(?<!eric)sson$|[aeiou][a-z]*nen$|escu$|enko$|opoulos$|akis$|[ai]dis$|ovic$|[a-z]{3}[cs]k[iy]$|[a-z]{3}[oe]v$|[a-z]{2}(?:tr|ts|k|l|an|in)ova$(?<!(?:casa|villa|terra|pesca)nova)|shvili$|[a-z]{2}dze$|[a-z]{2}yan$|[a-z]{3}ez$/iu,
   /* Forms that are written with a comma and dots. “Lindqvist, A.B.” is somebody, and hardly ever a firm. */
   COMMA = /^(?:S\.\s?[ALCEP]\.?|[NB]\.\s?V\.?|L\.\s?P\.?|P\.\s?C\.?|N\.\s?A\.?)$/i;
 /** Whether “S.A.” behind a name and a comma is rather the first letters of somebody's names: “Smith, S.A.”, and not “Repsol, S.A.”. */
@@ -368,7 +372,14 @@ export const areInitials = (name, x) =>
     /^(?:van|von|de[rn]?|di|da|del|dos)\s/.test(name) ||
     name
       .split(/\s+/)
-      .every(w => isNamed(w) || FAMILIES.has(w.toLowerCase()) || /^(?:van|von|der|den|de|la|le|di|da|del|dos)$/i.test(w)));
+      .every(
+        w =>
+          isNamed(w) ||
+          FAMILIES.has(w.toLowerCase()) ||
+          FAMILIES.has(fold(w)) ||
+          LIKE_FAMILY.test(fold(w)) ||
+          /^(?:van|von|der|den|de|la|le|di|da|del|dos)$/i.test(w),
+      ));
 /* “Procter & Gamble”, “Tiffany & Co.”, and a company whose form is written small, as on a phone: “siemens ag”. */
 const PAIR =
     /^\p{Lu}[\p{L}\d.'’-]*(?:,?\s\p{Lu}[\p{L}\d.'’-]*)*\s(?:&|\+)\s(?:\p{Lu}[\p{L}\d.'’-]*|co\.?|sons)(?:\s\p{Lu}[\p{L}.'’-]*)*$/u,
@@ -424,6 +435,14 @@ const placesOf = name => {
 };
 /** The towns that are called just so: [name, country, state, latitude, longitude, people] of each. “Jersey” is none, “Jersey City” is one. */
 export const townsNamed = name => placesOf(name).filter(c => fold(c[0]) === fold(name));
+/**
+ * The large town that is surely meant where only its name is written, as townsNamed() gives it, or null: “Berlin” is the one in Germany, and
+ * “Birmingham” can be one of two. same(a, b): whether two of them lie in one and the same country or state.
+ */
+export const mainTown = (name, same) => {
+  const l = placesOf(name).sort((a, b) => b[5] - a[5]);
+  return l[0]?.[5] >= 5e4 && l.every(c => same(c, l[0]) || c[5] * 10 < l[0][5]) ? l[0] : null;
+};
 /** Whether a name is that of a state, a province or an island in the lists. */
 export const isProvince = name => LANDS.has(fold(name));
 /** Whether a name is in the list of places with 15,000 people or more. */
@@ -523,8 +542,9 @@ export function guess(text) {
     while (name.length > 1 && TITLE.test(name.at(-1))) name.pop();
     if (name.length < parts.length && guess(name.join(', ')) === 'person') return 'person';
     // “Smith, S.A.” is a person, and “Repsol, S.A.” a firm
-    if (parts.length === 2 && surnameFirst(...parts) && (!isForm(parts[1]) || areInitials(...parts))) return 'person';
-    if (isForm(parts.at(-1)) && !(stateCode(parts.at(-1)) && isSomewhere(parts[0]))) return 'org';
+    const form = isForm(parts.at(-1)) || /^S\. [AL]\.$/.test(parts.at(-1)); // “Repsol, S. A.”
+    if (parts.length === 2 && surnameFirst(...parts) && (!form || areInitials(...parts))) return 'person';
+    if (form && !(stateCode(parts.at(-1)) && isSomewhere(parts[0]))) return 'org';
     if (stateCode(parts.at(-1)) && !isFirm(parts[0])) return 'place';
     if (parts.length < 4 && LANDMARK.test(parts[0]) && isPlace(parts[1])) return 'place';
   } else if (/^(?:[A-Z]{1,2}-)?\d{4,6}\s+\D/.test(s) && isPlace(s.replace(/^\S+\s+/, ''))) return 'place'; // “10115 Berlin”
@@ -935,11 +955,20 @@ const tidyNo = (k, v) =>
         .replace(/^0+(?=\d+$)/, ''); // 0000320193 and 320193 are one number
 // a second source’s answer stands under “Born (its name)”
 const plainKey = k => k.replace(/ \(.*\)$/, '');
-/** The numbers of an item as ["LEI", value] pairs. */
-export const numbersOf = facts =>
+// “Malta” under “Registration” is no number, but G-ABCD is one
+const REGISTERED = /^(registration|tail)/i,
+  MARKED = /\d|^\s*[a-z]{1,2}-[a-z]{3,4}\s*$/i,
+  // the serial number beside a person or a company is that of a row, a payment or a paper
+  SERIAL = /^serial/i;
+/** The numbers of an item as ["LEI", value] pairs. kind: what the item is, if that is known. */
+export const numbersOf = (facts, kind = '') =>
   Object.entries(facts || {}).flatMap(([k, v]) => {
     const p = plainKey(k),
-      n = NUMBERS.test(p) && tidyNo(p, v);
+      n =
+        NUMBERS.test(p) &&
+        !(REGISTERED.test(p) && !MARKED.test(v)) &&
+        !(SERIAL.test(p) && /^(person|org)$/.test(kind)) &&
+        tidyNo(p, v);
     return n ? [[ALIKE[p.toLowerCase()] || p.toLowerCase(), n]] : [];
   });
 const valuesOf = (facts, name) =>
@@ -956,15 +985,92 @@ const fits = (a, b) => {
 const PLACED = /^(place|event|topic|org|document|note)$/;
 /** Whether something that both say makes them one: an equal number, or the same birthday. */
 export function agree(a, b) {
-  const own = new Set(numbersOf(a.facts).map(x => x.join('|')));
-  if (own.size && numbersOf(b.facts).some(x => own.has(x.join('|')))) return true;
+  const own = new Set(numbersOf(a.facts, a.kind).map(x => x.join('|')));
+  if (own.size && numbersOf(b.facts, b.kind).some(x => own.has(x.join('|')))) return true;
   return a.kind === 'person' && valuesOf(a.facts, 'Born').some(x => valuesOf(b.facts, 'Born').some(y => fits(x, y)));
+}
+/* ---- where a place or an event lies, in the words that stand under Country, Town or Address ---- */
+const LIES = {
+    land: /^(country|land|pays)$/i,
+    state: /^(state|province)$/i,
+    region: /^region$/i,
+    county: /^county$/i,
+    district: /^district$/i,
+    town: /^(town|city|ort|stadt)$/i,
+    zip: /^(post ?code|zip( ?code)?|plz)$/i,
+    street: /^(address|street|adresse|stra(ß|ss)e)$/i,
+  },
+  WAYS = { st: 'street', str: 'strasse', rd: 'road', ave: 'avenue', av: 'avenue', blvd: 'boulevard', dr: 'drive', ln: 'lane', sq: 'square', pl: 'place', hwy: 'highway' }, // prettier-ignore
+  WAY = new Set([...Object.values(WAYS), ...'hall suite floor unit building no nr way the de la le rue via calle'.split(' ')]),
+  /** The parts between the commas, each as words. */
+  partsOf = s =>
+    String(s)
+      .split(/[,;\n]/)
+      .map(x =>
+        words(x)
+          .replace(/(?<=\p{L}{3})str(?= |$)/gu, 'strasse')
+          .split(' ')
+          .map(w => WAYS[w] || w)
+          .join(' '),
+      )
+      .filter(Boolean),
+  codeOfState = x => fold(STATES[String(x).trim().toUpperCase()] || x),
+  // one says the same as the other and something behind it, or a house number or postcode in front of it
+  holds = (long, short) => {
+    const at = ` ${long} `.indexOf(` ${short} `);
+    return at === 0 || (at > 0 && /\d/.test(long.slice(0, at)));
+  },
+  sameTown = (v, w) => {
+    const [a, b] = [partsOf(v), partsOf(w)],
+      lands = [a, b].map(l => (l.length > 1 ? countryOf(l.at(-1)) : ''));
+    if (lands[0] && lands[1] && lands[0] !== lands[1]) return false;
+    const [x, y] = [a[0] || '', b[0] || ''];
+    return holds(x, y) || holds(y, x) || alsoCalled(x).some(t => t.names.has(y));
+  },
+  sameStreet = (v, w) => {
+    const l = [partsOf(v), partsOf(w)],
+      [a, b] = l,
+      [x, y] = l.map(p => p.join(' '));
+    if (holds(x, y) || holds(y, x) || a.every(p => b.includes(p)) || b.every(p => a.includes(p))) return true;
+    if (a.some(p => /\d/.test(p) && /\p{L}/u.test(p) && b.includes(p))) return true; // what stands before it is a floor or a building
+    const [s, t] = l.map(p => (p.find(p => /\d/.test(p) && /\p{L}/u.test(p)) || p[0] || '').split(' ')),
+      [n, m] = [s, t].map(p => p.filter(w => /\d/.test(w)));
+    if (n.length && m.length && !n.some(w => m.includes(w))) return false;
+    return s.some(w => !/\d/.test(w) && !WAY.has(w) && t.includes(w));
+  },
+  SAMESPOT = {
+    land: (v, w) => (countryOf(v) && countryOf(w) ? countryOf(v) === countryOf(w) : words(v) === words(w)),
+    state: (v, w) => codeOfState(v) === codeOfState(w),
+    town: sameTown,
+    street: sameStreet,
+  };
+/**
+ * Whether two places, or two events, of one name lie in one spot as far as their details say: true, false, or null when they say
+ * nothing about it that can be compared. Gives the two texts when they are different: [v, w].
+ */
+export function spotOf(a, b) {
+  if (!/^(place|event)$/.test(a.kind)) return null;
+  const said = facts => Object.entries(facts || {}).flatMap(([k, v]) => {
+      const t = given(v) && Object.keys(LIES).find(t => LIES[t].test(plainKey(k)));
+      return t ? [[t, String(v)]] : [];
+    }), // prettier-ignore
+    l = said(b.facts);
+  let same = null;
+  for (const [t, v] of said(a.facts)) {
+    const theirs = l.filter(x => x[0] === t).map(x => x[1]);
+    if (!theirs.length) continue;
+    if (!theirs.some(w => (SAMESPOT[t] || ((v, w) => holds(words(v), words(w)) || holds(words(w), words(v))))(v, w)))
+      return [v, theirs[0]];
+    same = true;
+  }
+  return same;
 }
 /**
  * What makes two things of one name different, in words such as “born 1961 and 1984”, or ''. a, b: { kind, facts, lat, lon }.
- * far: from how many km on two positions are two places. part: a day and an hour of that day are no difference.
+ * far: from how many km on two positions are two places. part: a day and an hour of that day are no difference. where: what stands
+ * under Town or Address in a list tells two places apart; two sources write one address in too many ways for that.
  */
-export function differ(a, b, { far = 1, part = false } = {}) {
+export function differ(a, b, { far = 1, part = false, where = false } = {}) {
   if (agree(a, b)) return '';
   if (a.kind === 'person')
     for (const [k, w] of [
@@ -977,8 +1083,8 @@ export function differ(a, b, { far = 1, part = false } = {}) {
         return `${w} ${x[0].slice(0, n)} and ${y[0].slice(0, n)}`;
       }
     }
-  const no = new Map(numbersOf(a.facts));
-  for (const [k, v] of numbersOf(b.facts))
+  const no = new Map(numbersOf(a.facts, a.kind));
+  for (const [k, v] of numbersOf(b.facts, b.kind))
     if (no.has(k) && no.get(k) !== v)
       return `different ${k === 'lei' ? 'LEI' : k.replace(/^(imo|mmsi|sec|fdic|orcid|vin)\b/, x => x.toUpperCase())}`;
   if (a.kind === 'event') {
@@ -988,6 +1094,9 @@ export function differ(a, b, { far = 1, part = false } = {}) {
   if (PLACED.test(a.kind) && a.lat != null && b.lat != null) {
     const d = km(+a.lat, +a.lon, +b.lat, +b.lon);
     if (d > far) return `${dist(d)} apart`;
+  } else if (where) {
+    const l = spotOf(a, b);
+    if (Array.isArray(l)) return `${l[0]} and ${l[1]}`.slice(0, 120);
   }
   return '';
 }

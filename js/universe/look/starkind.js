@@ -92,6 +92,9 @@ const CLASS = {
 export function kelvinOfType(sp) {
   const m = /^(?:e?sd|usd|d|g|c)?([OBAFGKMLT])(\d(?:\.\d)?)?/.exec(sp || '');
   if (!m) return 0;
+  // "B/Ap": between the two
+  const two = m[2] === undefined && /^[OBAFGKM]\/([OBAFGKM])/.exec(sp)?.[1];
+  if (two) return Math.round(along(pairs(CLASS[two]), 0));
   const rest = sp.slice(m[0].length),
     big = /^(g|c)/.test(sp) || (/I/.test(rest) && !/IV/.test(rest));
   return Math.round(along(pairs((big && BIG[m[1]]) || CLASS[m[1]]), m[2] === undefined ? 5 : +m[2]));
@@ -116,12 +119,14 @@ export function kindOf(abs, teff, sp = '') {
   // of them could. (A colon says that the type is in doubt: then its heat has to fit as well)
   if (/^D[ABCOQZX]/.test(sp) && (tiny || (!sp.includes(':') && radius(abs, 60000) < 0.04))) return 'white';
   if (/^W/.test(sp)) return 'wind';
-  if (/^[LTY]\d/.test(sp) || teff < 2300) return 'brown';
+  // a brown dwarf is cool and gives hardly any light: giants can be just as cool
+  if (/^[LTY]\d/.test(sp) || (teff < 2300 && abs > 12)) return 'brown';
   const above = ordinary(teff) - abs;
   // (none gives more light than that: a hot star that looks fainter than it should but brighter than they are stands behind dust)
   if (above < -3.2 && teff > 3600 && abs > 2.9) return tiny ? 'white' : 'faint';
   if (power(abs, teff) > 12000 && above > 2) return 'super';
-  if (above > (teff > 9000 ? 2.6 : teff > 5600 ? 2.3 : 1.9)) return 'giant';
+  // (a pair of red dwarfs gives more light than one, and a young one as well: neither has swollen to many times its size)
+  if (above > (teff > 9000 ? 2.6 : teff > 5600 ? 2.3 : 1.9) && radius(abs, teff) > 2) return 'giant';
   return 'dwarf';
 }
 /** Whether a type is that of a giant or a supergiant. */
@@ -161,7 +166,8 @@ const NAME = {
 /** "Orange giant", "Red dwarf". */
 export function words(kind, teff) {
   const c = colourName(teff);
-  return NAME[kind] || c[0].toUpperCase() + c.slice(1) + (AFTER[kind] || (teff > 7500 ? ' star' : ' dwarf'));
+  // (the same border as that of "white", or an ordinary star would be a white dwarf)
+  return NAME[kind] || c[0].toUpperCase() + c.slice(1) + (AFTER[kind] || (teff >= 7500 ? ' star' : ' dwarf'));
 }
 /** One plain sentence on what such a star is. */
 export const explain = (kind, teff) =>
@@ -181,6 +187,9 @@ export const explain = (kind, teff) =>
     : teff < 7500
       ? 'An ordinary star that burns hydrogen in its core, as the Sun does.'
       : 'A heavy, hot star that burns its hydrogen fast and lives only a short time.');
+/** What makes carbon stars and the largest pulsing giants special, behind the sentence on giants. */
+export const SOOT = 'Carbon from its inside colours it deep red.',
+  SWINGS = 'It swells and shrinks within about a year and changes its brightness a great deal.';
 /** The same for a star of which nobody can tell how hot it is. */
 export const UNSURE =
   'It is not clear how hot this star is: the catalogues contradict each other or say nothing about it. So its size is not known either.';
@@ -191,3 +200,92 @@ export const life = (abs, teff, kind) => {
 };
 /** Absolute brightness from size (the Sun's being 1) and temperature. */
 export const absOfSize = (size, teff) => 4.74 - 2.5 * Math.log10(size ** 2 * (teff / 5772) ** 4) - along(UNSEEN, teff);
+
+/** Temperature of an ordinary star that gives so much light. */
+export function kelvinOfLight(abs) {
+  let a = 2300,
+    b = 41400;
+  for (let i = 0; i < 40; i++) {
+    const m = Math.sqrt(a * b);
+    if (ordinary(m) > abs) a = m;
+    else b = m;
+  }
+  return Math.round(a);
+}
+const SWOLLEN = 300; // the same for giants such as Mira: measured ones have 320 to 370 (Fedele and others 2005)
+const DEGENERATE = 0.0125; // how wide white dwarfs are, the Sun being 1
+/** Temperature of a white dwarf of the usual size that gives so much light. */
+export function kelvinOfWhite(abs) {
+  let a = 3000,
+    b = 80000;
+  for (let i = 0; i < 40; i++) {
+    const m = Math.sqrt(a * b);
+    if (radius(abs, m) > DEGENERATE) a = m;
+    else b = m;
+  }
+  return Math.round(a);
+}
+
+/** What the builder has found out about stars of Hipparcos (core/stars-heat.json.gz): number -> what judge() takes of it. */
+export function foundOf(heats) {
+  const found = new Map(),
+    put = (l, f) => {
+      let h = 0;
+      (l || []).forEach((step, i) => found.set((h += step), { ...found.get(h), ...f(i) }));
+    };
+  for (const k of ['unsure', 'small', 'soot', 'swings']) put(heats[k], () => ({ [k]: true }));
+  put(heats.dusty, i => ({ dust: heats.dust[i] / 10 }));
+  return found;
+}
+
+/**
+ * Everything that follows from the light, the heat and the type of a star: its kind, its size and its mass. In here and nowhere else, so that
+ * they go together and a test can ask all stars of the catalogue. In: abs, teff, sp; far (parsecs); r, m, t: size, mass and temperature where
+ * they have been measured; own: a kind that is known; and what the builder has found out (scripts/universe/stars-heat.mjs): unsure, nobody
+ * knows how hot it is; small, faint although no dust hides it; dust, magnitudes that are lost in dust; soot, a carbon star; swings, a giant
+ * whose light changes so much that it does not tell the size.
+ * Out: teff, sp and unsure as they are to be shown, kind, real (absolute brightness without the dust), size, mass, and how the size is known:
+ * 'measured', 'unknown', 'light', 'dust' (the dust taken off), 'type' (usual for its type), 'least' (at least that of an ordinary star),
+ * 'swings', 'brown', 'red' and 'white' (as wide as all others of their kind).
+ */
+export function judge({
+  abs,
+  teff,
+  sp = '',
+  far = 10,
+  r,
+  m,
+  t,
+  own,
+  unsure = false,
+  small = false,
+  dust = 0,
+  soot = false,
+  swings = false,
+}) {
+  if (t) [teff, unsure] = [t, false];
+  if (!unsure && !fits(sp, teff)) sp = '';
+  // Carbon swallows the blue light: such stars look far redder than others of their heat, and give a fixed share of their light to the eye.
+  // With this one they come out as wide as those that have been measured: 360 Suns, give or take 100 (van Belle and others 2013)
+  const lit = r ? absOfSize(r, teff) : soot ? abs - 2.9 - along(UNSEEN, teff) : abs - dust;
+  let kind = own || kindOf(lit, teff, sp),
+    real = lit,
+    how = r ? 'measured' : unsure ? 'unknown' : dust ? 'dust' : 'light',
+    size = r || radius(lit, teff);
+  // they are old stars of a few Suns, and no heavy ones that will explode
+  if (kind === 'super' && !own && (soot || (swings && !/I[ab]/.test(sp)))) kind = 'giant';
+  if (!r && !unsure) {
+    if (small && kind === 'dwarf' && abs > ordinary(teff) + 2) kind = 'faint';
+    const full = small || far < 100 ? null : undimmed(lit, teff, kind),
+      as = w => ((how = w), (real = absOfSize(size, teff)));
+    if (full !== null) [real, size, how] = [full, radius(full, teff), isGiant(sp) ? 'least' : 'type'];
+    else if (swings && kind === 'giant' && size < SWOLLEN) ((size = SWOLLEN), as('swings'));
+    else if (kind === 'brown' && !own) ((size = 0.1), as('brown'));
+    else if (kind === 'dwarf' && size < 0.08)
+      ((size = 0.1), as('red')); // no star that burns hydrogen is smaller
+    else if (kind === 'white' && size > 0.04) ((size = DEGENERATE), as('white'));
+  }
+  // a catalogue says "DA" of a star that gives far more light than any white dwarf: then the type is a slip
+  if (/^D/.test(sp) && kind !== 'white') sp = '';
+  return { teff, sp, unsure, kind, real, size, how, mass: m || (unsure ? null : mass(real, teff, kind)) };
+}

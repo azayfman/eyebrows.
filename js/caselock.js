@@ -56,7 +56,8 @@ function entry(done) {
           }
           i.value = '';
           // many people use the same words for both
-          if (how === 'pass' && vault.locked() && (await vault.open(typed))) dispatchEvent(new Event('hb:keys'));
+          if (how === 'pass' && vault.locked() && (await vault.open(typed).catch(console.error)))
+            dispatchEvent(new Event('hb:keys'));
           if (how === 'code') toast('Opened with the spare code. Choose a new passphrase in Settings.');
           done();
         },

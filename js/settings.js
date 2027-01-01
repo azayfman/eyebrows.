@@ -232,21 +232,41 @@ export function show(at) {
       );
     }
     let ok = keepAddress();
-    // the others stay where they are, unless all are to be kept in another way from now on
-    for (const [k, x] of chose || how.value === 'pass' ? Object.entries(v) : mine)
-      ok = secret.set(k, x, how.value === 'open') && ok;
-    if (newPass) ok = ok && (await vault.close(pass.value));
-    else if (how.value !== 'pass' || !some) vault.drop();
+    if (newPass) ok = ok && (await vault.close(pass.value, v));
+    else if (ok) {
+      // The others stay where they are, unless all are to be kept in another way from now on. What another tab has stored openly
+      // since stays as well
+      ok = secret.put(chose || how.value === 'pass' ? v : Object.fromEntries(mine), how.value === 'open', {
+        beside: !chose && how.value === 'tab',
+      });
+      if (ok && (how.value !== 'pass' || !some)) vault.drop();
+    }
     if (!ok && vault.locked()) return askFirst(); // another tab was faster
     if (!ok)
       return toast(
-        'This browser refused to store the settings. They may be gone when the page closes. Private windows and blocked site data cause this.',
+        'This browser refused to store that, so your keys stay as they were. A private window, blocked site data or a full device can cause this.',
         'bad',
       );
     dispatchEvent(new Event('hb:keys'));
     d.close();
     toast('Saved');
   };
+  /** This tab has keys of its own, and the lock holds others under the same names. Gives true when those are to be used. */
+  const whichKeys = names =>
+    new Promise(done => {
+      const what = names.map(k => ({ claude: 'Claude key', shodan: 'Shodan key', relay: 'relay password' })[k]),
+        q = modal(
+          'Which one do you want to use?',
+          h('p', `This tab has another ${what.join(' and another ')} than the lock.`),
+          h(
+            'div',
+            { class: 'row', style: { marginTop: '12px' } },
+            btn('The one in the lock', () => (done(true), q.close()), 'hot'),
+            btn('The one of this tab', () => q.close()),
+          ),
+        );
+      q.addEventListener('close', () => done(false));
+    });
   const unlock = h(
     'form',
     {
@@ -254,8 +274,10 @@ export function show(at) {
       style: { margin: '10px 0' },
       onsubmit: async e => {
         e.preventDefault();
-        const words = e.target.elements[0].value;
-        if (await vault.open(words)) {
+        const words = e.target.elements[0].value,
+          open = await vault.open(words, whichKeys).catch(e => e);
+        if (open instanceof Error) return toast(open.message, 'bad');
+        if (open) {
           // many people use the same words for both
           if (caseLock.shut()) await import('./core/sealed.js').then(m => m.enter(words)).catch(console.error);
           e.target.reset();
@@ -294,7 +316,7 @@ export function show(at) {
         vault.shut();
         dispatchEvent(new Event('hb:keys'));
         d.close();
-        toast('Your keys are locked. Any other open tab forgets its keys too.');
+        toast('Your keys are locked, also in any other open tab.');
       }),
     );
   const boxes = [

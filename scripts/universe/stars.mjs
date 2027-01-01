@@ -7,11 +7,11 @@ import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fromRaDec } from '../../js/universe/space.js';
-import { kelvinOfGaia, kelvinOfType, ordinary } from '../../js/universe/look/starkind.js';
+import { kelvinOfGaia, kelvinOfLight, kelvinOfType, kelvinOfWhite, ordinary, radius } from '../../js/universe/look/starkind.js';
 import { kelvin } from '../../js/universe/glsl.js';
 import { CON, names } from './stars-names.mjs';
 import { FIGURES } from './stars-figures.mjs';
-import { heatOf, small as isSmall } from './stars-heat.mjs';
+import { dustOf, heatOf, isSoot, isSwinging, small as isSmall } from './stars-heat.mjs';
 import { BALLS, INSIDE, OPEN, TURNED } from './stars-clusters.mjs';
 import { EXTRA, LATE, NOTES, PAIRS, PLACED, TYPES } from './stars-text.mjs';
 
@@ -607,7 +607,9 @@ function named(hyg, own) {
       // a number of a catalogue alone is no name; it is found by its number all the same
       if (s.d && (s.note || /[a-z]{2}/.test(all[0] || ''))) out.push([s.hip, all[0], all.slice(1).join('|'), s.sp]);
     } else if (s.d && (s.gaia || s.bayer || s.proper)) {
-      const teff = kelvinOfType(s.sp) || s.teff || kelvin(s.bv ?? 1);
+      // where there is no colour and no type with a number, only its light tells: most are red dwarfs next door, some are white ones
+      const abs = s.v + 5 - 5 * Math.log10(s.d),
+        teff = plausible(kelvinOfType(s.sp) || s.teff || (s.bv === null ? 0 : kelvin(s.bv)), abs, s.sp);
       more.push([
         s.gaia ? 'gaia:' + s.gaia : 'gl:' + (s.gl || all[0]).replace(/\s+/g, ''),
         all[0] || 'HD ' + s.hd,
@@ -631,7 +633,22 @@ function named(hyg, own) {
     `${out.length} names, ${more.length} more stars, ${Object.keys(facts).length} hosts of planets, ${(size / 1e3).toFixed(0)} kB`,
   );
 }
+/** The temperature of a star without a Hipparcos number, or what its light tells when it has none or one that makes it impossibly small. */
+function plausible(t, abs, sp) {
+  if (/^D/.test(sp)) return t && radius(abs, t) > 0.006 && radius(abs, t) < 0.04 ? t : kelvinOfWhite(abs);
+  return t && !(t < 7600 && abs > ordinary(t) + 2.5 && !/^(e?sd|usd|[LTY])/.test(sp))
+    ? t
+    : abs < 5
+      ? kelvin(1)
+      : kelvinOfLight(abs);
+}
 const place = (ra, dec, d) => fromRaDec(ra, dec, d).map(x => +x.toPrecision(8));
+
+/**
+ * Types that are read better now. The megabyte of exact stars stays as it was published, so their old heat stays in there, and the better one
+ * goes into the small file beside it.
+ */
+const THEN = { 26207: 'O...', 26220: 'O7', 58520: 'B' };
 
 /** What Gaia reads in the spectra of the stars of Hipparcos: number -> { fit, lines, hot, sort }, see stars-heat.mjs. */
 export function spectra(dir) {
@@ -656,11 +673,14 @@ function core(hyg, read) {
     hip = new Uint16Array(n), // steps from one number to the next
     better = [], // number, temperature in tens of degrees
     unsure = [],
-    bare = []; // hot ones that are faint although no dust hides them
+    bare = [], // hot ones that are faint although no dust hides them
+    soot = [],
+    swings = [],
+    dusty = []; // number, magnitudes
   list.forEach((s, i) => {
     fromRaDec(s.ra, s.dec, s.d).forEach((x, k) => (f[k * n + i] = short(x, 17)));
     v[i] = Math.round(s.v * 100);
-    const type = kelvinOfType(s.sp),
+    const type = kelvinOfType(THEN[s.hip] || s.sp),
       seen = s.bv === null ? 0 : kelvin(s.bv);
     // dust makes far hot stars look yellow: their type tells the true temperature
     t[i] = Math.round(
@@ -675,18 +695,35 @@ function core(hyg, read) {
     hip[i] = s.hip - (i ? list[i - 1].hip : 0);
     const heat = heatOf({ ...s, col: s.col ?? null }, read.get(s.hip));
     if (s.note?.t) return;
-    if (Math.abs(Math.log(heat.t / t[i])) > Math.log(1.15)) better.push([s.hip, Math.round(heat.t / 10)]);
-    if (!heat.sure) unsure.push(s.hip);
-    else if (isSmall({ ...s, col: s.col ?? null }, heat.t)) bare.push(s.hip);
+    const sooty = heat.sure && isSoot(s, heat.t),
+      // a few percent make a red giant twice as wide: hardly any of its light is the kind that one sees
+      fine = sooty || (heat.sure && heat.t < 3700 && /^M/.test(s.sp) && s.v + 5 - 5 * Math.log10(s.d) < 2);
+    if (Math.abs(Math.log(heat.t / t[i])) > Math.log(fine ? 1.03 : 1.15)) better.push([s.hip, Math.round(heat.t / 10)]);
+    if (!heat.sure) return unsure.push(s.hip);
+    const all = { ...s, col: s.col ?? null },
+      dust = dustOf(all, heat.t);
+    if (isSmall(all, heat.t)) bare.push(s.hip);
+    else if (dust) dusty.push([s.hip, Math.round(dust * 10)]);
+    if (sooty) soot.push(s.hip);
+    if (isSwinging(s)) swings.push(s.hip);
   });
   // (steps here as well, and the same kind of numbers side by side: that packs better)
   const steps = l => l.map((h, i) => h - (l[i - 1] || 0));
   const small = save(
     'core/stars-heat.json.gz',
-    JSON.stringify({ hip: steps(better.map(b => b[0])), t: better.map(b => b[1]), unsure: steps(unsure), small: steps(bare) }),
+    JSON.stringify({
+      hip: steps(better.map(b => b[0])),
+      t: better.map(b => b[1]),
+      unsure: steps(unsure),
+      small: steps(bare),
+      soot: steps(soot),
+      swings: steps(swings),
+      dusty: steps(dusty.map(b => b[0])),
+      dust: dusty.map(b => b[1]),
+    }),
   );
   console.log(
-    `${better.length} of them with a better temperature, ${unsure.length} without one, ${bare.length} small, ${(small / 1e3).toFixed(0)} kB`,
+    `${better.length} of them with a better temperature, ${unsure.length} without one, ${bare.length} small, ${dusty.length} behind dust, ${soot.length} of carbon, ${swings.length} that pulse, ${(small / 1e3).toFixed(0)} kB`,
   );
   const head = Buffer.alloc(4);
   head.writeUInt32LE(n);

@@ -12,7 +12,7 @@ const HERE =
     'vault shut keysgone caselock caseshut draft relay last here case sw-test copied copy.told met camera cams.at aircraft.left watch.next watch.new'.split(
       ' ',
     ),
-  DEVICE = 'saver cams.auto hills.keep sidehid'.split(' '),
+  DEVICE = 'saver cams.auto hills.keep hills.slow sidehid'.split(' '),
   stays = k => /^(key|shut)\.|^universe\.(level|device|save|stick|folded|met)$/.test(k) || HERE.includes(k) || DEVICE.includes(k);
 /* the same inside a setting that is otherwise the reader's: the heavy parts of the map, which also go off by themselves on a slow device */
 const HEAVY = { looks: ['hills', 'b3d'] },
@@ -125,10 +125,11 @@ function take(o) {
 async function takeKeys(o, pass) {
   if (vault.locked())
     return 'Your keys were left out, because the ones you have here are locked. Unlock them in Settings and load the file again.';
-  for (const k of ['claude', 'shodan', 'relay']) if (typeof o[k] === 'string' && o[k]) secret.set(k, o[k], false);
+  const keys = secret.all();
+  for (const k of ['claude', 'shodan', 'relay']) if (typeof o[k] === 'string' && o[k]) keys[k] = o[k];
   if (/^https:\/\/[^\s/]+/.test(o.address || '')) put('relay', o.address);
   // they stay here as they came: locked, with the same passphrase
-  if (Object.keys(secret.all()).length && !(await vault.close(pass))) return 'This browser refused to store your keys.';
+  if (Object.keys(keys).length && !(await vault.close(pass, keys))) return 'This browser refused to store your keys.';
   return 'Your keys are here, locked with the same passphrase.';
 }
 

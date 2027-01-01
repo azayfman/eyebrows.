@@ -119,7 +119,7 @@ export function makeFacts(U, H) {
     const known = aid && O.find(aid),
       up = known && O.seen(aid, d),
       sky = !known && inSky(item, d),
-      inSolar = known && ['sun', 'moon', 'planet', 'sat', 'craft', 'rock'].includes(known.type);
+      inSolar = known && ['sun', 'moon', 'planet', 'sat', 'craft', 'rock', 'comet'].includes(known.type);
     set(
       more,
       press('Copy link', () => copy(address(item.id))),

@@ -247,7 +247,7 @@ export default {
   name: 'Star clusters',
   async make(U) {
     const { THREE } = U,
-      data = await U.load('core/stars-clusters.json.gz', 'json'),
+      data = await U.load('core/stars-clusters.json.gz?v=2', 'json'),
       stars = await new Promise(done => {
         const look = () => U.layers.get('stars')?.star && done(U.layers.get('stars'));
         look();
@@ -431,7 +431,7 @@ export default {
                   1 -
                   (1 - c.stars[Math.max(0, Math.min(c.stars.length - 1, Math.round((c.set.cut - TOP) / STEP)))].left) * c.set.dim;
             }
-            if (!c.set.dim && f.now - c.used > 9000) drop(c);
+            if (!c.set.dim && f.now - c.used > U.keep(9000)) drop(c);
           }
           if (c.old) {
             const i = j,

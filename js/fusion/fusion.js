@@ -21,7 +21,7 @@ import {
 import { tiles, bars, countBy, lineChart } from '../core/charts.js';
 import { get as pref, put } from '../core/store.js';
 import { health, manifest, hasRelay, recheck, snap } from '../core/net.js';
-import { countries, countryAt } from '../core/geo.js';
+import { borders, countries, countryAt } from '../core/geo.js';
 import { FEEDS } from '../map/feed.js';
 import { claudeBusy, estimate, hasClaude, keepText, needKey, price, rich, run } from '../core/claude.js';
 import { analyst, pickFor } from './analyst.js';
@@ -100,7 +100,9 @@ export async function fusion() {
       show: 'auto',
     };
   if (Date.now() - (S.brief?.at || 0) > 12 * 36e5) S.brief = null;
+  const exact = borders().catch(() => {}); // countryAt() reads them
   const land = countryFinder(await countries().catch(() => []));
+  await exact;
 
   /* ---- visits: what was there last time ----
      known: every item seen so far, by source. base: what was known when this visit began. Each source is kept apart, so one

@@ -7,6 +7,7 @@ import {
   between,
   blockGroups,
   ckan,
+  inParts,
   layer,
   oneOf,
   placed,
@@ -1006,7 +1007,7 @@ export const USA = [
     late: '1 to 2 days later',
     page: item('e55868e2947346f48ead307ed9ef31f3'),
     terms: ['Metro Nashville open data policy', 'https://data.nashville.gov/'],
-    note: 'All calls that officers were sent to, not confirmed crimes. Dots are rounded to about 100 metres.',
+    note: 'Calls that officers were sent to, not confirmed crimes. What turned out to be one can stand among the crimes of the same police as well. Dots are rounded to about 100 metres.',
     ask: arcgis(nashvilleYears, {
       time: 'Call_Received',
       cols: ['Event_Number', 'Tencode_Description', 'Tencode_Suffix_Description', 'Block', 'Street_name'],
@@ -1694,14 +1695,16 @@ export const USA = [
       );
       const rows = await all(
         q,
-        tables.map(id =>
-          sql(
-            q,
-            host,
-            `SELECT "INCIDENT_NUM","CALL_RECEIVED","FINAL_CALL_TYPE","HUNDREDBLOCKADDR","GRID","DISPOSITION" FROM "${id}" WHERE ${oneOf(
-              '"GRID"',
-              grid.map(g => g.key.padEnd(6)),
-            )} ORDER BY "_id" DESC`,
+        tables.flatMap(id =>
+          inParts(grid, 80).map(part =>
+            sql(
+              q,
+              host,
+              `SELECT "INCIDENT_NUM","CALL_RECEIVED","FINAL_CALL_TYPE","HUNDREDBLOCKADDR","GRID","DISPOSITION" FROM "${id}" WHERE ${oneOf(
+                '"GRID"',
+                part.map(g => g.key.padEnd(6)),
+              )} ORDER BY "_id" DESC`,
+            ),
           ),
         ),
       );

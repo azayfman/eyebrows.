@@ -410,13 +410,11 @@ check(
     await sees(bar, /2 different pictures since 2014/),
     await text(bar),
   );
-  await p.waitForFunction(() =>
-    /6 May 2018/.test(document.querySelector('.gbar select')?.innerText ?? document.querySelector('.gbar select')?.textContent),
-  );
+  await p.waitForFunction(() => /6 May 2018/.test(document.querySelector('.gbar select')?.textContent));
   check(
     'each with the day it was taken',
-    (await pick.locator('option').allInnerTexts()).join('|') === 'Newest, taken 12 Apr 2025|taken 6 May 2018',
-    await pick.locator('option').allInnerTexts(),
+    (await pick.locator('option').allTextContents()).join('|') === 'Newest, taken 12 Apr 2025|taken 6 May 2018',
+    await pick.locator('option').allTextContents(),
   );
   const loads = p.waitForRequest(/example\.test\/20\//, { timeout: 8000 }).then(() => true, () => false); // prettier-ignore
   await older.click();
@@ -764,8 +762,28 @@ check(
     /The Sun was behind the camera, so it lit what the picture shows/.test(await side.innerText()),
     await text(side),
   );
+  await time.fill('2026-06-21T17:00');
+  await time.press('Tab');
+  check(
+    'a time typed over it is no longer called that of the photo',
+    (await sees(side, /Direction from IMG_7\.jpg/)) && !/Time and direction from/.test(await side.innerText()),
+    await text(side),
+  );
   await side.getByRole('tab', { name: 'Spot' }).click();
   check('at the right spot', await sees(side, /48\.858300, 2\.294500/));
+  await p.getByLabel('Coordinates, map link or place').fill('41.88, -87.63');
+  await p.getByLabel('Coordinates, map link or place').press('Enter');
+  await sees(side, /41\.880000, -87\.630000/);
+  await side.getByRole('tab', { name: 'Sun and shadow' }).click();
+  check(
+    'where the camera pointed is dropped when the pin goes to another town',
+    (await sees(side, /Sun height/)) && !/Camera pointed|IMG_7/.test(await side.innerText()),
+    await text(side),
+  );
+  await p.getByLabel('Coordinates, map link or place').fill('48.8583, 2.2945');
+  await p.getByLabel('Coordinates, map link or place').press('Enter');
+  await side.getByRole('tab', { name: 'Spot' }).click();
+  await sees(side, /48\.858300, 2\.294500/);
   await to('#/investigate/media');
   await p.evaluate(async () =>
     (await import(new URL('js/core/here.js', document.baseURI))).goHere({ lat: 41.88, lon: -87.63, name: 'Chicago' }, 'map'),

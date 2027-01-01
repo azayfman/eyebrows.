@@ -14,9 +14,13 @@ function dateIn(key, value) {
   const m = START.exec(s);
   return m && readDate(m[0].replace('Sept ', 'Sep '));
 }
-/** [{ at, iso, what, n: item, own: whether it is an event the person entered }], oldest first. */
+/**
+ * [{ at, iso, what, n: item, own: whether it is an event the person entered, unsure: whether it hangs on a shared name only }],
+ * oldest first.
+ */
 export function events(c = G.M.c) {
-  const out = [];
+  const out = [],
+    odd = G.unsure(c);
   for (const n of c.nodes) {
     const own = n.kind === 'event' && n.by === 'You';
     let any = false;
@@ -25,13 +29,14 @@ export function events(c = G.M.c) {
       if (!d) continue;
       any = true;
       const main = n.kind === 'event' && k === 'Date',
-        t = ['url', 'document'].includes(n.kind) ? n.facts.Title || n.label : n.label;
+        t = ['url', 'document'].includes(n.kind) ? n.facts.Title || n.label : n.kind === 'event' ? n.label : G.nameOf(n);
       out.push({
         ...d,
         what: main || k === 'Date' ? t : `${t}: ${small(k)}`,
         n,
         own: own && k === 'Date',
         kind: kindName(n.kind),
+        unsure: odd.has(n.id),
       });
     }
     if (own && !any) out.push({ at: null, iso: '', what: n.label, n, own: true, kind: 'Event' });
@@ -41,7 +46,14 @@ export function events(c = G.M.c) {
       const d = dateIn(k, v),
         a = node(e.a),
         b = node(e.b);
-      if (d && a && b) out.push({ ...d, what: `${a.label} ${e.label} ${b.label}: ${small(k)}`, n: a, kind: 'Link' });
+      if (d && a && b)
+        out.push({
+          ...d,
+          what: `${G.nameOf(a)} ${e.label} ${G.nameOf(b)}: ${small(k)}`,
+          n: a,
+          kind: 'Link',
+          unsure: e.c < 2 || odd.has(a.id) || odd.has(b.id),
+        });
     }
   return out.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
 }

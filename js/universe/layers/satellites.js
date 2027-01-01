@@ -102,6 +102,30 @@ const FAMOUS = {
     'The oldest thing people have put into orbit that is still there: launched in March 1958, silent since 1964, no larger than a grapefruit.',
     11,
   ],
+  27386: [
+    'Envisat',
+    [],
+    36,
+    'watch',
+    'Eight tonnes, as large as a bus: for ten years it was the largest satellite that watched the Earth. It fell silent in April 2012 and will circle for more than a century.',
+    3.5,
+  ],
+  340: [
+    'Telstar 1',
+    ['Telstar'],
+    34,
+    'globe',
+    'Carried the first live television pictures across the Atlantic in July 1962. It worked for a few months and has circled in silence since 1963.',
+    10,
+  ],
+  858: [
+    'Syncom 3',
+    ['Syncom'],
+    32,
+    'globe',
+    'The first satellite that seemed to stand still in the sky, from August 1964 on. That autumn it brought the Olympic Games from Tokyo to America.',
+    13,
+  ],
 };
 // prettier-ignore
 const OWNER = {
@@ -184,6 +208,7 @@ export default {
       near = new THREE.Group(),
       earth = place(SOL, [0, 0, 0]),
       worker = new Worker(new URL('../small/satworker.js', import.meta.url), { type: 'module' });
+    U.life.signal.addEventListener('abort', () => worker.terminate());
     let rows = [],
       launches = {},
       recs = [],
@@ -408,8 +433,8 @@ export default {
       const f = await snap('orbiting');
       rows = f.data.rows;
       launches = f.data.launches || {};
-      // small devices show the ones that work and every third piece
-      if (U.q.lots < 0.3) rows = rows.filter((r, i) => r[ROW.LIVE] || i % 3 === 0 || FAMOUS[r[0]]);
+      // small devices show every third piece, rocket and COSMOS that no longer works, and all others
+      if (U.q.lots < 0.3) rows = rows.filter((r, i) => r[ROW.LIVE] || i % 3 === 0 || !/ DEB| R\/B|^COSMOS/.test(r[ROW.NAME]));
       kinds = Uint8Array.from(rows, kindOf);
       const times = rows.map(epochOf).sort((x, y) => x - y);
       asOf = times[times.length >> 1];
@@ -668,7 +693,7 @@ export default {
       drawPath(c, f);
       if (bodies.size > 3)
         for (const [it, q] of bodies)
-          if (f.now - q.seen > 5000) {
+          if (f.now - q.seen > U.keep(5000)) {
             near.remove(q.body.group);
             q.body.dispose();
             bodies.delete(it);

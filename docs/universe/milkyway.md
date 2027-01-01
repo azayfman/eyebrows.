@@ -13,7 +13,7 @@ Files: `js/universe/layers/milkyway.js`, `nebulae.js`, `nebulae-great.js`, `nebu
 
 ## Measured and generated
 
-Measured: places, distances, sizes and kinds; the bar's angle (27 degrees) and the arms on our side of the galaxy; periods, slowing and fields of the pulsars. Of the great nebulae also the main structure, as published. Generated: the far side of the galaxy, the branches, clumps and dust of the arms; the depth and the fine detail of every nebula; all shapes of nebulae that are only an entry in a catalogue; the tilt of the beams. Where a distance is not known it is guessed from the size and the facts say so. Every such thing has a `made` text.
+Measured: places, distances, sizes and kinds; the bar's angle (27 degrees) and the arms on our side of the galaxy; periods, slowing and fields of the pulsars. Of the great nebulae also the main structure, as published. Generated: the far side of the galaxy, the branches, clumps and dust of the arms; the depth and the fine detail of every nebula; all shapes of nebulae that are only an entry in a catalogue; the tilt of the beams. The distance of a nebula is, in this order: what `milkyway-known.mjs` says from a paper about it; what its catalogue says; that of the star that lights it, of the star cluster with the same name, or of the group of clouds in that part of the sky; for shed skins of stars what follows from light and width. Only where none of these is known it is guessed from the size. The facts say which of these it is. Every such thing has a `made` text.
 
 ## Sources
 
@@ -22,11 +22,12 @@ Measured: places, distances, sizes and kinds; the bar's angle (27 degrees) and t
 | Band of the Milky Way      | NASA/Goddard Scientific Visualization Studio, Deep Star Maps 2020 (svs.gsfc.nasa.gov/4851), made from Gaia DR2 (ESA) | public domain, credit asked            |
 | Arms                       | Reid et al. 2019, ApJ 885, 131                                                                                       | published numbers                      |
 | Bar                        | Wegg, Gerhard & Portail 2015, MNRAS 450, 4050                                                                        | published numbers                      |
-| H II regions               | Sharpless 1959; Foster & Brunt 2015 (distances); WISE catalogue, Anderson et al. 2014                                | VizieR, free for science, credit asked |
+| H II regions               | Sharpless 1959; Foster & Brunt 2015, Brand & Blitz 1993 (distances); WISE catalogue, Anderson et al. 2014            | VizieR, free for science, credit asked |
 | Reflection nebulae         | van den Bergh 1966                                                                                                   | VizieR                                 |
-| Dark clouds                | Barnard 1927; distances of clouds: Zucker et al. 2020                                                                | VizieR                                 |
+| Dark clouds                | Barnard 1927; distances of clouds: Zucker et al. 2020, Chen et al. 2020                                              | VizieR                                 |
 | Remnants of exploded stars | Green's catalogue; distances: Ranasinghe & Leahy 2022                                                                | VizieR                                 |
-| Planetary nebulae          | Chornay & Walton 2021 (Gaia)                                                                                         | VizieR                                 |
+| Planetary nebulae          | Chornay & Walton 2021 (Gaia); from their light: Bucciarelli & Stanghellini 2023, Stanghellini & Haywood 2010         | VizieR                                 |
+| Single nebulae             | the papers named line by line in `scripts/universe/milkyway-known.mjs`                                               | published numbers                      |
 | Other names and nebulae    | OpenNGC (github.com/mattiaverga/OpenNGC)                                                                             | CC BY-SA 4.0                           |
 | Pulsars                    | ATNF Pulsar Catalogue, Manchester et al. 2005 (atnf.csiro.au/research/pulsar/psrcat)                                 | free, credit asked                     |
 | Magnetars                  | McGill catalogue, Olausen & Kaspi 2014                                                                               | VizieR                                 |
@@ -37,7 +38,7 @@ The names, places and sizes from OpenNGC in `core/milkyway-nebulae.json.gz` stay
 
 - `core/milkyway-band.webp` (2048 wide), `milkyway/band4096.webp`, `band8192.webp`: the band on galactic axes, longitude 0 in the middle and growing to the left; stored as the root of light / 0.55.
 - `milkyway/disc1024.webp`, `disc2048.webp`: four grey tiles, old stars and young stars above, gas and dust below; the root of value / (5, 6, 2, 6). `disc-old/young/gas/dust.webp`: the same, 4096 wide, for fast devices. 40 kiloparsecs a side, the middle in the middle, the Sun to the left.
-- `core/milkyway-nebulae.json.gz`: `{ kinds, list: [id, name, other names, kind, right ascension, declination, parsecs, 1 if guessed, radius in parsecs] }`.
+- `core/milkyway-nebulae.json.gz`: `{ kinds, names: great nebula → what else it is called in the catalogues, notes: id → [how notable, text], list: [id, name, other names, kind, right ascension, declination, parsecs, how one knows the distance (0 measured, 1 guessed, 2 as what it belongs to, 3 from its light), radius in parsecs] }`.
 - `core/milkyway-looks.json`: how strongly each generated look is lit. `milkyway/nebulae.webp`: 16 by 8 pictures of 128 pixels, light above (root of light / 1.6), dust below; order as `LOOKS` in `nebulae-kinds.js`.
 - `core/milkyway-pulsars.json.gz`: `[name, other names, right ascension, declination, parsecs, 1 if the distance comes from radio waves only, period in seconds, slowing, bits (1 partner, 2 magnetar, 4 Magellanic Clouds, 8 globular cluster), cluster or remnant]`.
 
@@ -46,11 +47,15 @@ The names, places and sizes from OpenNGC in `core/milkyway-nebulae.json.gz` stay
 ```
 python -I scripts/universe/milkyway-maps.py sky  milkyway_2020_8k_gal.exr data/universe/milkyway data/universe/core
 python -I scripts/universe/milkyway-maps.py disc data/universe/milkyway      # numpy, scipy, Pillow, OpenEXR; six minutes
-node scripts/universe/milkyway.mjs <folder with the tables>                  # nebulae and pulsars
+node scripts/universe/milkyway.mjs <folder with the tables> <hyg41.csv>     # nebulae and pulsars, after stars.mjs
 node scripts/universe/milkyway-sprites.mjs                                   # after any change to a shape, a look or the cloud shader
 ```
 
-After a change of a published file add `?v=2` where it is loaded.
+The tables are saved from VizieR as text with tabs (`asu-tsv`, all columns, all rows) under these names: `sharpless` VII/20, `foster` J/AJ/150/147, `brand` J/A+A/275/67, `wise` J/ApJS/212/1, `vdb` VII/21, `barnard` VII/220A, `zucker` J/A+A/633/A51, `chen` J/MNRAS/493/351, `green` VII/284, `snrdist` J/ApJ/940/63, `chornay` J/A+A/656/A110, `bucciarelli` J/A+A/680/A104, `stanghellini` J/ApJ/714/1096, `magnetar` J/ApJS/212/6; beside them `psrcat.db`, `NGC.csv` and `addendum.csv`.
+
+`milkyway-known.mjs` holds what the catalogues do not say: distances of single nebulae and of groups of clouds, which entries are one and the same thing, the names that people use, and nebulae that are in no catalogue. `SAME` joins two entries; the names of the one that goes are kept.
+
+After a change of a published file raise its `?v=` where it is loaded.
 
 ## For other parts
 

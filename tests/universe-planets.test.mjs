@@ -2,7 +2,7 @@
 // can be seen, lit from the right side, on a computer and on a phone.
 import fs from 'node:fs';
 import path from 'node:path';
-import { browser, checks, context, open, phone, root, serve, together } from './lib.mjs';
+import { SLOW, browser, checks, context, open, phone, root, serve, together } from './lib.mjs';
 import * as E from '../js/astro/ephem.js';
 import { LOOK, axesOf, moonPath } from '../js/universe/look/bodies.js';
 const { check, done } = checks('universe-planets');
@@ -170,17 +170,69 @@ const computer = async () => {
   );
   check('a mapped moon and a small one can be seen', m.ok && m.lump && m.facts >= 3, m);
   check('Olympus Mons lies on the ground of Mars', m.high > 3370 && m.high < 3425 && m.found > 0, m);
+  // cities, countries and one's own place, from the lists of the app
+  const towns = await uni(
+    p,
+    `const E = await import('./js/astro/ephem.js'), { put } = await import('./js/core/store.js'), d = U.days(), out = {};
+     out.none = (await U.items.search('my place', 5)).map(x => x.name).includes('My place');
+     put('home', { name: 'Testville', lat: 10, lon: 20 });
+     for (const w of ['Kourou', 'New York', 'London', 'Paris', 'London, Canada', 'France', 'my place', 'Testville', 'Saturn', 'USA'])
+       out[w] = (await U.items.search(w, 5)).map(x => [x.id, x.name, x.kind]);
+     const off = (id, lat, lon) => { const a = U.items.find(id).at(d).p, b = P.bodies.get('earth').item.at(d).p;
+       const v = E.toEq([0, 1, 2].map(i => a[i] - b[i])), h = E.sky(d, { lat, lon }).here.map(x => x * E.AU); return Math.hypot(...v.map((x, i) => x - h[i])); };
+     out.off = [off(out.London[0][0], 51.509, -0.126), off(out.Kourou[0][0], 5.163, -52.643), off('home', 10, 20)];
+     out.facts = U.items.find(out.London[0][0]).facts(d); out.home = [U.items.find('home').name, U.items.find('home').facts(d).length];
+     out.guiana = U.items.find(out.Kourou[0][0]).facts(d).find(f => f[0] === 'In'); out.link = U.items.find('town:35.69,139.69,200,Tokyo').name; out.bad = [U.items.find('town:95,10,200,X'), U.items.find('town:x')];
+     const all = await U.items.warm(); let t = performance.now(); for (const w of ['s', 'san', 'andr', 'new york', 'orion', 'm31']) await U.items.hits(w, 40); out.ms = (performance.now() - t) / 6;
+     return out;`,
+  );
+  const first = w => towns[w][0]?.join(' ') || '';
+  check('Kourou is found', /^town:5.16.* Kourou town$/.test(first('Kourou')) && towns.guiana[1] === 'French Guiana', [
+    towns.Kourou,
+    towns.guiana,
+  ]);
+  check('New York is found', /New York City town$/.test(first('New York')), towns['New York']);
+  check(
+    'London and Paris are the cities, not the asteroids',
+    /^town:51.* London town/.test(first('London')) && /^town:48.* Paris town/.test(first('Paris')),
+    [towns.London, towns.Paris],
+  );
+  check('the other London has its country', /London, Canada town/.test(first('London, Canada')), towns['London, Canada']);
+  check(
+    'countries are found, also by a short name',
+    /^land:.* France land/.test(first('France')) && / United States land/.test(first('USA')),
+    [towns.France, towns.USA],
+  );
+  check(
+    "one's own place is offered when there is one, and its link does not say where it is",
+    !towns.none && first('my place') === 'home My place home' && first('Testville') === 'home My place home',
+    [towns.none, towns['my place'], towns.Testville],
+  );
+  check('planets still come first', /^saturn Saturn/.test(first('Saturn')), towns.Saturn);
+  check('a city stands where it is on the turning Earth, within 12 km', Math.max(...towns.off) < 12, towns.off);
+  check(
+    'it has its country and the time of day',
+    towns.facts.some(f => f[1] === 'United Kingdom') && towns.facts.some(f => /Day|Twilight|Night/.test(f[1])),
+    towns.facts,
+  );
+  check('a link to a city works without the list, a broken one does not', towns.link === 'Tokyo' && towns.bad.every(x => !x), [
+    towns.link,
+    towns.bad,
+  ]);
+  check('the search stays quick', towns.ms < 400 * SLOW, towns.ms);
   // a picture that holds four tiles comes once; one that never comes is not asked for for ever
   const t = await uni(
     p,
-    `const { tileWindow } = await import('./js/universe/look/tiles.js'), asked = {}, was = window.fetch;
-     const c = new OffscreenCanvas(512, 512); c.getContext('2d').fillRect(0, 0, 512, 512); const png = await c.convertToBlob();
-     window.fetch = async u => { if (!String(u).includes('tiles.test')) return was(u); asked[u] = (asked[u] || 0) + 1; if (String(u).includes('bad')) throw new TypeError('Failed to fetch'); return new Response(png); };
+    `const { tileWindow } = await import('./js/universe/look/tiles.js'), asked = {}, was = window.fetch, cut = window.createImageBitmap, why = [];
+     window.createImageBitmap = (...a) => cut(...a).catch(e => { why.push(String(e)); throw e; });
+     const c = document.createElement('canvas'); c.width = c.height = 512; c.getContext('2d').fillRect(0, 0, 512, 512);
+     const png = Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]), x => x.charCodeAt(0));
+     window.fetch = async u => { if (!String(u).includes('tiles.test')) return was(u); asked[u] = (asked[u] || 0) + 1; if (String(u).includes('bad')) throw new TypeError('Failed to fetch'); return new Response(png.slice(), { headers: { 'content-type': 'image/png' } }); };
      const T = tileWindow(U, { patience: 10, levels: ['good', 'bad'].map((n, i) => ({ url: (x, y) => 'https://tiles.test/' + n + '/' + x + '/' + y, nx: 64 << i, size: 256, cut: 2 })) });
      for (let i = 0; i < 60; i++) { T.update(0.51, 0.26, 1e-6, { dt: 0.1 }); await rest(); }
-     window.fetch = was; T.dispose();
+     window.fetch = was; window.createImageBitmap = cut; T.dispose();
      const n = k => Object.entries(asked).filter(e => e[0].includes(k)).map(e => e[1]);
-     return { good: n('good'), bad: n('bad'), luck: T.luck };`,
+     return { good: n('good'), bad: n('bad'), luck: T.luck, why: why.slice(0, 3) };`,
   );
   check(
     'a picture of four tiles comes over the network once',

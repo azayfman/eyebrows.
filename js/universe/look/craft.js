@@ -2,6 +2,7 @@
 // a shader. The sizes are the real ones, in metres. x is forward, z is up (away from the Earth), solar wings lie along y.
 import * as THREE from '../../../vendor/three.mjs';
 import { COMMON, NOISE, dice } from '../glsl.js';
+import { lasting } from '../kept.js';
 import { SHADE, sunShadow } from './sunshadow.js';
 
 /* ---------- surfaces ---------- */
@@ -1557,7 +1558,7 @@ function shapeOf(name, seed) {
   if (!shapes.has(key)) {
     const K = kit();
     MODELS[name][2](K, dice(key));
-    shapes.set(key, K.done());
+    shapes.set(key, lasting(K.done()));
   }
   return shapes.get(key);
 }

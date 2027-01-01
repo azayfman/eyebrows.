@@ -3,6 +3,7 @@
 // shadow on it, finer and finer as one comes closer. Sizes count in radii, so one shader serves a boulder and a moon of 200 km.
 import * as THREE from '../../../vendor/three.mjs';
 import { dice, COMMON, NOISE } from '../glsl.js';
+import { kept } from '../kept.js';
 import { sunShadow, SHADE } from './sunshadow.js';
 import { measured, outline } from './shapes.js';
 
@@ -214,8 +215,6 @@ void main(){
   float spec = uGlow * pow(max(dot(N, normalize(uSun + V)), 0.), 22.) * step(.02, a);
   gl_FragColor = vec4((col * (l + .0035) + spec * .3 * l) * uLight * uDim * uFade, 1.); }`;
 
-const cache = new Map(); // shapes that are loaded, shared by all who show them
-
 /**
  * r: radius in km (of a ball of the same volume). colour: CSS colour, when known. spin: length of a turn in hours. kind: see KINDS.
  * form: 'shape:eros' for a shape a spacecraft measured, 'long', 'two' (two lumps that touch), 'egg'. axes: [a, b, c] in km for a plain one.
@@ -308,6 +307,7 @@ export function rockBody(
   wear(...ball(form.startsWith('shape:') ? 24 : fine, plain));
   if (form.startsWith('shape:')) {
     const name = form.slice(6);
+    const cache = kept(U, 'shapes', () => new Map()); // those that are loaded, shared by all who show them
     if (!cache.has(name)) cache.set(name, measured(U, name));
     cache.get(name).then(
       m => {

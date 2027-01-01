@@ -311,6 +311,7 @@ const ABROAD = [
     ['Zocalo', 'Londres 5, Ciudad de México'],
     ['Thames', '1 Strand, Londres, Royaume-Uni'],
     ['Marco', 'San Marco 1, 30124 Venezia'],
+    ['Loop', '1 State Street, Chicago'],
     ['Woonsocket', '1 Main Street, Newport, Rhode Island'],
   ],
   ASKED_ABROAD = [
@@ -331,7 +332,9 @@ const ABROAD = [
     [IN + 'The Hague?', 'Spui', true],
     [IN + 'London?', 'Thames', true],
     [IN + 'Venice?', 'Marco', true],
-    [IN + 'Italy?', 'Toledo,Sigla,Corso,Duomo,Marco', true],
+    [IN + 'Italy?', 'Toledo,Sigla,Corso,Duomo', false, 'Marco'],
+    [IN + 'Germany?', 'Isar', true],
+    [IN + 'Illinois?', '', false, 'Loop'],
     [IN + 'Belgium?', 'Wet', true],
     [IN + 'Denmark?', 'Vesterbro', true],
   ];

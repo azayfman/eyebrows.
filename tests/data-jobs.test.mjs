@@ -114,6 +114,13 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
         { url: 'de-dwd-en/5.xml', event: 'wind', s: 4, expires: '2027-01-01 00:00:00', areaDesc: '' },
         { url: 'cn-cma-xx/6.xml', event: 'gale', s: 2, expires: '', areaDesc: 'Three' },
         { url: 'hk-hko-en/7.xml', event: 'Fire Danger Warning', s: 3, expires: '', areaDesc: 'Hong Kong' },
+        {
+          url: 'kr-kma-en/8.xml',
+          event: 'Fog',
+          s: 1,
+          expires: '',
+          areaDesc: `North; South;${'Mountainous areas of '.repeat(4)}; ;East;West`,
+        },
       ],
       new Set(['DE']),
       now,
@@ -121,6 +128,7 @@ const now = Date.parse('2026-06-15T12:00:00Z'),
     [
       ['CN', 4, 4, [[4, 'cold wave', 1, '2027-01-01T00:00Z', [], 0], [2, 'gale', 3, '2027-01-02T00:00Z', ['One', 'Two', 'Three'], 1]]],
       ['HK', 3, 1, [[3, 'Fire Danger Warning', 1, '', ['Hong Kong'], 1]]],
+      ['KR', 1, 1, [[1, 'Fog', 1, '', ['North', 'South', 'Mountainous areas of Mountainous areas of Mountainous areas …', 'East'], 1]]],
     ], // prettier-ignore
   );
   const wavy = Array.from({ length: 101 }, (_, i) => [i / 100, i % 2 ? 0.001 : 0]);

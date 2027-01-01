@@ -150,10 +150,12 @@ export function areasOf(xml, cc, now = Date.now()) {
 /* The services may leave out the end of a warning, and many in China do. It then holds until they take it off the list, which is not
    the same as having ended. */
 const ended = (until, now) => Date.parse(until) <= now,
-  iso = t => (Number.isNaN(Date.parse(t)) ? '' : new Date(t).toISOString().slice(0, 16) + 'Z');
+  iso = t => (Number.isNaN(Date.parse(t)) ? '' : new Date(t).toISOString().slice(0, 16) + 'Z'),
+  brief = s => (s.length > 60 ? s.slice(0, 60).replace(/\s+\S*$/, '') + ' …' : s);
 /**
  * The WMO's list by country, without those in `not`: [[country, strongest, how many, [[level, event, how many, until, places, open],
  * ...]], ...]. until is the last end that was given, '' when none was; open says how many were given none.
+ * places: the first four, of which three are shown and the fourth tells that there are more.
  */
 export function byLand(items, not, now = Date.now()) {
   const m = new Map();
@@ -168,8 +170,10 @@ export function byLand(items, not, now = Date.now()) {
     e[2]++;
     if (until > e[3]) e[3] = until;
     if (!until) e[5]++;
-    const place = plain(x.areaDesc).slice(0, 60);
-    if (place && e[4].length < 3 && !e[4].includes(place)) e[4].push(place);
+    for (const p of plain(x.areaDesc).split(';')) {
+      const place = brief(p.trim());
+      if (place && e[4].length < 4 && !e[4].includes(place)) e[4].push(place);
+    }
   }
   return [...m].map(([cc, l]) => {
     const rows = [...l.values()].sort((a, b) => b[0] - a[0] || b[2] - a[2]);

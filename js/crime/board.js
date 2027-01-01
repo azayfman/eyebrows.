@@ -133,9 +133,20 @@ function visit(ctx) {
     if (map.getSource(RING)) drawer(map).drop(RING);
   });
 }
+let address = '#/map/crime'; // of the place that was looked for last, never of the reader's own position
+/* Away from "Happening now": its calls leave the map, and the address names the place again. */
+function narrow({ S, aside }) {
+  if (!wide.on) return;
+  leave();
+  wide.on = false;
+  aside();
+  dots(S, ['crime', 'crimelive', 'crimeareas']);
+  history.replaceState(null, '', address);
+}
 /* Forgets the search, for when there is nothing to look for. */
 function clear({ S, map }) {
   halt();
+  address = '#/map/crime';
   Object.assign(now, { at: null, parts: [], busy: false });
   dots(S, ['crime', 'crimelive']);
   if (map.getSource(RING)) drawer(map).drop(RING);
@@ -376,11 +387,8 @@ export function near(ctx, wish) {
     most = { crime: 40, live: 6 };
     now.only = now.word = now.day = now.hour = word.value = where = '';
     // the address holds the place, so that it can be kept or sent to somebody; never the reader's own position
-    history.replaceState(
-      null,
-      '',
-      '#/map/crime' + (keep === false ? '' : `/${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`),
-    );
+    address = '#/map/crime' + (keep === false ? '' : `/${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`);
+    history.replaceState(null, '', address);
     start({ at: { name: at.name, lat: at.lat, lon: at.lon } });
     goHere({ ...at, own: keep === false }, 'crime');
     if (compact()) {
@@ -869,13 +877,7 @@ export function near(ctx, wish) {
 
   /* ---- put together ---- */
   visit(ctx);
-  if (wide.on) {
-    leave();
-    wide.on = false;
-    ctx.aside();
-    dots(S, ['crime', 'crimelive', 'crimeareas']);
-    if (!now.at) history.replaceState(null, '', '#/map/crime');
-  }
+  narrow(ctx);
   listen(p => {
     dots(S, p ? [live(p) ? 'crimelive' : 'crime'] : ['crime', 'crimelive']);
     draw();
@@ -1174,6 +1176,7 @@ export function happening(ctx) {
 /** The tab with every place that has open data. */
 export function areas(ctx) {
   visit(ctx);
+  narrow(ctx); // its dots are what the list is about
   const open = s => ctx.S.openBoard('near', { name: s.area, lat: s.lat, lon: s.lon }),
     terms = s => (s.terms[1] ? link(s.terms[0], s.terms[1]) : s.terms[0]),
     land = s => regionName(s.land || s.cc),

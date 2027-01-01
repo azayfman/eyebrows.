@@ -600,14 +600,14 @@ const jobs = [
     await out.locator('label:has-text("With name matches") input').check();
     const r2 = await until(
       () => p.innerText('.report'),
-      t => /1990-01-02/.test(t),
+      t => /2 Jan 1990/.test(t),
     );
     check(
       'and so does the report',
       /2 items are left out/.test(r1) &&
-        !/1990-01-02/.test(r1.split('Timeline')[1] || '') &&
+        !/2 Jan 1990/.test(r1.split('Timeline')[1] || '') &&
         /ACME AS \(Oslo, NO\) \(not confirmed/.test(r2) &&
-        /1990-01-02/.test(r2),
+        /2 Jan 1990/.test(r2),
       r1.slice(0, 1500),
     );
     check('questions without errors', !errs.length, errs.join(' | '));

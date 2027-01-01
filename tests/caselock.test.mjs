@@ -182,6 +182,17 @@ await together(
         await names(p),
       );
       /* lock now, and the spare code */
+      await p.evaluate(async () => {
+        const { draft } = await import('./js/inv/drafts.js'),
+          i = document.createElement('input');
+        draft('x|note', { i });
+        document.body.append(i);
+        i.value = 'a half-written kettle '.repeat(9000); // long enough for several pieces
+        i.dispatchEvent(new Event('input', { bubbles: true }));
+        i.remove();
+      });
+      const inTab = p => p.evaluate(() => JSON.stringify({ ...sessionStorage }));
+      check('half-written text is kept in this tab', /half-written kettle/.test(await inTab(p)));
       await settings(p);
       await p.click('dialog button:text-is("Lock my cases now")');
       check(
@@ -193,8 +204,15 @@ await together(
         'no tab keeps the key',
         (await Promise.all([p, q].map(x => x.evaluate(() => sessionStorage.getItem('hb.casekey'))))).every(k => k === null),
       );
+      check('and half-written text is locked too', !SECRET.test(await inTab(p)) && /drafts\.shut/.test(await inTab(p)));
       await typeIt(p, code.toLowerCase().replace(/-/g, ' '));
       await graph(p);
+      check(
+        'and comes back with the cases',
+        (await inTab(p)).split('half-written kettle').length === 9001 &&
+          !/\.shut/.test(await inTab(p)) &&
+          (await p.evaluate(async () => (await import('./js/inv/drafts.js')).drafted('x|note'))),
+      );
       check('the spare code opens them, however it is typed', (await names(p)).includes('Kettle Ltd'));
       await settings(p);
       await p.click('dialog button:text-is("Change the passphrase")');
@@ -306,6 +324,41 @@ await together(
         (await full(p)) && (await full(q)),
         await Promise.all([p, q].map(x => x.evaluate(async () => (await import('./js/inv/model.js')).M.c.nodes.length))),
       );
+      // one is closed before its last change reached the database, and the other one writes after that
+      await p.evaluate(async () => {
+        const G = await import('./js/inv/model.js');
+        await G.flush();
+        IDBObjectStore.prototype.put = function () {
+          const q = this.getKey('nothing');
+          this.transaction.abort();
+          return q;
+        };
+        G.add('org', 'Typed at the very end', {});
+        G.M.c.nodes.find(n => n.label === 'First').note = 'a last note';
+        G.changed();
+        dispatchEvent(new Event('pagehide'));
+        await new Promise(r => setTimeout(r, 20));
+      });
+      await p.goto('about:blank');
+      await q.evaluate(async () => {
+        const G = await import('./js/inv/model.js');
+        G.add('org', 'Later in the other tab', {});
+        G.changed();
+        await G.flush();
+      });
+      await p.goto(base + '#/investigate/graph');
+      await graph(p);
+      const end = await p.evaluate(async id => {
+        const { idb } = await import('./js/core/store.js');
+        return (await idb.get('cases', id)).nodes.map(n => `${n.label}: ${n.note || ''}`);
+      }, id);
+      check(
+        'what one typed last is not given up because the other tab wrote later',
+        end.length === 63 &&
+          end.includes('First: a last note') &&
+          ['Typed at the very end: ', 'Later in the other tab: '].every(t => end.includes(t)),
+        [end.length, end.filter(t => !/^[PQ] \d/.test(t))],
+      );
       check('and make no errors', !errs.length && !errs2.length, [errs, errs2]);
     }),
     /* what goes wrong */
@@ -361,13 +414,27 @@ await together(
       let t = '';
       for (let i = 0; i < 40 * SLOW && (!t || SECRET.test(t)); i++) t = await spy(c);
       check('what was left open is locked with the next opening', !SECRET.test(t), t.match(SECRET));
-      /* four hours without a touch */
-      await r.evaluate(() => {
+      /* four hours without a touch, after a change that could not be saved */
+      await r.evaluate(async () => {
+        const G = await import('./js/inv/model.js');
+        G.add('org', 'Typed before the sleep', { by: 'You' });
+        IDBObjectStore.prototype.put = function () {
+          const q = this.getKey('nothing');
+          this.transaction.abort();
+          return q;
+        };
+        G.changed();
         const now = Date.now.bind(Date);
         Date.now = () => now() + 4.1 * 36e5;
         document.dispatchEvent(new Event('visibilitychange'));
       });
       check('after four hours without a touch they are locked', await yes(r.waitForSelector(asked, { timeout: 20000 * SLOW })));
+      const left = await r.evaluate(() => JSON.stringify({ ...sessionStorage }));
+      check(
+        'and nothing of it is left open in the tab',
+        !/before the sleep/.test(left) && /draft\.shut/.test(left),
+        left.slice(0, 300),
+      );
       /* from another part of the app */
       await r.evaluate(() => (location.hash = '#/fusion'));
       await r.waitForSelector('#view .panel', { timeout: 20000 * SLOW });
@@ -395,6 +462,9 @@ await together(
       await r.waitForSelector('dialog form.unlock', { timeout: 20000 * SLOW });
       await typeIt(r, code, 'dialog form.unlock');
       check('once they are open it is saved', (await r.evaluate(() => window.KEPT)) === 'Found elsewhere');
+      check('and so is what was typed before the four hours', /Typed before the sleep/.test(JSON.stringify(await all(r))));
+      await r.evaluate(async () => (await import('./js/inv/model.js')).flush());
+      const there = (await all(r)).cases.length;
       const file = await r.evaluate(async () => {
         const { packAll } = await import('./js/inv/copies.js'),
           { unzip } = await import('./js/inv/evidence.js'),
@@ -405,7 +475,7 @@ await together(
       check(
         'the file with everything holds cases and evidence, and nothing of the lock',
         file.names.some(n => /kettle\.bin$/.test(n)) &&
-          file.names.filter(n => /case\.json$/.test(n)).length === 3 &&
+          file.names.filter(n => /case\.json$/.test(n)).length === there &&
           !file.lock.length,
         file,
       );
@@ -440,7 +510,7 @@ await together(
       await r.click('dialog button:text-is("Delete them")');
       check(
         'locked cases are not deleted by one press',
-        await r.evaluate(async () => (await (await import('./js/core/sealed.js')).count()).cases === 3),
+        (await r.evaluate(async () => (await (await import('./js/core/sealed.js')).count()).cases)) === there,
       );
       await r.fill('dialog input', 'delete');
       await r.click('dialog button:text-is("Delete them")');

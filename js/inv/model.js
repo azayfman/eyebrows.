@@ -286,7 +286,7 @@ async function write(c) {
     c.rev = saved.rev;
     if (M.c === c) remember(c.id);
     if (mixed) adopt(c, mine, copyOf(saved));
-    dropDraft(mine.id);
+    dropDraft(mine.id, PAGE);
     state.ok = true;
     state.error = '';
     persist();
@@ -315,7 +315,11 @@ export function flush() {
   }
   return jobs.length ? Promise.all(jobs).then(l => l.every(Boolean)) : writing;
 }
-leaving.add(flush);
+leaving.add(async () => {
+  const ok = await flush();
+  if (!ok) keepDrafts();
+  return ok;
+});
 const save = c => {
   waiting.add(c);
   clearTimeout(timer);
@@ -347,19 +351,25 @@ const putDrafts = l => {
     kept = put(DRAFT, l.length && !own ? l : undefined);
   return inTab.put(own ? l : []) && kept;
 };
-const dropDraft = id => {
-  const l = drafts();
-  if (l.some(d => d.c.id === id)) putDrafts(l.filter(d => d.c.id !== id));
+/** by: the page that left it, or 'all'. What another tab has left is not stored yet only because this one has stored its own. */
+const dropDraft = (id, by) => {
+  const l = drafts(),
+    rest = l.filter(d => d.c.id !== id || (by !== 'all' && d.by !== by));
+  if (rest.length < l.length) putDrafts(rest);
 };
-const leave = () => {
+function keepDrafts() {
   const l = [...waiting]
     .filter(c => !empty(c) && !gone.has(c))
     .sort((a, b) => (b === M.c) - (a === M.c)) // the open case first: it must fit even if the others do not
-    .map(c => ({ at: Date.now(), rev: known(c).rev, c }));
-  if (!l.length) return;
-  putDrafts(l) || putDrafts(l.slice(0, 1)) || putDrafts([]);
-  flush();
-};
+    // base: what it was before these changes, or else nobody could tell them from what another tab writes meanwhile
+    .map(c => ({ at: Date.now(), by: PAGE, rev: known(c).rev, c, base: known(c).base }));
+  if (!l.length) return false;
+  const less = l.map(d => ({ ...d, base: undefined })),
+    theirs = drafts().filter(d => d.by !== PAGE); // other tabs may be closed at the same moment
+  [l, less, less.slice(0, 1), []].some(x => putDrafts([...x, ...theirs]));
+  return true;
+}
+const leave = () => caseLock.over || (keepDrafts() && flush());
 addEventListener('pagehide', leave);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && leave());
 
@@ -1515,7 +1525,7 @@ export const dropCase = async id => {
     if (c) gone.delete(c); // it is still there, so what is changed in it from now on must be saved as before
     throw e;
   }
-  dropDraft(id);
+  dropDraft(id, 'all');
   tell({ dropped: id });
   emit('dropped');
   if (M.c === c) swap(blank());
@@ -1639,15 +1649,17 @@ const begin = () =>
     for (const d of drafts()) {
       // the page was closed before these changes reached the database
       const now = await idb.get('cases', d.c.id).catch(() => null),
-        mixed = now && (now.rev || 0) !== d.rev ? (d.at > (now.saved || now.updated || 0) ? combine(null, d.c, now) : null) : d.c;
-      if (!mixed) {
-        dropDraft(d.c.id);
+        newer = now && (now.rev || 0) !== d.rev,
+        late = d.at > (now?.saved || now?.updated || 0), // without the base only the time can say whether they were stored already
+        mixed = !newer ? d.c : plainObj(d.base) ? combine(d.base, d.c, now) : late ? combine(null, d.c, now) : null;
+      if (!mixed || (newer && same(mixed, now))) {
+        dropDraft(d.c.id, d.by);
         continue;
       }
       const c = tidy({ ...blank(), ...copyOf(mixed) });
       if (now) seen.set(c, { rev: now.rev || 0, base: now });
       waiting.add(c);
-      await flush();
+      if (await flush()) dropDraft(d.c.id, d.by);
     }
     if (id) await open(id).catch(() => {});
     setTimeout(() => emptyBin().catch(() => {}), 8000);

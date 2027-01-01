@@ -3,11 +3,15 @@
 const KEY = 'hb.drafts',
   MOST = 60;
 let kept;
-try {
-  kept = new Map(JSON.parse(sessionStorage.getItem(KEY)) || []);
-} catch {
-  kept = new Map();
-}
+const load = () => {
+  try {
+    kept = new Map(JSON.parse(sessionStorage.getItem(KEY)) || []);
+  } catch {
+    kept = new Map();
+  }
+};
+load();
+addEventListener('hb:cases', load); // they were locked with the cases (js/core/sealed.js)
 const store = () => {
   try {
     sessionStorage.setItem(KEY, JSON.stringify([...kept].slice(-MOST)));

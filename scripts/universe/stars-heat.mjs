@@ -93,7 +93,7 @@ export function dustOf(s, t) {
 export const isSoot = (s, t) => /^(C|N|R[5-9]|SC)/.test(s.sp || '') && t < 3700 && s.v + 5 - 5 * Math.log10(s.d) < 3;
 const SOOTY = 2600;
 /** Giants that swell and shrink within a year or so, such as Mira: glowing gas in a cool spectrum. Their light changes up to a thousandfold. */
-export const isSwinging = s => /^(M[4-9]?(?!\d*V)[^+/]*|[SC][^+]*)e|^Md/i.test(s.sp || '') && s.v + 5 - 5 * Math.log10(s.d) < 8;
+export const isSwinging = s => /^(M[4-9]?(?!\d*V)[^+]*|[SC][^+]*)e|^Md/i.test(s.sp || '') && s.v + 5 - 5 * Math.log10(s.d) < 8;
 
 /** Temperature from the type. Giants are cooler than small stars of the same type, also where the type does not say that it is one. */
 function typed(sp, abs) {
@@ -134,6 +134,8 @@ export function heatOf({ sp = '', bv = null, col = null, v, d }, { fit = 0, line
     slip = type && abs > ordinary(type) + 5 && !/^(e?sd|usd|D)|[IV]/.test(sp);
   // the colour of a star that pulses depends on the day, its type is that of a cool giant all the time
   if (type && type < 3700 && isSwinging({ sp, v, d })) return yes(type);
+  // and the coolest giants, with colours cooler still: their own dust reddens them
+  if (type && seen && /^M[5-9]/.test(sp) && abs < 2 && seen < type) return yes(type);
   if (!type || (!exact && !isHot)) {
     if (seen) return seen < SOOTY && abs < 3 && !/^M/.test(sp) ? no(own) : yes(own);
     return fit || lines || (type && !slip) ? yes(fit || lines || type) : no(type || 5800);

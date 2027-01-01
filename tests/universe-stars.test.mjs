@@ -647,7 +647,15 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
   none('a giant is wider than two Suns', s => s.kind === 'giant' && plain(s) && s.size < 2);
   none('a red or orange dwarf is none of several Suns', s => s.kind === 'dwarf' && s.teff < 5200 && s.size > 4);
   none('no star that burns hydrogen is smaller than 0.08 Suns', s => s.kind === 'dwarf' && plain(s) && s.size < 0.08);
-  none('a giant that pulses like Mira is hundreds of Suns wide', s => /^M[5-9][\d.]*e(-|$)/.test(s.was) && s.kind === 'giant' && plain(s) && s.size < 200); // prettier-ignore
+  none('a giant that pulses like Mira is hundreds of Suns wide', s => /^M[5-9][\d.]*(\/M\d)?p?e(-|$)/.test(s.was) && s.kind === 'giant' && plain(s) && s.size < 200); // prettier-ignore
+  // a few percent of its heat make a red giant twice as wide, so it has to have the heat of its type
+  const giants = all.filter(s => !s.unsure && /^M[0-6]III$/.test(s.was) && s.sp && plain(s) && s.kind === 'giant'),
+    hotter = giants.filter(s => s.teff < 3900 && Math.abs(Math.log(s.teff / kelvinOfType(s.was))) > 0.05);
+  check('red giants are as hot as their type', giants.length > 300 && hotter.length < giants.length * 0.1, [
+    giants.length,
+    hotter.length,
+    hotter.slice(0, 9).map(s => [s.id, s.name, s.was, s.teff]),
+  ]);
   // Against what has been published. Dust: Simón-Díaz and others 2006, Martins and others 2005, North and others 2007 (Sigma Scorpii)
   const by = new Map(all.map(s => [s.id, s])),
     off = [

@@ -154,7 +154,7 @@ const jobs = [
       q = board.locator('form input'),
       search = async t => (await q.fill(t), board.getByRole('button', { name: 'Search contracts' }).click()),
       says = re => until(p, s => new RegExp(s).test(document.querySelector('.board .body').innerText), re);
-    check('contracts of the United States, the European Union or the United Kingdom can be chosen', (await from.locator('option').allInnerTexts()).join() === 'United States,European Union,United Kingdom'); // prettier-ignore
+    check('contracts of the United States, the European Union or the United Kingdom can be chosen', (await from.locator('option').allTextContents()).join() === 'United States,European Union,United Kingdom'); // prettier-ignore
     await from.selectOption('eu');
     check(
       'a company without a large contract there gets an honest answer and the way to the register',

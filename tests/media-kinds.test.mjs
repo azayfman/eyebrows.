@@ -1,45 +1,13 @@
 // Files that are not what they say: ZIP files that unpack to far more than they announce, pictures with a wrong ending, empty files.
 // And what Word, Excel and PowerPoint files say about themselves. Without a browser.
-import { deflateRawSync } from 'node:zlib';
 import { caseText, unzip, unpack, zip } from '../js/inv/evidence.js';
+import { wrongName } from '../js/inv/filename.js';
+import { officeInfo } from '../js/inv/office.js';
+import { kindOf } from '../js/inv/picture.js';
 import { checks } from './lib.mjs';
+import { HEIC, MOV, WEBM, packed, word } from './media-files.mjs';
 const { check, done } = checks('media-kinds');
 
-/** A ZIP of compressed files: [path, bytes, the size it gives]. */
-function packed(files) {
-  const out = [],
-    index = [];
-  let at = 0;
-  for (const [path, data, says] of files) {
-    const name = Buffer.from(path),
-      b = deflateRawSync(data),
-      size = says ?? data.length,
-      local = Buffer.alloc(30),
-      head = Buffer.alloc(46);
-    local.writeUInt32LE(0x04034b50);
-    local.writeUInt16LE(8, 8);
-    local.writeUInt32LE(b.length, 18);
-    local.writeUInt32LE(size, 22);
-    local.writeUInt16LE(name.length, 26);
-    head.writeUInt32LE(0x02014b50);
-    head.writeUInt16LE(8, 10);
-    head.writeUInt32LE(b.length, 20);
-    head.writeUInt32LE(size, 24);
-    head.writeUInt16LE(name.length, 28);
-    head.writeUInt32LE(at, 42);
-    out.push(local, name, b);
-    index.push(head, name);
-    at += 30 + name.length + b.length;
-  }
-  const end = Buffer.alloc(22),
-    list = Buffer.concat(index);
-  end.writeUInt32LE(0x06054b50);
-  end.writeUInt16LE(files.length, 8);
-  end.writeUInt16LE(files.length, 10);
-  end.writeUInt32LE(list.length, 12);
-  end.writeUInt32LE(at, 16);
-  return new Blob([...out, list, end]);
-}
 const why = f => f.then(x => x, e => e.message); // prettier-ignore
 
 /* ---- ZIP files that unpack to more than they say ---- */
@@ -76,6 +44,107 @@ const why = f => f.then(x => x, e => e.message); // prettier-ignore
   check('a case of 101 MB is no case', /too large to open/.test(await why(caseText({ size: 101e6, text: () => 'read' }))));
   const own = await unpack(await zip([['case.json', '{"a":1}']]));
   check('the app opens what it saved itself', own.text === '{"a":1}' && !own.bad.length, own);
+}
+
+/* ---- what a file is, by what is in it and not by its name ---- */
+{
+  const bin = s => Buffer.from(s + '\0'.repeat(40), 'latin1'),
+    PNG = bin('\x89PNG\r\n\x1a\n'),
+    WEBP = bin('RIFF\x10\0\0\0WEBPVP8 '),
+    of = (name, b, type = '') => kindOf(new File([b], name, { type }));
+  for (const [what, name, b, type, want] of [
+    ['a text that calls itself a photo', 'fake.jpg', 'just words, and ümlauts', 'image/jpeg', 'Text'],
+    ['a web page', 'a.jpg', '<!DOCTYPE html><html>', 'image/jpeg', 'Web page'],
+    ['a drawing', 'a.svg', '<?xml version="1.0"?><svg xmlns="x"/>', '', 'SVG'],
+    ['numbers without a meaning', 'a.jpg', Buffer.from([200, 1, 2, 3, 250, 0, 9]), 'image/jpeg', ''],
+    ['an empty file', 'a.jpg', '', 'image/jpeg', ''],
+    ['a PNG called .jpg', 'a.jpg', PNG, 'image/jpeg', 'PNG'],
+    ['an iPhone photo called .jpg', 'a.jpg', HEIC, 'image/jpeg', 'HEIC'],
+    ['a WebP picture', 'a.webp', WEBP, '', 'WebP'],
+    ['a video', 'a.mov', MOV, '', 'Video'],
+    ['a WebM video', 'a.webm', WEBM, '', 'Video'],
+    ['an MP3 without a title', 'a.mp3', bin('\xff\xfb\x90\x64'), '', 'Audio'],
+    ['a recording that begins anywhere', 'a.mp3', bin('\x80\x90'), 'audio/mpeg', 'Audio'],
+    ['a program for Windows', 'a.jpg', bin('MZ\x90\0\x03'), 'image/jpeg', 'Windows program'],
+    ['words that begin like one', 'a.txt', 'MZ is how it begins', '', 'Text'],
+    ['a bitmap', 'a.bmp', bin('BM\x46\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0'), '', 'BMP'],
+    ['words that begin like one', 'a.txt', 'BMW is a car', '', 'Text'],
+    ['two bytes for each letter', 'a.txt', Buffer.from('\ufeffwords', 'utf16le'), '', 'Text'],
+  ])
+    check(`${what} is ${want || 'not known'}`, (await of(name, b, type)) === want, await of(name, b, type));
+  for (const [name, kind, want] of [
+    [
+      'fake.jpg',
+      '',
+      'The name ends in .jpg, but the contents are not a JPEG picture. Somebody gave it another name, or it is damaged.',
+    ],
+    ['fake.jpg', 'Text', 'The name ends in .jpg, but the contents are text. Somebody gave it another name, or it is damaged.'],
+    ['a.JPG', 'PNG', 'The name ends in .jpg, but the contents are a PNG picture. Sites and programs that save a picture in another form often keep the old ending.'], // prettier-ignore
+    ['a.jpeg', 'HEIC', 'The name ends in .jpeg, but the contents are an HEIC picture. Sites and programs that save a picture in another form often keep the old ending.'], // prettier-ignore
+    ['a.pdf', 'Word document', 'The name ends in .pdf, but the contents are a Word document. Somebody gave it another name, or it is damaged.'], // prettier-ignore
+    ['a.mp3', '', 'The name ends in .mp3, but the contents do not look like a recording. Somebody gave it another name, or it is damaged.'], // prettier-ignore
+    [
+      'a.docx',
+      'ZIP',
+      'The name ends in .docx, but the contents are a ZIP file. Somebody gave it another name, or it is damaged.',
+    ],
+    ['a.jpg', 'JPEG'],
+    ['a.tif', 'Raw photo (Nikon NEF)'],
+    ['a.nef', 'Raw photo (Nikon NEF)'],
+    ['a.mp4', 'Audio'],
+    ['a.docx', 'Word document with macros'],
+    ['a.docx', 'Older Office file, or one locked with a password'],
+    ['notes.xyz', ''],
+    ['no ending', 'PNG'],
+    ['.jpg.png', 'PNG'],
+  ]) {
+    const [, said] = wrongName(name, kind) || [];
+    check(`${name} that is ${kind || 'unknown'}: ${want ? 'said' : 'nothing to say'}`, said === want, said);
+  }
+}
+
+/* ---- what Office files say about themselves ---- */
+{
+  const told = async b => {
+      const o = await officeInfo(b);
+      return o && `${o.kind} | ${o.rows.filter(r => r[1]).map(r => r.join(': ')).join(' | ')} | ${o.notes.map(n => n[1].slice(0, 22)).join(' ')}`; // prettier-ignore
+    },
+    is = async (what, b, want) => {
+      const t = await told(b);
+      check(what, t === want, t);
+    };
+  await is(
+    'a Word file names its author, its last editor, the company and the time spent on it',
+    word(),
+    'Word document | Title: Plan "B" | Author: Ann Example & Co | Last changed by: Bob Sample | Company: Example Ltd | Made: 1 May 2026, 10:00 UTC | Last saved: 2 May 2026, 11:30 UTC | Time spent on it: 2 hours, 5 minutes | Times saved: 7 | Program: Microsoft Office Word 16 | The names come from th',
+  );
+  const types = t => ['[Content_Types].xml', `<Types><Override ContentType="application/vnd.${t}.main+xml"/></Types>`];
+  await is(
+    'an Excel file with macros and without names',
+    packed([types('ms-excel.sheet.macroEnabled')]),
+    'Excel workbook with macros |  | The file names no auth There are macros insid',
+  );
+  await is(
+    'dates that cannot be are pointed out',
+    packed([
+      types('openxmlformats-officedocument.presentationml.presentation'),
+      ['docProps/core.xml', '<cp:coreProperties><dcterms:created xsi:type="dcterms:W3CDTF">2026-05-02T10:00:00Z</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">2026-05-01T10:00:00Z</dcterms:modified></cp:coreProperties>'], // prettier-ignore
+    ]),
+    'PowerPoint presentation | Made: 2 May 2026, 10:00 UTC | Last saved: 1 May 2026, 10:00 UTC | The file names no auth By its own dates the f',
+  );
+  await is(
+    'a file of LibreOffice, whose times have no zone',
+    packed([
+      ['mimetype', 'application/vnd.oasis.opendocument.text'],
+      ['meta.xml', '<office:meta><meta:initial-creator>Ann Example</meta:initial-creator><meta:creation-date>2026-05-01T10:00:00.123</meta:creation-date><dc:date>2026-05-01T11:45:00</dc:date><meta:editing-duration>PT1H5M9S</meta:editing-duration><meta:generator>LibreOffice/24.2.7.2$Linux_X86_64 LibreOffice_project/420</meta:generator><dc:creator>Bob Sample</dc:creator></office:meta>'], // prettier-ignore
+    ]),
+    'OpenDocument text | Author: Ann Example | Last changed by: Bob Sample | Made: 1 May 2026, 10:00 (no time zone given) | Last saved: 1 May 2026, 11:45 (no time zone given) | Time spent on it: 65 minutes | Program: LibreOffice 24.2.7.2 | The names come from th',
+  );
+  check('another ZIP is no Office file', (await officeInfo(packed([['a.txt', 'x']]))) === null);
+  check(
+    'a bomb in such a file is refused',
+    /too large to open/.test(await why(officeInfo(packed([types('x'), ['docProps/app.xml', Buffer.alloc(40e6)]])))),
+  );
 }
 
 done();

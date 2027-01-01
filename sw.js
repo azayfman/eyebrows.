@@ -54,7 +54,6 @@ const FILES = [
   'js/core/earth.js',
   'js/core/net.js',
   'js/core/numbers.js',
-  'js/core/districts.js',
   'js/core/othernames.js',
   'js/core/placebox.js',
   'js/core/saver.js',
@@ -112,6 +111,7 @@ const FILES = [
   'js/inv/evidence.js',
   'js/inv/grids.js',
   'js/inv/inflate.js',
+  'js/inv/filename.js',
   'js/inv/files.js',
   'js/inv/geofiles.js',
   'js/inv/geoint.js',
@@ -149,6 +149,7 @@ const FILES = [
   'js/inv/savedlist.js',
   'js/inv/sample.js',
   'js/inv/proof.js',
+  'js/inv/office.js',
   'js/inv/picture.js',
   'js/inv/questions.js',
   'js/inv/raw.js',
@@ -228,8 +229,11 @@ const FILES = [
 // Those of the Universe wait until somebody has opened it, and some libraries until they are used: see later().
 const LATER = [
   'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
+  'js/core/districts.js', // names that are parts of a city
   'js/core/regions.js', // names of states, seas and deserts for the search
   'js/core/moreplaces.js', // lesser known places, for the look-ups of Claude
+  'assets/levels-pasted.webp', // examples in Media forensics
+  'assets/levels-untouched.webp',
   'vendor/maplibre-gl.mjs',
   'vendor/maplibre-gl-worker.mjs',
   'vendor/exifr.js',

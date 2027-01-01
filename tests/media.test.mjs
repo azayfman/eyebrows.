@@ -97,7 +97,7 @@ const r = await p.evaluate(async () => {
     gap = Math.max(gap, n - last);
     last = n;
   }, 5);
-  const c = await P.errorLevels(photo);
+  const { canvas: c, mean: all, top } = await P.errorLevels(photo);
   clearInterval(iv);
   const mean = (x, y) => {
     const f = c.width / 4000,
@@ -106,7 +106,7 @@ const r = await p.evaluate(async () => {
     for (let i = 0; i < d.length; i += 4) t += d[i] + d[i + 1] + d[i + 2];
     return t / d.length;
   };
-  o.ela = { patch: mean(1650, 1200), round: mean(2700, 1200), gap, width: c.width };
+  o.ela = { patch: mean(1650, 1200), round: mean(2700, 1200), all, top, gap, width: c.width };
   o.stopped = await P.errorLevels(photo, { goOn: () => false });
   return o;
 });
@@ -118,6 +118,7 @@ check('two scenes differ', r.scenes === 'different', r.scenes);
 check('a small, badly saved copy of a scene is the same', r.scene === 'same', r.scene);
 check('a page is not a red square', r.docRed === 'different', r.docRed);
 check('a pasted part of a phone-size photo stands out', r.ela.patch > r.ela.round * 1.5, r.ela);
+check('how strong the changes are is told in steps', r.ela.all > 0.5 && r.ela.all < r.ela.top && r.ela.top < 40, r.ela);
 check('the page stays usable meanwhile', r.ela.gap < (chromium ? 400 : 900) * SLOW, r.ela);
 check('the check can be stopped', r.stopped === null);
 

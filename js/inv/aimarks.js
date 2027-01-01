@@ -254,7 +254,9 @@ function comfy(text, j) {
 }
 
 const PROGRAMS =
-  /\b(novelai|midjourney|stable diffusion|dall[·.\- ]?e|comfyui|swarmui|invokeai|fooocus|easy diffusion|diffusionbee|leonardo\.ai|ideogram|draw things|black forest labs|adobe firefly|bing image creator)\b/i;
+    /\b(novelai|midjourney|stable diffusion|dall[·.\- ]?e|comfyui|swarmui|invokeai|fooocus|easy diffusion|diffusionbee|leonardo\.ai|ideogram|draw things|black forest labs|adobe firefly|bing image creator)\b/i,
+  // names that other things have too, so they count only where the name of a program stands
+  ALSO = /\b(chatgpt|openai|(?:google )?gemini|nano banana|firefly|grok|recraft|krea|imagen \d|flux\.?[12])\b/i;
 const SOME = 'a program that makes pictures with AI';
 const cut = (t, re) => re.exec(t)?.[1]?.trim() || '',
   text1 = (...l) => l.find(x => typeof x === 'string' && x.trim()) || '',
@@ -340,6 +342,7 @@ export function aiNotes(notes) {
       say(k === 'aisystemused' ? text.slice(0, 80) : SOME, n, { words: k === 'aipromptinformation' ? text : '' });
     else if (/^(software|creatortool|source|credit|artist|author|creator|make|encoder|writer)$/.test(k) && PROGRAMS.test(text))
       say(PROGRAMS.exec(text)[0], n);
+    else if (/^(software|creatortool|encoder|writer)$/.test(k) && ALSO.test(text)) say(ALSO.exec(text)[0], n);
     else if (k === 'software' && /^ai[- ]generated\b/i.test(text)) say(SOME, n);
     else if (/^(title|description|comment)$/.test(k) && /^\W*ai[- ]generated( image| picture| video)?\W*$/i.test(text))
       say(SOME, n);

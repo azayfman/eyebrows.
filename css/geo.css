@@ -15,6 +15,9 @@
   overflow: auto;
   font-size: 12px;
 }
+.imgbox img {
+  height: auto;
+}
 .imgbox .inside {
   flex: 0 1 260px;
 }

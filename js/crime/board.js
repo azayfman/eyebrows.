@@ -402,6 +402,8 @@ export function near(ctx, wish) {
   }
   let most = { crime: 40, live: 6 }, // lines shown before "Show more"
     bring = false; // on a phone the search fills the sheet, so the results are brought into view once they are there
+  // whoever has gone on meanwhile, such as back to the box for another place, is not taken to results that come late
+  addEventListener('hashchange', () => (bring = false), { signal: ctx.signal });
 
   /* ---- what to look for ---- */
   function go(at, { keep } = {}) {

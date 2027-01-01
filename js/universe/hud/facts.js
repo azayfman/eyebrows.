@@ -45,7 +45,7 @@ export function makeFacts(U, H) {
     foldB = btn(
       '',
       () => (fold(!el.classList.contains('folded')), put('universe.folded', el.classList.contains('folded'))),
-      'sm ghost ufold',
+      'sm ghost ufold fold', // an arrow, as on every other panel
     ),
     shutB = btn('Close', () => shut(true), 'sm ghost', { 'aria-label': 'Close the facts' }),
     el = h('section', { class: 'ufacts ug usheet', 'aria-label': 'What is chosen', hidden: true }, [
@@ -64,7 +64,6 @@ export function makeFacts(U, H) {
 
   function fold(yes) {
     el.classList.toggle('folded', yes);
-    foldB.textContent = yes ? 'Show' : 'Hide'; // as on every other panel
     foldB.setAttribute('aria-expanded', !yes);
     foldB.setAttribute('aria-label', yes ? 'Show the facts' : 'Hide the facts');
     H.changed();

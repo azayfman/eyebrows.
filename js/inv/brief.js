@@ -1,4 +1,4 @@
-import { readDate } from './kinds.js';
+import { dateIn } from './kinds.js';
 /* The short answer above the results of a website: who is behind it, how old it is, and where it runs. It only puts into a sentence
    what the lookups below it have found, and it says when something is not known. */
 const YEAR = 365.25 * 864e5;
@@ -58,7 +58,7 @@ export function shortAnswer(kind, label, of) {
     const born = fact(reg, /^Registered$/),
       seen = fact(old, /^First archived/),
       age = t => {
-        const at = readDate(t)?.at,
+        const at = dateIn(t)?.from.at,
           n = at && Math.floor((Date.now() - at) / YEAR);
         return n > 1 ? `${n} years` : n === 1 ? 'one year' : n === 0 ? 'less than a year' : '';
       },

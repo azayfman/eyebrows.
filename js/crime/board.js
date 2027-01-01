@@ -19,7 +19,7 @@ import {
 } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { nearestCity } from '../core/geo.js';
-import { goHere, here, onHere } from '../core/here.js';
+import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { keepBtn } from '../core/keep.js';
 import { placeBox } from '../core/placebox.js';
 import { dist, imperial } from '../core/units.js';
@@ -402,7 +402,8 @@ export function near(ctx, wish) {
     address = '#/map/crime' + (keep === false ? '' : `/${at.lat.toFixed(4)},${at.lon.toFixed(4)},${encodeURIComponent(at.name)}`);
     history.replaceState(null, '', address);
     start({ at: { name: at.name, lat: at.lat, lon: at.lon } });
-    goHere({ ...at, own: keep === false }, 'crime');
+    // another part, and a case, know no middle of this map: there the position is its name
+    goHere({ ...at, own: keep === false, ...(fleeting(at.name) && keep !== false && { name: '' }) }, 'crime');
     if (compact()) {
       ctx.sheet('board'); // first, because the circle is fitted into what the sheet leaves free
       box.input.blur();
@@ -481,7 +482,7 @@ export function near(ctx, wish) {
       const c = ctx.map.getCenter().wrap(),
         city = await nearestCity(c.lat, c.lng).catch(() => null);
       go({
-        name: city && city.d < 25 ? `the middle of the map, near ${city.name}` : 'the middle of the map',
+        name: city && city.d < 25 ? `a spot near ${city.name}` : 'the middle of the map',
         lat: c.lat,
         lon: c.lng,
       });

@@ -108,6 +108,14 @@ await together(
       }
       const text = await p.innerText('dialog');
       check('a key of its own with a limit is advised', /key only for Highbrow[^.]*monthly limit/.test(text));
+      await p.selectOption('dialog select[aria-label="Where to keep the keys"]', 'pass');
+      const all = await p.innerText('dialog');
+      check(
+        'Settings says that cases lie open, and that the passphrase locks the keys only',
+        /The passphrase locks the keys only\. Cases and evidence are not locked/.test(all) &&
+          /Cases, evidence and settings lie open in this browser\.[^]*So could any other page on localhost/.test(all),
+        all.slice(-1500),
+      );
       check('relay without errors', !errs.length, errs);
     },
   ],

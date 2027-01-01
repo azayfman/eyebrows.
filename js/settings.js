@@ -53,6 +53,11 @@ export function show(at) {
       location.host,
       ' could read keys kept without a lock. On GitHub Pages that means every site of the same account.',
     ),
+    only = h(
+      'p',
+      { class: 'note' },
+      'The passphrase locks the keys only. Cases and evidence are not locked, see “What others can see”.',
+    ),
     relayMsg = h('p', { class: 'note', role: 'status' }),
     keyMsg = h('p', { class: 'note', role: 'status' }),
     shMsg = h('p', { class: 'note', role: 'status' }),
@@ -63,6 +68,7 @@ export function show(at) {
   const showHow = () => {
     passF.hidden = locked || how.value !== 'pass';
     risk.hidden = how.value !== 'open';
+    only.hidden = how.value !== 'pass';
   };
   how.onchange = showHow;
   showHow();
@@ -248,6 +254,23 @@ export function show(at) {
       h('option', { value: 'us', selected: imperial() }, 'Miles, feet and Fahrenheit'),
     ),
     h('p', { class: 'note' }, 'Used everywhere from now on. Distances in space stay in kilometres and light years.'),
+    h('h3', 'Dark or light'),
+    h(
+      'select',
+      {
+        'aria-label': 'Dark or light',
+        onchange: e => {
+          put('look', e.target.value === 'dark' ? undefined : e.target.value);
+          dispatchEvent(new Event('hb:look')); // js/look.js
+        },
+      },
+      [
+        ['dark', 'Dark'],
+        ['light', 'Light'],
+        ['device', 'As this device has it'],
+      ].map(([v, t]) => h('option', { value: v, selected: v === pref('look', 'dark') }, t)),
+    ),
+    h('p', { class: 'note' }, 'Light is easier to read in the sun. Maps, the graph and pictures of the sky stay dark.'),
     h('h3', 'Save data'),
     h(
       'label',
@@ -339,6 +362,7 @@ export function show(at) {
       ),
     how,
     passF,
+    only,
     risk,
     h(
       'div',
@@ -364,7 +388,23 @@ export function show(at) {
       'Every source that is asked sees your internet address, as any website does, and the web address of this page: ',
       h('b', location.host),
       /\.github\.io$/.test(location.host) ? ', which holds the name of the GitHub account. ' : '. ',
-      'So a service you ask about a website, a company or an e-mail address can tell which site the question came from. The browser adds this by itself and no page can leave it out. What you type goes only to the sources that are named with each search. The README says how to get a neutral address.',
+      'So a service you ask about a website, a company or an e-mail address can tell which site the question came from. The browser adds this by itself and no page can leave it out. What you type goes only to the sources that are named with each search.',
+    ),
+    h(
+      'p',
+      { class: 'note' },
+      h('b', 'Cases, evidence and settings lie open in this browser.'),
+      ' Whoever uses it on this device can read them. So could any other page on ',
+      location.host,
+      /\.github\.io$/.test(location.host) ? ', which means every site of the same GitHub account. ' : '. ',
+      'The passphrase locks the keys only.',
+    ),
+    h(
+      'p',
+      { class: 'note' },
+      'An address that is neutral and that nothing else uses cures both: ',
+      link('how to get one', 'https://github.com/azayfman/eyebrows./blob/main/README.md#what-the-sources-see'),
+      '.',
     ),
     h('h3', 'Save or move everything'),
     copies,

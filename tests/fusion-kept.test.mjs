@@ -447,6 +447,24 @@ await together(
       );
       await p.waitForFunction(() => !document.querySelector('.nav .count'));
       check('once seen it is counted no more', (await button.getAttribute('aria-label')) === null);
+      const news = await p.evaluate(async () => {
+        const { note } = await import(new URL('js/fusion/watch.js', document.baseURI)),
+          t = Date.now(),
+          l = [
+            { id0: 'seen', at: t - 9 * 36e5 },
+            { id0: 'since', at: t - 36e5 },
+            { id0: 'ahead', at: t + 50 * 36e5 },
+          ];
+        localStorage['hb.fus.seen'] = JSON.stringify({ ...JSON.parse(localStorage['hb.fus.seen'] || '{}'), last: t - 5 * 36e5 });
+        delete localStorage['hb.fus.told'];
+        const first = note(l).map(x => x.id0);
+        return [first, note([...l, { id0: 'later', at: t + 60 * 36e5 }]).map(x => x.id0)];
+      });
+      check(
+        'the first look tells what came since the last visit, not launches that lie ahead; one that is new later is told',
+        JSON.stringify(news) === '[["since"],["later"]]',
+        news,
+      );
       check('no page errors with the watch', !errs.length, errs);
       await ctx.close();
     },

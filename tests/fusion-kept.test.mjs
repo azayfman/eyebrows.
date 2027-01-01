@@ -450,7 +450,14 @@ await together(
       check('held sideways the first sentence of the assessment is on the first screen', l[0].bottom < 390, l);
       await p.setViewportSize(phone.viewport);
       const quake = p.locator('.entry', { hasText: 'Fiji' });
-      await quake.scrollIntoViewIfNeeded();
+      // the list is drawn anew when the phone is turned, so this looks for the line until it stands in the middle
+      await p.waitForFunction(() => {
+        const e = [...document.querySelectorAll('.entry')].find(e => /Fiji/.test(e.textContent)),
+          r = e?.getBoundingClientRect();
+        if (r && r.top > 200 && r.bottom < innerHeight - 100) return true;
+        e?.scrollIntoView({ block: 'center' });
+        return false;
+      });
       const at = await p.evaluate(() => document.querySelector('.fus .desk').scrollTop);
       await quake.locator('button.item').click();
       const card = p.locator('.seltitle');

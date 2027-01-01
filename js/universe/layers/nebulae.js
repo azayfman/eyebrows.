@@ -140,7 +140,10 @@ export default {
           rank: o.rank,
           at: () => o.pl,
           r: o.r * PC,
-          view: o.r * (o.view || 2.1) * PC,
+          // one that is looked at from very close would be cut off on a phone held upright
+          get view() {
+            return o.r * (o.view ? o.view * (U.w < U.h ? 1.35 : 1) : 2.1) * PC;
+          },
           from: o.sun,
           up: o.up,
           colour: o.kind === 'dark' || o.dark ? '#a08a74' : o.kind === 'reflect' ? '#8fb4ff' : '#f09aa8',

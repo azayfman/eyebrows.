@@ -118,7 +118,16 @@ await Promise.all([
     );
     check(`${name}: at most one thing was said`, n.said.length <= 1, n.said);
     check(`${name}: the page can be used while it fades`, n.fading === 'none', n);
-    check(`${name}: the globe is in reach`, await onTop(p, '.mapview canvas'));
+    const reach = await onTop(p, '.mapview canvas');
+    check(
+      `${name}: the globe is in reach`,
+      reach,
+      await p.evaluate(() => {
+        const b = document.querySelector('.mapview canvas')?.getBoundingClientRect(),
+          e = b && document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        return [b && [b.left, b.top, b.width, b.height], e?.outerHTML.slice(0, 300)];
+      }),
+    );
     const r = await p.evaluate(async () => {
       const { map } = (await import(new URL('js/map/map.js', document.baseURI).href)).worldView(),
         a = map.getCenter().lng;

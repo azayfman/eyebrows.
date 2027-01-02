@@ -187,6 +187,11 @@ export function sure() {
       if (Math.hypot(e.clientX - x, e.clientY - y) > 6 || e.timeStamp - t > 1000) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (el.control) {
+        // Firefox passes no such press on from a label to its box
+        el.control.focus({ preventScroll: true });
+        return el.control.click();
+      }
       const { ctrlKey, metaKey, shiftKey, altKey, clientX, clientY } = e;
       el.dispatchEvent(
         new MouseEvent('click', {

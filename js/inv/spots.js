@@ -530,17 +530,34 @@ const within = (x, y) => ` ${y} `.includes(` ${x} `),
   STEPS = [['lands', is], ['parts', is], ['states', is], ['regions', is], ['county', is], ['district', is], ['houses', is], ['zips', sameZip]]; // prettier-ignore
 /* Names that hundreds have: in a list of these each village has another one, whether the app knows it or not. “Eiffel Tower” is none. */
 const COMMON =
-  /^(?:the |a |an )?(?:(?:military|police|army|border|road|old|new|local|central|main|public|primary|secondary|gas|petrol|power|railway|train|bus|fire|water|field|naval|air|oil|fuel|ammunition|ammo|weapons|arms) )*(?:check ?point|road ?block|post|station|outpost|church|mosque|synagogue|temple|clinic|hospital|school|kindergarten|camp|base|barracks|depot|dump|warehouse|factory|plant|farm|mill|mine|quarry|bridge|crossing|port|harbou?r|pier|airfield|airstrip|heliport|helipad|market|shop|store|office|house|home|building|tower|bunker|trench|cemetery|grave|mass grave|prison|jail|garage|hotel|bank|court|library|park|substation|refinery|pipeline|well|dam|reservoir|silo|shelter|stadium|flat|apartment|unit|hangar|storage|kirche|schule|krankenhaus|bahnhof|brücke|lager|halle|église|école|hôpital|gare|pont|iglesia|escuela|hospital|puente|puesto|retén)s?(?: (?:\d+|\p{L}|\p{Lu}?\d+))?$/iu;
+  /^(?:the |a |an )?(?:(?:military|police|army|border|road|old|new|local|central|main|public|primary|secondary|gas|petrol|power|railway|train|bus|fire|water|field|naval|air|oil|fuel|ammunition|ammo|weapons|arms) )*(?:check ?point|road ?block|post|command post|caf[eé]|restaurant|bar|pub|kiosk|bakery|pharmacy|clinic|lab|laboratory|workshop|cache|arms cache|safe ?house|monument|memorial|square|station|outpost|church|mosque|synagogue|temple|clinic|hospital|school|kindergarten|camp|base|barracks|depot|dump|warehouse|factory|plant|farm|mill|mine|quarry|bridge|crossing|port|harbou?r|pier|airfield|airstrip|heliport|helipad|market|shop|store|office|house|home|building|tower|bunker|trench|cemetery|grave|mass grave|prison|jail|garage|hotel|bank|court|library|park|substation|refinery|pipeline|well|dam|reservoir|silo|shelter|stadium|flat|apartment|unit|hangar|storage|kirche|schule|krankenhaus|bahnhof|brücke|lager|halle|église|école|hôpital|gare|pont|iglesia|escuela|hospital|puente|puesto|retén)s?(?: (?:\d+|\p{L}|\p{Lu}?\d+))?$/iu;
+/* Parts of the world that are often named and have no outline in the lists: west, south, east, north. */
+const AREAS = {
+    crimea: [32.4, 44.3, 36.7, 46.3],
+    krim: [32.4, 44.3, 36.7, 46.3],
+    donbas: [36.5, 46.8, 40.3, 50.1],
+    darfur: [21.8, 8.6, 27.5, 20],
+    tigray: [36.4, 12.2, 40, 14.9],
+    kashmir: [72.5, 32.2, 80.4, 37.1],
+    somaliland: [42.6, 7.9, 49.1, 11.5],
+    transnistria: [28.1, 46.5, 29.9, 48.2],
+    kurdistan: [41, 34, 46.4, 37.4],
+  },
+  areaOf = v => AREAS[words(v).replace(/^the /, '')],
+  PARENT = { HK: 'CN', MO: 'CN', PR: 'US', GU: 'US', GL: 'DK', FO: 'DK' },
+  isIn = (cc, land) => [cc, PARENT[cc]].some(c => c && (codeName(c) === land || landOf(codeName(c)) === land));
 /** Whether a town or a region lies in that country or region: “Toronto” in “Ontario”, “Hesse” in “Germany”. undefined: the lists do not say. */
 const liesIn = known2((v, w) => {
   const land = landOf(w),
-    boxes = regionsOf(w);
+    area = areaOf(w),
+    boxes = area ? [{ box: area }] : regionsOf(w);
   if (!land && !boxes.length) return undefined;
-  if (land && statesOf(v).some(s => codeName(s[1]) === land)) return true;
+  if (land && statesOf(v).some(s => isIn(s[1], land))) return true;
   const l = [...about(town(v)).rows];
   if (!l.length) return undefined;
-  const inside = (r, c) => r.cc === c[1] && +c[4] >= r.box[0] && +c[4] <= r.box[2] && +c[3] >= r.box[1] && +c[3] <= r.box[3];
-  return l.some(c => (land && codeName(c[1]) === land) || boxes.some(r => inside(r, c)));
+  const inside = (r, c) =>
+    (!r.cc || r.cc === c[1]) && +c[4] >= r.box[0] && +c[4] <= r.box[2] && +c[3] >= r.box[1] && +c[3] <= r.box[3];
+  return l.some(c => (land && isIn(c[1], land)) || boxes.some(r => inside(r, c)));
 });
 /** Whether two towns are next to each other, so that what is said to be in the one can lie in the other: “Arlington” and “Washington”. */
 const nextTo = known2((v, w) =>
@@ -567,8 +584,9 @@ const hasAll = (v, w) => {
 /** Whether it says a town, and no more. */
 const isPlace = o => !o.street && o.names.length === 1 && isKnown(o.names[0]) && !landOf(o.names[0]),
   /** Whether it says a country, a state or a region. isOnly: and no town that is called like one, as “New York” and “Odesa” are. */
-  isWide = (o, v) => (o.wide ??= !o.street && (!!landOf(v) || statesOf(v).length > 0)),
-  isOnly = (o, v) => isWide(o, v) && !isPlace(o),
+  // “DR Congo” is no Congo Drive
+  isWide = (o, v) => (o.wide ??= !!landOf(v) || !!areaOf(v) || (!o.street && statesOf(v).length > 0)),
+  isOnly = (o, v) => isWide(o, v) && !(isPlace(o) && townsNamed(words(v)).length && liesIn(v, v)),
   /** Whether it says something that much lies in: a country, a town or a part of one. */
   holds = (o, v) =>
     (o.holds ??=

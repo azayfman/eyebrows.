@@ -284,12 +284,28 @@ export function onlyStreet({ raw }, x) {
     longer = new RegExp(` (?:av|avenue|fort|ft|port|mount|mt|new|lake|north|south|east|west) ${x}(?= )`, 'g');
   return l.length > 0 && !l.some(y => isBehindStreet(y, x) || standsIn(noStreets(y.replace(longer, ' |'), x), [x]));
 }
-/** Whether the name of a town stands only in that of another one or of a country: “Laguna” in “Laguna Woods”. “Stoke-on-Trent” is Stoke. */
-export function onlyLonger({ raw }, x) {
-  const cells = raw.split(/[,;/()|\n]|\s[-–]\s/).filter(y => ` ${words(y)} `.includes(` ${x} `)),
+/**
+ * Whether the name of a town stands only in that of another one or of a country: “Laguna” in “Laguna Woods”. “Stoke-on-Trent” is Stoke.
+ * asked: all words that are asked for, as in “The Palm Jumeirah”.
+ */
+export function onlyLonger({ raw }, x, asked) {
+  const size = x.split(' ').length,
     isLonger = y =>
-      y !== x && (townsNamed(y).length > 0 || !!countryOf(y)) && !(y.startsWith(`${x} `) && JOINED.test(y.slice(x.length))); // prettier-ignore
-  return isSomewhere(x) && cells.length > 0 && cells.every(y => [bareTown(y), ...townsBehind(y.trim())].every(z => words(z) !== x) && [bareTown(y), ...townsBehind(y.trim())].some(z => isLonger(words(z)))); // prettier-ignore
+      ` ${y} `.includes(` ${x} `) &&
+      (townsNamed(y).length > 0 || !!countryOf(y)) &&
+      !y.split(' ').every(z => z === 'the' || x.split(' ').includes(z) || asked.includes(z)) &&
+      !(y.startsWith(`${x} `) && JOINED.test(y.slice(x.length))),
+    cells = raw.split(/[,;/()|\n]|\s[-–]\s/).map(words).filter(y => ` ${y} `.includes(` ${x} `)), // prettier-ignore
+    inOther = cell => {
+      const l = cell.split(' '),
+        behind = isBehindStreet(` ${cell} `, x); // “15 Church Street East Hastings”
+      return l.some(
+        (_, i) =>
+          (!behind || l.slice(i, i + size).join(' ') === x) &&
+          [1, 2, 3].some(n => i + size + n <= l.length && isLonger(l.slice(i, i + size + n).join(' '))),
+      );
+    };
+  return isSomewhere(x) && cells.length > 0 && cells.every(inOther);
 }
 const BOTH = /\b(?:and|or)\b|[&+]/;
 /**
@@ -628,8 +644,9 @@ function hasTown(p, name, only = () => {}, lands = []) {
       // the longer names that are written there: “East Orange”, “5 Main St New York”
       longer = [0, 1, 2, 3].flatMap(a => [0, 1, 2, 3].flatMap(b => (a + b && a <= k && k + n + b <= l.length ? rowsOf(l.slice(k - a, k + n + b).join(' ')) : []))).filter(isThere(s)); // prettier-ignore
     if (longer.length) {
-      // “Frankfurt am Main” is what the list calls it
+      // “Frankfurt am Main” is what the list calls it, and “Anyang-si” says that Anyang is a town
       if (
+        back === ' si ' ||
         longer.some(
           x =>
             mine.includes(x) ||

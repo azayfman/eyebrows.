@@ -1,6 +1,6 @@
 import * as G from './model.js';
 import { M, KINDS, kindName, guess } from './model.js';
-import { OF_FIRMS, countryOf, detailKey, given, isCalled, isFirm, isGiven, isNamed, isSomebody, isTrade, keyOf, numbersOf } from './kinds.js'; // prettier-ignore
+import { insteadOf, OF_FIRMS, countryOf, detailKey, given, isCalled, isFirm, isGiven, isNamed, isSomebody, isTrade, keyOf, numbersOf } from './kinds.js'; // prettier-ignore
 import { parseCoords } from '../core/coords.js';
 import { fromRows, isHouse, saysWhere } from './spots.js';
 // Any table as items and links: the rows of a file, what stands above its columns, what each column is, and the case that comes of it.
@@ -380,9 +380,9 @@ function kindUnder(head, x, row = [], staff) {
     somebody = staff?.has(x) || (g === 'person' && !/^Company number$/i.test(ofFirm) && ((isNamed(x) && !isTrade(x)) || isCalled(x))),
     k =
       saidKind(title) ||
-      (staff?.sure.has(x) && 'person') ||
+      ((staff?.sure.has(x) || (WORKS.test(title) && g === 'person' && isCalled(x) && !isTrade(x) && !isFirm(x) && !/^Company number$/i.test(ofFirm))) && 'person') ||
       // “Hugo Boss” with a number of his own is a supplier, and “Heike Braun” with a tax number of hers can be a contractor herself
-      (ofFirm && SELLS.test(title) && !(WORKS.test(title) && staff?.has(x) && isCalled(x) && !/^Company number$/i.test(ofFirm)) && 'org') ||
+      (ofFirm && SELLS.test(title) && 'org') ||
       (staff?.has(x) && 'person') ||
       row.map(([k]) => ownersOf(k)).find(o => o.length === 1 && o[0] !== 'event' && !(o[0] === 'org' && (somebody || row.some(([k]) => toKind(k) === 'org'))))?.[0]; // prettier-ignore
   // “Drone DJI” is nobody's name when it stands under “Item” and has a serial number
@@ -493,7 +493,9 @@ export function together(rows) {
   for (const [k, s] of keys) {
     const no = new Map();
     for (const v of s) for (const [, n] of numbersOf({ [k]: v })) no.has(n) || no.set(n, v);
-    if (no.size) numbers.set(k, [...no.values()]);
+    // and what stands there instead of one is kept: “Polish plates”
+    if (no.size)
+      numbers.set(k, [...no.values(), ...insteadOf(Object.fromEntries([...s].map(v => [`${k} (${v})`, v]))).map(x => x[1])]);
   }
   const aside = new Set(rows.flatMap(r => r.filter(x => x[2]).map(x => x[0]))),
     odd = [...keys].filter(([k, s]) => (numbers.get(k)?.length ?? s.size) > 1).map(([k]) => k),
@@ -563,34 +565,41 @@ export function graphOf(rows, heads, roles, { name, kind = '', tokind = '' }) {
         // “1 Main Street” in one row and “1 Main Street, York” in the next: from then on it is not the one in Leeds
         else if (LIES.test(n.kind) && saysWhere(k) && !`; ${had}; `.includes(`; ${v}; `) && had.split('; ').length < 12) (n.facts[k] += `; ${v}`), fromRows(n.facts); // prettier-ignore
       }),
-    /* The names that stand there with more than one number. A row of such a name without a number can mean any of them, so it is a thing
-       of its own. role: of the columns that belong to it. */
+    /* The names under which more than one thing stands there, each with a number of its own. A row of such a name without a number can
+       mean any of them, so it is a thing of its own. A ship with one IMO number and two MMSI is one. role: of their columns. */
     severalOf = (at, role) => {
-      const had = new Map(),
+      const one = new Map(), // number -> another one of the same thing
+        end = k => {
+          while (one.get(k) !== k) k = one.get(k);
+          return k;
+        },
+        first = new Map(), // name -> its first number
         out = new Set(),
-        l = at < 0 ? [] : roles.flatMap((x, i) => (x === role && numbersOf({ [names[i]]: '12345678' }).length ? [i] : []));
-      if (l.length)
-        for (const r of rows)
-          for (const i of r[at] ? l : [])
-            for (const [t, v] of numbersOf({ [names[i]]: r[i] || '' })) {
-              const k = `${keyOf('org', r[at])}|${t}`;
-              if (!had.has(k)) had.set(k, v);
-              else if (had.get(k) !== v) out.add(keyOf('org', r[at]));
-            }
+        l = at < 0 ? [] : roles.flatMap((x, i) => (x === role && numbersOf({ [names[i]]: '12345678' }).length ? [i] : [])),
+        all = l.length
+          ? rows.map(r => [r[at] && keyOf('org', r[at]), l.flatMap(i => numbersOf({ [names[i]]: r[i] || '' }))])
+          : [];
+      for (const [name, no] of all) {
+        const ks = name ? no.map(([t, v]) => `${name}|${t}|${v}`) : [];
+        for (const k of ks) if (!one.has(k)) one.set(k, k);
+        for (const k of ks) one.set(end(k), end(ks[0]));
+        if (ks.length && !first.has(name)) first.set(name, ks[0]);
+      }
+      for (const [name, no] of all)
+        if (name && no.length && end(`${name}|${no[0].join('|')}`) !== end(first.get(name))) out.add(name);
       return out;
     },
     several = { fact: severalOf(col('name'), 'fact'), tofact: severalOf(col('to'), 'tofact') },
-    [numbered, bare] = [new Map(), new Map()], // such a name -> the items that have a number, and those that have none
     /* Adds an item and learns its details. */
-    put = (kind, label, l, role, who, more) => {
-      const like = Object.fromEntries(l),
-        key = several[role].size ? keyOf('org', label) : '',
-        twice = several[role].has(key),
-        [mine, others] = twice && numbersOf(like, kind).length ? [numbered, bare] : [bare, numbered],
-        n = G.add(kind, label, { like, where: true, by: who, ...(twice && { not: others.get(key) }), ...more });
-      if (n && twice) (mine.get(key) || mine.set(key, new Set()).get(key)).add(n.id);
-      return n;
-    },
+    put = (kind, label, l, role, who, more) =>
+      G.add(kind, label, {
+        like: Object.fromEntries(l),
+        where: true,
+        by: who,
+        firms: kind === 'org' && saidKind(thing(role === 'fact' ? heads[col('name')] || '' : how)) === 'org',
+        several: several[role].size > 0 && several[role].has(keyOf('org', label)),
+        ...more,
+      }),
     stands = new Map(), // item -> in how many rows it is the one that the row is about
     /* What stands beside the details only to say which row they are from has a name that no column has, or the two would be one. */
     besides = k => (names.some((x, i) => isDetail(roles[i]) && roles[i] && x.toLowerCase() === k.toLowerCase()) ? `${k} 2` : k),

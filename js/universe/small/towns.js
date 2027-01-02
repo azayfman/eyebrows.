@@ -19,12 +19,26 @@ const ALSO = {
     Macao: ['Macau'],
     "Côte d'Ivoire": ['Ivory Coast'],
     Netherlands: ['Holland'],
+    'United Arab Emirates': ['UAE', 'Emirates'],
+    Lhasa: ['Tibet'], // its capital
+    // as the largest ones are written where people live there
+    Tokyo: ['東京'],
+    Beijing: ['北京'],
+    Shanghai: ['上海'],
+    Osaka: ['大阪'],
+    Kyoto: ['京都'],
+    'Hong Kong': ['香港'],
+    Seoul: ['서울'],
+    Moscow: ['Москва'],
+    Kyiv: ['Київ'],
+    Athens: ['Αθήνα'],
+    Cairo: ['القاهرة'],
   },
   COLOUR = '#cfe0b8',
   clean = s => s.slice(0, 80);
 // Names in everyday use that small asteroids or villages bear as well, or that others begin with: who types one of these means the large town
 const USUAL = new Set(
-  'aarhus,al madina,al qahirah,barcellona,batavia,beograd,bruxelles,danzig,den bosch,ekaterinburg,firenze,genua,ghent,habana,haleb,kairo,kiev,la habana,leningrad,madras,medina,moskva,nanking,nizza,nurnberg,peking,petrograd,plzen,pondicherry,praga,praha,roma,san sebastian,stalingrad,tanger,tiflis,tokio,torino,tsaritsyn,xian'.split(
+  'aarhus,al madina,al qahirah,barcellona,batavia,beograd,bruxelles,calcutta,danzig,den bosch,ekaterinburg,firenze,genua,ghent,habana,haleb,kairo,kiev,la habana,leningrad,madras,medina,moskva,nanking,nizza,nurnberg,peking,petrograd,plzen,pondicherry,praga,praha,roma,san sebastian,stalingrad,tanger,tiflis,tokio,torino,tsaritsyn,xian'.split(
     ',',
   ),
 );

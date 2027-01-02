@@ -300,11 +300,12 @@ export function travels(S, P) {
       goingTo(to.center, to.zoom, 0);
     });
   }
-  /* Goes to a view that an address describes, unless the map shows it already. */
+  /* Goes to a view that an address describes, unless the map shows it already. A map that has only just set out for somewhere else still
+     looks as if it did. */
   function see({ lat, lon, zoom, bearing }) {
     const c = map.getCenter(),
       turned = Math.abs(((((map.getBearing() - bearing) % 360) + 540) % 360) - 180);
-    if (Math.abs(zoom - map.getZoom()) < 0.06 && km(c.lat, c.lng, lat, lon) < 400 / 2 ** zoom && turned < 1) return;
+    if (!trip && Math.abs(zoom - map.getZoom()) < 0.06 && km(c.lat, c.lng, lat, lon) < 400 / 2 ** zoom && turned < 1) return;
     fly([lon, lat], zoom, null, { bearing });
   }
   return {

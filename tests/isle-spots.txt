@@ -271,3 +271,5 @@ PE -18.3171 -70.4199 the coast south of Tacna
 IE 54.03361 -6.13222 Greenore Point, Carlingford Lough
 GR 39.66797 19.858 the cape of Kommeno, Corfu
 CR 10.91941 -83.66128 Isla Portillos, International Court of Justice 2015
+ES 35.1728 -4.301 Peñón de Vélez de la Gomera
+CN 24.4534 118.18927 Tu Yu, off Xiamen

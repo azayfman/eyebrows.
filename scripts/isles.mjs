@@ -582,6 +582,8 @@ const ownerOf = k =>
   isOf = (k, own) => ownerOf(k) === own && (!has(main, k) || [undefined, own].includes(plain(...spot(k))?.[0]));
 /* Puts a small square that is told wrong on the list. */
 function add(k, own) {
+  // not where a place of another country is that is set by hand: the exact line has the Peñón de Vélez, and the square around it is Moroccan
+  if (FIXED.some(([y, x, c, by]) => by && c !== own && squareOf(x, y) === k)) return;
   const [y, x] = [Math.floor(k / W / WIDE), Math.floor((k % W) / WIDE)],
     q = (y * W) / WIDE + x;
   wrong++;

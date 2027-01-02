@@ -195,6 +195,9 @@ const many = [
     '47.3769, 8.5417; 51.5, -0.12',
   ],
   one = [
+    'School Street, Boston',
+    'Library Square, Vancouver',
+    'School Road 12, Leeds',
     '10 Downing Street, London',
     '1600 Pennsylvania Avenue NW, Washington, DC 20500',
     'Musterstraße 12, 10115 Berlin',

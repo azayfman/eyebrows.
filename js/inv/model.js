@@ -698,7 +698,8 @@ function match(kind, label, o = {}, from) {
     isMute = n => (mine.size ? !hasNo(n) && unnumbered(n.facts) : says && (hasNo(n) || ![says, ''].includes(unnumbered(n.facts)))), // prettier-ignore
     // of several that have a number each, it is not known which one is meant
     apart = n => o.several && mine.size > 0 !== hasNo(n);
-  let like = (m.names.get(nameKey(kind, label)) || []).filter(
+  const named = m.names.get(nameKey(kind, label)) || [];
+  let like = named.filter(
     n =>
       !o.not?.has(n.id) &&
       !isOther(n) &&
@@ -717,6 +718,9 @@ function match(kind, label, o = {}, from) {
   )
     // prettier-ignore
     like = like.filter(n => !hasNo(n));
+  // the other way round: a third ship called Alma with a number of its own is not the one of which no number is known
+  if (o.where && mine.size && like.length && /^(org|vessel|vehicle|aircraft|topic)$/.test(kind) && named.some(isOther))
+    like = like.filter(n => hasNo(n) || agree(n, x));
   if (kind === 'person' && from?.node && o.by !== 'You') {
     // a register names a person: that is only the one we know when something besides the name says so
     const here = like.find(

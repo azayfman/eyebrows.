@@ -279,6 +279,10 @@ const whole = async () => {
               'Vehicle,Plate,Owner\nWhite van,AB12 CDE,Acme Ltd\nWhite van,XY99 ZZZ,Kite Ltd',
               'Vehicle,Plate,Owner\nWhite van,unknown,Orion Ltd',
             ],
+            third: [
+              'Vessel,IMO,Owner\nAlma,9321483,Acme Ltd\nAlma,9440912,Kite Ltd\nAlma,unknown,Orion Ltd',
+              'Vessel,IMO,Owner\nAlma,9455002,Vela Ltd',
+            ],
             ships: ['Vessel,IMO,Owner\nAlma,unknown,Orion Ltd', 'Vessel,IMO,Owner\nAlma,9321483,Acme Ltd\nAlma,9440912,Kite Ltd'],
           }).map(([k, l]) => {
             const c = G.tidied({ name: 't' });
@@ -333,6 +337,11 @@ const whole = async () => {
             renamedToo: 'Company,Company number\nFacebook,07654321\nMeta Platforms,07654321',
             branches:
               'Organisation,EIN\nAid Foundation Leeds,52-1122334\nAid Foundation Hull,52-1122334\nHelping Hands Association,52-1122334',
+            fireDept:
+              'Organisation,EIN,City\nCity of Halden,61-4455667,Halden\nCity of Halden Fire Department,61-4455667,Leeds\nRowan Freight Ltd,61-4455668,Hull\nRowan Freight,61-4455668,Hull',
+            rareNames:
+              'Contractor,EIN,Paid\nMilica Jankovic,52-1122330,1\nRahel Tesfaye,52-1122331,1\nNorthern Lights,52-1122332,1\nKestrel Retail Ltd,52-1122333,1',
+            oldName: 'Supplier,LEI\nFacebook,213800D1EI4B9WTWWD28\nMeta Platforms,213800D1EI4B9WTWWD28',
             hiredMixed: 'Contractor,EIN\nPriya Nair,52-1122330\nHeike Braun,52-1122331\nKestrel Retail Ltd,52-1122332',
             polish: 'Vehicle,Plate,Seen at\nWhite van,AB12 CDE,Leeds\nWhite van,Polish plates,York\nWhite van,unknown,Selsey',
             audit: 'Company,EIN,Town\nKite Ltd,52-1122334,Leeds\nKite Ltd,see audit report,York',
@@ -474,6 +483,9 @@ const whole = async () => {
   check('a firm under its old and its new name is one', made.renamed[0] === 1 && made.renamedToo[0] === 1 && made.bank[0] === 1, [made.renamed, made.renamedToo, made.bank]); // prettier-ignore
   check('but the branches that share a tax number are not one', made.branches[0] === 3 && made.schools[0] === 2 && made.schools[3] === 'org,org', [made.branches, made.schools]); // prettier-ignore
   check('contractors beside firms are still people', made.hiredMixed[3] === 'person,person,org', made.hiredMixed);
+  check('a town and its fire department are two, and a firm with and without “Ltd” is one', made.fireDept[0] === 3, made.fireDept); // prettier-ignore
+  check('contractors with rare first names are people, and “Northern Lights” is a firm', made.rareNames[3] === 'person,person,org,org', made.rareNames); // prettier-ignore
+  check('a firm has one number in a register, whatever stands above its names', made.oldName[0] === 1, made.oldName);
   check('what stands under Plate and is none is kept, and is another van', made.polish[1] === 3 && JSON.stringify(made.polish).includes('AB12 CDE'), made.polish); // prettier-ignore
   check('and what stands there beside a firm is kept as well', made.audit[1] === 1 && Object.values(made.audit[2][2]).includes('see audit report') && made.audit[2][2].EIN === '52-1122334', made.audit); // prettier-ignore
   check('a ship with two MMSI is one ship', made.twoMmsi[1] === 1, made.twoMmsi);
@@ -493,6 +505,7 @@ const whole = async () => {
   check('a town under two names is one', made.hull[1] === 1, made.hull);
   // nor is a row without a number written onto one of two that have one in another list, whichever comes first
   check('a van whose plate is not known is none of two in another list', is(r.twice.vans, ['AB12 CDE: Acme Ltd', 'XY99 ZZZ: Kite Ltd', 'unknown: Orion Ltd']), r.twice.vans); // prettier-ignore
+  check('and a third ship with a number is not taken for the one that has none', is(r.twice.third, ['9321483: Acme Ltd', '9440912: Kite Ltd', 'unknown: Orion Ltd', '9455002: Vela Ltd']), r.twice.third); // prettier-ignore
   check('nor is such a ship', is(r.twice.ships, ['unknown: Orion Ltd', '9321483: Acme Ltd', '9440912: Kite Ltd']), r.twice.ships); // prettier-ignore
   // nor do they become one when they come into a case that is open
   const joined = await p.evaluate(async () => {

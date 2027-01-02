@@ -311,9 +311,22 @@ const whole = async () => {
             tripoli:
               'Building,Address,Owner\nDepot,"Tripoli, Libya",Acme Ltd\nDepot,Tripoli,Kite Ltd\nDepot,"Tripoli, Lebanon",Rose Ltd',
             eiffel: 'Place,Location,Visited by\nEiffel Tower,Paris,Ann Lee\nEiffel Tower,France,Cy Fox',
+            // a number that is not known yet stands first
+            alma: 'Vessel,IMO,Flag\nAlma,unknown,Malta\nAlma,9321483,Malta\nAlma,9440912,Panama',
+            vans: 'Vehicle,Plate\nWhite van,n/a\nWhite van,KI-AB 123\nWhite van,HH-XY 9',
+            trades:
+              'Name,Company number\nSmith Plumbing,101\nFord Motor,102\nAllen Overy,103\nBaker Tilly,104\nMorgan Stanley,105\nGreen Farms,106',
+            sells: 'Supplier,EIN\nHugo Boss,12-3456789\nJohn Lewis,98-7654321\nAnn Summers,45-1234567',
+            crew2: 'Name,EIN\n王小明,12-3456789\nHeike Braun,12-3456789\nTorsten Vogt,12-3456789\nمحمد علي,12-3456789',
+            villages: 'Place,Location,Date\nCheckpoint,Dolynske,1\nCheckpoint,Novosilka,2\nCheckpoint,Verkhivtsi,3',
+            rooms: 'Building,Address,Room,Tenant\nTown Hall,1 Ash Road,1,Acme Ltd\nTown Hall,1 Ash Road,2,Kite Ltd',
+            line2:
+              'Building,Address line 1,Address line 2,Owner\nDepot,12 Mill Lane,Mill House,Acme Ltd\nDepot,12 Mill Lane,Derbyshire,Kite Ltd\nStore,9 Ash Road,Unit 1,Acme Ltd\nStore,9 Ash Road,Unit 2,Kite Ltd',
+            counted: 'Event,Address,Number\nProtest,Main Square,200\nProtest,Main Square,250',
+            hull: 'Building,Address,Owner\nDepot,"4 Dock Road, Hull",Acme Ltd\nDepot,"4 Dock Road, Kingston upon Hull",Kite Ltd',
           }).map(([k, t]) => {
             const g = of(t);
-            return [k, [g.items, g.nodes.filter((x, _, [f]) => x[1] === f[1]).length, g.nodes[0]]];
+            return [k, [g.items, g.nodes.filter((x, _, [f]) => x[1] === f[1]).length, g.nodes[0], g.nodes.map(x => x[0]).join()]];
           }),
         ),
         // two columns about one thing: no name may be lost
@@ -418,6 +431,16 @@ const whole = async () => {
   check('two flats at one address are two', made.flats[1] === 2, made.flats);
   check('a row that only says the town does not join two others', made.tripoli[1] === 2, made.tripoli);
   check('“Paris” and “France” are one location', made.eiffel[1] === 1, made.eiffel);
+  check('two ships of one name are two, also when an unknown number stands above them', made.alma[1] === 2 && made.alma[2][2]['IMO number'] === '9321483', made.alma); // prettier-ignore
+  check('and so are two cars', made.vans[1] === 2 && made.vans[2][2]['Number plate'] === 'KI-AB 123', made.vans);
+  check('firms whose names begin like those of people are firms', made.trades[3] === Array(6).fill('org').join(), made.trades);
+  check('and so is whoever sells something and has the number of a firm', made.sells[3] === 'org,org,org', made.sells);
+  check('the colleagues of people are people, in any script', made.crew2[3] === 'person,person,person,person', made.crew2);
+  check('the checkpoints in villages that the app does not know are each another one', made.villages[1] === 3, made.villages);
+  check('the rooms of a town hall are in one', made.rooms[1] === 1, made.rooms);
+  check('the second line of an address parts two units and nothing else', made.line2[1] === 1 && made.line2[0] === 5, made.line2); // prettier-ignore
+  check('a number in a list of events counts people', !('House number' in made.counted[2][2]), made.counted);
+  check('a town under two names is one', made.hull[1] === 1, made.hull);
   // nor do they become one when they come into a case that is open
   const joined = await p.evaluate(async () => {
     const I = await import('./js/inv/tables.js'),

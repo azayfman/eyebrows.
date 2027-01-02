@@ -91,9 +91,25 @@ const SMALL = new Set(
   isList = a => {
     const end = endOf(a),
       last = end.at(-1);
+    // one page with a number of its own
+    if (/[?&](?:id|p|nid|aid|article|artikel|story)=\d/i.test(a) && !end.some(w => MANIFOLD.test(w))) return false;
     if (SHOWS.test(a) || end.some(w => MANIFOLD.test(w)) || (end.length > 1 && end.length < 4 && BEGINS.test(end[0])))
       return true;
     return LISTS.test(last) && end.length < 5 && (end.length < 2 || !/^(?:latest|updates|today|index|home)$/i.test(last));
+  },
+  /* The same, when somebody else shares the page. “customer-service-jobs-replaced-by-ai” is an article that many share, and so is one
+     with “?type=” behind it: there the word has to be the last one, or the first of a few. */
+  isListForAll = a => {
+    const end = endOf(a);
+    if (!isList(a) || (end.length > 4 && !MANIFOLD.test(end.at(-1)))) return false;
+    return (
+      end.length < 2 ||
+      LISTS.test(end.at(-1)) ||
+      MANIFOLD.test(end.at(-1)) ||
+      BEGINS.test(end[0]) ||
+      (end.length < 4 && MANIFOLD.test(end[0]) && !/^(?:information|service|blog|ticker)$/i.test(end[0])) ||
+      (SHOWS.test(a) && !/[?&](?:type|category|cat)=/i.test(a))
+    );
   },
   // a word that turns a report round, or says that it is another one
   TURNS =
@@ -103,7 +119,8 @@ const SMALL = new Set(
     /^(?:people |personen |personas |morts? )?(?:killed|dead|deaths?|die[ds]?|hurt|injured|wounded|missing|tote|verletzte|muertos|heridos|morts?|blessés|morti|feriti)/iu,
   AGAIN =
     /^\W*(?:in case you missed|icymi|from the archives?|worth (?:reading|another|a read)|once (?:more|again)|nochmal|aus dem archiv)/iu,
-  OVER = /^(?:cancel\p{L}*|lifted|expired?|ended|reopen\p{L}*|aufgehoben|downgraded|upgraded)$/iu,
+  OVER =
+    /^(?:cancel\p{L}*|lifted|expired?|end(?:s|ed)|over|off|resolved|reopen\p{L}*|hoax|den(?:y|ies|ied)|refuses?d?|released|aufgehoben|beendet|gelöscht|resuelto|dementiert|downgraded|upgraded)$/iu,
   /* “launch” and “launches”. A name is only itself, or the word for what is from there: “Libya” and “Libyan”, but not “Niger” and “Nigeria”. */
   alike = (w, v) => {
     if (w.toLowerCase() === v.toLowerCase()) return true;
@@ -173,6 +190,9 @@ function grows(short, long) {
   }
   return true;
 }
+/** The small words of a text that say who does it to whom, and where to: “attack by Houthis”, “flights from Tel Aviv”. */
+const waysOf = t =>
+    (t.toLowerCase().match(/(?<![\p{L}\p{N}])(?:by|on|off|from|to|against|before|after|without|von|nach|gegen|vor|par|contre|por|contra)(?![\p{L}\p{N}])/gu) || []).join(' '); // prettier-ignore
 /** Whether two posts with one address are about different things. post: { text, words: its words of weight } */
 function apart(a, [one, other]) {
   const [x, y] = [one.words, other.words],
@@ -183,15 +203,26 @@ function apart(a, [one, other]) {
     isHeadline = x => page.length > 2 && x.length > 2 && x.filter(onPage).length >= 0.75 * x.length,
     // written with a capital, a number, or in a script that has no capitals
     isName = w => /[\d@#№]/.test(w) || w !== w.toLowerCase() || w === w.toUpperCase(),
-    turned = [...p, ...q].some(w => TURNS.test(w));
+    turned = [...p, ...q].some(w => TURNS.test(w) || OVER.test(w));
+  // “Israel attacks Iran” and “Iran attacks Israel”, “attack by …” and “attack on …”
+  if (!(p.length || q.length) && (x.some((w, i) => !alike(w, y[i])) || waysOf(one.text) !== waysOf(other.text))) return true;
   // a slip of the pen
   if (x.length === y.length && x.every((w, i) => w.toLowerCase() === y[i].toLowerCase() || (w.length > 4 && w === w.toLowerCase() && !/\d/.test(w) && oneOff(w, y[i]) && /\p{Lu}/u.test(one.text)))) return false; // prettier-ignore
   // only the number of those who were harmed is another one, or the article is posted once more and says so
   if (!isList(a) && (AGAIN.test(one.text) || AGAIN.test(other.text) || toll(one.text) === toll(other.text))) return false;
   const [s, l] = p.length ? [other, one] : [one, other];
+  // “secret-service-director-resigns” is called exactly as one of them: an article, whatever words its name has
+  const called = page.length > 3 && [x, y].some(l => l.length > 3 && l.every(onPage) && page.every(v => SMALL.has(v) || /^\d+$/.test(v) || l.some(w => alike(v, plain(w))))); // prettier-ignore
+  // On a page with many things only the same words in the same order are one report, or the beginning of them where it was cut off
+  if (isList(a) && !called) {
+    const more = [...p, ...q],
+      cut = s.words.length > 5 && s.words.every((w, i) => w.toLowerCase() === l.words[i].toLowerCase()) && !more.some(w => OVER.test(w) || TURNS.test(w) || isName(w)), // prettier-ignore
+      tagged = s.words.length > 3 && more.every(w => w[0] === '#');
+    return !(cut || tagged);
+  }
   // one says all that the other one says
-  if (!(p.length && q.length) && !turned && grows(s.text, l.text) && !(isList(a) && [...p, ...q].some(w => isName(w) || OVER.test(w)))) return false; // prettier-ignore
-  if (isList(a) || ![x, y].some(isHeadline)) return true;
+  if (!(p.length && q.length) && !turned && grows(s.text, l.text)) return false;
+  if (![x, y].some(isHeadline)) return true;
   // What stands under the headline of an article is about it, as long as it names nothing that the headline does not. How many were
   // harmed is no name, and neither is the first word of a sentence because of its capital.
   const exact = page.length > 4 && [x, y].some(l => l.length > 2 && l.every(onPage)),
@@ -219,7 +250,7 @@ export function folded(rows) {
   const key = (r, a) => `${r.site || ''} ${r.who || r.s || ''} ${a}`,
     under = new Map(),
     // a page that is called a list is one for everybody, another one only for the account that uses it as one
-    pageOf = (r, a) => (isList(a) ? a : key(r, a)),
+    pageOf = (r, a) => (isListForAll(a) ? a : key(r, a)),
     many = overviews(rows, pageOf),
     named = new Map(
       rows.map(r => {

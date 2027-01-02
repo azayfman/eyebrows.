@@ -290,6 +290,8 @@ await together(
       await soon(b.p, {});
       await set(a.p, 'claude', 'sk-ant-open', true);
       await meanwhile(a.p, `S => S.vault.close('${words}')`, () => set(b.p, 'shodan', 'since', true));
+      // (Safari tells another tab a moment later what was taken out of the storage)
+      await b.p.waitForFunction(() => !localStorage['hb.key.claude'], null, { timeout: 5000 }).catch(() => {});
       check('what another tab keeps openly since is not taken away', (await all(b.p)).shodan === 'since' && !(await b.p.evaluate(() => localStorage['hb.key.claude'])), await all(b.p)); // prettier-ignore
       // another tab changes the lock while this one opens it
       await start({});

@@ -98,6 +98,8 @@ await Promise.all([
       near,
     );
     check('it says how many there are', /^21 cameras with live video within 60 km/.test(await said(p)), await said(p));
+    // (which town it is near follows once the list of towns is there)
+    await until(p, () => /, near /.test(document.querySelector('.tile .s').innerText));
     check(
       'the distance is told',
       /^Road office, 1\.\d km away, near Denver, Colorado$/.test(await p.innerText('.tile .s')),

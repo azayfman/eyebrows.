@@ -450,6 +450,15 @@ export const isTrade = s => {
   // “Valerie Roe” and “Jude Law” are people
   return w.length > 1 && ((TRADE.test(w[0]) && !isFirst(w[0])) || (TRADES.test(w.at(-1)) && !(isFirst(w[0]) && ALSO_FAMILY.test(w.at(-1))))); // prettier-ignore
 };
+/**
+ * Whether two names that have one company number can be one firm: both are written as firms, or one has all words of the other. “Heike
+ * Braun” and “Torsten Vogt” are two people who work there.
+ */
+export const isAkin = (a, b) => {
+  if (isFirm(a) && isFirm(b)) return true;
+  const [x, y] = [a, b].map(s => words(s).split(' ')).sort((p, q) => p.length - q.length);
+  return x.every(w => y.includes(w));
+};
 /** Whether the first name is one that people have. */
 export const isCalled = s => isFirst(fold(s.split(/[\s-]+/)[0])) && !isTrade(s);
 /** Whether this looks like the name of somebody, by the name or by the one of the family. */
@@ -1067,7 +1076,7 @@ const ALIKE = {
 export const OF_FIRMS = /^(LEI|Company number|SEC number|FDIC number|EIN|SIREN|KRS|OGRN|CNPJ|KvK|CVR|ABN|ACN|UEN|HR[AB])$/i;
 /* What stands where a number is not known: “n/a”, “unknown”, “pending”, “applied for in 2024”, “see note 3”, “0”, “XXXXX”. */
 const UNKNOWN =
-    /(?<![\p{L}\d])(?:unknown|pending|applied|various|multiple|several|missing|exempt|redacted|withheld|confidential|unregistered|foreign|same as|see (?:note|above|below|file|row|page)|not (?:known|given|available|applicable|registered|found|yet|stated|provided|disclosed|assigned)|unbekannt|beantragt|siehe|inconnue?|en cours|desconocid[oa]|pendiente|sconosciut[oa]|onbekend|okänt|ukendt|ukjent|nieznany|tuntematon|desconhecid[oa]|неизвестно)(?![\p{L}\d])/iu,
+    /(?<![\p{L}\d])(?:unknown|pending|applied|various|multiple|several|missing|exempt|redacted|withheld|confidential|unregistered|foreign|same as|see (?:note|above|below|file|row|page)|not (?:known|given|available|applicable|registered|found|yet|stated|provided|disclosed|assigned)|unbekannt|beantragt|siehe|inconnue?|en cours|desconocid[oa]|pendiente|sconosciut[oa]|onbekend|okänt|ukendt|ukjent|nieznany|tuntematon|desconhecid[oa]|неизвестно|невідомо|lost|obscured|covered|removed|unk|ukn)(?![\p{L}\d])/iu,
   NONE =
     /^(?:n\W?a|nil|not|none|null|nan|no|same|ditto|tb[acd]|keine?[rs]?|ohne|fehlt|entfällt|aucune?|néant|ningun[oa]|sin|nessun[oa]?|geen|saknas|ingen|brak|não|sem|нет|x*)$/iu,
   // plates and the numbers that makers give can be letters alone
@@ -1075,13 +1084,26 @@ const UNKNOWN =
 /** Whether what stands under the name of a number is one. */
 const isNo = (k, v) => {
   const digits = v.replace(/\D/g, '');
-  if (!digits) return LETTERS_TOO.test(k) && !NONE.test(v.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')) && !UNKNOWN.test(v);
+  // letters alone are a plate in capitals, as on the car: “BADGER”, but not “not visible” or “sin placa”
+  if (!digits)
+    return (
+      LETTERS_TOO.test(k) &&
+      /\p{Lu}/u.test(v) &&
+      v === v.toUpperCase() &&
+      !NONE.test(v.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')) &&
+      !UNKNOWN.test(v)
+    );
   if (
     /^0+$/.test(digits) &&
     !/\p{L}{2}/u.test(v.replace(/^\W*(?:imo|mmsi|hr[ab]|krs|siren|ein|ogrn|cnpj|kvk|cvr|abn|acn|uen|no|nr)\b/i, ''))
   )
     return false;
-  return !(digits.length < 5 && UNKNOWN.test(v)) && !(OF_FIRMS.test(k) && /^(\d)\1{4,}$/.test(digits) && !/\p{L}/u.test(v));
+  // “pending since 12.05.2024” has a date and no number
+  const longest = Math.max(...v.match(/\d+/g).map(x => x.length));
+  return (
+    !((digits.length < 5 || (longest < 5 && /(?<!\d)(?:19|20)\d\d(?!\d)/.test(v))) && UNKNOWN.test(v)) &&
+    !(OF_FIRMS.test(k) && /^(\d)\1{4,}$/.test(digits) && !/\p{L}/u.test(v))
+  );
 };
 const tidyNo = (k, v) =>
   /^orcid$/i.test(k)

@@ -2,7 +2,21 @@ import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError, casesOpen, caseLock, leaving } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { changes } from './diary.js';
-import { KINDS, clean, keyOf, landLabel, dateIn, detailKey, numbersOf, agree, differ, given, pairKey } from './kinds.js';
+import {
+  isAkin,
+  OF_FIRMS,
+  KINDS,
+  clean,
+  keyOf,
+  landLabel,
+  dateIn,
+  detailKey,
+  numbersOf,
+  agree,
+  differ,
+  given,
+  pairKey,
+} from './kinds.js';
 import { spotOf } from './spots.js';
 export { KINDS, kindName, guess, clean } from './kinds.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
@@ -619,7 +633,7 @@ export const node = id => byId().get(id);
 const nameKey = (kind, label) => kind + '|' + keyOf(kind, label),
   index = () =>
     cached(C().nodes, 'index', () => {
-      const m = { names: new Map(), numbers: new Map() };
+      const m = { names: new Map(), numbers: new Map(), of: new Map() };
       for (const n of C().nodes) enter(m, n);
       return m;
     }),
@@ -637,7 +651,9 @@ function enter(m, n) {
     else if (!l.includes(n)) l.push(n);
   };
   for (const [k, l] of namesOf(n)) put(m.names, nameKey(k, l));
-  for (const [t, v] of numbersOf(n.facts, n.kind)) put(m.numbers, `${n.kind}|${t}|${v}`);
+  const l = numbersOf(n.facts, n.kind);
+  m.of.set(n, l);
+  for (const [t, v] of l) put(m.numbers, `${n.kind}|${t}|${v}`);
 }
 export const SAME = 'same name'; // the link between two people of whom only the name is known to agree
 /** Whether the person entered this item. Writing on one that a source gave does not count. */
@@ -645,7 +661,7 @@ export const byHand = n => n.by === 'You' || !!n.more?.includes('You');
 /**
  * Which item this is: { n: the item or undefined, twins: people of this name who may be the same or not }.
  * o: { facts, like: more that is known about it, lat, lon, by, far: km from which two positions are two places, not: ids it cannot be,
- * where: its town and its address come from a list, see differ() },
+ * where: its town and its address come from a list, see differ(), akin: and so does its number, see isAkin() },
  * from: { node } it is linked to.
  */
 function match(kind, label, o = {}, from) {
@@ -654,15 +670,22 @@ function match(kind, label, o = {}, from) {
   const numbers = numbersOf(x.facts, kind);
   for (const [t, v] of numbers) {
     // each German court counts its firms by itself, so HRB 1234 in Cologne and in Bonn are two
-    const n = m.numbers
-      .get(`${kind}|${t}|${v}`)
-      ?.find(n => !o.not?.has(n.id) && (!/^hr[ab]$/.test(t) || nameKey(kind, n.label) === nameKey(kind, label)));
+    const n = m.numbers.get(`${kind}|${t}|${v}`)?.find(
+      n =>
+        !o.not?.has(n.id) &&
+        (!/^hr[ab]$/.test(t) || nameKey(kind, n.label) === nameKey(kind, label)) &&
+        // in a list the number of a firm also stands beside those who work there
+        (!o.akin || !OF_FIRMS.test(t) || namesOf(n).some(([, l]) => isAkin(l, label))),
+    );
     if (n) return { n, twins: [] };
   }
   // without a number, two in different spots are two whatever else they say: that is quickly told for thousands of one name
   const elsewhere = n => o.where && !numbers.length && (n.lat == null || x.lat == null) && Array.isArray(spotOf(n, x)),
+    mine = new Map(numbers),
+    // the same for thousands of ships of one name: another number is another ship
+    isOther = n => mine.size > 0 && m.of.get(n)?.some(([t, v]) => mine.has(t) && mine.get(t) !== v) && !m.of.get(n).some(([t, v]) => mine.get(t) === v), // prettier-ignore
     like = (m.names.get(nameKey(kind, label)) || []).filter(
-      n => !o.not?.has(n.id) && !elsewhere(n) && !differ(n, x, { far: o.far, where: o.where && spotOf }),
+      n => !o.not?.has(n.id) && !isOther(n) && !elsewhere(n) && !differ(n, x, { far: o.far, where: o.where && spotOf }),
     );
   if (kind === 'person' && from?.node && o.by !== 'You') {
     // a register names a person: that is only the one we know when something besides the name says so
@@ -821,7 +844,7 @@ export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon,
   const nodes = C().nodes,
     names = index(),
     ids = byId(),
-    found = match(kind, label, { facts, like, lat, lon, by, far, not, where }, from),
+    found = match(kind, label, { facts, like, lat, lon, by, far, not, where, akin: where }, from),
     fresh = !found.n;
   let n = found.n;
   if (!n) {

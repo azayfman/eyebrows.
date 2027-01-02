@@ -193,6 +193,20 @@ function grows(short, long) {
 /** The small words of a text that say who does it to whom, and where to: “attack by Houthis”, “flights from Tel Aviv”. */
 const waysOf = t =>
     (t.toLowerCase().match(/(?<![\p{L}\p{N}])(?:by|on|off|from|to|against|before|after|without|von|nach|gegen|vor|par|contre|por|contra)(?![\p{L}\p{N}])/gu) || []).join(' '); // prettier-ignore
+/** What a post says without “UPDATE:” or “ICYMI:” before it, and with tags also without the hashtags around it and “via @…”. */
+const core = (t, tags) => {
+  let s = t.replace(/^\W*(?:(?:update\w*|breaking(?: news)?|just in|icymi|in case you missed it|eilmeldung|actualizaci[oó]n|urgente?|dernière minute)\s*[:–—|-]\s*)+/iu, ''); // prettier-ignore
+  if (tags)
+    s = s
+      .replace(/^(?:\s*#[\p{L}\p{N}_]+[:\s]\s*)+/u, '')
+      .replace(/(?:\s+(?:via\s+@[\p{L}\p{N}_.]+|[-–—|]\s+via\s+[^#@]{2,40}|#[\p{L}\p{N}_]+))+\W*$/iu, '');
+  return bare(s).toLowerCase();
+};
+/** Whether one is the beginning of the other one and says that it was cut off. */
+const isCut = (a, b) => /(?:…|\.\.\.)\s*$/.test(a) && core(b).startsWith(core(a));
+/** Whether one is the other one, posted once more. “Explosions in #Kyiv” and “Explosions in #Lviv” are two. */
+const isRepost = (a, b) =>
+  core(a) === core(b) || core(a, true) === core(b) || core(a) === core(b, true) || isCut(a, b) || isCut(b, a);
 /** Whether two posts with one address are about different things. post: { text, words: its words of weight } */
 function apart(a, [one, other]) {
   const [x, y] = [one.words, other.words],
@@ -204,6 +218,8 @@ function apart(a, [one, other]) {
     // written with a capital, a number, or in a script that has no capitals
     isName = w => /[\d@#№]/.test(w) || w !== w.toLowerCase() || w === w.toUpperCase(),
     turned = [...p, ...q].some(w => TURNS.test(w) || OVER.test(w));
+  // the same once more, as “UPDATE: …”
+  if (one.text !== other.text && x.length > 3 && isRepost(one.text, other.text)) return false;
   // “Israel attacks Iran” and “Iran attacks Israel”, “attack by …” and “attack on …”
   if (!(p.length || q.length) && (x.some((w, i) => !alike(w, y[i])) || waysOf(one.text) !== waysOf(other.text))) return true;
   // a slip of the pen
@@ -217,7 +233,7 @@ function apart(a, [one, other]) {
   if (isList(a) && !called) {
     const more = [...p, ...q],
       cut = s.words.length > 5 && s.words.every((w, i) => w.toLowerCase() === l.words[i].toLowerCase()) && !more.some(w => OVER.test(w) || TURNS.test(w) || isName(w)), // prettier-ignore
-      tagged = s.words.length > 3 && more.every(w => w[0] === '#');
+      tagged = s.words.length > 3 && !(p.length && q.length) && more.every(w => w[0] === '#');
     return !(cut || tagged);
   }
   // one says all that the other one says

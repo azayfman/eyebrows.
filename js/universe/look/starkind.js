@@ -207,6 +207,9 @@ export const SOOT = 'Carbon from its inside colours it deep red.',
 /** The same for a star of which nobody can tell how hot it is. */
 export const UNSURE =
   'It is not clear how hot this star is: the catalogues contradict each other or say nothing about it. So its size is not known either.';
+/** And for one of which nobody can tell how far away it is. */
+export const ASTRAY =
+  'Nobody knows how far away this star is: by the distance in the catalogue it would give more light than any cool star does. So its size and its light are not known either, and its place here is only a guess.';
 /** How long an ordinary star shines, in years; null for the others. */
 export const life = (abs, teff, kind) => {
   const m = mass(abs, teff, kind);
@@ -256,6 +259,9 @@ export function guessed({ id, abs, teff, sp = '', m, t }) {
   const heat = t || type || (white ? 8000 : sp[0] === 'Y' ? 400 : cold ? 1500 : m ? kelvinOfMass(m) : 5600);
   return { teff: heat, abs: white ? absOfSize(DEGENERATE, heat) : ordinary(heat), by, dark };
 }
+// Suns: no star cooler than 5,000 K gives so much light. One that seems to has a distance that is far too large: that of HIP 69802 comes from a
+// shift on the sky no larger than its error, and made it 2,049 Suns wide
+const TOO_BRIGHT = 5e5;
 const SWOLLEN = 300; // the same for giants such as Mira: measured ones have 320 to 370 (Fedele and others 2005)
 const DEGENERATE = 0.0125; // how wide white dwarfs are, the Sun being 1
 /** Temperature of a white dwarf of the usual size that gives so much light. */
@@ -288,7 +294,7 @@ export function foundOf(heats) {
  * they have been measured; own: a kind that is known; unseen: teff and abs come from guessed(); and what the builder has found out (scripts/universe/stars-heat.mjs): unsure, nobody
  * knows how hot it is; small, faint although no dust hides it; dust, magnitudes that are lost in dust; soot, a carbon star; swings, a giant
  * whose light changes so much that it does not tell the size.
- * Out: teff, sp and unsure as they are to be shown, kind, real (absolute brightness without the dust), size, mass, and how the size is known:
+ * Out: teff, sp and unsure as they are to be shown, astray (nobody knows how far away it is), kind, real (absolute brightness without the dust), size, mass, and how the size is known:
  * 'measured', 'unknown', 'light', 'dust' (the dust taken off), 'type' (usual for its type), 'least' (at least that of an ordinary star),
  * 'swings', 'brown', 'red' and 'white' (as wide as all others of their kind), 'guess' (that of an ordinary star so heavy or so hot).
  */
@@ -314,14 +320,15 @@ export function judge({
   // With this one they come out as wide as those that have been measured: 360 Suns, give or take 100 (van Belle and others 2013)
   const lit = r ? absOfSize(r, teff) : soot ? abs - 2.9 - along(UNSEEN, teff) : abs - dust;
   // (too light for a star, whatever its type says: young ones are as bright and as wide as a red dwarf)
-  const failed = m && m < BURNS;
+  const failed = m && m < BURNS,
+    astray = !r && !own && !unsure && teff < 5000 && power(lit, teff) > TOO_BRIGHT;
   let kind = own || (failed ? 'brown' : kindOf(lit, teff, sp)),
     real = lit,
-    how = r ? 'measured' : unsure ? 'unknown' : dust ? 'dust' : unseen ? 'guess' : 'light',
+    how = r ? 'measured' : unsure || astray ? 'unknown' : dust ? 'dust' : unseen ? 'guess' : 'light',
     size = r || radius(lit, teff);
   // they are old stars of a few Suns, and no heavy ones that will explode
   if (kind === 'super' && !own && (soot || (swings && !/I[ab]/.test(sp)))) kind = 'giant';
-  if (!r && !unsure) {
+  if (!r && !unsure && !astray) {
     if (small && kind === 'dwarf' && abs > ordinary(teff) + 2) kind = 'faint';
     // (where the colour shows only a part of the dust, the usual size of the type is nearer to the truth)
     const full = small || far < 100 ? null : undimmed(abs, teff, kind),
@@ -335,5 +342,5 @@ export function judge({
   }
   // a catalogue says "DA" of a star that gives far more light than any white dwarf: then the type is a slip
   if (/^D/.test(sp) && kind !== 'white') sp = '';
-  return { teff, sp, unsure, kind, real, size, how, mass: m || (unsure ? null : mass(real, teff, kind)) };
+  return { teff, sp, unsure, astray, kind, real, size, how, mass: m || (unsure || astray ? null : mass(real, teff, kind)) };
 }

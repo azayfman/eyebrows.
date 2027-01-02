@@ -42,6 +42,7 @@ const FILES = [
   'js/cams/wall.js',
   'js/check.js',
   'js/look.js',
+  'js/core/across.js',
   'js/core/charts.js',
   'js/core/claude.js',
   'js/core/coords.js',

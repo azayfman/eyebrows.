@@ -313,7 +313,9 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
   ),
   /* Countries in which such an area hardly holds more than the town itself: what OpenStreetMap does not know as a place is a part too. */
   ONLY = ['CH', 'CZ', 'ES', 'FR', 'MK', 'PL'],
-  /* Towns that the list has far from their middle. OpenStreetMap and Wikidata both have them here. */
+  /* Towns that the list has far from their middle. OpenStreetMap and Wikidata both have them here, and here are the town hall or more
+     shops, schools and banks than where the list has them. The mark alone is not enough: that of Kigali stands in a suburb. By its number
+     the smaller one of two of a name: Hekou at the bridge to Vietnam, which the list has on the other side. */
   AT = lines(`
     AE Dubai 25.265 55.292
     AU Hervey Bay -25.299 152.853
@@ -325,14 +327,13 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     CA Surrey 49.191 -122.849
     CF Bimbo 4.323 18.525
     CN Bei’an 48.24 126.508
-    CN Caidian 30.538 114.081
     CN Chongming 31.625 121.393
     CN Ezhou 30.403 114.886
     CN Feicheng 36.184 116.765
+    CN 1808588 22.511 103.959
     CN Huangmei 30.076 115.934
     CN Huangshi 30.203 115.033
     CN Huazhou 21.667 110.635
-    CN Huinan 42.682 126.039
     CN Hulan 45.973 126.601
     CN Maguan 23.016 104.392
     CN Nantong 31.983 120.891
@@ -371,13 +372,10 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     MX Manzanillo 19.051 -104.316
     MX Tampico 22.216 -97.858
     NP Pokhara 28.209 83.991
-    OM Muscat 23.612 58.594
     PH Antipolo 14.587 121.176
     PH Iligan City 8.229 124.237
     PH Sagay 10.896 123.415
-    RU Petropavlovsk-Kamchatsky 53.02 158.647
     RU Tolyatti 53.51 49.419
-    RW Kigali -1.953 30.114
     SA Riyadh 24.639 46.716
     TZ Kibaha -6.786 38.992
     US Fort Wayne 41.08 -85.139
@@ -385,7 +383,6 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     US Sunrise 26.167 -80.279
     UZ Angren 41.021 70.079
     UZ Tashkent 41.312 69.279
-    VE Ciudad Guayana 8.322 -62.69
     VN Chí Linh 21.107 106.387
     VN Ho Chi Minh City 10.774 106.717
     VN Kỳ Anh 18.047 106.376`).map(l => {
@@ -827,9 +824,11 @@ await ask(
 );
 const moved = astray.filter(p => inCity(p, 'a') && !inCity(p, 'b'));
 for (const p of moved) [p.lat, p.lon] = spot(p).slice(5);
-for (const [cc, name, lat, lon] of AT) moved.push(Object.assign(largest(cc, name), { lat, lon }));
-/* A row in Japan that got the name of its town stands for all of it now: it belongs where OpenStreetMap has the town, which is at its hall. */
-const named = called.map(([t]) => t).filter(t => t.cc === 'JP' && !moved.includes(t));
+for (const [cc, name, lat, lon] of AT) moved.push(Object.assign(all.find(c => c.id === name) || largest(cc, name), { lat, lon }));
+/* A row in Japan that got the name of its town stands for all of it now: it belongs at its town hall. The mark of a town is mostly there
+   too, but sometimes in the middle of its land, as in the mountains behind Kumatori. */
+const named = called.map(([t]) => t).filter(t => t.cc === 'JP' && !moved.includes(t)),
+  wide = t => `geom && ST_MakeEnvelope(${t.lon - 0.25},${t.lat - 0.2},${t.lon + 0.25},${t.lat + 0.2},4326)`;
 await ask(
   'h',
   30,
@@ -837,23 +836,44 @@ await ask(
     (
       await each(
         l,
-        t => `ST_Y(geom) AS y, ST_X(geom) AS x FROM postpass_point WHERE geom && ST_MakeEnvelope(${t.lon - 0.25},${t.lat - 0.2},${t.lon + 0.25},${t.lat + 0.2},4326)
+        t => `ST_Y(geom) AS y, ST_X(geom) AS x FROM postpass_point WHERE ${wide(t)}
           AND tags->>'place' IN ('city','town','village') AND tags->>'name' ~ '[市町村]$'`,
       )
     ).map(r => ({ id: r.id, is: [r.n, r.e, +(+r.y).toFixed(4), +(+r.x).toFixed(4)] })),
   named,
 );
+await ask(
+  'hall',
+  30,
+  async l =>
+    (
+      await each(
+        l,
+        t => `ST_Y(ST_Centroid(geom)) AS y, ST_X(ST_Centroid(geom)) AS x FROM postpass_pointpolygon WHERE ${wide(t)}
+          AND tags @> '{"amenity":"townhall"}'::jsonb AND tags->>'name' ~ '(市役所|町役場|村役場)'`,
+      )
+    ).map(r => ({ id: r.id, is: [r.n, r.e, +(+r.y).toFixed(4), +(+r.x).toFixed(4)] })),
+  named,
+);
 for (const t of named) {
-  const [, , lat, lon] =
-    known[t.id].h
-      .filter(x => bare(x[1]) === bare(t.name))
-      .sort((a, b) => km(t.lat, t.lon, a[2], a[3]) - km(t.lat, t.lon, b[2], b[3]))[0] || [];
-  if (lat && km(t.lat, t.lon, lat, lon) > 2.5) moved.push(Object.assign(t, { lat, lon }));
+  const [town, , lat, lon] =
+      known[t.id].h
+        .filter(x => bare(x[1]) === bare(t.name))
+        .sort((a, b) => km(t.lat, t.lon, a[2], a[3]) - km(t.lat, t.lon, b[2], b[3]))[0] || [],
+    // the one that bears only the name of the town, and not "branch of ..."; any other only right at the mark
+    hall =
+      town &&
+      known[t.id].hall
+        .map(x => ({ x, d: km(lat, lon, x[2], x[3]), own: /^役[所場]$/.test(x[0].slice(town.length)) }))
+        .filter(h => h.x[0].startsWith(town) && (h.own || h.d < 1))
+        .sort((a, b) => b.own - a.own || a.d - b.d)[0]?.x;
+  if (hall && km(t.lat, t.lon, hall[2], hall[3]) > 1) moved.push(Object.assign(t, { lat: hall[2], lon: hall[3] }));
 }
 
 /* ---- where the city of a part is not the right one ---- */
 /* Rubidoux is a part of Jurupa Valley, and it is the closest row to the city hall of Riverside too. So the land around a part is looked at
-   in squares of two kilometres, wherever another town is closer than its city: in which of them does the middle of the square lie? */
+   in squares of two kilometres, wherever another town is closer than its city or a part of one is near: in which of them does most of the square lie? That town is
+   noted with the square. Where it is one that is not in the list, like Schönefeld around the airport of Berlin, the city stays. */
 const three = x => +x.toFixed(3), // as in data/cities.json
   usual = cc => (cc === 'CN' ? [5, 6] : LEVELS[cc] || [8]),
   /* The levels of the areas that are this city: that of its country, or 4 for Berlin and Bangkok. None when OpenStreetMap does not have
@@ -886,6 +906,8 @@ const three = x => +x.toFixed(3), // as in data/cities.json
     all.filter(t => !t.part || !t.of),
     t => t.cc,
   ),
+  side = 0.018,
+  wideAt = lat => side / Math.max(0.2, Math.cos((Math.round(lat) * Math.PI) / 180)),
   squares = [];
 for (const p of all) {
   if (!p.part || !p.of || p.of.name === p.name) continue;
@@ -893,69 +915,235 @@ for (const p of all) {
     near = t => Math.abs(t.lat - p.lat) < 0.4 && far(t, p) < 40,
     close = all.filter(near),
     real = towns.get(p.cc).filter(t => t.name !== p.of.name && near(t)),
-    cities = towns.get(p.cc).filter(t => t.name === p.of.name),
-    side = 0.018;
+    cities = towns.get(p.cc).filter(t => t.name === p.of.name);
+  p.squares = new Map(); // by the letters of patch()
   for (let i = -7; i <= 7; i++) {
     const lat = (Math.round(row[3] / side) + i) * side,
-      wide = side / Math.max(0.2, Math.cos((Math.round(lat) * Math.PI) / 180));
+      wide = wideAt(lat);
     for (let j = -7; j <= 7; j++) {
       const lon = (Math.round(row[4] / wide) + j) * wide,
         to = t => km(lat, lon, t.lat, t.lon),
         d = to(p);
       // not where another row is closer in all of the square
       if (d > 12 || close.some(t => to(t) < d - 1.5)) continue;
-      const city = Math.min(...cities.map(to)),
-        next = Math.min(...real.map(to));
-      if (next < city)
-        squares.push({ id: `${lat.toFixed(3)},${lon.toFixed(3)}`, lat, lon, p, city, next, at: patch(lat, lon, row) });
+      const x = { id: `${lat.toFixed(3)},${lon.toFixed(3)}`, lat, lon, wide, p, at: patch(lat, lon, row) };
+      // another town is closer than the city, or a part of another one is about as close as this one
+      if (
+        Math.min(...real.map(to)) >= Math.min(...cities.map(to)) &&
+        !close.some(t => t.part && t.of && t.of !== p.of && to(t) < d + 1.5)
+      )
+        continue;
+      p.squares.set(x.at, x);
+      squares.push(x);
     }
   }
 }
-console.log(`${squares.length} squares`);
+const box2 = x =>
+    `ST_MakeEnvelope(${[x.lon - x.wide / 2, x.lat - side / 2, x.lon + x.wide / 2, x.lat + side / 2].map(v => v.toFixed(5)).join()},4326)`,
+  once = l => [...new Map(l.map(x => [x.id, x])).values()];
 await ask(
   'c',
   90,
   around(t => [t.lat, t.lon]),
-  [...new Map(squares.map(x => [x.id, x])).values()],
+  once(squares),
 );
-for (const x of squares) {
+/** The town in which most of a square lies, nothing when that is not in the list. l: areas, with the share they have of it. near: in the
+    district of the closest town too. */
+function most(x, l, near = true) {
   const { of: city, cc } = x.p,
-    mine = levels(city),
-    may = [...usual(cc), ...mine],
-    l = known[x.id].c
-      .filter(a => a[0] > 3 && (may.includes(a[0]) || (!usual(cc).length && a[0] > 4)))
-      .sort((a, b) => b[0] - a[0]),
-    found = l
-      .map(has)
-      .map(n =>
-        n.some(y => city.names.has(y))
-          ? city
-          : land
-              .get(cc)
-              .filter(c => n.some(y => c.names.has(y)) && km(x.lat, x.lon, c.lat, c.lon) < 50)
-              .sort((a, b) => km(x.lat, x.lon, a.lat, a.lon) - km(x.lat, x.lon, b.lat, b.lon))[0],
+    may = [...usual(cc), ...levels(city)],
+    got = new Map();
+  let left = 1;
+  for (const a of l
+    .filter(a => a[0] > 3 && (may.includes(a[0]) || (!usual(cc).length && a[0] > 4)))
+    .sort((a, b) => b[0] - a[0])) {
+    const n = has(a.slice(0, 3)),
+      c = n.some(y => city.names.has(y))
+        ? city
+        : // the state of Brandenburg is not the town of Brandenburg an der Havel
+          (usual(cc).includes(a[0]) || !usual(cc).length) &&
+          land
+            .get(cc)
+            .filter(c => n.some(y => c.names.has(y)) && km(x.lat, x.lon, c.lat, c.lon) < 50)
+            .sort((a, b) => km(x.lat, x.lon, a.lat, a.lon) - km(x.lat, x.lon, b.lat, b.lon))[0],
+      town = c?.part && c.of ? c.of : c,
+      // the smallest area counts first: a town in the county of its name is the town
+      share = Math.min(a[3] ?? 1, left);
+    if (!town) continue;
+    got.set(town, (got.get(town) || 0) + share);
+    left -= share;
+  }
+  const [town, share] = [...got].sort((a, b) => b[1] - a[1])[0] || [];
+  if (town) return share >= left ? town : undefined;
+  if (!near) return;
+  // in India the areas are districts: where that of the closest town is, Gurgaon, it is not Delhi
+  const next = towns
+    .get(cc)
+    .filter(t => t !== city)
+    .map(t => [km(x.lat, x.lon, t.lat, t.lon), t])
+    .reduce((a, b) => (b[0] < a[0] ? b : a), [20])[1];
+  return next && l.some(a => a[0] > 4 && (a[3] ?? 1) > 0.5 && has(a.slice(0, 3)).some(y => next.names.has(y))) ? next : undefined;
+}
+for (const x of squares) x.town = most(x, known[x.id].c) || x.p.of;
+/* At an edge the middle says little, so there the land itself is measured. */
+const beside2 = (x, i, j) => x.p.squares.get(String.fromCharCode(x.at.charCodeAt(0) + i, x.at.charCodeAt(1) + j)),
+  edge = squares.filter(x =>
+    [-1, 0, 1].some(i => [-1, 0, 1].some(j => (beside2(x, i, j)?.town || (i && j ? x.town : x.p.of)) !== x.town)),
+  );
+console.log(`${squares.length} squares, ${edge.length} at an edge`);
+await ask(
+  's',
+  40,
+  async l =>
+    (
+      await askOSM(
+        l
+          .map(x => {
+            const b = box2(x);
+            return `SELECT '${x.id}' AS id, tags->>'name' AS n, tags->>'name:en' AS e, tags->>'admin_level' AS k,
+              ROUND((ST_Area(ST_ClipByBox2D(geom, ${b})) / ST_Area(${b}))::numeric, 2) AS s FROM postpass_polygon
+              WHERE geom && ${b} AND tags ? 'admin_level' AND tags->>'admin_level' IN ('4','5','6','7','8','9','10')`;
+          })
+          .join(' UNION ALL '),
       )
-      .find(Boolean),
-    town = found?.part ? found.of : found;
-  /* in a town that is not in the list, and in none, the closest one is right when the city is much further away. But the middle of the
-     part is in the city, whatever the map says: Electronic City in Bengaluru has an office of its own there */
-  x.not = town ? town !== city : mine.length > 0 && (l.length > 0 || cc === 'US') && x.city > 2 * x.next && far(x, x.p) > 2.5;
-  if (x.not) (x.p.not ??= []).push(x.at);
+    ).rows
+      .filter(r => r.n && +r.s > 0.01)
+      .map(r => ({ id: r.id, is: [+r.k, r.n, r.e, +r.s] })),
+  once(edge),
+);
+for (const x of edge) x.town = most(x, known[x.id].s) || x.p.of;
+/* A large airport is one place, and has one town everywhere: the one around its middle, or where that is not in the list the one it serves,
+   if that is close. That of Chicago is beside the small town of Bensenville, but in Chicago. */
+const AIRPORTS = JSON.parse(await fs.readFile(new URL('../data/airports.json', import.meta.url), 'utf8')).data,
+  ports = [];
+for (const [, lat, lon, iata, , cc, served, kind] of AIRPORTS) {
+  if (kind !== 'l' || !land.has(cc)) continue;
+  const name = plain(served?.split(/[,(/]/)[0]),
+    city = towns
+      .get(cc)
+      ?.filter(t => t.names.has(name) && km(lat, lon, t.lat, t.lon) < 40)
+      .sort((a, b) => b.pop - a.pop)[0];
+  if (!city) continue;
+  const near = land.get(cc).filter(t => Math.abs(t.lat - lat) < 0.2 && km(lat, lon, t.lat, t.lon) < 20),
+    y = Math.round(lat / side),
+    l = [];
+  for (let i = -2; i <= 2; i++) {
+    const mid = (y + i) * side,
+      wide = wideAt(mid);
+    for (let j = -2; j <= 2; j++) {
+      const x = (Math.round(lon / wide) + j) * wide,
+        to = t => km(mid, x, t.lat, t.lon),
+        d = Math.min(...near.map(to));
+      for (const p of near) {
+        const at = to(p) < d + 1.5 && patch(mid, x, [0, 0, 0, three(p.lat), three(p.lon)]);
+        if (at) l.push({ id: `${mid.toFixed(3)},${x.toFixed(3)}`, lat: mid, lon: x, wide, p, at });
+      }
+    }
+  }
+  // where all around it is the city anyway there is nothing to ask
+  if (l.some(x => (x.p.squares?.get(x.at)?.town || x.p.of || x.p) !== city))
+    ports.push({ id: iata, lat, lon, p: { of: city, cc }, l });
+}
+console.log(`${ports.length} airports`);
+await ask(
+  'c',
+  90,
+  around(t => [t.lat, t.lon]),
+  ports,
+);
+await ask(
+  'air',
+  60,
+  async l =>
+    (
+      await askOSM(
+        l
+          .map(x => {
+            const b = box2(x);
+            return `SELECT '${x.id}' AS id, tags->>'iata' AS n, ROUND((ST_Area(ST_ClipByBox2D(geom, ${b})) / ST_Area(${b}))::numeric, 2) AS s
+              FROM postpass_polygon WHERE geom && ${b} AND tags @> '{"aeroway":"aerodrome"}'::jsonb AND tags ? 'iata'`;
+          })
+          .join(' UNION ALL '),
+      )
+    ).rows
+      .filter(r => +r.s > 0)
+      .map(r => ({ id: r.id, is: [r.n, +r.s] })),
+  once(ports.flatMap(a => a.l)),
+);
+for (const p of all) if (p.squares) p.towns = new Map([...p.squares].map(([at, x]) => [at, x.town]));
+for (const a of ports) {
+  const { of: city, cc } = a.p,
+    to = t => km(a.lat, a.lon, t.lat, t.lon),
+    close = towns.get(cc).filter(t => t !== city && Math.abs(t.lat - a.lat) < 0.4);
+  a.town =
+    most(a, known[a.id].c, false) ||
+    (to(city) < Math.max(15, 2.5 * Math.min(...close.map(to))) && to(city) < 35 ? city : undefined);
+  if (!a.town) continue;
+  for (const x of a.l) {
+    const share = known[x.id].air.find(y => y[0].split(';').includes(a.id))?.[1] || 0,
+      // the corner of the square that is closest to the airport
+      [lat, lon] = [
+        Math.max(x.lat - side / 2, Math.min(x.lat + side / 2, a.lat)),
+        Math.max(x.lon - x.wide / 2, Math.min(x.lon + x.wide / 2, a.lon)),
+      ],
+      there = t => km(lat, lon, t.lat, t.lon);
+    // the middle of a town stays its own: Ciampino is beside its runway, which is in Rome
+    if (!x.p.part && x.at === 'hh') continue;
+    if (share >= 0.4 || (share >= 0.25 && x.p.part && !a.l.some(y => y.id === x.id && there(y.p) < there(x.p))))
+      (x.p.towns ??= new Map()).set(x.at, a.town);
+  }
+}
+/* Only where the row is the closest one somewhere in the square: the rest is never asked for. Without a name where the closest town that is
+   not the city is the one anyway. */
+const whole = Map.groupBy(
+  all.filter(t => !(t.part && t.of && t.of.name !== t.name)),
+  t => t.cc,
+);
+for (const p of all) {
+  const not = [...(p.towns || [])].filter(([, t]) => t !== (p.of || p));
+  if (!not.length) continue;
+  const around = t => t !== p && Math.abs(t.lat - p.lat) < 0.5 && far(t, p) < 50,
+    near = all.filter(around),
+    real = whole.get(p.cc).filter(t => around(t) && p.of && t.name !== p.of.name),
+    y = Math.round(three(p.lat) / side);
+  p.not = not.flatMap(([at, town]) => {
+    const mid = (y + at.charCodeAt(0) - 104) * side,
+      wide = wideAt(mid),
+      x = (Math.round(three(p.lon) / wide) + at.charCodeAt(1) - 104) * wide,
+      spots = [-0.49, -0.25, 0, 0.25, 0.49]
+        .flatMap((i, _, l) => l.map(j => [mid + i * side, x + j * wide]))
+        .filter(([lat, lon]) => {
+          const d = km(lat, lon, p.lat, p.lon);
+          return !near.some(t => km(lat, lon, t.lat, t.lon) < d);
+        }),
+      next = ([lat, lon]) => real.reduce((a, t) => (km(lat, lon, t.lat, t.lon) < km(lat, lon, a.lat, a.lon) ? t : a), town);
+    return spots.length ? [[at, real.includes(town) && spots.every(x => next(x) === town) ? '' : town.name]] : [];
+  });
 }
 const parts = new Map(),
   names = Map.groupBy(all, c => `${c.name}|${c.cc}`);
 let n = 0;
-for (const p of all.filter(c => c.part)) {
-  const city = p.of;
+for (const p of all.filter(c => c.part || c.not?.length)) {
+  const city = p.part ? p.of : { name: '' }; // a town beside an airport of another one is a part of nothing
   if (!city || city.name === p.name) continue;
   // a town of the same name elsewhere in the country stays one, and a part of another city belongs there
   const twins = names.get(`${p.name}|${p.cc}`).filter(c => c !== p),
     // Hillside of New York and Hillside in New Jersey lie side by side
     level = twins.some(c => Math.abs(c.lat - p.lat) < 0.03),
     at = twins.length ? '@' + p.lat.toFixed(2) + (level ? '/' + p.lon.toFixed(2) : '') : '',
-    k = `${city.name}|${p.cc}`;
-  parts.set(k, [...(parts.get(k) || []), p.name + at + (p.not ? '~' + p.not.join('') : '')]);
-  n++;
+    k = `${city.name}|${p.cc}`,
+    line = parts.get(k) || parts.set(k, { l: [], towns: [] }).get(k);
+  let not = '';
+  for (const [town, l] of Map.groupBy(
+    (p.not || []).sort((a, b) => !!a[1] - !!b[1]),
+    x => x[1],
+  )) {
+    if (town && !line.towns.includes(town)) line.towns.push(town);
+    not += town && line.towns.indexOf(town);
+    for (const [row, r] of Map.groupBy(l, x => x[0][0])) not += row.toUpperCase() + r.map(x => x[0][1]).join('');
+  }
+  line.l.push(p.name + at + (not && '~' + not));
+  if (p.part) n++;
 }
 if (
   n < 2500 ||
@@ -967,10 +1155,12 @@ await fs.writeFile(
   `// Made by scripts/districts.mjs from GeoNames (CC BY 4.0), OpenStreetMap (© OpenStreetMap contributors, ODbL) and Wikidata (CC0). Names in
 // the list of cities that are parts of one: city|country|its parts.
 // "@52.52" behind a name: only the one at this latitude, because there is another of this name in the country. "@40.71/-73.79": the other
-// one is as far north. "~hghh": the squares around it, see patch() in geo.js, that lie in another town and not in this city.
+// one is as far north. "~Gh0HghIh1Hi": the squares around it, see patch() in geo.js, that lie in another town and not in this city: gh in the
+// closest one, hg, hh and ih in the first of the towns at the end of the line, hi in the second. Without a city: towns that are parts of
+// nothing, beside the airport of another one.
 export const DISTRICTS = \`
 ${[...parts]
-  .map(([k, l]) => `${k}|${l.join(';')}`)
+  .map(([k, { l, towns }]) => [k, l.join(';'), ...(towns.length ? [towns.join(';')] : [])].join('|'))
   .sort()
   .join('\n')
   .replace(/[\\`$]/g, '\\$&')}

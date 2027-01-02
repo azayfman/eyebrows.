@@ -239,6 +239,10 @@ for (const [name, want] of Object.entries({
   // the region, and not the small town in it
   'Tohoku, Japan': /^Place: Tohoku, Region, Japan/,
   'State of Georgia': /^Place: Georgia, State, United States/,
+  // islands far away from the country that they belong to, and a lake in two countries
+  'Guam, United States': /^Place: Guam, Country/,
+  'Greenland, Denmark': /^Place: Greenland, Island/,
+  'Lake Geneva, Switzerland': /^Place: Lake Geneva, Lake/,
 })) {
   r = await use('items_near', { place: name });
   check(`${name} is found without asking`, want.test(r.t) && !r.may.length, r);
@@ -257,6 +261,11 @@ for (const [name, ...some] of [
   ['Wilmer, United States', 'Willmar, Minnesota, United States'],
   // the name that a town had in the list, and that a district elsewhere in the country has too
   ['Xiongzhou, China', 'Nanxiong, China'],
+  // small towns that the lists do not have: an island, a country or a lake on another side of the world is not taken for them
+  ['Cuba, Portugal', 'Cuba, Island'],
+  ['Bol, Croatia', 'Bolivia, Country'],
+  ['Bø, Norway', 'Bolivia, Country'],
+  ['Geneva, Indiana', 'Lake Geneva, Lake'],
 ]) {
   r = await use('items_near', { place: name });
   const l = (r.bad || '').split('\n').flatMap(x => (x.startsWith('- ') ? [x.slice(2)] : [])),

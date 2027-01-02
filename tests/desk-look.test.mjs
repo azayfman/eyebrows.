@@ -677,7 +677,7 @@ const jobs = [
       });
       await p.locator('.ask input').fill('Which companies are in Norway?');
       await p.locator('.ask input').press('Enter');
-      const free = x => /^44 of 53/.test(x.text) && x.scrolls && (x.end[3] <= x.plus[1] || x.end[2] <= x.plus[0]),
+      const free = x => /^44 of 53/.test(x.text) && x.scrolls && x.end[3] <= x.plus[1],
         at = await until(
           () =>
             p.evaluate(() => {
@@ -696,7 +696,7 @@ const jobs = [
             }),
           free,
         );
-      check('phone: the end of a long answer can be read beside the round button', free(at), {
+      check('phone: the end of a long answer can be scrolled to where the round button does not lie over it', free(at), {
         ...at,
         text: at.text.slice(0, 80),
       });

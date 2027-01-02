@@ -173,6 +173,7 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     /* an old browser: the names that the app uses are there all the same */
   }
   for (const c of LANDCODES) {
+    if (c === 'IC') continue; // the Canary Islands are a region of Spain
     COUNTRIES.set(fold(landName(c)), landName(c));
     CODES.set(landName(c), c);
   }
@@ -215,8 +216,9 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['gambia', 'GM'],
   ])
     COUNTRIES.set(n, landName(c));
-  // “Guinea Bissau”, “Congo - Kinshasa”
-  for (const [n, land] of [...COUNTRIES]) if (n.includes('-')) COUNTRIES.set(n.replace(/\s*-\s*/g, ' '), land);
+  // “Guinea Bissau”, “Congo - Kinshasa”, and “Trinidad & Tobago” in words
+  for (const [n, land] of [...COUNTRIES])
+    if (/-| (?:and|&) /.test(n)) COUNTRIES.set(n.replace(/\s*-\s*| (?:and|&) /g, ' '), land);
 }
 const MEANT = new Map(); // a text -> the country that it names
 /** The usual English name of a country, or '' when the text is not one. */
@@ -429,6 +431,34 @@ export const areInitials = (name, x) =>
           LIKE_FAMILY.test(fold(w)) ||
           /^(?:van|von|der|den|de|la|le|di|da|del|dos)$/i.test(w),
       ));
+/* More given names. They only tell a list of people from one of firms, where a name of two words can be either. */
+const GIVEN_TOO = new Set(
+  'abena adebayo adwoa agata agnieszka aino aisling akosua akua aleksandra amadou aminata ama anders aneta aniela antje anu aoife asa astrid ayse aylin bartosz bastien beata begona berit birgit birgitta blessing bogdan brigitte britta bronislaw burak burcu cem cedric chiamaka chidi chinedu chioma ciara comfort corinne dagmar danuta detlef dorota edyta ebru efua eilidh eimear elzbieta emeka emre enrique ewa fatou femi fernanda folake francoise frode funmilayo gaetan gesine ghislaine giuseppe gokhan gorka grazyna grzegorz gudrun gulsen gunnar hanne hannelore harald hatice heike heiko heinz helga henning henryk hilde hildegard holger horst iker ines inger ingeborg iwona jadwiga jaroslaw javier jens jerzy joanna joao jolanta jorg joost jorunn jose josef josefa jutta juergen jurgen kaija kamila karin katarzyna kerstin kofi krystyna krzysztof kwabena kwadwo kwaku kwame leszek lidia lieselotte luis lutz maciej mahmoud maja malgorzata mamadou marek mareike marjolein marta mateusz matthias mehmet merete mette michal mieczyslaw miroslaw monika moussa murat musa mustafa nadia naoko ngozi niamh nils nkechi noura nuria oluwaseun olumide oumar paivi pawel piotr pilar ragnhild rainer raquel renata renate rocio roisin roswitha ruediger rudiger ryszard salma sabine sami saoirse seda selin sigrid silke simone siobhan slawomir solveig soren stanislaw sunniva susanne sven svetlana swantje sylwia szymon tadeusz tariq terje thandiwe thorsten tomasz torben torsten trine tunde ulrike ursula ute uwe volker waldemar waltraud wieslaw wiebke wilhelmina witold wojciech wolfgang xavier yaa yaw yetunde yusuf zainab zbigniew zdzislaw zeynep zofia wolfram edeltraud miroslawa przemyslaw casilda torbjorn chukwuemeka adaeze sukhdeep xiomara zsofia ioannis dmytro euphrasie thibault inaki tamsin peregrine ottoline imogen rupert araminta cressida piers tarquin hedwig almut gernot gerlinde reinhold reinhard siegfried sieglinde gerhard gertrud irmgard eberhard hartmut helmut heidrun roland volkhard ansgar arne bjarne bengt goran hakan leif magnus mikael pernille stig sture tord trygve turid unni vidar yngve aarne antti eero esa hannu heikki ilkka jari jukka juha markku matti mikko pekka pentti risto seppo tapio timo tuomas ville anneli eeva hanna helena kaarina leena marjatta pirkko raija riitta tuula giulia giacomo gianluca lorenzo matteo alessandro alessia chiara federica francesca ilaria paola raffaele simona umberto vittorio ettore amparo asuncion consuelo encarnacion eulalia fermin gonzalo isidro jacinto jimena joaquin lourdes macarena montserrat nieves paloma purificacion remedios soledad yolanda afonso duarte goncalo henrique joana leonor mafalda margarida nuno rui tiago vasco anatole armelle aurelie benedicte celestin clotilde eloise etienne fabienne gaelle gilles gwenaelle herve honorine jerome laurence loic maelle mathilde mireille muriel noemie odile quentin regis solange sylvain sylvie thierry yannick yvette dariusz ewelina halina henryka ireneusz janusz kazimierz lech lucyna marzena mariola radoslaw teresa urszula wieslawa wioletta zenon oleksandr oleksii oksana olena iryna serhii volodymyr yevhen yulia andriy bohdan kateryna lyudmila mykola nataliya taras vasyl viktor aigul alisher bakhyt dilshod gulnara nursultan rustam timur zarina amina babajide chinwe damilola eniola ifeanyi ifeoma kehinde nnamdi obinna olufemi onyeka segun taiwo zanele thabo sipho nomsa lerato kagiso mandla bongani abebe alemayehu birhanu dawit genet haile mekdes selam tadesse tesfaye tigist anil ashok deepak gaurav harish kavita lakshmi manish neha nikhil pooja pradeep rajesh ravi sandeep sanjay shreya sunita suresh vijay arjun aditya ananya ishaan nguyet phuong thanh trung tuan hiroshi kenji takashi yoko haruto sakura minjun jihoon seoyeon tolga kemal merve onur serkan ufuk volkan ngaire aroha wiremu hemi rangi'.split(
+    ' ',
+  ),
+);
+/* What a family does stands before or behind its name: “Bäckerei Huber”, “Garage Dupont”, “Taller Gómez”, “Sanders Plumbing”. */
+const TRADE =
+    /^(?:\p{L}{2,}(?:erei|eria|erie|haus|betrieb|technik|handel|ernia|iarnia|ownia)|spedition|apotheke|elektro|kanzlei|praxis|verlag|weingut|optik|sanitar|gasthof|fahrschule|brauhaus|immobilien|reisen|mobel|garage|pharmacie|maison|etablissements|ets|transports?|ambulances|laboratoires?|cabinet|domaine|chateau|taller(?:es)?|farmacia|construcciones|transportes|bodegas?|restaurante|hermanos|inmobiliaria|autoescuela|clinica|almacenes|viajes|officina|trasporti|ditta|studio|hurtownia|sklep|apteka|zaklad|firma|przedsiebiorstwo|biuro|uslugi|cafe|hotel|pizzeria|restaurant|chez|bistro|grupo|gruppo|groupe|gruppe|group|banca|banco|banque|bank)$/u,
+  TRADES =
+    /^(?:transport|plumbing|bakery|motors?|foods?|builders?|building|logistics|energy|steel|farms?|garage|electrical|electric|electronics|roofing|construction|haulage|engineering|partners|associates|solicitors|law|legal|stores?|butchers|travel|cars|taxis?|fashion|designs?|studios?|media|press|books|group|holdings?|industries|systems|software|technology|technologies|tech|solutions|capital|ventures|investments?|insurance|securities|properties|property|estates?|homes|interiors|furniture|tools|supplies|supply|trading|imports?|exports?|shipping|freight|couriers?|security|cleaning|services?|consulting|consultants|management|marketing|pharma|chemicals?|plastics|metals?|mining|minerals|oil|gas|power|water|airlines?|airways|aviation|aerospace|controls|joinery|landscapes|landscaping|brewery|brewing|coffee|wines?|sports|equipment|machinery|textiles|paper|packaging|printing|labs?|laboratories|networks?|telecom|communications|healthcare|medical|dental|pharmacy|clinic|school|academy|international|worldwide|global|company|sons|brothers|bros|bank|trust|fund|logistik|transporte|bau|reisen|immobilien|autos?|cars|hermanos|hijos|figli|fils|freres)$/;
+const ALSO_FAMILY = /^(?:law|steel|power|bank|trust|farmer|cars|bau|press|wine|tools|gas|water|paper)$/,
+  isFirst = w => GIVEN.has(w) || GIVEN_TOO.has(w);
+/** Whether one of its words says what a firm does, so that the names in it are those of its owners. */
+export const isTrade = s => {
+  const w = s.split(/[\s-]+/).map(fold);
+  // “Valerie Roe” and “Jude Law” are people
+  return w.length > 1 && ((TRADE.test(w[0]) && !isFirst(w[0])) || (TRADES.test(w.at(-1)) && !(isFirst(w[0]) && ALSO_FAMILY.test(w.at(-1))))); // prettier-ignore
+};
+/** Whether the first name is one that people have. */
+export const isCalled = s => isFirst(fold(s.split(/[\s-]+/)[0])) && !isTrade(s);
+/** Whether this looks like the name of somebody, by the name or by the one of the family. */
+export const isSomebody = s =>
+  !isTrade(s) &&
+  (isNamed(s) ||
+    s
+      .split(/[\s-]+/)
+      .some((w, i) => (!i && GIVEN_TOO.has(fold(w))) || (i > 0 && (FAMILIES.has(fold(w)) || LIKE_FAMILY.test(fold(w))))));
 /* “Procter & Gamble”, “Tiffany & Co.”, and a company whose form is written small, as on a phone: “siemens ag”. */
 const PAIR =
     /^\p{Lu}[\p{L}\d.'’-]*(?:,?\s\p{Lu}[\p{L}\d.'’-]*)*\s(?:&|\+)\s(?:\p{Lu}[\p{L}\d.'’-]*|co\.?|sons)(?:\s\p{Lu}[\p{L}.'’-]*)*$/u,
@@ -1033,14 +1063,37 @@ const ALIKE = {
   registration: 'registration number',
   'tail number': 'registration number',
 }; // two names for one number
+/** Numbers of firms. A person, a building or a ship has none in such a register: it is that of its owner or employer. */
+export const OF_FIRMS = /^(LEI|Company number|SEC number|FDIC number|EIN|SIREN|KRS|OGRN|CNPJ|KvK|CVR|ABN|ACN|UEN|HR[AB])$/i;
+/* What stands where a number is not known: “n/a”, “unknown”, “pending”, “applied for in 2024”, “see note 3”, “0”, “XXXXX”. */
+const UNKNOWN =
+    /(?<![\p{L}\d])(?:unknown|pending|applied|various|multiple|several|missing|exempt|redacted|withheld|confidential|unregistered|foreign|same as|see (?:note|above|below|file|row|page)|not (?:known|given|available|applicable|registered|found|yet|stated|provided|disclosed|assigned)|unbekannt|beantragt|siehe|inconnue?|en cours|desconocid[oa]|pendiente|sconosciut[oa]|onbekend|okänt|ukendt|ukjent|nieznany|tuntematon|desconhecid[oa]|неизвестно)(?![\p{L}\d])/iu,
+  NONE =
+    /^(?:n\W?a|nil|not|none|null|nan|no|same|ditto|tb[acd]|keine?[rs]?|ohne|fehlt|entfällt|aucune?|néant|ningun[oa]|sin|nessun[oa]?|geen|saknas|ingen|brak|não|sem|нет|x*)$/iu,
+  // plates and the numbers that makers give can be letters alone
+  LETTERS_TOO = /^(number plate|serial number|vin|registration|registration number|tail number)$/i;
+/** Whether what stands under the name of a number is one. */
+const isNo = (k, v) => {
+  const digits = v.replace(/\D/g, '');
+  if (!digits) return LETTERS_TOO.test(k) && !NONE.test(v.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')) && !UNKNOWN.test(v);
+  if (
+    /^0+$/.test(digits) &&
+    !/\p{L}{2}/u.test(v.replace(/^\W*(?:imo|mmsi|hr[ab]|krs|siren|ein|ogrn|cnpj|kvk|cvr|abn|acn|uen|no|nr)\b/i, ''))
+  )
+    return false;
+  return !(digits.length < 5 && UNKNOWN.test(v)) && !(OF_FIRMS.test(k) && /^(\d)\1{4,}$/.test(digits) && !/\p{L}/u.test(v));
+};
 const tidyNo = (k, v) =>
   /^orcid$/i.test(k)
     ? /(\d{4}-){3}\d{3}[\dX]/i.exec(v)?.[0].toUpperCase() || ''
-    : String(v)
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]/gu, '')
-        .replace(/^(imo|mmsi)(?=\d+$)/, '')
-        .replace(/^0+(?=\d+$)/, ''); // 0000320193 and 320193 are one number
+    : !isNo(k, String(v))
+      ? ''
+      : String(v)
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]/gu, '')
+          .replace(/^(imo|mmsi|hr[ab]|krs|siren|ein|ogrn|cnpj|kvk|cvr|abn|acn|uen)(?=\d+b?$)/, '')
+          .replace(/^(\d+)b$/, (x, n) => (/^hr/i.test(k) ? n : x)) // “HRB 12345 B” is in Berlin
+          .replace(/^0+(?=\d+$)/, ''); // 0000320193 and 320193 are one number
 // a second source’s answer stands under “Born (its name)”
 export const plainKey = k => k.replace(/ \(.*\)$/, '');
 // “Malta” under “Registration” is no number, but G-ABCD is one
@@ -1066,7 +1119,7 @@ export const numbersOf = (facts, kind = '') => {
   // a list can have thousands of things of one name, and each of them is held against all the others
   for (const k in facts) {
     const p = numberKey(k);
-    if (!p || (REGISTERED.test(p) && !MARKED.test(facts[k])) || NOT_THEIRS[kind]?.test(p)) continue;
+    if (!p || (REGISTERED.test(p) && !MARKED.test(facts[k])) || NOT_THEIRS[kind]?.test(p) || (kind && kind !== 'org' && OF_FIRMS.test(p))) continue; // prettier-ignore
     const n = tidyNo(p, facts[k]);
     if (n) out.push([ALIKE[p.toLowerCase()] || p.toLowerCase(), n]);
   }

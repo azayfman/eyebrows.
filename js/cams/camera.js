@@ -49,7 +49,7 @@ function reel(d, fail) {
  */
 export async function near({ la, lo, rough }) {
   if (rough != null) return rough;
-  const t = await nearestCity(la, lo).catch(() => null);
+  const t = await nearestCity(la, lo, 100).catch(() => null);
   if (!t || t.d > 100) return '';
   const land = t.cc === 'US' ? STATES[t.st] : regionName(t.cc);
   return (t.d < 20 ? 'near ' : dist(t.d) + ' from ') + t.name + (land && land !== t.name ? ', ' + land : '');

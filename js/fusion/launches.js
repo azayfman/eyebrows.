@@ -213,6 +213,7 @@ function around(s) {
     return [{ said, before, after, stop, helped, of }];
   });
 }
+const WHEN_NEXT = new RegExp(`\\b(?:next|soon|later|upcoming|in (?:the|${MONTHS.join('|')})|from|(?:this|next) (?:month|year|spring|summer|autumn|fall|winter))\\b`); // prettier-ignore
 const plainly = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* Where a launch is named: its title, who flies it, its site, and what it is for. The long text has too many everyday words. */
 const nameplates = new WeakMap();
@@ -250,16 +251,25 @@ function otherThing({ s, q, rest, pool, names, reported, countries, time }) {
       ENDS_THING.test(before.slice(-2).join(' '))
     )
       return true;
-    // "UN mission launches in Haiti", "EU launches naval mission". "EU launches in January" are rockets that start there
+    // "UN mission launches in Haiti", "EU launches naval mission". "EU launches in January" are rockets that start there, and a mission
+    // can have the name of what flies: "EU launches Metop mission"
     if (
       [who, after.at(-1)].some(w => /^missions?$/.test(w)) &&
       !names.all.length &&
       before.some(w => ON_EARTH.test(w)) &&
-      !apart(false, /\bmissions?\b/g)
+      !apart(false, /\bmissions?\b/g) &&
+      !after.slice(0, -1).some(w => w === 'weather' || (w.length > 3 && pool.some(i => hasWord(nameplate(i), w))))
     )
       return true;
-    // "What's the EU launching?" asks for its plans
-    if (said === 'launching' && /^(eu|european union)$/.test(before.join(' ')) && /\bwhat\b/.test(s) && !apart(false, /$/)) return true; // prettier-ignore
+    // "What's the EU launching?" asks for its plans, and "What is the EU launching next?" for its rockets
+    if (
+      said === 'launching' &&
+      /^(eu|european union)$/.test(before.join(' ')) &&
+      /\bwhat/.test(s) &&
+      !WHEN_NEXT.test(s.slice(s.indexOf(said))) &&
+      !apart(false, /$/)
+    )
+      return true;
     // those who make rockets do other things as well, and "Vulcan" can be a company too. "Falcon 9 launches Turksat"
     if (!verb || !after.length || (rocket && !(own?.rocket && own.plain))) continue;
     if (!(of || (who ? !/^\d/.test(who) && (who === 'mars' || !KINDS.test(who)) : /^who(ever)?$/.test(stop)))) continue;
@@ -510,6 +520,7 @@ const ASKS_BY =
  * The answer to a question about launches, or null when it turns out to be about something else.
  * s: the question, names: namesIn(s), rest: its other words, terms(words, within): these as tests, byName: it does not say "launch",
  * time: see timeIn(), here(item): whether it starts in a place meant, at: " from Florida", lack(ids, state): what could not be checked.
+ * Gives { t, items, gap, asked: the launches that fit the question, where the items are only some of them or other ones }.
  */
 export function launches({ s, q, x, now, names, rest, figures, sides, terms, byName, time, today, here, at, lack }) {
   const state = x.state.launches || {},
@@ -801,6 +812,7 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
       return done({
         t: `No launch${at}${with_}${in_}, so I cannot say how often there is one.${then}`,
         items: ahead ? [ahead] : [],
+        asked: [],
       });
   }
   if (ever && ASKS_BY.test(plain_) && !/\bmonth/.test(s)) {
@@ -863,6 +875,7 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
       return coming({
         t: `${state.flown === false ? 'The list of launches that have flown could not be read' : 'The list only holds launches that are still planned'}, so I cannot say what has flown.${ahead}`,
         items: next ? [next] : [],
+        asked: [],
       });
     const fit = flown.filter(fits),
       l = fit.filter(i => within(i, p)),
@@ -878,11 +891,13 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
       return done({
         t: `No ${what}${at}${with_}${p ? ` ${p.text}${p.to > now ? ' so far' : ''}` : ` since ${day(first)}`}, as far as the list knows.${short}${last ? ` The last ${lost && !fit.length ? 'launch' : 'one'}: ${line(last)}${lost ? well(last) : ''}.` : ''}${next && fits(next) ? ahead : ''}`,
         items: fit.length ? fit.slice(0, 5) : last ? [last] : [],
+        asked: [],
       });
     if (order?.n && order.way === 'last')
       return done({
         t: `The last ${some(Math.min(order.n, l.length)).replace(/^1 /, '')}${at}${with_}${p ? ` ${p.text}` : ''}, newest first${l.length < order.n ? ', and the list holds no more of them' : ''}:`,
         items: l.slice(0, order.n),
+        asked: l,
       });
     if (!p)
       return done({
@@ -922,12 +937,14 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
     return coming({
       t: `No planned launch${at}${with_} is on the list.${last ? ` The last one: ${line(last)}.` : ''} The next one of all: ${line(plan[0])}.`,
       items: [...(last ? [last] : []), plan[0]],
+      asked: [],
     });
   }
   if (order?.n && order.way !== 'last' && l.length)
     return coming({
       t: `The ${order.way} ${some(Math.min(order.n, l.length)).replace(/^1 /, '')}${at}${with_}${p ? ` ${p.text}` : ''}, the soonest first${l.length < order.n ? ', and the list holds no more of them' : ''}:`,
       items: l.slice(0, order.n),
+      asked: l,
     });
   if (!p) {
     const one = order?.next ? all[1] : all[0];
@@ -949,6 +966,7 @@ export function launches({ s, q, x, now, names, rest, figures, sides, terms, byN
       : {
           t: `No launch${at}${with_} is planned ${p.text}.${more} The next one: ${line(all[0])}.`,
           items: [...new Set([...loose, ...all, ...just])],
+          asked: [...loose, ...just],
         },
   );
 }

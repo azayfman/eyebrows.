@@ -287,6 +287,48 @@ const whole = async () => {
             return [k, c.edges.map(e => `${Object.values(where(e.a).facts)[0]}: ${where(e.b).label}`)];
           }),
         ),
+        // what numbers, rooms and the place in a list make of its things: [how many of the first name, its details]
+        made: Object.fromEntries(
+          Object.entries({
+            first: 'No.,Company,Director\n1,Orion Ltd,Jane Roe\n2,Kite Ltd,John Doe',
+            courts: 'Firma,HRB,Amtsgericht\nAcme GmbH,HRB 1234,Köln\nKite GmbH,HRB 1234,Bonn',
+            employer: 'Contact,EIN,City\nAnn Lee,12-3456789,Dayton\nBob Ray,12-3456789,Dayton',
+            buildings: 'Building,EIN\nDepot,12-3456789\nWarehouse,12-3456789',
+            staff:
+              'Name,EIN,City\nBegona Vidal,12-3456789,Dayton\nOluwaseun Ade,12-3456789,Dayton\nTamsin Thwaite,12-3456789,Dayton',
+            crew: 'Name,Company number\nHeike Braun,123\nTorsten Vogt,456\nSilke Hahn,789',
+            firms:
+              'Name,EIN\nBlue Harbor Trading,12-3456789\nWells Fargo,98-7654321\nWells Fargo Bank,98-7654321\nApple,45-1234567',
+            noNumber: 'Company,SIREN\nAcme Bolts,n/a\nKite Logistics,N/A\nRocket Lab,pending 2024\nApple,0\nSiemens AG,unknown',
+            noShip: 'Ship,IMO number\nEver Given,unknown\nMaersk Alabama,unknown\nNordic Star,0000000',
+            plates: 'Vehicle,Number plate\nFord Focus,BADGER\nFord Focus ST,BADGER\nVW Golf,not known\nAudi A4,not known',
+            arrests: 'Event,Location,Number,Source\nArrests,Kyiv,12,Police\nArrests,Kyiv,15,Court',
+            phones: 'Place,Address,Number,Contact\nDepot,1 Mill Lane,+44 7700 900123,Ann Lee',
+            houses: 'Building,Straße,Nr.,Eigentümer\nLager,Hauptstraße,5,Acme GmbH\nLager,Hauptstraße,7,Kite GmbH',
+            hotel: 'Place,Room,Guest\nGrand Hotel,101,Ann Lee\nGrand Hotel,202,Bob Ray',
+            tower: 'Building,Address,Floor,Tenant\nAsh Tower,1 Ash Road,1,Acme Ltd\nAsh Tower,1 Ash Road,2,Kite Ltd',
+            flats: 'Place,Address,Flat,Tenant\nFlat,1 Ash Road,1,Ann Lee\nFlat,1 Ash Road,2,Bob Ray',
+            tripoli:
+              'Building,Address,Owner\nDepot,"Tripoli, Libya",Acme Ltd\nDepot,Tripoli,Kite Ltd\nDepot,"Tripoli, Lebanon",Rose Ltd',
+            eiffel: 'Place,Location,Visited by\nEiffel Tower,Paris,Ann Lee\nEiffel Tower,France,Cy Fox',
+            // a number that is not known yet stands first
+            alma: 'Vessel,IMO,Flag\nAlma,unknown,Malta\nAlma,9321483,Malta\nAlma,9440912,Panama',
+            vans: 'Vehicle,Plate\nWhite van,n/a\nWhite van,KI-AB 123\nWhite van,HH-XY 9',
+            trades:
+              'Name,Company number\nSmith Plumbing,101\nFord Motor,102\nAllen Overy,103\nBaker Tilly,104\nMorgan Stanley,105\nGreen Farms,106',
+            sells: 'Supplier,EIN\nHugo Boss,12-3456789\nJohn Lewis,98-7654321\nAnn Summers,45-1234567',
+            crew2: 'Name,EIN\n王小明,12-3456789\nHeike Braun,12-3456789\nTorsten Vogt,12-3456789\nمحمد علي,12-3456789',
+            villages: 'Place,Location,Date\nCheckpoint,Dolynske,1\nCheckpoint,Novosilka,2\nCheckpoint,Verkhivtsi,3',
+            rooms: 'Building,Address,Room,Tenant\nTown Hall,1 Ash Road,1,Acme Ltd\nTown Hall,1 Ash Road,2,Kite Ltd',
+            line2:
+              'Building,Address line 1,Address line 2,Owner\nDepot,12 Mill Lane,Mill House,Acme Ltd\nDepot,12 Mill Lane,Derbyshire,Kite Ltd\nStore,9 Ash Road,Unit 1,Acme Ltd\nStore,9 Ash Road,Unit 2,Kite Ltd',
+            counted: 'Event,Address,Number\nProtest,Main Square,200\nProtest,Main Square,250',
+            hull: 'Building,Address,Owner\nDepot,"4 Dock Road, Hull",Acme Ltd\nDepot,"4 Dock Road, Kingston upon Hull",Kite Ltd',
+          }).map(([k, t]) => {
+            const g = of(t);
+            return [k, [g.items, g.nodes.filter((x, _, [f]) => x[1] === f[1]).length, g.nodes[0], g.nodes.map(x => x[0]).join()]];
+          }),
+        ),
         // two columns about one thing: no name may be lost
         owner2: of('Company,Owner name,Owner,Amount\nKite Ltd,Acme Ltd,,5\nKite Ltd,,Jane Roe,7'),
         place2: of('Person,Position,Latitude,Longitude\nJane Roe,Director,,\nJane Roe,,59.9,10.7\nJane Roe,,48.8,2.3'),
@@ -371,6 +413,34 @@ const whole = async () => {
   check('a quote that is never closed does not swallow the rest', r.quote.length === 3 && r.quote[2].join() === 'e,f', r.quote);
   check('nor do the line ends of old Macs', r.mac.length === 3, r.mac);
   check('a list of 15,000 links is read to the end', r.long.links === 15000 && !r.long.over, [r.long.links, r.long.items]);
+  const { made } = r;
+  check('a list whose first column numbers the rows can be read', made.first[0] === 4, made.first);
+  check('two firms with one number at two German courts are two', made.courts[0] === 2, made.courts);
+  check('two people with the number of one employer are two, and people', made.employer[0] === 2 && made.employer[2][0] === 'person', made.employer); // prettier-ignore
+  check('and so are two buildings of one firm', made.buildings[0] === 2, made.buildings);
+  check('people whose names the app does not know are people beside the number of their firm', made.staff[0] === 3 && made.staff[2][0] === 'person', made.staff); // prettier-ignore
+  check('and a list of people is one, each beside a number of its own', made.crew[0] === 3 && made.crew[2][0] === 'person', made.crew); // prettier-ignore
+  check('a list of firms is one of firms, and one firm under two names is one', made.firms[0] === 3 && made.firms[2][0] === 'org', made.firms); // prettier-ignore
+  check('firms whose number nobody knows are not one firm', made.noNumber[0] === 5, made.noNumber);
+  check('nor are such ships one ship', made.noShip[0] === 3, made.noShip);
+  check('two cars with one plate are one, and two without are two', made.plates[0] === 3, made.plates);
+  check('a number beside a location is no house', made.arrests[1] === 1 && !('House number' in made.arrests[2][2]), made.arrests);
+  check('nor is a telephone number', !('House number' in made.phones[2][2]), made.phones);
+  check('a number beside a street is', made.houses[1] === 2 && made.houses[2][2]['House number'] === '5', made.houses);
+  check('the rooms of a hotel and the floors of a tower are in one', made.hotel[1] === 1 && made.tower[1] === 1, [made.hotel, made.tower]); // prettier-ignore
+  check('two flats at one address are two', made.flats[1] === 2, made.flats);
+  check('a row that only says the town does not join two others', made.tripoli[1] === 2, made.tripoli);
+  check('“Paris” and “France” are one location', made.eiffel[1] === 1, made.eiffel);
+  check('two ships of one name are two, also when an unknown number stands above them', made.alma[1] === 2 && made.alma[2][2]['IMO number'] === '9321483', made.alma); // prettier-ignore
+  check('and so are two cars', made.vans[1] === 2 && made.vans[2][2]['Number plate'] === 'KI-AB 123', made.vans);
+  check('firms whose names begin like those of people are firms', made.trades[3] === Array(6).fill('org').join(), made.trades);
+  check('and so is whoever sells something and has the number of a firm', made.sells[3] === 'org,org,org', made.sells);
+  check('the colleagues of people are people, in any script', made.crew2[3] === 'person,person,person,person', made.crew2);
+  check('the checkpoints in villages that the app does not know are each another one', made.villages[1] === 3, made.villages);
+  check('the rooms of a town hall are in one', made.rooms[1] === 1, made.rooms);
+  check('the second line of an address parts two units and nothing else', made.line2[1] === 1 && made.line2[0] === 5, made.line2); // prettier-ignore
+  check('a number in a list of events counts people', !('House number' in made.counted[2][2]), made.counted);
+  check('a town under two names is one', made.hull[1] === 1, made.hull);
   // nor do they become one when they come into a case that is open
   const joined = await p.evaluate(async () => {
     const I = await import('./js/inv/tables.js'),

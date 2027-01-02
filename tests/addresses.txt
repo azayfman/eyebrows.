@@ -382,3 +382,332 @@
 2|#12-01, 5 Shenton Way, Singapore|#14-02, 5 Shenton Way, Singapore
 2|Kartal Mah. Gül Sok. No:3, İstanbul|Kartal Mah. Lale Sok. No:3, İstanbul
 2|Świętokrzyska 14, Warszawa|Świętokrzyska 30, Warszawa
+1|14 Cedar Walk, Bristol BS1 4QA|14 Cedar Walk, Bristol
+1|14 Cedar Walk, Bristol|14, Cedar Walk, Bristol
+1|14 Cedar Rd, Bristol|14 Cedar Road, Bristol
+1|14 CEDAR ROAD, BRISTOL|14 Cedar Road, Bristol
+1|Flat 3, 14 Cedar Walk, Bristol|Flat 3 14 Cedar Walk Bristol
+1|14 Cedar Walk, Bristol, UK|14 Cedar Walk, Bristol, United Kingdom
+1|14 Cedar Walk, Bristol, England|14 Cedar Walk, Bristol
+1|20 Tooley St., London SE1|20 Tooley Street, London
+1|500 W Madison St, Chicago, IL|500 West Madison Street, Chicago, IL 60661
+1|500 W. Madison St., Chicago|500 W Madison St, Chicago, Illinois
+1|350 Fifth Avenue, New York, NY|350 5th Ave, New York, NY
+1|350 5th Ave, New York, NY 10118|350 5th Ave, NYC
+1|1200 Pine St, Seattle, WA 98101|1200 Pine St, Seattle, WA 98101-1234
+1|1200 Pine St, Seattle, WA, USA|1200 Pine St, Seattle, Washington
+1|100 N Main St Ste 200, Dayton, OH|100 North Main Street, Suite 200, Dayton, Ohio
+1|Bahnhofstr. 21, 8001 Zürich|Bahnhofstrasse 21, 8001 Zurich
+1|Bahnhofstrasse 21, CH-8001 Zürich|Bahnhofstrasse 21, 8001 Zürich, Schweiz
+1|Mariahilfer Str. 50, 1070 Wien|Mariahilfer Straße 50, 1070 Vienna, Austria
+1|Lindenweg 3a, 34117 Kassel|Lindenweg 3 a, Kassel
+1|Hafenstraße 9, 60329 Frankfurt am Main|Hafenstr. 9, Frankfurt
+1|Hauptstr. 9, D-80331 München|Hauptstraße 9, 80331 Munich, Germany
+1|12 rue Victor Hugo, 69002 Lyon|12, rue Victor-Hugo, 69002 Lyon
+1|12 rue Victor Hugo, 69002 Lyon|12 rue Victor Hugo, 69002 Lyon, France
+1|12 av. Victor Hugo, Lyon|12 avenue Victor Hugo, Lyon
+1|12 bd Victor Hugo, Nice|12 boulevard Victor Hugo, Nice
+1|12 bis rue Victor Hugo, Lyon|12bis, rue Victor Hugo, Lyon
+1|Herengracht 401, 1017 BP Amsterdam|Herengracht 401, 1017BP Amsterdam
+1|Kerkstraat 8, 9000 Gent|Kerkstraat 8, 9000 Ghent, Belgium
+1|C/ Alcalá, 45, Madrid|Calle Alcalá 45, Madrid
+1|C/ de Alcalá 45, 28014 Madrid|Calle de Alcalá, 45, Madrid, España
+1|Av. Paulista, 1578, São Paulo - SP|Avenida Paulista 1578, Sao Paulo, Brazil
+1|Via Garibaldi, 12, 20121 Milano MI|Via Garibaldi 12, Milano
+1|Via Garibaldi 12, Milano|Via Garibaldi 12, Milan, Italy
+1|ul. Długa 5, 31-147 Kraków|Długa 5, Kraków
+1|ul. Długa 5, Kraków|ul. Dluga 5, Krakow, Poland
+1|Vinohradská 12, 120 00 Praha 2|Vinohradská 12, Praha 2
+1|Petőfi u. 10, Szeged|Petőfi utca 10., Szeged
+1|ул. Гагарина, д. 14, Самара|улица Гагарина, 14, Самара
+1|ул. Гагарина, 14, Самара, Россия|ул. Гагарина 14, Самара
+1|Mannerheimintie 12, 00100 Helsinki|Mannerheimintie 12, Helsinki, Finland
+1|Vestergade 18, 8000 Aarhus C|Vestergade 18, Aarhus
+1|İstiklal Cad. No: 12, İstanbul|İstiklal Caddesi 12, Istanbul, Turkey
+1|شارع النيل ١٢، القاهرة|شارع النيل 12، القاهرة
+1|شارع الحمرا 15، بيروت|شارع الحمرا 15، بيروت، لبنان
+1|14 Long St, Cape Town, 8001|14 Long Street, Cape Town, South Africa
+1|東京都中央区銀座1-2-3|東京都中央区銀座1丁目2番3号
+1|Level 3, 200 George St, Sydney NSW 2000|L3, 200 George Street, Sydney
+1|200 George St, Sydney NSW 2000|200 George St, Sydney, Australia
+1|Jl. Merdeka No. 10, Bandung|Jalan Merdeka 10, Bandung
+1|Av. Corrientes 348, Buenos Aires|Avenida Corrientes 348, CABA, Argentina
+1|P.O. Box 881, Anchorage, AK|PO Box 881, Anchorage, Alaska
+1|3 St James's Square, London|3 Saint James Square, London
+1|Unit 7, Kingsland Trading Estate, Bristol|Unit 7 Kingsland Trading Est., Bristol, BS2 0JP
+2|14 Cedar Walk, Bristol|14 Cedar Rise, Bristol
+2|14 Cedar Walk, Bristol BS1 4QA|14 Cedar Walk, Bristol BS8 1TH
+2|14 Cedar Walk, Bristol|14 Cedar Walk, Bath
+2|14 Cedar Walk, Bristol|41 Cedar Walk, Bristol
+2|14A Cedar Walk, Bristol|14B Cedar Walk, Bristol
+2|Flat 3, 14 Cedar Walk, Bristol|Flat 8, 14 Cedar Walk, Bristol
+2|Flat 3, Ash Court, Mill Lane, Derby|Flat 3, Elm Court, Mill Lane, Derby
+2|Ground Floor, 20 Tooley Street, London|First Floor, 20 Tooley Street, London
+2|Suite 210, 88 Wood Street, London|Suite 310, 88 Wood Street, London
+2|Unit 7, Kingsland Trading Estate, Bristol|Unit 9, Kingsland Trading Estate, Bristol
+2|Unit 7, Kingsland Trading Estate, Bristol|Unit 7, Bonville Trading Estate, Bristol
+2|Plot 12, Sector 18, Gurgaon|Plot 21, Sector 18, Gurgaon
+2|Plot 12, Sector 18, Gurgaon|Plot 12, Sector 44, Gurgaon
+2|B-44, Okhla Phase I, New Delhi|B-44, Okhla Phase II, New Delhi
+2|Shop No. 4, MG Road, Pune|Shop No. 14, MG Road, Pune
+2|221 Linking Road, Bandra West, Mumbai 400050|221 Linking Road, Khar West, Mumbai 400052
+2|House 22, Road 7, Dhanmondi, Dhaka|House 22, Road 9, Dhanmondi, Dhaka
+2|Plot 45-C, DHA Phase 6, Karachi|Plot 54-C, DHA Phase 6, Karachi
+2|12 Galle Road, Colombo 03|12 Galle Road, Colombo 06
+2|500 W Madison St, Chicago, IL|500 E Madison St, Chicago, IL
+2|1200 Pine St, Seattle, WA 98101|1200 Pine St, Philadelphia, PA 19107
+2|1200 1st Ave, Seattle, WA|1200 2nd Ave, Seattle, WA
+2|350 5th Ave, New York, NY|350 5th St, Brooklyn, NY
+2|100 Main St, Portland, OR|100 Main St, Portland, ME
+2|100 Main St, Springfield, MA|100 Main St, Springfield, MO
+2|7800 NW 25th St, Doral, FL|7800 NW 52nd St, Doral, FL
+2|4455 S Ocean Blvd, Highland Beach, FL|4455 N Ocean Blvd, Delray Beach, FL
+2|County Road 12, Mile 4, Gunnison, CO|County Road 12, Mile 9, Gunnison, CO
+2|PO Box 881, Anchorage, AK|PO Box 188, Anchorage, AK
+2|RR 2 Box 15, Lewisburg, WV|RR 2 Box 51, Lewisburg, WV
+2|Hwy 99 N, Eugene, OR|Hwy 99 S, Eugene, OR
+2|Terminal A, Logan Airport, Boston|Terminal C, Logan Airport, Boston
+2|Gate 4, Port of Oakland|Gate 9, Port of Oakland
+2|Pier 27, San Francisco|Pier 72, San Francisco
+2|Hangar 3, Teterboro Airport, NJ|Hangar 12, Teterboro Airport, NJ
+2|1455 Peel St, Montreal, QC|1455 Rue Stanley, Montreal, QC
+2|200 Bay St, Toronto, ON M5J 2J1|200 Bay St N, Hamilton, ON L8R 2L7
+2|55 Dundas St E, Toronto|55 Dundas St W, Toronto
+2|Rue de la Paix 4, 1201 Genève|Rue de la Paix 4, 1003 Lausanne
+2|Bahnhofstrasse 21, 8001 Zürich|Bahnhofstrasse 21, 3011 Bern
+2|Bahnhofstr. 21, Basel|Bahnhofsplatz 21, Basel
+2|Seestrasse 101, Zürich|Seestrasse 110, Zürich
+2|Mariahilfer Straße 50, 1070 Wien|Mariahilfer Straße 50, 8020 Graz
+2|Mariahilfer Straße 50/2/7, 1070 Wien|Mariahilfer Straße 50/3/7, 1070 Wien
+2|Lindenweg 3, 12203 Berlin|Lindenallee 3, 14050 Berlin
+2|Lindenweg 3a, Kassel|Lindenweg 3c, Kassel
+2|Am Markt 1, Bremen|Am Wall 1, Bremen
+2|Halle 4, Messegelände, Hannover|Halle 17, Messegelände, Hannover
+2|Gewerbepark 11, 93059 Regensburg|Gewerbepark 11, 93086 Wörth
+2|Hafenstraße 9, Frankfurt am Main|Hafenstraße 9, Frankfurt (Oder)
+2|Hauptstraße 9, Neustadt an der Weinstraße|Hauptstraße 9, Neustadt in Holstein
+2|Hauptstraße 9, Rothenburg ob der Tauber|Hauptstraße 9, Rothenburg (Oberlausitz)
+2|Postfach 10 20 30, 50667 Köln|Postfach 30 20 10, 50667 Köln
+2|12 rue Victor Hugo, 69002 Lyon|12 rue Victor Hugo, 92300 Levallois-Perret
+2|12 rue Victor Hugo, Lyon|12 bis rue Victor Hugo, Lyon
+2|12 rue Victor Hugo, Lyon|12 avenue Victor Hugo, Lyon
+2|12 rue Victor Hugo, 69002 Lyon|12 rue Victor Hugo, 69006 Lyon
+2|Bâtiment A, 3 chemin du Canal, Toulouse|Bâtiment C, 3 chemin du Canal, Toulouse
+2|ZA Les Vignes, lot 4, Nîmes|ZA Les Vignes, lot 6, Nîmes
+2|8 place de l'Église, Saint-Denis|8 place de l'Église, Saint-Malo
+2|25 quai de Bercy, Paris|25 quai de Valmy, Paris
+2|Lange Nieuwstraat 12, Antwerpen|Korte Nieuwstraat 12, Antwerpen
+2|Kerkstraat 8, 9000 Gent|Kerkstraat 8, 8000 Brugge
+2|Rue du Marché 15, 4500 Huy|Rue du Marché 15, 5000 Namur
+2|Herengracht 401, Amsterdam|Keizersgracht 401, Amsterdam
+2|Herengracht 401-1, Amsterdam|Herengracht 401-3, Amsterdam
+2|Dorpsstraat 20, Bergen op Zoom|Dorpsstraat 20, Bergen
+2|Stationsplein 1, 3511 ED Utrecht|Stationsplein 1, 2312 AJ Leiden
+2|Calle de Alcalá 45, Madrid|Calle de Atocha 45, Madrid
+2|Calle Mayor 7, 2º A, Zaragoza|Calle Mayor 7, 3º A, Zaragoza
+2|Calle Mayor 7, 2º A, Zaragoza|Calle Mayor 7, 2º C, Zaragoza
+2|Avda. de América 10, Madrid|Plaza de América 10, Sevilla
+2|Polígono Industrial El Pla, nave 5, Lliçà|Polígono Industrial El Pla, nave 15, Lliçà
+2|Ctra. N-340, km 12, Cádiz|Ctra. N-340, km 75, Cádiz
+2|Rua Augusta 100, Lisboa|Rua Augusta 100, São Paulo
+2|Rua da Prata 52, 1º Esq, Lisboa|Rua da Prata 52, 1º Dto, Lisboa
+2|Av. Paulista, 1578, São Paulo|Av. Paulista, 2064, São Paulo
+2|Rua XV de Novembro, 300, Curitiba|Rua XV de Novembro, 300, Blumenau
+2|Quadra 4, Bloco B, Brasília|Quadra 4, Bloco D, Brasília
+2|Via Garibaldi 12, 20121 Milano|Via Garibaldi 12, 16124 Genova
+2|Via Garibaldi 12/A, Torino|Via Garibaldi 12/C, Torino
+2|Via Garibaldi, 12, Torino|Corso Garibaldi, 12, Torino
+2|Piazza Duomo 1, Firenze|Piazza Duomo 1, Trento
+2|Strada Provinciale 7, km 3, Latina|Strada Provinciale 7, km 8, Latina
+2|San Marco 2803, Venezia|Cannaregio 2803, Venezia
+2|Ermou 15, Athens|Ermou 15, Thessaloniki
+2|Ερμού 15, Αθήνα|Ερμού 51, Αθήνα
+2|Λεωφόρος Συγγρού 100, Αθήνα|Λεωφόρος Κηφισίας 100, Αθήνα
+2|ul. Długa 5, Gdańsk|ul. Długa 5, Kraków
+2|ul. Długa 5/12, Kraków|ul. Długa 5/21, Kraków
+2|ul. Długa 5, Kraków|ul. Krótka 5, Kraków
+2|os. Piastów 14, Kraków|os. Piastów 41, Kraków
+2|al. Jerozolimskie 54, Warszawa|al. Ujazdowskie 54, Warszawa
+2|Vinohradská 12, Praha 2|Vinohradská 12, Praha 3
+2|Masarykova 30, Brno|Masarykova 30, Ostrava
+2|Hlavná 8, Košice|Hlavná 8, Trnava
+2|Petőfi utca 10, Szeged|Petőfi tér 10, Szeged
+2|Andrássy út 60, Budapest|Andrássy út 66, Budapest
+2|Str. Lungă 20, Brașov|Str. Scurtă 20, Brașov
+2|Str. Republicii 20, bl. 4, Cluj|Str. Republicii 20, bl. 7, Cluj
+2|ul. Vitosha 40, Sofia|ul. Rakovski 40, Sofia
+2|бул. Витоша 40, София|бул. Левски 40, София
+2|Ilica 44, Zagreb|Ilica 144, Zagreb
+2|Knez Mihailova 6, Beograd|Knez Mihailova 6, Niš
+2|Кнез Михаилова 6, Београд|Краља Милана 6, Београд
+2|Trubarjeva 3, Ljubljana|Trubarjeva 3, Maribor
+2|ул. Гагарина, 14, Самара|ул. Гагарина, 14, Казань
+2|ул. Гагарина, д. 14, кв. 3, Самара|ул. Гагарина, д. 14, кв. 8, Самара
+2|ул. Гагарина, д. 14, Самара|ул. Гагарина, д. 41, Самара
+2|проспект Мира, 20, Москва|улица Мира, 20, Москва
+2|ул. Садовая, 7, стр. 1, Москва|ул. Садовая, 7, стр. 4, Москва
+2|вул. Хрещатик, 22, Київ|вул. Хрещатик, 32, Київ
+2|вул. Шевченка, 5, Львів|вул. Франка, 5, Львів
+2|Brīvības iela 100, Rīga|Čaka iela 100, Rīga
+2|Gedimino pr. 9, Vilnius|Gedimino pr. 9, Kaunas
+2|Narva mnt 7, Tallinn|Tartu mnt 7, Tallinn
+2|Mannerheimintie 12, Helsinki|Mannerheimintie 21, Helsinki
+2|Storgata 5, Oslo|Storgata 5, Tromsø
+2|Storgatan 5, 2 tr, Umeå|Storgatan 5, 4 tr, Umeå
+2|Vestergade 18, 1. tv, Aarhus|Vestergade 18, 1. th, Aarhus
+2|Vestergade 18, 8000 Aarhus C|Vestergade 18, 5000 Odense C
+2|Laugavegur 30, Reykjavík|Skólavörðustígur 30, Reykjavík
+2|İstiklal Cad. No: 12, İstanbul|İstiklal Cad. No: 21, İstanbul
+2|Atatürk Bulvarı 55, Ankara|Atatürk Bulvarı 55, İzmir
+2|Atatürk Mah. 101. Sok. No: 4, Bursa|Atatürk Mah. 103. Sok. No: 4, Bursa
+2|12 Rothschild Blvd, Tel Aviv|12 Herzl Blvd, Jerusalem
+2|דיזנגוף 50, תל אביב|דיזנגוף 99, תל אביב
+2|הרצל 10, חיפה|הרצל 10, רמלה
+2|شارع الحمرا 15، بيروت|شارع الحمرا 51، بيروت
+2|شارع الملك فهد، الرياض|شارع الملك فيصل، الرياض
+2|شارع النيل ١٢، القاهرة|شارع النيل ٢١، القاهرة
+2|شارع النيل ١٢، القاهرة|شارع النيل ١٢، الخرطوم
+2|خیابان ولیعصر، پلاک ۱۲، تهران|خیابان ولیعصر، پلاک ۸۴، تهران
+2|Sheikh Zayed Road, Tower 1, Dubai|Sheikh Zayed Road, Tower 2, Dubai
+2|Office 1204, Al Reem Tower, Dubai|Office 1402, Al Reem Tower, Dubai
+2|Warehouse 8, Al Quoz 3, Dubai|Warehouse 8, Al Quoz 4, Dubai
+2|Building 125, Road 2803, Block 428, Manama|Building 125, Road 2803, Block 528, Manama
+2|Ngong Road 40, Nairobi|Ngong Lane 40, Nairobi
+2|Plot 9 Kampala Road, Kampala|Plot 19 Kampala Road, Kampala
+2|25 Broad Street, Lagos|25 Marina Street, Lagos
+2|Km 14, Lekki-Epe Expressway, Lagos|Km 41, Lekki-Epe Expressway, Lagos
+2|14 Long Street, Cape Town|14 Loop Street, Cape Town
+2|14 Long Street, Cape Town 8001|14 Long Street, Kimberley 8301
+2|120 Jan Smuts Ave, Rosebank, Johannesburg|120 Jan Smuts Ave, Parktown, Johannesburg
+2|BP 1204, Dakar|BP 2014, Dakar
+2|P.O. Box 30197-00100, Nairobi|P.O. Box 30179-00100, Nairobi
+2|1-2-3 Ginza, Chuo-ku, Tokyo|1-3-2 Ginza, Chuo-ku, Tokyo
+2|2-1-1 Nishi-Shinjuku, Shinjuku-ku, Tokyo|2-1-1 Kita-Shinjuku, Shinjuku-ku, Tokyo
+2|東京都中央区銀座1-2-3|東京都中央区銀座4-5-6
+2|東京都中央区銀座1丁目|東京都中央区銀座2丁目
+2|大阪市北区梅田3-1-3|大阪市西区梅田3-1-3
+2|上海市南京西路100号|上海市南京东路100号
+2|北京市朝阳区建国路88号|北京市朝阳区建国路93号
+2|12/F, 88 Queensway, Hong Kong|21/F, 88 Queensway, Hong Kong
+2|香港九龍彌敦道100號|香港九龍彌敦道200號
+2|Blk 123 Ang Mo Kio Ave 3, #04-12, Singapore|Blk 123 Ang Mo Kio Ave 3, #12-04, Singapore
+2|Blk 123 Ang Mo Kio Ave 3, Singapore|Blk 123 Ang Mo Kio Ave 6, Singapore
+2|10 Jalan Ampang, Kuala Lumpur|10 Jalan Pinang, Kuala Lumpur
+2|Lot 5, Jalan 16/11, Petaling Jaya|Lot 5, Jalan 16/12, Petaling Jaya
+2|Jl. Sudirman Kav. 52, Jakarta|Jl. Sudirman Kav. 25, Jakarta
+2|Jl. Merdeka No. 10, Bandung|Jl. Merdeka No. 10, Bogor
+2|123 Sukhumvit Soi 11, Bangkok|123 Sukhumvit Soi 23, Bangkok
+2|12 Nguyễn Huệ, Quận 1, TP.HCM|12 Nguyễn Huệ, Huế
+2|12 Lê Lợi, Đà Nẵng|12 Lê Lai, Đà Nẵng
+2|서울 강남구 테헤란로 152|서울 강남구 테헤란로 521
+2|서울 강남구 테헤란로 152|서울 강남구 역삼로 152
+2|45 Ayala Ave, Makati|45 Ayala Blvd, Manila
+2|Level 3, 200 George St, Sydney NSW|Level 33, 200 George St, Sydney NSW
+2|200 George St, Sydney NSW 2000|200 George St, Brisbane QLD 4000
+2|12 Station St, Newtown NSW 2042|12 Station St, Newtown VIC 3220
+2|Lot 7 Bruce Hwy, Gympie QLD|Lot 17 Bruce Hwy, Gympie QLD
+2|15 Queen St, Auckland|15 Queen St, Wellington
+2|Av. Corrientes 348, piso 2, Buenos Aires|Av. Corrientes 348, piso 9, Buenos Aires
+2|Av. Corrientes 348, Buenos Aires|Av. Córdoba 348, Buenos Aires
+2|San Martín 450, Mendoza|San Martín 450, Rosario
+2|Calle 85 # 12-10, Bogotá|Calle 85 # 21-10, Bogotá
+2|Calle 10, Medellín|Carrera 10, Medellín
+2|Av. Larco 345, Miraflores, Lima|Av. Larco 345, Trujillo
+2|Insurgentes Sur 1602, Ciudad de México|Insurgentes Norte 1602, Ciudad de México
+2|Calle 5 de Mayo 20, Puebla|Calle 16 de Septiembre 20, Puebla
+2|Reforma 222, Torre 1, CDMX|Reforma 222, Torre 2, CDMX
+2|Av. Apoquindo 4501, Las Condes, Santiago|Av. Apoquindo 5410, Las Condes, Santiago
+2|Del Teatro Nacional 200 m norte, San José|Del Teatro Nacional 300 m sur, San José
+2|3 Calle 4-50, Zona 1, Guatemala|3 Calle 4-50, Zona 10, Guatemala
+2|51.5007, -0.1246|51.5033, -0.1196
+2|Tripoli, Libya|Tripoli, Lebanon
+2|Cambridge, UK|Cambridge, MA
+2|Birmingham, England|Birmingham, Alabama
+2|Georgetown, Guyana|Georgetown, Malaysia
+2|North Gate, Bagram Airfield|South Gate, Bagram Airfield
+2|Block C, Parliament Hill, Kingstown|Block F, Parliament Hill, Kingstown
+2|Camp 4, Cox's Bazar|Camp 14, Cox's Bazar
+1|12 Oak Road, Leeds|12 oak road, leeds
+1|12 Oak Road Leeds|12 Oak Road, Leeds
+1|12 Oak Road,Leeds|12 Oak Road, Leeds
+1|12  Oak  Road , Leeds|12 Oak Road, Leeds
+1|12 Oak Rd., Leeds, W Yorkshire|12 Oak Road, Leeds
+1|12-14 Oak Road, Leeds|12–14 Oak Road, Leeds
+1|No. 12, Oak Road, Leeds|12 Oak Road, Leeds
+1|12 Oak Road, Leeds LS1 1AA, UK|12 Oak Road, LEEDS, LS1 1AA
+1|1600 Amphitheatre Pkwy, Mountain View, CA 94043|1600 Amphitheatre Parkway, Mountain View, California
+1|One Canada Square, London|1 Canada Square, London
+1|10 Downing St, London SW1A 2AA|10 Downing Street, Westminster, London
+1|Kaiserstr. 5, 76133 Karlsruhe|Kaiserstraße 5, Karlsruhe, Baden-Württemberg
+1|Marienplatz 1, 80331 München|Marienplatz 1, Munich
+1|5 avenue Anatole France, 75007 Paris|5 Avenue Anatole France, Paris 7e
+1|Piazza del Colosseo, 1, 00184 Roma RM|Piazza del Colosseo 1, Rome, Italy
+1|Gran Vía 28, 28013 Madrid|Gran Via, 28, Madrid
+1|Rua Augusta 100, 1100-053 Lisboa|Rua Augusta 100, Lisbon, Portugal
+1|Nowy Świat 15, 00-029 Warszawa|ul. Nowy Świat 15, Warsaw
+1|Тверская ул., 7, Москва|ул. Тверская, 7, Москва
+1|1 Chome-1-2 Oshiage, Sumida City, Tokyo|1-1-2 Oshiage, Sumida, Tokyo
+1|Strandvägen 7A, 114 56 Stockholm|Strandvägen 7 A, Stockholm
+1|1 Macquarie St, Sydney NSW 2000|1 Macquarie Street, Sydney, New South Wales
+1|111 Wellington St, Ottawa, ON K1A 0A9|111 Wellington Street, Ottawa, Ontario
+2|1/2 High Street, Glasgow|2/1 High Street, Glasgow
+2|Flat 2/1, 15 High Street, Glasgow|Flat 1/2, 15 High Street, Glasgow
+2|3/12 Acland Street, Melbourne|12/3 Acland Street, Melbourne
+2|5/5 High Street, Perth|5/7 High Street, Perth
+2|ul. Długa 5/12, Kraków|ul. Długa 12/5, Kraków
+2|ul. Długa 5/5, Kraków|ul. Długa 5/9, Kraków
+2|Calle 10 # 12-30, Bogotá|Calle 12 # 10-30, Bogotá
+2|Calle 10 # 12-10, Bogotá|Calle 10 # 12-30, Bogotá
+2|Carrera 15 # 15-20, Cali|Carrera 15 # 15-40, Cali
+2|Calle 5 No. 10, Mérida|Calle 10 No. 5, Mérida
+2|Calle 60 No. 491, Mérida|Calle 49 No. 160, Mérida
+2|House 5, Road 7, Dhanmondi, Dhaka|House 7, Road 5, Dhanmondi, Dhaka
+2|Plot 4, Sector 12, Noida|Plot 12, Sector 4, Noida
+2|Plot 4, Sector 4, Noida|Plot 9, Sector 4, Noida
+2|Road 4, House 4, Banani, Dhaka|Road 4, House 8, Banani, Dhaka
+2|200 S 300 E, Salt Lake City, UT|300 S 200 E, Salt Lake City, UT
+2|200 S 300 E, Salt Lake City, UT|300 E 200 S, Salt Lake City, UT
+2|200 S 200 E, Salt Lake City, UT|200 S 400 E, Salt Lake City, UT
+2|31-31 35th St, Queens, NY|31-33 35th St, Queens, NY
+2|Highway 12, km 5, Cusco|Highway 5, km 12, Cusco
+2|Carretera 57, km 57, Saltillo|Carretera 57, km 90, Saltillo
+2|1-1-1 Ginza, Chuo-ku, Tokyo|1-1-2 Ginza, Chuo-ku, Tokyo
+2|2-1-1 Nishi-Shinjuku, Tokyo|2-1-3 Nishi-Shinjuku, Tokyo
+2|東京都港区芝公園4-2-8|東京都港区芝公園4-8-2
+2|東京都千代田区丸の内1-1-1|東京都千代田区丸の内1-1-3
+2|12/12 Trần Phú, Huế|12/14 Trần Phú, Huế
+2|99/9 Moo 4, Phuket|99/4 Moo 9, Phuket
+2|100 Avenue S, Brooklyn, NY|100 Avenue Y, Brooklyn, NY
+2|100 Avenue L, Brooklyn, NY|100 Avenue D, Brooklyn, NY
+2|100 Avenue D, New York, NY|100 Avenue B, New York, NY
+2|12 St James Street, London|12 James Street, London
+2|12 Saint Mary Street, Cardiff|12 Mary Street, Cardiff
+2|Apt 4, 12 Oak Road, Leeds|Unit 7, 12 Oak Road, Leeds
+2|Flat 4, 12 Oak Road, Leeds|Shop 2, 12 Oak Road, Leeds
+2|Bangor, Wales|Bangor, Northern Ireland
+2|4 High Street, Newport, Wales|4 High Street, Newport, Scotland
+2|Lot 12, Block 4, Angeles City|Lot 4, Block 12, Angeles City
+2|Block 4, Street 9, House 12, Kuwait|Block 9, Street 4, House 12, Kuwait
+2|Building 3, Gate 2, Port Said|Building 2, Gate 3, Port Said
+2|Quadra 4, Lote 12, Goiânia|Quadra 12, Lote 4, Goiânia
+2|ул. Мира, 12/5, Тула|ул. Мира, 5/12, Тула
+2|ул. 8 Марта, 12, Самара|ул. 12 Марта, 8, Самара
+2|Via XX Settembre 4, Roma|Via IV Novembre 20, Roma
+2|Rue du 8 Mai 11, Lyon|Rue du 11 Novembre 8, Lyon
+2|8 rue du 11 Novembre, Lyon|11 rue du 8 Mai, Lyon
+2|12 rue de Lyon, Paris|12 rue de Paris, Lyon
+2|12 York Road, Leeds|12 Leeds Road, York
+2|12 Berliner Straße, Potsdam|12 Potsdamer Straße, Berlin
+2|North Road 12, Durham|South Road 12, Durham
+2|12 Great Portland Street, London|12 Little Portland Street, London
+2|12 Old Church Road, Leeds|12 New Church Road, Leeds
+2|12 Park Lane East, Leeds|12 Park Lane West, Leeds
+2|12 King Street, Bristol|12 King Square, Bristol
+2|12 Queen's Road, Bristol|12 Queen Anne Road, Bristol
+2|Level 2, 12 Dock Road, Hull|Flat 9, 12 Dock Road, Hull
+2|Shop 12, Mall 4, Lahore|Shop 4, Mall 12, Lahore
+2|12 Oak Road, Leeds LS1 1AA|12 Oak Road, Leeds LS1 1AB
+2|12 Oak Road, 75001 Paris|12 Oak Road, 75010 Paris
+2|Ecke Ringstraße / Hauptstraße, Ulm|Ecke Ringstraße / Parkstraße, Ulm
+2|corner of Oak St and 5th Ave, Reno|corner of Oak St and 9th Ave, Reno
+2|Oak St & 5th Ave, Reno, NV|Elm St & 5th Ave, Reno, NV

@@ -412,6 +412,38 @@ check('Crimea is told as claimed by both sides', /claimed by Russia and Ukraine/
 check('and Western Sahara too', /claimed by Morocco and the Polisario/i.test(lands.Laayoune), lands.Laayoune);
 check('open water stays open water', !lands['New York, 40 km out'] && !lands['middle of the Atlantic'], lands);
 
+/* ---- a name that is not typed to its end ---- */
+const begun = await p.evaluate(async () => {
+  const g = await import(new URL('js/core/geo.js', document.baseURI).href),
+    want = {
+      // cities of their own names, where another name of a larger city begins in the same way
+      'San Franc': 'San Francisco',
+      'San Francisc': 'San Francisco',
+      'Villa Ma': 'Villa María',
+      Hirosh: 'Hiroshima',
+      Santiag: 'Santiago',
+      Cancu: 'Cancún',
+      // and those that are better known by another one
+      Calcu: 'Kolkata',
+      Saigo: 'Ho Chi Minh City',
+      Bomba: 'Mumbai',
+      Colog: 'Köln',
+      Leningra: 'Saint Petersburg',
+      'Nizhny Novgor': 'Nizhniy Novgorod',
+    },
+    got = await Promise.all(Object.keys(want).map(async q => (await g.localPlaces(q, 4)).map(x => x.name)));
+  return {
+    wrong: Object.entries(want).flatMap(([q, name], i) => (got[i][0] === name ? [] : [[q, name, got[i]]])),
+    santiag: got[4],
+  };
+});
+check('the beginning of a name finds the city of that name before one that only has it as a second one', !begun.wrong.length, begun.wrong); // prettier-ignore
+check(
+  '“Santiag” has no Guayaquil in between',
+  begun.santiag.slice(0, 3).every(n => /^Santiago/.test(n)),
+  begun.santiag,
+);
+
 /* ---- what stands under a layer ---- */
 const twice = await p.evaluate(async () => {
   const at = f => new URL(f, document.baseURI).href,
@@ -907,6 +939,21 @@ const STANDS = [
   ['Windsor, Ontario', 42.3149, -83.0364, 'Windsor'],
   ['Airport, Aqaba', 29.6116, 35.0181, 'Aqaba'],
   ['Gongbei port, Zhuhai', 22.2176, 113.5494, 'Zhuhai'],
+  // a large airport has one town everywhere, the one that it lies in
+  ['Airport, Toronto, terminal 3', 43.688, -79.6205, 'Mississauga'],
+  ['Airport, Toronto, terminal 1', 43.6795, -79.612, 'Mississauga'],
+  ['Airport, Toronto, in the middle', 43.6777, -79.6248, 'Mississauga'],
+  ['Airport, Toronto, in the east', 43.68, -79.6, 'Mississauga'],
+  ['Airport, Chicago', 41.9742, -87.9073, 'Chicago'],
+  ['Airport, Los Angeles', 33.9425, -118.408, 'Los Angeles'],
+  ['Airport, Denver', 39.8561, -104.6737, 'Denver'],
+  ['Airport, Frankfurt', 50.0379, 8.5622, 'Frankfurt am Main'],
+  // and the one that it serves, where that town is not in the list: Schönefeld, Bang Phli
+  ['Airport, Berlin', 52.3667, 13.5033, 'Berlin'],
+  ['Airport, Bangkok', 13.69, 100.7501, 'Bangkok'],
+  // at the edge of a city, in squares that lie mostly in it
+  ['Quarto Oggiaro, Milan', 45.5189, 9.1453, 'Milan'],
+  ['Tapiola, Espoo', 60.1756, 24.8045, 'Espoo'],
 ];
 const stands = await p.evaluate(async l => {
   const g = await import(new URL('js/core/geo.js', document.baseURI).href);
@@ -919,6 +966,85 @@ const stands = await p.evaluate(async l => {
     !wrong.length,
     wrong,
   );
+}
+
+/* ---- the exact borders are only fetched where the closest city may be in another country ---- */
+{
+  const q = await c.newPage(),
+    asked = [];
+  q.on('request', r => asked.push(r.url().split('/').at(-1)));
+  await q.route('**/nothing.html', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>x</title>' }));
+  await q.goto(s.base + 'nothing.html');
+  const spot = async (...at) => {
+      const said = await q.evaluate(async at => {
+        const c = await (await import(new URL('js/core/geo.js', document.baseURI).href)).nearestCity(...at);
+        return c ? [c.name, c.over || ''].join(' ').trim() : 'none';
+      }, at);
+      return [said, asked.includes('borderlines.js')].join();
+    },
+    // the last one is in the middle of Australia, as cameras ask for it: no town within 100 km
+    inland = [
+      await spot(48.8566, 2.3522),
+      await spot(39.7392, -104.9903),
+      await spot(-33.8688, 151.2093),
+      await spot(-25, 130, 100),
+    ];
+  check(
+    'a city far from any border is told without the borders, which are large',
+    inland.join('; ') === 'Paris,false; Denver,false; Sydney,false; none,false',
+    inland,
+  );
+  const beside = [await spot(47.553, 7.793), await spot(47.5596, 7.7915), await spot(31.739, -106.487)];
+  check(
+    'beside a border they are asked, and a town of the same name just across it is better than another one far away',
+    beside.join('; ') === 'Rheinfelden CH,true; Rheinfelden,true; Ciudad Juárez,true',
+    beside,
+  );
+  await q.close();
+}
+{
+  // the squares that say where the borders matter agree with the borders
+  const wrong = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href),
+      { ACROSS, PART } = await import(new URL('js/core/across.js', document.baseURI).href),
+      all = await g.cities(),
+      squares = new Set(),
+      out = [];
+    await g.borders();
+    let at = 0,
+      beside = 0;
+    for (const [, skip, take] of ACROSS.matchAll(/([0-9a-z]*)([A-Z])/g)) {
+      at += parseInt(skip || '0', 36);
+      for (let n = take.charCodeAt(0) - 64; n--;) squares.add(at++);
+    }
+    // ten kilometres around every 30th town
+    for (let i = 0; i < all.length; i += 30)
+      for (const [y, x] of [
+        [0.09, 0],
+        [-0.09, 0],
+        [0, 0.1],
+        [0, -0.1],
+      ]) {
+        const lat = all[i][3] + y,
+          lon = all[i][4] + x,
+          land = g.countryAt(lat, lon)?.a2;
+        if (!land || land === '-99' || Math.abs(lon) > 179) continue;
+        let near,
+          d = 99;
+        for (const c of all)
+          if (Math.abs(c[3] - lat) < 0.3 && g.km(lat, lon, c[3], c[4]) < d) [near, d] = [c, g.km(lat, lon, c[3], c[4])];
+        if (near && g.codeOf(near) !== land) {
+          beside++;
+          if (!squares.has(Math.floor((lat + 90) * PART) * 360 * PART + Math.floor((lon + 180) * PART)))
+            out.push([lat, lon, near[0], land]);
+        }
+      }
+    return { out, beside };
+  });
+  check('no square is missing in which the closest town is in another country', !wrong.out.length && wrong.beside > 15, [
+    wrong.beside,
+    ...wrong.out.slice(0, 9),
+  ]);
 }
 
 {
@@ -942,6 +1068,8 @@ const stands = await p.evaluate(async l => {
         k => all.filter(c => `${c[0]}|${c[1]}` === k).length,
       ),
       old: await Promise.all(['Tianpeng', 'Yunjinghong', 'Gujangbagh', 'Tengyue, China', 'Tor Lupara', 'Puqi'].map(said)),
+      // towns that were in the list twice, under two names
+      twins: await Promise.all(['Simele', 'Ain Sukhna', 'Al-Khārijah', 'Chang-hua', 'Al Qāhirah al Jadīdah'].map(said)),
       other: await Promise.all(['Tohoku, Japan', 'Tohoku', 'Kansai', 'Chugoku, Japan'].map(said)),
     };
   });
@@ -960,6 +1088,11 @@ const stands = await p.evaluate(async l => {
     'towns are found by the names they had before in the list, however small they are',
     l.old.join('; ') === 'Pengzhou, China; Jinghong, China; Hotan, China; Tengchong, China; Fonte Nuova, Italy; Chibi, China',
     l.old,
+  );
+  check(
+    'and by the name of a twin that was taken out of the list',
+    l.twins.join('; ') === 'Sumayl, Iraq; Al ‘Ayn as Sukhnah, Egypt; Al Khārjah, Egypt; Changhua, Taiwan; New Cairo, Egypt',
+    l.twins,
   );
   check(
     'a small town that may share its name with a better known place is looked up outside first, with its country too',

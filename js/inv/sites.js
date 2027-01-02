@@ -98,7 +98,7 @@ const ABROAD = new Map(
   US:etats unis,etats unis d amerique AT:autriche,osterreich PL:pologne,polen,puola SE:suede,schweden,sverige,ruotsi
   NO:norvege,norwegen,norge,norja DK:danemark,danmark,tanska FI:finlande,finnland,suomi IE:irlande,irland,republic of ireland,eire
   CZ:republique tcheque,tchequie,cesko,ceska republika SK:slovenska republika HR:republika hrvatska HU:hongrie,ungarn RO:roumanie GR:grece,ellada,hellas UA:ukraina BG:balgariya TR:turquie CN:chine,kina,pr china,p r china,people s republic of china JP:japon IN:inde BR:bresil
-  MA:maroc DZ:algerie TN:tunisie RU:russie,russland,rossiya,rossija LB:liban SG:singapour MX:mexique,mexiko,cdmx KR:coree du sud,republic of korea AE:emirats arabes unis,u a e CY:chypre`
+  MA:maroc DZ:algerie TN:tunisie RU:russie,russland,rossiya,rossija LB:liban SG:singapour MX:mexique,mexiko,cdmx KR:coree du sud,republic of korea KP:democratic people s republic of korea AE:emirats arabes unis,u a e CY:chypre`
     .split(/\s(?=[A-Z]{2}:)/)
     .map(x => x.trim().split(':'))
     .flatMap(([c, l]) => l.split(',').map(x => [x.trim(), codeName(c)])),
@@ -330,6 +330,8 @@ export const BEHIND =
   /* “Newcastle-under-Lyme”, “Santiago de Cuba”, “Frankfurt an der Oder” */
   JOINED =
     /^ (?:de|del|dela|della|di|da|do|dos|das|du|des|d|la|le|les|en|sur|sous|les|lez|upon|on|under|in|by|am|an|im|a|ob|bei|vor|ob|nad|pod|v|na|op|aan|pe|sul|sulla) /;
+/* What only says where a town is, so that many leave it out: “Newcastle upon Tyne”, “St. Anton am Arlberg”, “Brandenburg an der Havel”. */
+export const AT_RIVER = /^ (?:upon|on|under|by|am|an de[rn]|im|in|ob|bei|vor|nad|pod|na|en|sur|sous|les|lez|sul|aan|op) /;
 /* “San Juan Chamula” and “Santiago Ixcuintla” are not in San Juan and Santiago: many towns are called after a saint and something else. */
 export const SAINTS = /^(?:san|santa|santo|santiago|sao|saint|st|sankt) ?/;
 /* What nobody calls a town of its own, but the middle of one. */

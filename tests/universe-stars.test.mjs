@@ -152,6 +152,10 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
     if (Math.abs(Math.log(l / light)) > 0.25) wrong.push([name, Math.round(l), light]);
   }
   check('giant stars give as much light as they should', !wrong.length, wrong);
+  check(
+    'a star like Eta Carinae is a luminous blue variable, not a Wolf-Rayet star',
+    wordsFor('wind', 9210, 'LBV') === 'Luminous blue variable' && wordsFor('wind', 46000, 'WN5h') === 'Wolf-Rayet star',
+  );
   // a text that says how much light a star gives must say what its facts say
   const said = [],
     other = [];

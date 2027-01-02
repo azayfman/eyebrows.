@@ -898,6 +898,94 @@ const { base, close } = await serve(),
   check('a newer copy is picked up without a reload', one === two && three === stamp, [one, two, three]);
   s2.close();
 }
+/* Safari does not hold what one looks at in its place while something above it grows: the app does it there */
+{
+  const c = await context(br),
+    { p } = await open(c, base, '#/settings'),
+    grown = helped =>
+      p.evaluate(async helped => {
+        const { h, steady } = await import('./js/core/dom.js'),
+          next = () => new Promise(r => requestAnimationFrame(() => setTimeout(r))),
+          above = h('div', h('p', 'Looking up the weather…')),
+          button = h('button', 'Cameras'),
+          box = h(
+            'div',
+            {
+              style: 'position:fixed;inset:0 auto auto 0;width:200px;height:200px;overflow:auto;overflow-anchor:none;z-index:99',
+            },
+            h('div', above, h('div', { style: 'height:300px' }, 'Facts'), h('div', button), h('div', { style: 'height:400px' })),
+          ),
+          moved = [],
+          at = () => Math.round(button.getBoundingClientRect().top);
+        document.body.append(box);
+        if (helped) steady(box, true);
+        const first = at();
+        above.append(h('p', 'Wind'));
+        await next();
+        moved.push(at() > first); // nobody has scrolled: the top stays the top
+        box.scrollTop = 280;
+        await next();
+        await new Promise(r => setTimeout(r, 120));
+        for (const s of ['Temperature', 'Visibility', 'Cloud']) {
+          const was = at();
+          above.append(h('p', s));
+          await next();
+          moved.push(at() - was);
+        }
+        const was = at();
+        above.replaceChildren();
+        await next();
+        moved.push(at() - was);
+        box.remove();
+        return moved;
+      }, helped);
+  const [without, with_] = [await grown(false), await grown(true)];
+  check(
+    'a button stays under the finger when something above it arrives or goes, also in Safari',
+    // (Safari scrolls by whole pixels)
+    with_[0] === true && with_.slice(1).every(d => Math.abs(d) <= 1) && without.slice(1).every(d => Math.abs(d) > 10),
+    [without, with_],
+  );
+  /* and where it does move between pressing and letting go, the press still counts for it, once */
+  await p.evaluate(() => {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0 auto auto 0;width:300px;height:400px;z-index:99;background:#222';
+    box.innerHTML =
+      '<div class="above"></div><button class="one">Cameras</button><br><a class="two" href="#/settings">Settings</a><br>' +
+      '<label><input type="checkbox"> Trains</label><br><label for="far">Ships</label><input id="far" type="checkbox">';
+    document.body.append(box);
+    window.got = [];
+    box.addEventListener('click', e => e.target === box && window.got.push('box'));
+    for (const c of ['one', 'two'])
+      box.querySelector('.' + c).addEventListener('click', e => (e.preventDefault(), window.got.push(c)));
+    for (const i of box.querySelectorAll('input')) i.addEventListener('change', () => window.got.push(i.id || 'box in label'));
+    window.grow = px => (box.querySelector('.above').style.height = px + 'px');
+  });
+  const pressOn = async (what, { grows = 0, slide = 0 } = {}) => {
+    await p.evaluate(() => (window.grow(0), (window.got.length = 0)));
+    const b = await p.locator(what).boundingBox(),
+      [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    await p.evaluate(px => window.grow(px), grows);
+    if (slide) await p.mouse.move(x + slide, y + slide);
+    await p.mouse.up();
+    await p.waitForTimeout(50);
+    return (await p.evaluate(() => window.got)).join();
+  };
+  const moved = { grows: 150 },
+    got = [];
+  for (const w of ['.one', '.two', 'label:text("Trains")', 'label:text("Ships")'])
+    got.push(await pressOn(w), await pressOn(w, moved));
+  check(
+    'a button that the page moves away under a press is still pressed, once',
+    got.join(' ') === 'one one two two box in label box in label far far',
+    got,
+  );
+  const off = [await pressOn('.one', { slide: 60 }), await pressOn('.one', { ...moved, slide: 60 })];
+  check('who slides off it takes the press back', !off.join(' ').includes('one'), off);
+  await c.close();
+}
 /* Safari's private windows refuse files in the database */
 {
   const c = await context(br),

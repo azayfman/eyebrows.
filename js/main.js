@@ -1,4 +1,4 @@
-import { h, set, btn, $, toast, zoneName, compact, plural, swapIn, rollBack, menu } from './core/dom.js';
+import { h, set, btn, $, toast, zoneName, compact, plural, swapIn, rollBack, menu, sure } from './core/dom.js';
 import { get as pref, put, guard, caseLock, IDLE } from './core/store.js';
 import * as update from './core/update.js';
 import { MODULES } from './map/layers.js';
@@ -166,6 +166,7 @@ top.append(
   nav,
   h('div', { class: 'topright' }, sideBtn, resetBtn, search, helpB, setB),
 );
+sure();
 $('#skip').addEventListener('click', e => {
   e.preventDefault(); // the address holds the screen, so the link must not change it
   view.focus();

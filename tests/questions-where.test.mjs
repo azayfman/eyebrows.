@@ -1031,6 +1031,70 @@ const MORE = [
       [IN + 'Bavaria?', '', false, 'Isar'],
     ],
   ],
+  // a region with the word for what it is, in the address or in the question, and the state letters of Mexico in front of the country
+  [
+    [
+      ['Lihua', 'No. 888 Lihua Road, Jinhua City, Zhejiang Province, P.R. China'],
+      ['Xihu', 'Hangzhou Zhejiang Province China'],
+      ['Rhine', 'Hauptstr. 5, Baden, Kanton Aargau, Schweiz'],
+      ['Liffey', '5 Main St, Maynooth, Co. Kildare, Ireland'],
+      ['Han', 'Yongin-si, Gyeonggi-do 17084, Republic of Korea'],
+      ['Volga', 'ul. Lenina 2, Kazan, Respublika Tatarstan, 420111, Russia'],
+      ['Cauca', 'Calle 5, Cali, Valle, Colombia'],
+      ['Yalu', "Kanggye, Chagang Province, Democratic People's Republic of Korea"],
+      ['Grand', '5 Main St, Grand Rapids, Kent County, MI 49503'],
+      ['Cloud', 'Broad St 5, Maryland County, Liberia'],
+      ['Saltillo', 'Blvd. López 4003, Saltillo, Coah. 25240, México'],
+      ['Regio', 'Av. Juárez 5, 64000 Monterrey, N.L., México'],
+      ['Reforma', 'Paseo de la Reforma 5, D.F. 06600, México'],
+    ],
+    [
+      [IN + 'Zhejiang?', 'Lihua,Xihu', true],
+      [IN + 'Guangdong Province of China?', '', false],
+      [IN + 'Aargau?', 'Rhine', true],
+      [IN + 'the Canton of Aargau?', 'Rhine', true],
+      [IN + 'County Kildare?', 'Liffey', true],
+      [IN + 'Kildare?', 'Liffey', true],
+      [IN + 'Gyeonggi?', 'Han', true],
+      [IN + 'the Republic of Tatarstan?', 'Volga', true],
+      [IN + 'Valle?', 'Cauca', true],
+      [IN + 'Valle, Honduras?', '', false],
+      [IN + 'North Korea?', 'Yalu', true],
+      [IN + 'South Korea?', 'Han', true],
+      [IN + 'Kent?', '', false],
+      [IN + 'the State of Maryland?', '', false],
+      [IN + 'Mexico City?', 'Reforma', true],
+      [IN + 'Mexico?', 'Saltillo,Regio,Reforma', true],
+    ],
+  ],
+  // the short name that everybody uses, and the same one where it is another town
+  [
+    [
+      ['Quay', '14 Quayside, Newcastle upon Tyne NE1 3DX, United Kingdom'],
+      ['Lyme', '5 High St, Newcastle-under-Lyme ST5 1AA, UK'],
+      ['Ski', 'Dorfstr. 55, 6580 St. Anton am Arlberg, Austria'],
+      ['Chemie', 'Rheinuferstr. 9, 67061 Ludwigshafen am Rhein, Germany'],
+      ['Copa', 'Av. Atlântica 5, Rio de Janeiro, Brazil'],
+      ['Tango', 'San Martín 5, San Miguel de Tucumán, Argentina'],
+      ['Humber', '5 Queen St, Kingston upon Hull, UK'],
+      ['Bajio', 'Blvd. López Mateos 5, León de los Aldama, Gto., México'],
+      ['Goias', 'Rua 5, Aparecida de Goiânia, Brazil'],
+      ['Valle', 'Cra. 5, Guadalajara de Buga, Colombia'],
+    ],
+    [
+      [IN + 'Newcastle?', 'Quay', true],
+      [IN + 'Newcastle, England?', 'Quay', true],
+      [IN + 'St. Anton?', 'Ski', true],
+      [IN + 'Ludwigshafen, Germany?', 'Chemie', true],
+      [IN + 'Rio?', 'Copa', true],
+      [IN + 'San Miguel?', '', false],
+      [IN + 'Kingston?', '', false, 'Humber'],
+      [IN + 'Hull?', 'Humber', true],
+      [IN + 'León, Mexico?', 'Bajio', true],
+      [IN + 'Aparecida, Brazil?', '', false],
+      [IN + 'Guadalajara, Mexico?', '', false],
+    ],
+  ],
 ];
 /* Everyday addresses for towns of all countries, each way of writing them with towns of its own: what is asked, and who then is missing or named wrongly. */
 async function everyday() {
@@ -1121,7 +1185,44 @@ async function everyday() {
     const a = plain(`Which companies are in ${at}?`) || { t: '' };
     if (!a.t.split('\n').includes(`Zz${j}`)) wrong.push(['odd names', at, '', a.t.slice(0, 200)]);
   }
-  return { asked, wrong, towns: all.length + home.length, ways: ways.map(x => x[0]), odd: odd.length };
+  // each of these on its own: [what it is, the address, the place that is asked for, whether the answer names it]
+  const alone = [],
+    at = ([w, s, e, n], [, , , lat, lon]) => lat >= s && lat <= n && lon >= w && lon <= e;
+  // a region with the word for what it is, which its name does not have
+  const regions = K.allRegions().filter(
+    r => /^(?:Province|Region|County|State|District|Department|Governorate|Canton|Prefecture|Republic)$/.test(r.kind) && !/^(?:US|CA|AU)$/.test(r.cc) && !/^(?:Eastern|Western|Northern|Southern)$|\bCentral\b|\b(?:Province|Region|County|State|District|Prefecture|Republic)\b/.test(r.names), // prettier-ignore
+  );
+  for (const [i, r] of regions.entries()) {
+    const name = r.names.split('/')[0],
+      town = i % 4 === 0 && rows.find(c => c[1] === r.cc && at(r.box, c));
+    if (!town || K.countryOf(name) || name.includes(landName(r.cc)) || K.townsCalled(name).length) continue;
+    const says = [`${name} ${r.kind}`, `${r.kind} of ${name}`, `${name} ${r.kind.toUpperCase()} ${20100 + i}`][(i / 4) % 3];
+    alone.push(['regions with their word', `5 Main Road, ${town[0]}, ${says}, ${landName(r.cc)}`, name, true]);
+    if (i % 16 === 0) alone.push(['regions with their word', `5 Main Road, ${town[0]}, ${name}, ${landName(r.cc)}`, says.replace(/ \d+$/, ''), true]); // prettier-ignore
+  }
+  // a town whose name goes on with a river or the like, by the short one: sure where no larger town of its country begins so
+  for (const c of rows) {
+    const [, name] = /^(.+?)[ -](?:upon|on|am|an der|in der|nad|sur|sous)[ -]\p{Lu}/u.exec(c[0]) || [],
+      like = name ? K.townsFrom(K.words(name)).filter(x => x[1] === c[1]) : [];
+    if (like.length) alone.push(['short names', `5 Main Road, ${c[0]}, ${landName(c[1])}`, `${name}, ${landName(c[1])}`, c[0] === 'Kingston upon Hull' ? false : like.every(x => x[5] <= c[5])]); // prettier-ignore
+  }
+  // the letters of a state with a postcode, in front of the country that the capital is called after
+  for (const x of 'Saltillo, Coah. 25240|Monterrey, N.L. 64000|Guadalajara, Jal. 44100|Tijuana, B.C. 22000|Puebla, Pue. 72000|Cancún, Q.R. 77500|Mérida, Yuc. 97000|León, Gto. 37000|Querétaro, Qro. 76000|Toluca, Méx. 50000|Hermosillo, SON 83000|Apodaca, NL 66600|Culiacán, Sinaloa 80000|Veracruz, Ver. 91700|Toluca, Estado de México 50000|La Paz, B.C.S. 23000'.split(
+    '|',
+  ))
+    // prettier-ignore
+    for (const land of ['México', 'Mexico']) alone.push(['letters in Mexico', `Av. Juárez 5, ${x}, ${land}`, 'Mexico City', false]);
+  for (const [kind, Address, place, sure] of alone) {
+    G.M.c = { ...G.blank() };
+    G.add('org', 'Zz1', { by: 'Register', facts: { Address } });
+    G.add('org', 'Other', { by: 'Register', facts: { Note: 'x' } });
+    G.changed();
+    const { t } = plain(`Which companies are in ${place}?`) || { t: '' };
+    if (t.split('\n').includes('Zz1') !== sure || (kind === 'letters in Mexico' && t.includes('may belong here')))
+      wrong.push([kind, place, Address, t.slice(0, 200)]);
+  }
+  const count = Object.fromEntries(['regions with their word', 'short names', 'letters in Mexico'].map(k => [k, alone.filter(x => x[0] === k).length])); // prettier-ignore
+  return { asked, wrong, towns: all.length + home.length, ways: ways.map(x => x[0]), odd: odd.length, count };
 }
 try {
   const ctx = await context(br),
@@ -1199,7 +1300,7 @@ try {
       a,
     );
   }
-  const { asked, towns, ways, wrong, odd } = await p.evaluate(everyday);
+  const { asked, towns, ways, wrong, odd, count } = await p.evaluate(everyday);
   check(`everyday addresses: ${ways.length} ways of writing them, with towns of all countries`, asked > 1500 && towns > 900, {
     asked,
     towns,
@@ -1210,6 +1311,14 @@ try {
     odd > 300 && !strange.length,
     strange,
   );
+  for (const [kind, what, least] of [
+    ['regions with their word', '“Zhejiang Province” and “Canton of Aargau” are found as Zhejiang and Aargau', 200],
+    ['short names', 'Newcastle upon Tyne is surely Newcastle, and Newcastle under Lyme only perhaps', 100],
+    ['letters in Mexico', '“Saltillo, Coah. 25240, México” is not in Mexico City', 30],
+  ]) {
+    const l = wrong.filter(x => x[0] === kind);
+    check(`${what}: ${count[kind]} of the kind`, count[kind] >= least && !l.length, l.slice(0, 8));
+  }
   for (const way of ways) {
     const l = wrong.filter(x => x[0] === way);
     check(

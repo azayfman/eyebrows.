@@ -2813,6 +2813,9 @@ check(
             town(1841775, 'Kwangyang', 34.97528, 127.58917, 'KR', 89281),
             town(1711082, 'Iligan City', 8.25, 124.4, 'PH', 312323),
             town(1711084, 'Iligan', 8.2289, 124.24344, 'PH', 342618),
+            // two towns on one island, which are both where they are
+            town(13608003, 'Chongming', 31.61852, 121.69621, 'CN', 637921),
+            town(1814915, 'Chengqiao', 31.63082, 121.39252, 'CN', 113442),
           ].join('\n'),
         ),
       ],
@@ -2824,7 +2827,9 @@ check(
     };
   same('towns: each is where its centre is, and not in the middle of its area', data, [
     ['Kigali', 'RW', '', -1.95, 30.059, 1132686],
+    ['Chongming', 'CN', '', 31.619, 121.696, 637921],
     ['Iligan', 'PH', '', 8.229, 124.243, 342618],
+    ['Chengqiao', 'CN', '', 31.631, 121.393, 113442],
     ['Kwangyang', 'KR', '', 34.975, 127.589, 89281],
     ['Kumatori', 'JP', '', 34.401, 135.356, 43763],
     ['Sintra', 'PT', '', 38.798, -9.388, 26193],

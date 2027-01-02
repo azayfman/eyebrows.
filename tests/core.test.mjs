@@ -936,16 +936,38 @@ const { base, close } = await serve(),
         above.replaceChildren();
         await next();
         moved.push(at() - was);
+        // at its very end the browser itself follows when something above goes: nothing may be taken off twice
+        for (const s of ['Wind', 'Rain', 'Snow']) above.append(h('p', s));
+        box.scrollTop = 1e6;
+        await next();
+        await new Promise(r => setTimeout(r, 120));
+        const last = at();
+        above.lastChild.remove();
+        await next();
+        const end = at() - last;
+        // and the app may put it back to its top, with something new above
+        box.scrollTop = 200;
+        await next();
+        await new Promise(r => setTimeout(r, 120));
+        box.scrollTop = 0;
+        for (const s of ['Sleet', 'Hail', 'Fog']) above.prepend(h('p', s));
+        await next();
+        await next();
+        const back = box.scrollTop;
         box.remove();
-        return moved;
+        return { moved, end, back };
       }, helped);
   const [without, with_] = [await grown(false), await grown(true)];
   check(
     'a button stays under the finger when something above it arrives or goes, also in Safari',
     // (Safari scrolls by whole pixels)
-    with_[0] === true && with_.slice(1).every(d => Math.abs(d) <= 1) && without.slice(1).every(d => Math.abs(d) > 10),
+    with_.moved[0] === true &&
+      with_.moved.slice(1).every(d => Math.abs(d) <= 1) &&
+      without.moved.slice(1).every(d => Math.abs(d) > 10),
     [without, with_],
   );
+  check('at the end of a card nothing jumps when something above goes', Math.abs(with_.end) <= 1, [without, with_]);
+  check('a card that the app puts back to its top stays there', with_.back === 0, [without, with_]);
   /* and where it does move between pressing and letting go, the press still counts for it, once */
   await p.evaluate(() => {
     const box = document.createElement('div');

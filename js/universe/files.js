@@ -13,6 +13,21 @@ export function address(path) {
   return new URL(mark ? `${path.split('?')[0]}?v=${mark[0]}` : path, FOLDER);
 }
 
+/** All of a stream. Read piece by piece, because Firefox calls it an error of the page when the one in a Response is given up half-way. */
+async function whole(stream) {
+  const pieces = [],
+    reader = stream.getReader();
+  let n = 0;
+  for (let r; !(r = await reader.read()).done; n += r.value.length) pieces.push(r.value);
+  const all = new Uint8Array(n);
+  n = 0;
+  for (const x of pieces) {
+    all.set(x, n);
+    n += x.length;
+  }
+  return all.buffer;
+}
+
 /** changed: called whenever something was asked for, came in, or arrived. */
 export function loader(changed = () => {}) {
   const line = [], // what waits
@@ -158,7 +173,7 @@ export function loader(changed = () => {}) {
       }),
       zipped = /\.gz(\?|$)/.test(x.path),
       body = r.body.pipeThrough(count),
-      b = await new Response(zipped ? body.pipeThrough(new DecompressionStream('gzip')) : body).arrayBuffer();
+      b = await whole(zipped ? body.pipeThrough(new DecompressionStream('gzip')) : body);
     return x.as === 'buffer' ? b : x.as === 'text' ? new TextDecoder().decode(b) : JSON.parse(new TextDecoder().decode(b));
   }
   return F;

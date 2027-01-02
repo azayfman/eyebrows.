@@ -1306,7 +1306,24 @@ const circles = p => {
         x = await free();
         before = x || before;
       }
-      return x || { moving: true, before, flights: await p.evaluate(() => [Math.round(performance.now()), ...S.flights]) };
+      if (x) return x;
+      // what keeps it moving, and whether pictures are drawn at all
+      const now = () =>
+        p.evaluate(async () => {
+          const m = S.map,
+            from = performance.now();
+          await Promise.race([new Promise(r => requestAnimationFrame(r)), new Promise(r => setTimeout(r, 5000))]);
+          return {
+            at: Math.round(from),
+            frame: Math.round(performance.now() - from),
+            flights: S.flights,
+            eases: !!m._easeFrameId,
+            hands: Object.keys(m.handlers?._eventsInProgress || {}),
+            zoom: m.getZoom(),
+            hidden: document.hidden,
+          };
+        });
+      return { moving: true, before, now: await now(), then: await now() };
     };
   return { free, fits, fitted };
 };

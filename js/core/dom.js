@@ -159,6 +159,49 @@ export function steady(box, always) {
     note();
   }).observe(box, { childList: true, subtree: true, characterData: true });
 }
+/**
+ * A press counts for the button it began on, also where the page moved it away before the finger was lifted: the weather of a place arrived
+ * above it, say. Browsers give such a press to whatever lies around both places, so that nothing happened. Once for the whole page.
+ */
+export function sure() {
+  let down; // what the press began on: { el, x, y, t }
+  const PRESSED = 'button, a[href], label, summary, input[type=checkbox], input[type=radio]',
+    opts = { capture: true, passive: true };
+  addEventListener(
+    'pointerdown',
+    e => {
+      const el = e.isPrimary && !e.button && e.target.closest?.(PRESSED);
+      down = el ? { el, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+    },
+    opts,
+  );
+  addEventListener('pointercancel', () => (down = null), opts); // it became a scroll
+  addEventListener(
+    'click',
+    e => {
+      if (!e.isTrusted || !e.detail || !down) return; // (keys have no place, and the click of a label is followed by that of its box)
+      const { el, x, y, t } = down;
+      down = null;
+      if (el.contains(e.target) || !el.isConnected || !el.getClientRects().length || el.disabled) return;
+      // who slides off a button wants to take the press back
+      if (Math.hypot(e.clientX - x, e.clientY - y) > 6 || e.timeStamp - t > 1000) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const { ctrlKey, metaKey, shiftKey, altKey, clientX, clientY } = e;
+      el.dispatchEvent(
+        new MouseEvent('click', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          view: window,
+          detail: 1,
+          ...{ ctrlKey, metaKey, shiftKey, altKey, clientX, clientY },
+        }),
+      );
+    },
+    true,
+  );
+}
 /** A row of tabs. list: [id, label]. Arrow keys, Home and End move between them. of: the element the tabs change, if there is one. */
 export function tabs(list, cur, pick, { of, ...a } = {}) {
   const el = h('div', { class: 'tabs', role: 'tablist', ...a });

@@ -330,7 +330,6 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     CA Surrey 49.191 -122.849
     CF Bimbo 4.323 18.525
     CN Bei’an 48.24 126.508
-    CN Chongming 31.625 121.393
     CN Feicheng 36.184 116.765
     CN 1808588 22.511 103.959
     CN Huangmei 30.076 115.934
@@ -971,8 +970,18 @@ const telling = (x, l) => {
       : [];
   },
   /* Whether a town lies in that very area. Bang Len has an area of its own, and another one of the name is 30 km away beside Bangkok; and
-     the town of Huidong was called Pingshan, as a district of Shenzhen is. */
-  inside = (c, a) => ['a', 'in'].some(k => known[c.id]?.[k]?.some(x => x[0] === a[0] && x[1] === a[1])),
+     the town of Huidong was called Pingshan, as a district of Shenzhen is. l: all areas at x. Far away the next larger one has to be the
+     same too: Philadelphia has a Springfield Township in the north and one in the west, in two counties. */
+  inside = (c, a, x, l) =>
+    ['a', 'in'].some(k => {
+      const own = known[c.id]?.[k] || [],
+        at = (l, n) => l.filter(y => y[0] === n).map(y => y[1]),
+        above = Math.max(...own.map(y => y[0]).filter(n => n > 3 && n < a[0] && at(l, n).length));
+      return (
+        at(own, a[0]).includes(a[1]) &&
+        (km(x.lat, x.lon, c.lat, c.lon) < 18 || above < 0 || at(own, above).some(n => at(l, above).includes(n)))
+      );
+    }),
   /** Asks where those lie that do not lie in the area with their name as far as is known. k: the kind of answer that has the areas. */
   askInside = (l, k) =>
     ask(
@@ -984,19 +993,22 @@ const telling = (x, l) => {
           l.flatMap(x =>
             telling(x, known[x.id][k])
               .filter(a => !isCity(x, a))
-              .flatMap(a => namesakes(x, a).filter(c => !inside(c, a))),
+              .flatMap(a => namesakes(x, a).filter(c => !inside(c, a, x, known[x.id][k]))),
           ),
         ),
       ],
     );
-/** The town that an area is, or is a part of. One that lies elsewhere only has its name, and then it counts where it is closer than the city. */
-function whose(x, a) {
+/** The town that an area is, or is a part of. One that lies elsewhere only has its name, and then it counts where it is closer than the city.
+    all: the areas there. */
+function whose(x, a, all) {
   const { of: city } = x.p;
   if (isCity(x, a)) return city;
   const to = c => km(x.lat, x.lon, c.lat, c.lon),
     l = namesakes(x, a),
-    there = l.filter(c => inside(c, a)),
+    there = l.filter(c => inside(c, a, x, all)),
     c = there.find(c => !c.part) || there[0] || l.find(c => !c.part && to(c) < to(city));
+  // Rawang is in the area of Selayang, and a quarter of it is still Rawang
+  if (c && there.includes(c) && inside(city, a, x, all) && to(city) < to(c)) return city;
   return c?.part && c.of ? c.of : c;
 }
 /** The town in which most of a square lies, nothing when that is not in the list. l: areas, with the share they have of it. near: in the
@@ -1006,7 +1018,7 @@ function most(x, l, near = true) {
     got = new Map();
   let left = 1;
   for (const a of telling(x, l)) {
-    const town = whose(x, a),
+    const town = whose(x, a, l),
       // the smallest area counts first: a town in the county of its name is the town
       share = Math.min(a[3] ?? 1, left);
     if (!town) continue;
@@ -1058,7 +1070,8 @@ for (const x of edge) x.town = most(x, known[x.id].s) || x.p.of;
    kilometres around its middle are not. */
 for (const x of squares) {
   const at = { p: x.p, lat: x.p.lat, lon: x.p.lon };
-  if (x.at === 'hh' && telling(at, known[x.p.id]?.a || known[x.id].c).some(a => whose(at, a) === x.p.of)) x.town = x.p.of;
+  const l = known[x.p.id]?.a || known[x.id].c;
+  if (x.at === 'hh' && telling(at, l).some(a => whose(at, a, l) === x.p.of)) x.town = x.p.of;
 }
 /* A large airport is one place, and has one town everywhere: the one around its middle, or where that is not in the list the one it serves,
    if that is close. That of Chicago is beside the small town of Bensenville, but in Chicago. */

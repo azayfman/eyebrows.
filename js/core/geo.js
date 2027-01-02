@@ -464,8 +464,9 @@ export function seaAt(lat, lon, what = 'Sea') {
     );
   for (const a of DISPUTED) shores(a, a.g);
   for (const [[w, s, e, n], c] of grid().boxes) {
-    const x = Math.max(w, Math.min(e, turn(w) === w ? lon : lon + w - turn(w))),
-      y = Math.max(s, Math.min(n, lat));
+    // a metre inside of it: its own edge can count as the neighbour's
+    const x = Math.max(w + 1e-5, Math.min(e - 1e-5, turn(w) === w ? lon : lon + w - turn(w))),
+      y = Math.max(s + 1e-5, Math.min(n - 1e-5, lat));
     put(c, km(lat, lon, y, x), y, x);
   }
   const l = [...near].sort((a, b) => a[1][0] - b[1][0]).slice(0, 4),
@@ -625,8 +626,13 @@ export async function nearestCity(lat, lon, most = Infinity) {
         whole = near && part(near.row, lat, lon);
       if (!of && !whole) return near;
       const city = closest(c => (whole ? c[0] === whole : c[0] !== of) && c[1] === near.cc && !part(c)),
+        // another part of the city on the other side of the place, as around Campo Grande in Rio de Janeiro
+        beyond = c =>
+          c[1] === near.cc &&
+          part(c) === of &&
+          km(near.row[3], near.row[4], c[3], c[4]) > Math.hypot(near.d, km(lat, lon, c[3], c[4])),
         // far outside of the part nobody noted where the city ends: it is still likely, unless another town is much closer
-        next = near.d > 14 && whole === of && closest(c => c[1] === near.cc && !part(c));
+        next = near.d > 14 && whole === of && !closest(beyond, 1.5 * near.d) && closest(c => c[1] === near.cc && !part(c));
       return (next && !(city?.d < 1.5 * next.d) ? next : city) || near;
     },
     near = closest();

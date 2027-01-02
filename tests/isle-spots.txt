@@ -245,24 +245,29 @@ US 44.8556 -66.9805 Mowry Point, Lubec
 DE 53.3345 7.18 the mouth of Emden harbour
 DE 53.345 7.005 Rysumer Nacken
 HR 42.8745 17.626 the north shore of Pelješac
+HR 42.885 17.625 the same, further north
 HR 42.3925 18.5337 Cape Oštra
 QA 25.5587 50.735 Janan, International Court of Justice 2001
 QA 25.5975 50.7985 Ra's Madkhan
 BH 26.18509 50.89868 Qit'at Jaradah, the same court
+JO 29.5375 34.9775 the lagoon of Ayla, Aqaba
 TR 37.6865 27.02 the north of Dilek
 TR 36.16944 29.55667 Gürmenli, convention of 1932
 TR 38.29283 26.19498 Süngükaya
 TR 38.29425 26.20969 Boğaz Adası
 CL -54.9197 -67.3664 Gemelos
 CL -54.9355 -67.265 the north-east shore of Navarino
+MY 1.32146 104.40781 Middle Rocks, International Court of Justice 2008
+ID 1.15707 103.81396 Buffalo Rock
 KP 37.62111 125.24639 Ong-do
 RU 60.42879 27.69572 Kopytin
 RU 60.5057 27.7725 Koiluoto, which the border runs across
-RU 60.5050 27.7720 the south of Koiluoto
-FI 60.5065 27.7695 the west of Koiluoto
+RU 60.5055 27.7730 the south of Koiluoto
+FI 60.5058 27.7706 the west of Koiluoto
 IN 9.1149 79.5153 Adam's Bridge, west of the line of 1974
 SA 24.5588 51.3514 the south-west of Salwa Bay
 MA 35.2767 -2.9142 the lagoon of Nador, south of Melilla
 PE -18.3171 -70.4199 the coast south of Tacna
+IE 54.03361 -6.13222 Greenore Point, Carlingford Lough
 GR 39.66797 19.858 the cape of Kommeno, Corfu
 CR 10.91941 -83.66128 Isla Portillos, International Court of Justice 2015

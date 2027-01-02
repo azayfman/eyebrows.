@@ -3159,6 +3159,9 @@ main {
   .menu button {
     min-height: 44px;
   }
+  #toasts .stay .btn {
+    min-height: 44px;
+  }
   label.ck {
     min-height: 32px;
   }

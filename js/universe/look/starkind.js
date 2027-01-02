@@ -177,8 +177,9 @@ const NAME = {
     wind: 'Wolf-Rayet star',
   },
   AFTER = { super: ' supergiant', giant: ' giant' };
-/** "Orange giant", "Red dwarf". */
-export function words(kind, teff) {
+/** "Orange giant", "Red dwarf". sp: the type. Stars like Eta Carinae have a thick wind as well, but they are no Wolf-Rayet stars. */
+export function words(kind, teff, sp = '') {
+  if (kind === 'wind' && sp.startsWith('LBV')) return 'Luminous blue variable';
   const c = colourName(teff);
   // (the same border as that of "white", or an ordinary star would be a white dwarf)
   return NAME[kind] || c[0].toUpperCase() + c.slice(1) + (AFTER[kind] || (teff >= 7500 ? ' star' : ' dwarf'));

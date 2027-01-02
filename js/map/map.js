@@ -1,7 +1,7 @@
 // The world map: one view that all sections of the map share, with the layers of each. This file builds it from its parts, keeps the
 // address of the page in step with it, and is what the rest of the app talks to.
 import * as maplibregl from '../../vendor/maplibre-gl.mjs';
-import { h, panel, when, num, toast, debounce, plural, compact } from '../core/dom.js';
+import { h, panel, when, num, toast, debounce, plural, compact, steady } from '../core/dom.js';
 import { get as pref, put } from '../core/store.js';
 import { fleeting, goHere, here, onHere } from '../core/here.js';
 import { borders, commonName, countryAt, dest, km, nearestCity, nearTo, STREET, withWhole } from '../core/geo.js';
@@ -309,6 +309,7 @@ function build() {
   P.colours = countryColours(S, P);
   P.left = h('div', { class: 'side l' });
   P.right = h('div', { class: 'side r' });
+  steady(P.right);
   P.board = h('div', { class: 'board', hidden: true });
   el.append(P.left, P.right, P.board);
   P.list = layerList(S, P);

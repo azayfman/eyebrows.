@@ -1,5 +1,5 @@
 // The panel "Selected": the card of the thing or place that was chosen last, and what one can do with it.
-import { h, set, panel, btn, facts, link, copy, toast, ago, compact, spinner } from '../core/dom.js';
+import { h, set, panel, btn, facts, link, copy, toast, ago, compact, spinner, steady } from '../core/dom.js';
 import { frugal } from '../core/saver.js';
 import { geoLink } from '../core/coords.js';
 import { STREET } from '../core/geo.js';
@@ -26,6 +26,7 @@ export function cardOf(S, P) {
       }),
       hide: false,
     });
+  steady(selP.body); // the weather and what is near arrive above the buttons
   /* Moves until all of it is in view, or as much as one side of the Earth shows. */
   function whole(l) {
     const rest = P.travel.fitAll(l);

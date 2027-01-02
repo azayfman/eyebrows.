@@ -278,7 +278,8 @@ Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerqu
 Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen/Saint Gall/San Gallo\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
 Koblenz|DE|Coblence/Coblenza\nKonstanz|DE|Constance\nMulhouse|FR|Mülhausen\nTournai|BE|Doornik\nKortrijk|BE|Courtrai\nIeper|BE|Ypres\nAalst|BE|Alost
 Split|HR|Spalato\nNicosia|CY|Nikosia/Nicosie/Lefkosia\nIrakleion|GR|Heraklion\nChania|GR|Canea\nAlmaty|KZ|Alma Ata\nAleppo|SY|Alep\nTrabzon|TR|Trebizond
-Kaunas|LT|Kowno\nKlaipėda|LT|Memel\nOpole|PL|Oppeln\nSibiu|RO|Hermannstadt\nPalma|ES|Palma de Mallorca/Palma de Majorque\nOaxaca|MX|Oaxaca de Juárez\nCusco|PE|Cuzco\nKingston upon Hull|GB|Hull\nRio de Janeiro|BR|Rio\nLas Palmas de Gran Canaria|ES|Las Palmas\nJerez de la Frontera|ES|Jerez\nNew Orleans|US|Nouvelle Orleans/La Nouvelle Orleans/Nueva Orleans
+Kaunas|LT|Kowno\nKlaipėda|LT|Memel\nOpole|PL|Oppeln\nSibiu|RO|Hermannstadt\nPalma|ES|Palma de Mallorca/Palma de Majorque\nOaxaca|MX|Oaxaca de Juárez\nCusco|PE|Cuzco\nKingston upon Hull|GB|Hull\nRio de Janeiro|BR|Rio\nLas Palmas de Gran Canaria|ES|Las Palmas\nJerez de la Frontera|ES|Jerez
+Freiburg|DE|Freiburg im Breisgau\nMülheim|DE|Mülheim an der Ruhr\nOffenbach|DE|Offenbach am Main\nEsslingen|DE|Esslingen am Neckar\nWeiden|DE|Weiden in der Oberpfalz\nFrankfurt (Oder)|DE|Frankfurt an der Oder\nNew Orleans|US|Nouvelle Orleans/La Nouvelle Orleans/Nueva Orleans
 Ho Chi Minh City|VN|TP Ho Chi Minh/TPHCM/TP HCM\nBuenos Aires|AR|CABA/Ciudad Autonoma de Buenos Aires\nMexico City|MX|Ciudad de Mexico/Mexiko Stadt/Mexico by/Mexico D F/Mexico DF\nAthens|GR|Athen/Αθήνα
 Moscow|RU|Москва\nSaint Petersburg|RU|Санкт-Петербург\nKyiv|UA|Київ/Киев\nSofia|BG|София\nBelgrade|RS|Београд\nMinsk|BY|Минск`,
   LANDS = new Map(), // name -> [{ cc, box: [west, south, east, north] }]
@@ -296,7 +297,8 @@ export const learnPlaces = (wait = 2500) =>
         named = null;
         // as it is written, and as words() gives it: “st. louis” and “st louis”
         for (const c of data)
-          if (c[5] > 1e5) for (const k of [fold(c[0]), words(c[0])]) TOWNS.set(k, Math.max(TOWNS.get(k) || 0, c[5]));
+          if (c[5] > 1e5)
+            for (const k of [fold(c[0]), words(c[0]), withS(words(c[0]))]) TOWNS.set(k, Math.max(TOWNS.get(k) || 0, c[5]));
       }),
       import('../core/othernames.js').then(({ OTHERNAMES }) => {
         for (const l of `${OTHERNAMES.trim()}\n${SMALLER}`.split('\n')) {
@@ -540,13 +542,18 @@ const shortNames = ([name, cc]) =>
         put(f, c);
         // “saint denis” for “Saint-Denis”
         if (w !== f && w.length > 3) put(w, c);
+        if (withS(w) !== w) put(`’${withS(w)}`, c);
         for (const x of shortNames(c)) put(fold(x), c);
       }
     }
     const f = fold(name),
+      w = words(name),
+      bare = withS(w),
       [other, cc] = (ABROAD.get(f) || '').split('|');
     return [
-      ...(named.get(f) || []),
+      ...(named.get(f) || (bare !== w && (named.get(w) || named.get(bare))) || []),
+      // “Kings Lynn” is King’s Lynn too, and “St Johns” in Florida or St. John’s. Who writes the apostrophe does not mean the one without
+      ...((bare === w && named.get(`’${bare}`)) || []),
       ...(named.get(f + ' city') || []),
       ...(other ? (named.get(fold(other)) || []).filter(c => c[1] === cc) : []),
     ];
@@ -555,8 +562,8 @@ const shortNames = ([name, cc]) =>
 export const townsCalled = name => placesOf(name);
 /** The towns that are called just so: [name, country, state, latitude, longitude, people] of each. “Jersey” is none, “Jersey City” is one. */
 export const townsNamed = name => {
-  const w = words(name);
-  return placesOf(name).filter(c => words(c[0]) === w || shortNames(c).some(x => words(x) === w));
+  const w = withS(words(name));
+  return placesOf(name).filter(c => withS(words(c[0])) === w || shortNames(c).some(x => withS(words(x)) === w));
 };
 /** All towns of the list whose names begin so: “Newcastle upon Tyne” and “Newcastle under Lyme” for “newcastle”. The name as words() gives it. */
 export const townsFrom = remembered(name => {
@@ -936,6 +943,8 @@ const SHORT = {
   intl: 'international',
 };
 const PLAIN = new Map(); // what words() has worked out
+/** A name as words() gives it, as it is without its apostrophe: “kings lynn” for “king s lynn”. */
+export const withS = w => (w.includes(' s') ? w.replace(/(?<=\p{L}) s(?= |$)/gu, 's') : w);
 /** Lower case words without accents and punctuation, one space between them. */
 export const words = s => {
   // questions ask for the same words of thousands of items again and again

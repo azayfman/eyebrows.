@@ -95,33 +95,36 @@ const messages = async () => {
 
 /* A message with a button, above something at the foot of the page that must stay free. */
 const inReach = async () => {
-  const ctx = await context(br),
-    { p, errs } = await open(ctx, base, '#/settings');
-  all.push([ctx, errs]);
-  await p.evaluate(async () => {
-    const { h, toast } = await import('./js/core/dom.js'),
-      { setInterval } = window;
-    document.querySelector('#toasts').replaceChildren();
-    document.body.append(h('div', { 'data-clear': '', style: 'position:fixed;inset:auto 0 0;height:120px' }));
-    window.setInterval = (f, ms) => (ms === 600 && (window.look = f), setInterval(f, ms)); // what looks for a place again and again
-    toast('Less detail from now on.', undefined, { t: 'Do it now', run() {} });
-    window.setInterval = setInterval;
+  const ctx = await context(br);
+  // what looks for a place again and again while a message stands there
+  await ctx.addInitScript(() => {
+    const { setInterval } = window;
+    window.looks = new Set();
+    window.setInterval = (f, ms, ...a) => (ms === 600 && window.looks.add(f), setInterval(f, ms, ...a));
   });
-  await p.waitForFunction(() => window.look && !document.querySelector('#toasts div').getAnimations({ subtree: true }).length);
+  const { p, errs } = await open(ctx, base, '#/settings');
+  all.push([ctx, errs]);
   // where a helper outside the page is told that the button is, right after the message has looked for its place. It was given the place
   // at the very foot until the next picture, and pressed beside the button on a slow computer
   if (chromium) {
+    await p.evaluate(async () => {
+      const { h, toast } = await import('./js/core/dom.js');
+      document.body.append(h('div', { 'data-clear': '', style: 'position:fixed;inset:auto 0 0;height:120px' }));
+      toast('Less detail from now on.', 'stay', { t: 'Do it now', run() {} });
+    });
+    await p.waitForFunction(() => !document.querySelector('#toasts .stay').getAnimations({ subtree: true }).length);
     const cdp = await ctx.newCDPSession(p),
       ask = async (expression, returnByValue) => (await cdp.send('Runtime.evaluate', { expression, returnByValue })).result,
-      { objectId } = await ask(`document.querySelector('#toasts button')`),
+      { objectId } = await ask(`document.querySelector('#toasts .stay button')`),
       off = [];
+    let n = 0;
     for (let i = 0; i < 12; i++) {
-      await ask('look()');
+      n = (await ask('looks.forEach(f => f()); looks.size', true)).value;
       const { quads } = await cdp.send('DOM.getContentQuads', { objectId }),
-        is = (await ask(`document.querySelector('#toasts button').getBoundingClientRect().top`, true)).value;
+        is = (await ask(`document.querySelector('#toasts .stay button').getBoundingClientRect().top`, true)).value;
       if (Math.abs(quads[0][1] - is) > 3) off.push([quads[0][1], is]);
     }
-    check('a message that stays where it is never seems to be anywhere else', !off.length, off);
+    check('a message that stays where it is never seems to be anywhere else', n && !off.length, [n, off]);
   }
   /* how long it stays, with a clock of its own: [times of twelve seconds, whether it has gone then] */
   const stays = ms =>

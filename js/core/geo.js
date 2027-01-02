@@ -1282,8 +1282,8 @@ export async function localPlaces(q, n = 6, { deep = false } = {}) {
       a.country
         ? // a state of the same name is as likely as the country, and two letters can stand for several places
           !(code && !ALSO[nm]) && o.area !== 2
-        : // "St. Louis" as it is written there is not Saint-Louis in Senegal
-          !o.country && (often(a) > 8 * often(o) || (exact(a) && !exact(o)));
+        : // "St. Louis" as it is written there is not Saint-Louis in Senegal, and Sühbaatar is a town far from the province of Sükhbaatar
+          !o.country && ((exact(a) && !exact(o)) || (often(a) > 8 * often(o) && (!a.area || code || exact(a) || !exact(o))));
   // every other place of the name counts, wherever it stands in the list: Bali is a town in India and an island of Indonesia
   if (a) a.sure = !!a.same && out.every(o => o === a || !o.same || a.main?.includes(o) || beats(o));
   // the list does not know everything: a small town that is the only one in it may share its name with a better known place

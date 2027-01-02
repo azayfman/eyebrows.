@@ -2808,6 +2808,11 @@ check(
             town(202061, 'Kigali', -1.94995, 30.05885, 'RW', 1132686),
             town(1854255, 'Ōkubo-naka', 34.4045, 135.34087, 'JP', 43763),
             town(1, 'Example', 10.1234, 20.5678, 'TD', 20000),
+            // in the sea there, and the old town of Gwangyang, which is no second Gwangyang; and a town that it has twice
+            town(2262912, 'Sintra', 38.4757, -9.38833, 'PT', 26193),
+            town(1841775, 'Kwangyang', 34.97528, 127.58917, 'KR', 89281),
+            town(1711082, 'Iligan City', 8.25, 124.4, 'PH', 312323),
+            town(1711084, 'Iligan', 8.2289, 124.24344, 'PH', 342618),
           ].join('\n'),
         ),
       ],
@@ -2819,7 +2824,10 @@ check(
     };
   same('towns: each is where its centre is, and not in the middle of its area', data, [
     ['Kigali', 'RW', '', -1.95, 30.059, 1132686],
+    ['Iligan', 'PH', '', 8.229, 124.243, 342618],
+    ['Kwangyang', 'KR', '', 34.975, 127.589, 89281],
     ['Kumatori', 'JP', '', 34.401, 135.356, 43763],
+    ['Sintra', 'PT', '', 38.798, -9.388, 26193],
     ['Example', 'TD', '', 10.123, 20.568, 20000],
   ]);
   check('towns: a copy with the corrections of today stays', !(await due(extra)) && /^\w{12}$/.test(extra.corrected), extra);

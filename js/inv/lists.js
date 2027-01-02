@@ -101,7 +101,7 @@ function look(x) {
 }
 /* What has places and parts behind a comma: “University of Texas, Austin”. */
 const PUBLIC =
-  /\b(?:university|college|institute|ministry|department|agency|council|committee|commission|authority|police|church|bureau|office|court|embassy|consulate|hospital|museum)\b/i;
+  /\b(?:university|college|institute|ministry|department|agency|council|committee|commission|authority|police|church|bureau|office|court|embassy|consulate|hospital|museum|school|academy|library)\b/i;
 /* A part of a company or an office, not a name of its own. */
 const PART =
   /\b(?:division|branch|department|office|unit|generation|services|sales|research|development|production|headquarters|section|region|plant|factory|warehouse)\b/i;

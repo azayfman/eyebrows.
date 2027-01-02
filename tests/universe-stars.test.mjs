@@ -869,6 +869,17 @@ const look = async () => {
       /^Nobody knows how far away/.test(panel[4].text),
     panel[4],
   );
+  // the same in the lists and under its name: 40,909 light years stood there beside "not known"
+  const way = await uni(
+    p,
+    `const { away } = await import('./js/universe/hud/words.js'), x = U.items.find('star:69802'), at = x.at(0), near = { ...at, p: [at.p[0] + 5e9, at.p[1], at.p[2]] };
+     return [away({ a: U.anchor('sun'), p: [0, 0, 0] }, x, 0), away(near, x, 0), away({ a: U.anchor('sun'), p: [0, 0, 0] }, U.items.find('star:32349'), 0)];`,
+  );
+  check(
+    'nor do the lists give it a distance, unless one is there',
+    way[0] === 'distance not known' && /^[\d.]+ billion km$/.test(way[1]) && /^8\.\d+ light years$/.test(way[2]),
+    way,
+  );
   check(
     'Atik has a mass and will not explode soon',
     /^1\d(\.\d)? × the Sun/.test(panel[2].Mass) && !/supernova/.test(panel[2].text),

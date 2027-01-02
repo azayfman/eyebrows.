@@ -132,6 +132,7 @@ export default {
         r: size * RSUN,
         guess: !r, // the size has not been measured
         unsure: (unsure && !r) || astray, // and nobody can tell it
+        astray, // nor how far away it is
         teff,
         lum,
         abs,

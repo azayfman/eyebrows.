@@ -811,7 +811,11 @@ function cityOf(p) {
   return p.of || whole || drawn(p);
 }
 for (const p of all) if (p.part) p.of = cityOf(p);
-for (const [t, name] of called) t.name = name;
+for (const [t, name] of called) {
+  t.name = name;
+  // the area of that name is the town then. In Peru it is a district of a larger one
+  if (/^(CN|JP)$/.test(t.cc)) t.names.add(plain(name));
+}
 /* Evington is in Leicester, and GeoNames has it two kilometres further out, in the next town. Where OpenStreetMap has such a part inside of
    its city and GeoNames outside, the list gets the place of OpenStreetMap. */
 const astray = all.filter(p => p.of && known[p.id]?.p && spot(p)?.[4] > 1000),
@@ -987,10 +991,12 @@ const telling = (x, l) => {
     );
 /** The town that an area is, or is a part of. One that lies elsewhere only has its name, and then it counts where it is closer than the city. */
 function whose(x, a) {
-  const { of: city } = x.p,
-    to = c => km(x.lat, x.lon, c.lat, c.lon),
-    same = isCity(x, a) ? [city] : namesakes(x, a),
-    c = same.find(c => c === city || inside(c, a)) || same.find(c => to(c) < to(city));
+  const { of: city } = x.p;
+  if (isCity(x, a)) return city;
+  const to = c => km(x.lat, x.lon, c.lat, c.lon),
+    l = namesakes(x, a),
+    there = l.filter(c => inside(c, a)),
+    c = there.find(c => !c.part) || there[0] || l.find(c => !c.part && to(c) < to(city));
   return c?.part && c.of ? c.of : c;
 }
 /** The town in which most of a square lies, nothing when that is not in the list. l: areas, with the share they have of it. near: in the

@@ -970,6 +970,8 @@ const STANDS = [
   ['Bang Len beside Nonthaburi', 13.86, 100.43, 'Bang Kruai'],
   ['Lomonosov district, beside Saint Petersburg', 59.778, 30.253, 'Saint Petersburg'],
   ['Lomonosov', 59.906, 29.773, 'Lomonosov'],
+  // in the area of a town that the list has under another name
+  ['Hirugaya, Makinohara', 34.728, 138.174, 'Makinohara'],
   ['Massamá, in the area of Sintra', 38.753, -9.281, 'Sintra'],
   ['City hall, Gwangyang', 34.9407, 127.6959, 'Gwangyang'],
   ['City hall, Geoje', 34.8806, 128.6211, 'Geoje'],

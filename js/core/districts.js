@@ -44,7 +44,7 @@ Arnsberg|DE|Neheim~Eh
 Arujá|BR|Bairro da Penha~GlHkIjJiKhiLghMh0Fl1HdIcJcLd2Mefg;Bairro Parque Nossa Senhora do Carmo~DjEhijFfm0DkElGnHm|Mogi das Cruzes;Guarulhos;Santa Isabel
 Arāk|IR|Karahrūd
 Asakuchi|JP|Kamogatachō-kamogata~DgHf0IfJf|Kasaoka
-Asakura|JP|Amagi~0HfgIfgJfgKfgLfg|Ogōri
+Asakura|JP|Amagi
 Atyrau|KZ|Balykshi
 Auckland|NZ|North Shore;Manukau City;Mangere;Avondale;Takanini;Mangere East;Papatoetoe;Otahuhu;Manurewa;Otara;New Lynn;Epsom;Mount Eden;Titirangi;Remuera;Massey East;Te Atatu Peninsula;Te Atatu South;Lincoln;Henderson;Massey
 Austin|US|Jollyville~Id;University of Texas
@@ -250,7 +250,7 @@ Gwalior|IN|Morār
 Gwangyang|KR|Kwangyang~0Cgh|Yeosu
 Haikou|CN|Xiuying;Qiongshan
 Haiphong|VN|Kiến An@20.81;Đố Sơn
-Hakusan|JP|Tsurugi-asahimachi~EefFeHdJmKl0DlEklmFjklmGjklmHijklmnIijklmJijklKjk1Ge|Kanazawa;Komatsu
+Hakusan|JP|Tsurugi-asahimachi~EeJmKl0DlEklmFjklmGjklmHijklmnIijklmJijklKjk|Kanazawa
 Halifax|CA|Armdale;Cole Harbour~Gg;Downtown Halifax~HjIij;Halifax South End~Ij;Halifax West End~Jh;Clayton Park West
 Halle (Saale)|DE|Halle-Neustadt
 Halton Hills|CA|Georgetown~GlIkJkKk0LjMj|Caledon
@@ -332,7 +332,7 @@ Jinzhong|CN|Yuci~KdeLcdMc
 Johannesburg|ZA|Sandton;Alexandra;Diepsloot~0IgijkJbcdefghijklKcdefghijklLdefghijkMefghijkNfghi;Ivory Park|Pretoria
 Johor Bahru|MY|Kampung Larkin Lama;Kempas~0HgIghiJghi;Kampung Kangkar Teberau;Johor Jaya;Taman Permas Jaya;Setia Tropika~0IgJg;Taman Scientex~1Ll;Bandar Seri Alam|Iskandar Puteri;Kota Tinggi
 Jurupa Valley|US|Glen Avon~Jhi0Iij1JeKf;Rubidoux~FfgGhijkHi2GlHjk3IjJj0Jfg4Ji|Fontana;Ontario;Riverside;Colton;Rialto
-Kaizhou|CN|Fengle~Ji0Ij;Zhendong~HfIgJg|Houba
+Kaizhou|CN|Fengle;Zhendong
 Kai|JP|Ryūō~Gg0GhHf1Hj|Minami-Alps;Kofu
 Kajang|MY|Kampong Baharu Cheras Batu Sebelas;Kampung Baru Balakong~0EgFg;Bandar Mahkota Cheras;Bandar Tun Hussein Onn|Sepang
 Kamisu|JP|Hasaki~FfGfghHfgjIefjklJklmKklmLl0FeGeHdeIdJd|Choshi
@@ -363,7 +363,7 @@ Khmelnytskyi|UA|Rakove
 Khobar|SA|Thuqbah~FefGefHefIf
 Kiel|DE|Elmschenhagen
 Kifisiá|GR|Néa Erythraía~KefLefMef0Jf|Acharnés
-Kikugawa|JP|Maruobara
+Kikugawa|JP|Maruobara~FjGiHi0IiJhi|Makinohara
 Kingston|JM|New Kingston;Half Way Tree
 Kinshasa|CD|Masina
 Kirishima|JP|Kokubu-matsuki;Hamanoichi~0CfghDefgEfg|Kagoshima
@@ -478,7 +478,7 @@ Millcreek|US|East Millcreek~GhKg0IghJghKh|Salt Lake City
 Mima|JP|Wakimachi~FkHkMg0Gk1Mf|Yoshinogawa;Takamatsu
 Minami-Alps|JP|Minamiarupusu
 Minamiawaji|JP|Fukura~FeGdHcdIbcJb
-Minamichita|JP|Toyohama~0Jk|Nishio
+Minamichita|JP|Toyohama~IbJg0Jk|Nishio
 Minamisatsuma|JP|Kaseda-shirakame~FkGkHklIlmJmKmMkNi
 Minamiuonuma|JP|Shiozawa~FbGbcHbcdIcdJe;Muikamachi
 Minneapolis|US|Longfellow Community~0EjFijGijHjIijJi|Saint Paul
@@ -535,7 +535,7 @@ Niigata|JP|Shirone;Niitsu-honchō~FiGkIj0Hj;Maki~Fhij;Kameda-honchō|Agano
 Nijmegen|NL|Lindenholt~FgIh0Gg1Hg|Wijchen;Beuningen
 Nikkō|JP|Imaichi~CefghDghFm0Gm|Utsunomiya
 Ningbo|CN|Zhaobaoshan
-Nishio|JP|Ishiki~0EgFfg1IfJf|Minamichita;Hekinan
+Nishio|JP|Ishiki~Gf0EgFfg1IfJf|Minamichita;Hekinan
 Nishitokyo|JP|Tanashichō~Ig
 North Vancouver|CA|Lower Lonsdale~0Gg;Central Lonsdale|Vancouver
 Norwich|GB|Bowthorpe
@@ -545,7 +545,7 @@ Novosibirsk|RU|Akademgorodok
 Nāgercoil|IN|Āchāripallam Vāniyakudi
 Odesa|UA|Cheremushky;Moldavanka
 Ogōri|JP|Yamaguma~Gh0Hi|Asakura
-Omaezaki|JP|Ōyama~0Lgkl|Kikugawa
+Omaezaki|JP|Ōyama~Lkl0Lg|Makinohara
 Ottawa|CA|Alta Vista;Bridlewood;Centretown~Ih;Gloucester;Kanata;Nepean;Ottawa South;Stittsville;Vanier@45.44~IfJghKh;Orléans;Fallingbrook~0JfgKfghijLgh|Gatineau
 Oxford|GB|Cowley
 Padua|IT|Arcella
@@ -667,7 +667,7 @@ Sherbrooke|CA|Rock Forest
 Shibetsu|JP|Minamishibetsuchō
 Shikokuchūō|JP|Kawanoechō~FnGn
 Shillong|IN|Nongthymmai;Laitumkhrah
-Shimada|JP|Kanaya~FhGeHefIdeJeMjNj0FfgiGf1JdKdLd|Kikugawa;Kakegawa
+Shimada|JP|Kanaya~FhGeHefIdeJeMjNj0FfgGf1Fi2JdKdLd|Kikugawa;Makinohara;Kakegawa
 Shimanto|JP|Nakamura
 Shisō|JP|Yamazakichō-nakabirose~GdHdIdJd0Ed|Tatsuno
 Shūnan|JP|Tokuyama~CfGj
@@ -776,7 +776,7 @@ Vinnytsya|UA|Vyshenka
 Visakhapatnam|IN|Vepagunta~FdGbcdHbcdIbcd0Jc;Rasapūdipalem;Gajuwaka|Anakapalle
 Voronezh|RU|Pridonskoy
 Wakayama|JP|Minato~Ecd0DfgEe|Kainan
-Wanzhou|CN|Xintian@30.70;Wuqiao;Wanxian;Shahe@30.83;Tiancheng;Zhoujiaba;Taibai;Zhonggulou;Jiuchi;Pailou;Chenjiaba;Bai’anba;Shuanghekou;Gaofeng@30.71
+Wanzhou|CN|Xintian@30.70;Wuqiao;Wanxian;Shahe@30.83;Tiancheng~0JdKef;Zhoujiaba;Taibai;Zhonggulou;Jiuchi;Pailou;Chenjiaba;Bai’anba;Shuanghekou;Gaofeng@30.71|Kaizhou
 Warrington|GB|Great Sankey~Jf0HfIef|St Helens
 Warsaw|PL|Żoliborz;Wola;Włochy;Wesoła~GiHiJg0IghiJhi;Wawer;Ursus;Targówek;Śródmieście@52.23;Rembertów~IiJi;Ochota;Mokotów;Kabaty;Bielany;Białołeka;Bemowo;Ursynów;Praga Północ;Praga Południe|Zielonka
 Washington|US|Adams Morgan;Brightwood;Capitol Hill;Columbia Heights@38.93;Dupont Circle;Foggy Bottom;Mount Pleasant@38.93;Park View;Petworth;Pleasant Plains;Shaw;Capitol Riverfront;Central 14th Street / Spring Road;Downtown DC;Golden Triangle;H Street NE;Kennedy Street;Mount Vernon Triangle;NoMa;Northwest One;Southwest Waterfront

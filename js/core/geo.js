@@ -626,8 +626,13 @@ export async function nearestCity(lat, lon, most = Infinity) {
         whole = near && part(near.row, lat, lon);
       if (!of && !whole) return near;
       const city = closest(c => (whole ? c[0] === whole : c[0] !== of) && c[1] === near.cc && !part(c)),
+        // another part of the city on the other side of the place, as around Campo Grande in Rio de Janeiro
+        beyond = c =>
+          c[1] === near.cc &&
+          part(c) === of &&
+          km(near.row[3], near.row[4], c[3], c[4]) > Math.hypot(near.d, km(lat, lon, c[3], c[4])),
         // far outside of the part nobody noted where the city ends: it is still likely, unless another town is much closer
-        next = near.d > 14 && whole === of && closest(c => c[1] === near.cc && !part(c));
+        next = near.d > 14 && whole === of && !closest(beyond, 1.5 * near.d) && closest(c => c[1] === near.cc && !part(c));
       return (next && !(city?.d < 1.5 * next.d) ? next : city) || near;
     },
     near = closest();

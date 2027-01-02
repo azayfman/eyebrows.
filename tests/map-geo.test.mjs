@@ -954,6 +954,25 @@ const STANDS = [
   // at the edge of a city, in squares that lie mostly in it
   ['Quarto Oggiaro, Milan', 45.5189, 9.1453, 'Milan'],
   ['Tapiola, Espoo', 60.1756, 24.8045, 'Espoo'],
+  // quarters at the edge of their city, where more of the land around them lies in the next town
+  ['Merksem, Antwerp', 51.246, 4.449, 'Antwerp'],
+  ['Mission Hill, Boston', 42.334, -71.108, 'Boston'],
+  ['Mattapan, Boston', 42.272, -71.087, 'Boston'],
+  ['Valby, Copenhagen', 55.666, 12.514, 'Copenhagen'],
+  ['Parc-Extension, Montreal', 45.53, -73.632, 'Montréal'],
+  ['Volksdorf, Hamburg', 53.65, 10.184, 'Hamburg'],
+  ['Toneri, Tokyo', 35.811, 139.771, 'Tokyo'],
+  ['Alam Damai, Kuala Lumpur', 3.06, 101.741, 'Kuala Lumpur'],
+  ['Wong Sawang, Bangkok', 13.817, 100.516, 'Bangkok'],
+  // districts that are called like another town, 20 to 50 km away
+  ['Pingshan, Shenzhen', 22.7093, 114.3447, 'Shenzhen'],
+  ['Huidong, which was called Pingshan', 22.985, 114.716, 'Huidong'],
+  ['Bang Len beside Nonthaburi', 13.86, 100.43, 'Bang Kruai'],
+  ['Lomonosov district, beside Saint Petersburg', 59.778, 30.253, 'Saint Petersburg'],
+  ['Lomonosov', 59.906, 29.773, 'Lomonosov'],
+  ['Massamá, in the area of Sintra', 38.753, -9.281, 'Sintra'],
+  ['City hall, Gwangyang', 34.9407, 127.6959, 'Gwangyang'],
+  ['City hall, Geoje', 34.8806, 128.6211, 'Geoje'],
 ];
 const stands = await p.evaluate(async l => {
   const g = await import(new URL('js/core/geo.js', document.baseURI).href);
@@ -966,6 +985,25 @@ const stands = await p.evaluate(async l => {
     !wrong.length,
     wrong,
   );
+}
+
+{
+  const { all, wrong, twice } = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href),
+      partOf = await g.partOf(),
+      rows = await g.cities(),
+      parts = rows.map(c => [c, partOf(c)]).filter(([, city]) => city),
+      named = await Promise.all(parts.map(([c]) => g.nearestCity(c[3], c[4])));
+    return {
+      all: parts.length,
+      wrong: parts.flatMap(([c, city], i) => (named[i].name === city ? [] : [`${c[0]}, ${city}: ${named[i].name}`])),
+      // the old town of Gwangyang is 10 km from the new one
+      twice: rows.filter(c => c[1] === 'KR' && /^[GK]wangyang$/.test(c[0]) && !partOf(c)).map(c => c[0]),
+    };
+  });
+  // a few lie in the area of the next town, as Milliken of Toronto does in Markham
+  check('the quarters of a city are in that city, each in its own middle', all > 4000 && wrong.length < 12, [all, wrong]);
+  check('Gwangyang is one town, and Kwangyang a part of it', twice.join() === 'Gwangyang', twice);
 }
 
 /* ---- the exact borders are only fetched where the closest city may be in another country ---- */

@@ -947,26 +947,60 @@ await ask(
   around(t => [t.lat, t.lon]),
   once(squares),
 );
+/** The areas that say in which town a square lies, the smallest first. */
+const telling = (x, l) => {
+    const may = [...usual(x.p.cc), ...levels(x.p.of)];
+    return l.filter(a => a[0] > 3 && (may.includes(a[0]) || (!usual(x.p.cc).length && a[0] > 4))).sort((a, b) => b[0] - a[0]);
+  },
+  isCity = (x, a) => has(a.slice(0, 3)).some(y => x.p.of.names.has(y)),
+  /** The towns with the name of an area, the closest first. */
+  namesakes = (x, a) => {
+    const { cc } = x.p,
+      n = has(a.slice(0, 3)),
+      to = c => km(x.lat, x.lon, c.lat, c.lon);
+    // the state of Brandenburg is not the town of Brandenburg an der Havel
+    return usual(cc).includes(a[0]) || !usual(cc).length
+      ? land
+          .get(cc)
+          .filter(c => n.some(y => c.names.has(y)) && to(c) < 50)
+          .sort((a, b) => to(a) - to(b))
+      : [];
+  },
+  /* Whether a town lies in that very area. Bang Len has an area of its own, and another one of the name is 30 km away beside Bangkok; and
+     the town of Huidong was called Pingshan, as a district of Shenzhen is. */
+  inside = (c, a) => ['a', 'in'].some(k => known[c.id]?.[k]?.some(x => x[0] === a[0] && x[1] === a[1])),
+  /** Asks where those lie that do not lie in the area with their name as far as is known. k: the kind of answer that has the areas. */
+  askInside = (l, k) =>
+    ask(
+      'in',
+      60,
+      around(t => [t.lat, t.lon]),
+      [
+        ...new Set(
+          l.flatMap(x =>
+            telling(x, known[x.id][k])
+              .filter(a => !isCity(x, a))
+              .flatMap(a => namesakes(x, a).filter(c => !inside(c, a))),
+          ),
+        ),
+      ],
+    );
+/** The town that an area is, or is a part of. One that lies elsewhere only has its name, and then it counts where it is closer than the city. */
+function whose(x, a) {
+  const { of: city } = x.p,
+    to = c => km(x.lat, x.lon, c.lat, c.lon),
+    same = isCity(x, a) ? [city] : namesakes(x, a),
+    c = same.find(c => c === city || inside(c, a)) || same.find(c => to(c) < to(city));
+  return c?.part && c.of ? c.of : c;
+}
 /** The town in which most of a square lies, nothing when that is not in the list. l: areas, with the share they have of it. near: in the
     district of the closest town too. */
 function most(x, l, near = true) {
   const { of: city, cc } = x.p,
-    may = [...usual(cc), ...levels(city)],
     got = new Map();
   let left = 1;
-  for (const a of l
-    .filter(a => a[0] > 3 && (may.includes(a[0]) || (!usual(cc).length && a[0] > 4)))
-    .sort((a, b) => b[0] - a[0])) {
-    const n = has(a.slice(0, 3)),
-      c = n.some(y => city.names.has(y))
-        ? city
-        : // the state of Brandenburg is not the town of Brandenburg an der Havel
-          (usual(cc).includes(a[0]) || !usual(cc).length) &&
-          land
-            .get(cc)
-            .filter(c => n.some(y => c.names.has(y)) && km(x.lat, x.lon, c.lat, c.lon) < 50)
-            .sort((a, b) => km(x.lat, x.lon, a.lat, a.lon) - km(x.lat, x.lon, b.lat, b.lon))[0],
-      town = c?.part && c.of ? c.of : c,
+  for (const a of telling(x, l)) {
+    const town = whose(x, a),
       // the smallest area counts first: a town in the county of its name is the town
       share = Math.min(a[3] ?? 1, left);
     if (!town) continue;
@@ -984,6 +1018,7 @@ function most(x, l, near = true) {
     .reduce((a, b) => (b[0] < a[0] ? b : a), [20])[1];
   return next && l.some(a => a[0] > 4 && (a[3] ?? 1) > 0.5 && has(a.slice(0, 3)).some(y => next.names.has(y))) ? next : undefined;
 }
+await askInside(squares, 'c');
 for (const x of squares) x.town = most(x, known[x.id].c) || x.p.of;
 /* At an edge the middle says little, so there the land itself is measured. */
 const beside2 = (x, i, j) => x.p.squares.get(String.fromCharCode(x.at.charCodeAt(0) + i, x.at.charCodeAt(1) + j)),
@@ -1011,7 +1046,14 @@ await ask(
       .map(r => ({ id: r.id, is: [+r.k, r.n, r.e, +r.s] })),
   once(edge),
 );
+await askInside(edge, 's');
 for (const x of edge) x.town = most(x, known[x.id].s) || x.p.of;
+/* Where the row itself stands it counts where that is, and not the rest of its square: Merksem is in Antwerp, though more of the two
+   kilometres around its middle are not. */
+for (const x of squares) {
+  const at = { p: x.p, lat: x.p.lat, lon: x.p.lon };
+  if (x.at === 'hh' && telling(at, known[x.p.id]?.a || known[x.id].c).some(a => whose(at, a) === x.p.of)) x.town = x.p.of;
+}
 /* A large airport is one place, and has one town everywhere: the one around its middle, or where that is not in the list the one it serves,
    if that is close. That of Chicago is beside the small town of Bensenville, but in Chicago. */
 const AIRPORTS = JSON.parse(await fs.readFile(new URL('../data/airports.json', import.meta.url), 'utf8')).data,
@@ -1051,6 +1093,7 @@ await ask(
   around(t => [t.lat, t.lon]),
   ports,
 );
+await askInside(ports, 'c');
 await ask(
   'air',
   60,

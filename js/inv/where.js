@@ -596,7 +596,8 @@ function hasTown(p, asks, only = () => {}, lands = []) {
   for (const s of sitesOf(p)) {
     const cells = cellsOf(s);
     cells.forEach((c, i) => {
-      if (c.all.includes(` ${name} `)) level = Math.max(level, inCell(s, c, i, name));
+      const said = [name, asks].find(x => c.all.includes(` ${x} `)); // “R.S. Pora” has no apostrophe
+      if (said) level = Math.max(level, inCell(s, c, i, said));
       else if (end && c.all.includes(`${end} `)) {
         const [, written] = new RegExp(` ((?:st|saint|sankt|sint|ste|sainte)${end}) `).exec(c.all) || [],
           there = written ? inCell(s, c, i, written) : 0;
@@ -607,7 +608,8 @@ function hasTown(p, asks, only = () => {}, lands = []) {
     });
     // a place on the graph is called “Lyon, France”, and the question names it
     const goesOn = (i, rest) => cells[i] && [cells[i].town, cells[i].all.trim()].some(x => x === rest || (x.startsWith(`${rest} `) && isAround(x.slice(rest.length + 1).split(' '))) || (rest.startsWith(`${x} `) && goesOn(i + 1, rest.slice(x.length + 1)))); // prettier-ignore
-    if (!level && name.includes(' ') && cells.some((_, i) => i < cells.length - 1 && goesOn(i, name))) level = THERE;
+    if (!level && name.includes(' ') && cells.some((_, i) => i < cells.length - 1 && [name, asks].some(x => goesOn(i, x))))
+      level = THERE;
   }
   if (level === MAY) only(why);
   return level;

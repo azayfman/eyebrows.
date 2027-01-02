@@ -1215,7 +1215,7 @@ async function everyday() {
     // prettier-ignore
     for (const land of ['México', 'Mexico']) alone.push(['letters in Mexico', `Av. Juárez 5, ${x}, ${land}`, 'Mexico City', false]);
   // a town with ’s in its name, which one side writes without the apostrophe or with a curly one
-  for (const name of [...rows.filter(c => /\p{L}['’‘]s(?= )|^Saint John’s$/u.test(c[0])).map(c => `${c[0]}, ${landName(c[1])}`), 'Bishop’s Stortford, UK', 'St. Mary’s, GA 31558']) {
+  for (const name of [...rows.filter(c => /\p{L}['’‘]s(?= )|^Saint John’s$/u.test(c[0])).map(c => `${c[0]}, ${landName(c[1])}`), 'Bishop’s Stortford, UK', 'St. Mary’s, GA 31558', 'R.S. Pora, India']) {
     const [a, b, c] = ['', "'", '’'].map(x => name.replace(/['’‘](?=s(?!\p{L}))/u, x));
     for (const [says, x] of [[a, b], [a, c], [b, a], [b, c], [c, a], [c, b]]) for (const place of [x.split(',')[0], x.replace(/ \d+$/, '')]) alone.push(['towns with ’s', `5 Main Road, ${says}`, place, true]);
   } // prettier-ignore

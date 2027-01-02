@@ -118,7 +118,7 @@ export default {
           red: ' (usual for so faint a red dwarf)',
           white: ' (usual for a white dwarf)',
         }[how],
-        sort = (unsure && kind !== 'wind' && !own.kind) || astray ? 'Star' : words(kind, teff),
+        sort = (unsure && kind !== 'wind' && !own.kind) || astray ? 'Star' : words(kind, teff, sp),
         // nothing else stands as far away as the stars of the two Magellanic Clouds, which are all put into the middle of theirs
         placed = HOW[index.as[id] || (far > 45e3 && far < 65e3 && 'galaxy')] || '',
         lum = power(real, teff);

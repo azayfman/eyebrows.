@@ -152,6 +152,10 @@ check('together they cover the sky', Math.abs(Object.values(figures).reduce((s, 
     if (Math.abs(Math.log(l / light)) > 0.25) wrong.push([name, Math.round(l), light]);
   }
   check('giant stars give as much light as they should', !wrong.length, wrong);
+  check(
+    'a star like Eta Carinae is a luminous blue variable, not a Wolf-Rayet star',
+    wordsFor('wind', 9210, 'LBV') === 'Luminous blue variable' && wordsFor('wind', 46000, 'WN5h') === 'Wolf-Rayet star',
+  );
   // a text that says how much light a star gives must say what its facts say
   const said = [],
     other = [];
@@ -770,9 +774,9 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
   check(
     'CWISEP J193518.59-154620.3 and others are brown dwarfs, and a white dwarf with a planet is no Wolf-Rayet star',
     ['CWISEP J193518.59-154620.3', 'OGLE-2016-BLG-1266L', 'MOA-2015-BLG-337L', 'Oph 11', '2MASS J04414489+2301513'].every(
-      n => named(n).kind === 'brown' && named(n).size < 0.3,
-    ) && named('KMT-2020-BLG-0414L').kind === 'white',
-    named('CWISEP J193518.59-154620.3'),
+      n => wordsFor(n).kind === 'brown' && wordsFor(n).size < 0.3,
+    ) && wordsFor('KMT-2020-BLG-0414L').kind === 'white',
+    wordsFor('CWISEP J193518.59-154620.3'),
   );
 }
 

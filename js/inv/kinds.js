@@ -209,6 +209,8 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['bosnia and herzegovina', 'BA'],
     ['russian federation', 'RU'],
     ['republic of korea', 'KR'],
+    ["democratic people's republic of korea", 'KP'],
+    ['dprk', 'KP'],
     ['viet nam', 'VN'],
     ['swaziland', 'SZ'],
     ['cabo verde', 'CV'],
@@ -276,7 +278,7 @@ Cape Town|ZA|Kaapstad/Kapstaden\nOstend|BE|Oostende/Ostende\nDunkirk|FR|Dunkerqu
 Siena|IT|Sienne\nRijeka|HR|Fiume\nSankt Gallen|CH|St Gallen/Saint Gall/San Gallo\nGasteiz / Vitoria|ES|Vitoria Gasteiz\nBogotá|CO|Bogota D C/Bogota DC
 Koblenz|DE|Coblence/Coblenza\nKonstanz|DE|Constance\nMulhouse|FR|Mülhausen\nTournai|BE|Doornik\nKortrijk|BE|Courtrai\nIeper|BE|Ypres\nAalst|BE|Alost
 Split|HR|Spalato\nNicosia|CY|Nikosia/Nicosie/Lefkosia\nIrakleion|GR|Heraklion\nChania|GR|Canea\nAlmaty|KZ|Alma Ata\nAleppo|SY|Alep\nTrabzon|TR|Trebizond
-Kaunas|LT|Kowno\nKlaipėda|LT|Memel\nOpole|PL|Oppeln\nSibiu|RO|Hermannstadt\nPalma|ES|Palma de Mallorca/Palma de Majorque\nOaxaca|MX|Oaxaca de Juárez\nCusco|PE|Cuzco\nNew Orleans|US|Nouvelle Orleans/La Nouvelle Orleans/Nueva Orleans
+Kaunas|LT|Kowno\nKlaipėda|LT|Memel\nOpole|PL|Oppeln\nSibiu|RO|Hermannstadt\nPalma|ES|Palma de Mallorca/Palma de Majorque\nOaxaca|MX|Oaxaca de Juárez\nCusco|PE|Cuzco\nKingston upon Hull|GB|Hull\nRio de Janeiro|BR|Rio\nLas Palmas de Gran Canaria|ES|Las Palmas\nJerez de la Frontera|ES|Jerez\nNew Orleans|US|Nouvelle Orleans/La Nouvelle Orleans/Nueva Orleans
 Ho Chi Minh City|VN|TP Ho Chi Minh/TPHCM/TP HCM\nBuenos Aires|AR|CABA/Ciudad Autonoma de Buenos Aires\nMexico City|MX|Ciudad de Mexico/Mexiko Stadt/Mexico by/Mexico D F/Mexico DF\nAthens|GR|Athen/Αθήνα
 Moscow|RU|Москва\nSaint Petersburg|RU|Санкт-Петербург\nKyiv|UA|Київ/Киев\nSofia|BG|София\nBelgrade|RS|Београд\nMinsk|BY|Минск`,
   LANDS = new Map(), // name -> [{ cc, box: [west, south, east, north] }]
@@ -556,6 +558,14 @@ export const townsNamed = name => {
   const w = words(name);
   return placesOf(name).filter(c => words(c[0]) === w || shortNames(c).some(x => words(x) === w));
 };
+/** All towns of the list whose names begin so: “Newcastle upon Tyne” and “Newcastle under Lyme” for “newcastle”. The name as words() gives it. */
+export const townsFrom = remembered(name => {
+  const saint = /^(?:st|saint|sankt|sint) (.+)$/.exec(name)?.[1],
+    begins = saint ? ['st', 'saint', 'sankt', 'sint'].map(x => `${x} ${saint}`) : [name],
+    l = new Set(townsNamed(name));
+  for (const [k, towns] of named || []) if (begins.some(x => k.startsWith(x) && (k.length === x.length || k[x.length] === ' '))) for (const c of towns) l.add(c); // prettier-ignore
+  return [...l];
+});
 /** Whether a name is that of a state, a province or an island in the lists. */
 export const isProvince = name => LANDS.has(fold(name));
 /** The states, provinces and regions of a name in any of their spellings: [{ cc, box: [west, south, east, north] }]. */

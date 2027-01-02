@@ -1,4 +1,4 @@
-import { allRegions, alsoCalled, remembered, townsNamed, words } from './kinds.js';
+import { allRegions, alsoCalled, countryOf, remembered, townsNamed, words } from './kinds.js';
 // Regions inside countries as a question asks for them: “Which companies are in Bavaria?”, “in Alsace?”, “in Bali?”. US states, the provinces
 // of Canada and Australia and the parts of the United Kingdom are not among them: an address names those, and sites.js reads that.
 
@@ -86,15 +86,36 @@ Yorkshire|GB -2.6 53.3 0.2 54.7`,
   /* These have the kind of their country in the list, as one place among others, and a town in them is not in the region around it. */
   CITY = /^(?:Municipality|Capital|Metropolitan|Special)/,
   OWN = /^(?:US|CA|AU)$/;
-let known = null; // words of a name -> its regions
+/* What a region is, as many write it beside its name: “Zhejiang Province”, “Kanton Aargau”, “Co. Kildare”, “Gyeonggi-do”. */
+const WORD =
+    'province|prov|region|state|county|department|governorate|district|canton|prefecture|oblast|obl|krai|okrug|voivodeship|republic|emirate|division|parish',
+  IN_FRONT = new RegExp(
+    `^(?:the )?(?:${WORD}|co|land|bundesland|freistaat|provincia|provinsi|provincie|provinz|regione|regiao|estado|departamento|departement|dept|dpto|distrito|distrikt|kanton|cantone|judetul|jud|wojewodztwo|woj|respublika|republik|republica|emirat|wilaya) (?:(?:of|de|del|di|da|do|du|des|d) )?(?=\\p{L})`,
+    'u',
+  ),
+  BEHIND_IT = new RegExp(
+    `(?<=\\p{L})(?:(?: (?:uyghur|uygur|uighur|zhuang|hui))?(?: autonomous)? (?:${WORD}|oblasti|sheng|do|ken|fu))+$`,
+    'u',
+  );
+/* The name of a region alone, without that word. */
+const withoutWord = name => name.replace(IN_FRONT, '').replace(BEHIND_IT, '');
+/* “Departement de la Somme” is Somme, and “El Paraíso” not Paraíso. */
+const noArticle = name => `~${name.replace(/^(?:la|le|el|les|los|las) (?=\p{L}{2})/u, '')}`;
+let known = null, // words of a name -> its regions
+  plain = null; // the same for the names without the word of their kind
 const index = () => {
   const l = allRegions();
   if (known || !l.length) return known || new Map();
   known = new Map();
+  plain = new Map();
+  const add = (to, k, r) => k && !to.get(k)?.includes(r) && (to.get(k) || to.set(k, []).get(k)).push(r);
   const put = (names, r) => {
-    for (const k of new Set(names.split('/').map(words))) if (k) (known.get(k) || known.set(k, []).get(k)).push(r);
+    for (const k of names.split('/').map(words)) {
+      if (!OWN.test(r.cc)) add(known, k, r);
+      for (const x of [withoutWord(k), noArticle(withoutWord(k))]) add(plain, x, r);
+    }
   };
-  for (const { names, kind, cc, box } of l) if (KIND.test(kind) && !OWN.test(cc)) put(names, { cc, box, kind });
+  for (const { names, kind, cc, box } of l) if (KIND.test(kind)) put(names, { cc, box, kind });
   for (const l of MORE.split('\n')) {
     const [names, ...lands] = l.split('|');
     for (const x of lands) {
@@ -105,11 +126,23 @@ const index = () => {
   for (const [name, also] of Object.entries(ALSO)) known.set(also, known.get(name) || []);
   return known;
 };
-/** The regions of this name, as words() gives it, also those that are called after their town. */
-export const regionsNamed = name => index().get(name) || [];
+/** The regions that a part of an address can mean, where the word for what it is can be missing or be another one. */
+export const regionsSaid = name => {
+  const x = withoutWord(name);
+  return index().get(name) || plain?.get(x === name ? x : noArticle(x)) || [];
+};
+/** The regions of this name, as words() gives it, with the word for what they are or without it, also those that are called after their town. */
+export const regionsNamed = name => {
+  const l = regionsSaid(name);
+  if (index().has(name)) return l;
+  // “State of Maryland” is not in Liberia, “region of Mali” not in Guinea, and “Kent County” is in Michigan
+  return l.some(r => OWN.test(r.cc)) || countryOf(withoutWord(name))
+    ? []
+    : l.filter(r => !/ county$/.test(name) || !/^(?:GB|IE)$/.test(r.cc));
+};
 /** The regions of this name, as words() gives it: [{ cc, box: [west, south, east, north], kind }]. Not one that is called after its town. */
 export const regionsCalled = remembered(name =>
-  (index().get(name) || []).filter(
+  regionsNamed(name).filter(
     r => !townsNamed(name).some(c => c[1] === r.cc && c[5] > 2e4) && !alsoCalled(name).some(e => e.cc === r.cc),
   ),
 );
@@ -125,15 +158,15 @@ export const isInRegion = ([name, cc, , lat, lon], r) =>
   !(index().get(words(name)) || []).some(
     x => x !== r && x.cc === cc && (x.kind === r.kind || CITY.test(x.kind)) && holds(x.box, lat, lon),
   );
-/** Whether a part of an address is the name of a region, in any spelling, or of one that lies in it: “West Java” for Java. */
-export const saysRegion = (name, r) =>
-  (index().get(name) || []).some(
+/** Whether a part of an address is the name of a region, in any spelling, or of one that lies in it: “West Java” for Java. land: where that is known. */
+export const saysRegion = (name, r, land) =>
+  (land ? regionsSaid : regionsNamed)(name).some(
     x =>
       x === r ||
       (x.cc === r.cc && r.kind === 'Old' && holds(r.box, x.box[1], x.box[0], 0.2) && holds(r.box, x.box[3], x.box[2], 0.2)),
   );
 /** Whether it is the name of another region of the same kind beside this one: “Baden-Württemberg” is not Bavaria. */
 export const saysOther = (name, r) => {
-  const l = (index().get(name) || []).filter(x => x.cc === r.cc && x.kind === r.kind);
+  const l = regionsNamed(name).filter(x => x.cc === r.cc && x.kind === r.kind);
   return l.length > 0 && !l.includes(r);
 };

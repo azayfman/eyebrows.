@@ -639,7 +639,7 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
       g = guessed({ id, abs: v - far, teff, sp, m, t });
     add(id, name, d, g ? g.abs + far : v, g ? g.teff : teff, sp, g && { unseen: true, unsure: g.by === 'nothing' });
   }
-  const sure = all.filter(s => !s.unsure),
+  const sure = all.filter(s => !s.unsure && !s.astray),
     none = (what, f) => {
       const odd = sure.filter(f).map(s => [s.id, s.name, s.was, s.abs, s.teff, s.size, s.called]);
       check(what, !odd.length, [odd.length, odd.slice(0, 20)]);
@@ -650,9 +650,16 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
   none('and nothing else is called one', s => /^White dwarf/.test(s.called) && s.kind !== 'white');
   none('a star of 7,500 K or more is no dwarf by name', s => s.teff >= 7500 && s.kind === 'dwarf' && !/ star$/.test(s.called));
   none('a type that begins with D stands beside white dwarfs only', s => /^D/.test(s.sp) && s.kind !== 'white');
-  // (a few that are known to be so light are only a million years old: they still glow and are as wide as a star)
-  const light = s => s.told && s.told < 0.075;
-  none('a brown dwarf is small and gives hardly any light', s => s.kind === 'brown' && !light(s) && (s.size > 0.2 || s.abs < 12));
+  // (a few that are known to be so light are only a million years old: they still glow and are as wide as a star. That has to be seen: where the
+  // size is only what is usual, it is that of all others)
+  const light = s => s.told && s.told < 0.075,
+    seen = s => light(s) && ['measured', 'light'].includes(s.how),
+    brown = sure.filter(s => s.kind === 'brown');
+  none('a brown dwarf is small and gives hardly any light', s => s.kind === 'brown' && !seen(s) && (s.size > 0.2 || s.abs < 12));
+  check('and only a few are young enough to be wider', brown.length > 20 && brown.filter(seen).length < 10, [
+    brown.length,
+    brown.filter(seen).map(s => [s.name, s.how, s.size, s.abs]),
+  ]);
   none('what is too light to burn hydrogen is a brown dwarf', s => light(s) && s.kind !== 'brown'); // prettier-ignore
   none('and a type that begins with L, T or Y is that of one', s => /^[LTY](\d|$)/.test(s.was) && !['brown', 'super'].includes(s.kind)); // prettier-ignore
   none('a young brown dwarf is no giant', s => light(s) && s.size > 3);
@@ -666,6 +673,10 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
     s => isVast(s.sp) && s.kind !== 'super' && s.how !== 'swings' && power(s.real, s.teff) > 3000,
   );
   none('and without their dust none is wider than the widest that were measured', s => s.how === 'dust' && s.size > 1600);
+  none('nor is any star of which only its light and its heat are known', s => plain(s) && s.size > 1600);
+  // the distance in the catalogue is too large by far: it would be 2,049 Suns wide and give twice as much light as any cool star
+  const astray = all.filter(s => s.astray);
+  check('HIP 69802 has no size, because nobody knows how far away it is, and it is the only one', astray.length === 1 && astray[0].id === 'star:69802' && astray[0].how === 'unknown' && !astray[0].mass, astray); // prettier-ignore
   none('a giant is wider than two Suns', s => s.kind === 'giant' && plain(s) && s.size < 2);
   none('a red or orange dwarf is none of several Suns', s => s.kind === 'dwarf' && s.teff < 5200 && s.size > 4);
   none('no star that burns hydrogen is smaller than 0.08 Suns', s => s.kind === 'dwarf' && plain(s) && s.size < 0.08);
@@ -703,6 +714,7 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
       [80112, 'Alniyat', 'mass', 15, 1.35],
       // red supergiants: Levesque and others 2005, and AH Scorpii and KW Sagittarii after Arroyo-Torres and others 2013. Most were less than half as wide
       [87433, 'KW Sagittarii', 'size', 1200, 1.3],
+      [30520, 'Psi¹ Aurigae', 'size', 1000, 1.2], // Taniguchi and others 2021: 178,000 Suns of light and 3,740 K
       [84071, 'AH Scorpii', 'size', 1411, 1.05],
       [11093, 'S Persei', 'size', 1230, 1.05],
       [29416, 'TV Geminorum', 'size', 770, 1.3],
@@ -735,7 +747,7 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
     dustOf(cool, 3570) > 2 &&
       ['M3III', 'M3II', 'M3Ib/II', 'M3V', 'K0Ibpvar'].every(sp => dustOf({ ...cool, sp }, kelvinOfType(sp)) === 0) &&
       dustOf({ ...cool, bv: 1.5, col: null }, 3570) === 0 && // nobody has measured its colour
-      power(-6 - dustOf({ ...cool, v: -1, d: 100 }, 3570), 3570) < 330000,
+      power(-6 - dustOf({ ...cool, v: -1, d: 100 }, 3570), 3570) < 210000,
     [dustOf(cool, 3570), dustOf({ ...cool, v: -1, d: 100 }, 3570)],
   );
   // A star that nobody has seen: it only bent the light of another one. 14 that are far too light for a star were red dwarfs of 0.36 Suns
@@ -832,7 +844,7 @@ const look = async () => {
   const panel = await uni(
     p,
     `const of = async id => { const x = U.items.find(id); return { ...Object.fromEntries(await x.facts(0)), text: x.text }; };
-     return [await of('star:87433'), await of('host:CWISEP J193518.59-154620.3'), await of('star:17448'), await of('host:Gaia22dkvL')];`,
+     return [await of('star:87433'), await of('host:CWISEP J193518.59-154620.3'), await of('star:17448'), await of('host:Gaia22dkvL'), await of('star:69802')];`,
   );
   check(
     'the panel of KW Sagittarii tells of a supergiant and of the dust in front of it',
@@ -847,6 +859,15 @@ const look = async () => {
       !Object.keys(panel[1]).some(k => /^Light/.test(k)) &&
       /No catalogue says how bright/.test(panel[1].text),
     panel[1],
+  );
+  check(
+    'of HIP 69802 it says that nobody knows how far away it is, and gives no size and no light',
+    panel[4].Kind === 'Star' &&
+      panel[4]['Distance from the Sun'] === 'not known' &&
+      panel[4].Size === 'not known' &&
+      !Object.keys(panel[4]).some(k => /^(Light|Mass|Stars like)/.test(k)) &&
+      /^Nobody knows how far away/.test(panel[4].text),
+    panel[4],
   );
   check(
     'Atik has a mass and will not explode soon',

@@ -63,6 +63,8 @@ const DISCS = {
 };
 // How far from its star a planet was photographed, in AU, where the archive has neither that nor its year: Wu and others 2022
 const WIDE = { 'SR 12 AB c': 980 };
+/** How far from its star a planet is known to be, in AU, or 0. p: its row in the file. */
+const wayOf = (s, p) => p[3] || WIDE[nameOf(s.name, p[0])] || 0;
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
   unit = v => {
     const n = length(v) || 1;
@@ -164,7 +166,7 @@ export default {
           tail,
           also,
           P,
-          told,
+          ,
           e,
           w,
           inc,
@@ -186,7 +188,7 @@ export default {
         name = nameOf(s.name, tail),
         rnd = dice('orbit ' + name),
         sun = s.star_,
-        a = told || WIDE[name],
+        a = wayOf(s, p),
         // the year is what was watched and the distance is worked out, so a distance that cannot be right, and the light and warmth that
         // were worked out from it, do not count. Where a planet only bent the light of a star both are guesses
         slip = data.how[how] !== 'Microlensing' && !goes(P, a, s.star[2]),
@@ -672,11 +674,19 @@ export default {
         b.body?.dispose?.();
       }
     }
-    /** How far from its star a system is still worth drawing, in parsecs. */
+    /**
+     * How far from its star a system is still worth drawing, in parsecs. At its outermost planet it always is: it fades over the last third
+     * of the way, and without it there would be nothing at all to see there.
+     */
     const reach = s => {
-      let a = 1;
-      for (const p of s.planets) a = Math.max(a, p[3] || 1);
-      return (Math.min(12000, Math.max(400, a * 60)) * AU) / PC;
+      let a = 1,
+        far = 0;
+      for (const p of s.planets) {
+        const way = wayOf(s, p) || 1;
+        a = Math.max(a, way);
+        far = Math.max(far, way * (1 + (p[4] || 0)));
+      }
+      return (Math.max(far * 1.6, Math.min(12000, Math.max(400, a * 60))) * AU) / PC;
     };
     for (const s of systems) s.reach = reach(s);
 

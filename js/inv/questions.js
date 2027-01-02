@@ -375,7 +375,8 @@ function placeItem(s, n) {
 /** The state, the province or the country that the name of a place says, or ''. */
 function liesIn(n) {
   const p = [n, '', n.label],
-    area = !countryOf(n.label.split(',').at(-1)) && areaIn(p); // “Washington, United States”
+    code = areaIn(p),
+    area = code && countryOf(n.label.split(',').at(-1)) !== landOfArea(code) ? code : ''; // “Washington, United States” is the town
   return STATES[area] || PROVINCES.get(area)?.name || landIn(p);
 }
 /** The places of a question in the words of conditions(), where one is written in several ways. */
@@ -426,7 +427,7 @@ function conditions(rest, places = [], sent = false) {
     },
     placeOrName = (i, asked) => {
       const city = asked && cityAt(l, i);
-      if (city) return city;
+      if (city && !at(i, (x, n) => n > city.n && townsNamed(x).length > 0)) return city; // “Sun City West”
       const nyc = asked && at(i, x => alsoCalled(x).some(e => e.own.has('new york city')));
       if (nyc && !townsNamed(nyc.x).length) return { n: nyc.n, x: 'city of new york' }; // “Nueva York”
       const state = at(i, x => (asked ? IN_BRITAIN.test(x) : x === 'northern ireland') || STATE.test(x) || x === 'city of new york' || (x.includes(' ') && (STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)))),
@@ -434,10 +435,11 @@ function conditions(rest, places = [], sent = false) {
         // “Monaco di Baviera” is Munich
         longer = asked && !state && at(i, x => x.includes(' ') && !x.startsWith('the ') && isOther(x, prep));
       // “San Luis del Palmar” is not San Luis, and “Rio Grande do Sul” not Rio Grande
-      const listed = asked && at(i, (x, n) => x.includes(' ') && !x.startsWith('the ') && townsNamed(x).length > 0 && (i + n >= l.length || !x.split(' ').some(y => TURNS.has(y) || KIND.has(y)) || !!nextLand(i + n))); // prettier-ignore
+      const listed = asked && at(i, (x, n) => x.includes(' ') && !/^the \S+$/.test(x) && townsNamed(x).length > 0 && (i + n >= l.length || !x.split(' ').some(y => TURNS.has(y) || KIND.has(y)) || !!nextLand(i + n))); // prettier-ignore
       const region = asked && at(i, x => x.includes(' ') && isArea(x, prep));
-      if (listed && listed.n > Math.max(land?.n || 0, longer?.n || 0, region?.n || 0)) return listed;
-      if (longer && longer.n > (land?.n || 0)) return longer;
+      const isLongest = (x, ...than) => x && x.n >= (region?.n || 0) && than.every(y => x.n > (y?.n || 0));
+      if (isLongest(listed, land, longer)) return listed;
+      if (isLongest(longer, land)) return longer;
       if (land) return { n: land.n, x: l.slice(i, i + land.n).join(' ').replace(/^the /, '') }; // prettier-ignore
       if (!asked || i >= l.length || EMPTY.has(l[i])) return null;
       const far = at(i, x => abroad(x) && !IN_BRITAIN.test(x) && !isGiven(capital(x)) && !isTown(x) && !places.includes(x) && !onGraph(x)); // “Deutschland”
@@ -474,7 +476,8 @@ function conditions(rest, places = [], sent = false) {
         continue;
       }
     }
-    if (/^(?:in|from|near|outside)$/.test(x)) {
+    // “in Near North Side”, “in In Salah”
+    if (/^(?:in|from|near|outside)$/.test(x) && !(l[i - 1] === 'in' && placeAt(i, true)?.n > 1)) {
       // “in Erlangen in Germany” is one place, “from Norway in Sweden” are two
       if (last && x !== prep) last = null;
       prep = x;
@@ -483,7 +486,12 @@ function conditions(rest, places = [], sent = false) {
       continue;
     }
     // “the state of Ohio”, “the towns of Oslo and Bergen”
-    if (prep && !placeAt(i) && !cityAt(l, i) && /^(?:states?|cit(?:y|ies)|towns?|countr(?:y|ies)|provinces?|regions?)$/.test(x)) {
+    if (
+      prep &&
+      !placeAt(i, true) &&
+      !cityAt(l, i) &&
+      /^(?:states?|cit(?:y|ies)|towns?|countr(?:y|ies)|provinces?|regions?)$/.test(x)
+    ) {
       const k = i + 1 + (l[i + 1] === 'of') + (l[i + 2] === 'the');
       if (l[i + 1] === 'of' ? placeAt(k, true) : last && i && last.end === i) {
         if (l[i + 1] === 'of') i = k - 1;
@@ -771,7 +779,7 @@ function narrow(l, { w, or, here, spot, how, asked }, read = reader(), told = ()
         if (holds(t(n).own, x)) {
           if (!inStreet) return THERE;
           if (onlyStreet(t(n).own, x)) return PASSING;
-          return onlyLonger(t(n).own, x) ? (why.set(n, 'longer'), MAY) : THERE;
+          return onlyLonger(t(n).own, x, w) ? (why.set(n, 'longer'), MAY) : THERE;
         }
         if (own) return 0;
         return holds(t(n).far, x) || holds(t(n).web, x) || (!here.has(x) && holds(textOf([...t(n).by]), x)) ? THERE : 0;
@@ -1489,7 +1497,7 @@ function worked(q) {
         placeNames(
           sourced(spots.reduce(placeItem, rest), asked)
             .split(' ')
-            .filter(x => !kindWords.has(x))
+            .filter((x, i, l) => !kindWords.has(x) || [2, 3].some(n => townsNamed(l.slice(i, i + n).join(' ')).length)) // “Business Bay”
             .join(' '),
         ),
         spots.filter(n => !(n.label.includes(',') && liesIn(n))).map(n => words(n.label)),

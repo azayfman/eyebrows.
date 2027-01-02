@@ -335,7 +335,10 @@ export const inEnglish = remembered(value => {
     const m = re.exec(s),
       town = m && s.slice(0, m.index).split(/[,/]/).at(-1).replace(/\d[\d-]*/g, '').trim(); // prettier-ignore
     if (town && (always || [...townsNamed(town), ...townsCalled(town), ...townsNamed(town + m[0])].some(c => c[1] === cc)))
-      return s.slice(0, m.index) + (/^[JK]/.test(cc) ? s.slice(m.index + m[0].length) : '') + close(codeName(cc));
+      // “Suwon-si” is Suwon, and “Goyang-si” is called so in the list too
+      return (
+        (/^[JK]/.test(cc) ? s.replace(re, townsNamed(town + m[0]).length ? '$&' : '') : s.slice(0, m.index)) + close(codeName(cc))
+      );
   }
   return s
     .replace(/(?<=\p{L},? )(Vic|Qld|Tas|Nsw)\.?(?=,? \d{4}(?:$|,))/u, x => x.replace('.', '').toUpperCase())

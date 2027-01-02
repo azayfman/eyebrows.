@@ -1,6 +1,6 @@
 // What is pressed on the graph: messages, the menu of an item, folding panels, changing a detail, asking again what gave no answer, the
 // list on a phone, and handing a copy to the phone.
-import { serve, browser, context, open, checks, together, phone } from './lib.mjs';
+import { serve, browser, chromium, context, open, checks, together, phone } from './lib.mjs';
 const { check, done } = checks('desk-press'),
   { base, close } = await serve(),
   br = await browser(),
@@ -91,6 +91,62 @@ const messages = async () => {
     () => [...document.querySelectorAll('#view button')].filter(b => b.textContent === 'Hide').length,
   );
   check('no two buttons are called Hide', words === 0, words);
+};
+
+/* A message with a button, above something at the foot of the page that must stay free. */
+const inReach = async () => {
+  const ctx = await context(br),
+    { p, errs } = await open(ctx, base, '#/settings');
+  all.push([ctx, errs]);
+  await p.evaluate(async () => {
+    const { h, toast } = await import('./js/core/dom.js'),
+      { setInterval } = window;
+    document.querySelector('#toasts').replaceChildren();
+    document.body.append(h('div', { 'data-clear': '', style: 'position:fixed;inset:auto 0 0;height:120px' }));
+    window.setInterval = (f, ms) => (ms === 600 && (window.look = f), setInterval(f, ms)); // what looks for a place again and again
+    toast('Less detail from now on.', undefined, { t: 'Do it now', run() {} });
+    window.setInterval = setInterval;
+  });
+  await p.waitForFunction(() => window.look && !document.querySelector('#toasts div').getAnimations({ subtree: true }).length);
+  // where a helper outside the page is told that the button is, right after the message has looked for its place. It was given the place
+  // at the very foot until the next picture, and pressed beside the button on a slow computer
+  if (chromium) {
+    const cdp = await ctx.newCDPSession(p),
+      ask = async (expression, returnByValue) => (await cdp.send('Runtime.evaluate', { expression, returnByValue })).result,
+      { objectId } = await ask(`document.querySelector('#toasts button')`),
+      off = [];
+    for (let i = 0; i < 12; i++) {
+      await ask('look()');
+      const { quads } = await cdp.send('DOM.getContentQuads', { objectId }),
+        is = (await ask(`document.querySelector('#toasts button').getBoundingClientRect().top`, true)).value;
+      if (Math.abs(quads[0][1] - is) > 3) off.push([quads[0][1], is]);
+    }
+    check('a message that stays where it is never seems to be anywhere else', !off.length, off);
+  }
+  /* how long it stays, with a clock of its own: [times of twelve seconds, whether it has gone then] */
+  const stays = ms =>
+    p.evaluate(async ms => {
+      const { toast } = await import('./js/core/dom.js'),
+        { setTimeout, requestAnimationFrame } = window,
+        { now } = performance,
+        box = document.querySelector('#toasts'),
+        waits = [];
+      let t = 0;
+      box.replaceChildren();
+      performance.now = () => t;
+      window.requestAnimationFrame = f => ((t += ms), f(t));
+      window.setTimeout = (f, ms, ...a) => (ms === 12000 ? waits.push(f) : setTimeout(f, ms, ...a));
+      toast('Deleted', undefined, { t: 'Undo', run() {} });
+      let n = 0;
+      while (waits.length && n < 9) (n++, waits.shift()());
+      Object.assign(window, { setTimeout, requestAnimationFrame });
+      performance.now = now;
+      return [n, !box.childElementCount];
+    }, ms);
+  const quick = await stays(16),
+    slow = await stays(430);
+  check('a message with a button goes after twelve seconds', quick.join() === '1,true', quick);
+  check('where a picture takes half a second it stays three times as long, and goes then', slow.join() === '3,true', slow);
 };
 
 const details = on => async () => {
@@ -255,7 +311,7 @@ const list = async () => {
   await p.waitForFunction(() => window.DONE && /Nothing was saved/.test(document.querySelector('#toasts').textContent));
   check('phone: and leaving the window is not taken for a copy', true, await copied());
 };
-await together([messages, details('desktop'), details('phone'), list], e =>
+await together([messages, details('desktop'), details('phone'), list, inReach], e =>
   check('no step fails', false, e.stack.split('\n').slice(0, 6).join(' ')),
 );
 for (const [ctx, errs] of all) {

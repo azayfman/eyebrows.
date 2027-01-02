@@ -443,6 +443,8 @@ const ends = remembered(text => {
       return m;
     },
     last = () => s.split(', ').at(-1) || '',
+    /** Whether the last letters belong to the name of a town: “Paolo VI”, and not those of its state in “Downtown DC”. */
+    isInName = () => last().includes(' ') && townsNamed(bareTown(last())).some(c => c[2] !== last().slice(-2)),
     zipAt = () => {
       let m;
       if (post) return;
@@ -483,7 +485,7 @@ const ends = remembered(text => {
       const was = s;
       s = parts.slice(0, -1).join(', ');
       zipAt();
-      const m = !(last().includes(' ') && isSomewhere(bareTown(last()))) && /(?:^|, | )([A-Z]{2})$/.exec(s); // “Paolo VI” is a town
+      const m = !isInName() && /(?:^|, | )([A-Z]{2})$/.exec(s);
       if (
         m &&
         !(m[1] in STATES && codeName(end) && lies(bareTown(parts.at(-2)), STATES[m[1]]) === true) &&
@@ -509,8 +511,7 @@ const ends = remembered(text => {
     is(code);
     return done();
   }
-  m =
-    !(last().includes(' ') && isSomewhere(bareTown(last()))) && /(^|, | )([A-Z]{2,4}|Ont|Q[ueé]{1,2}|Qc|Alta|Sask|Nfld)$/.exec(s);
+  m = !isInName() && /(^|, | )([A-Z]{2,4}|Ont|Q[ueé]{1,2}|Qc|Alta|Sask|Nfld)$/.exec(s);
   if (m) {
     const raw = s.slice(0, m.index).split(', ').at(-1),
       behind = townsBehind(raw),

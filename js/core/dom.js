@@ -117,6 +117,48 @@ export function panel(title, body, { actions = [], cls = '', id, shut = false, h
   };
   return p;
 }
+/**
+ * Keeps what the reader sees in a box that scrolls at its place while something above it grows, as Chrome and Firefox do by themselves.
+ * Safari does not: there a button moved away under the finger when the weather above it arrived. always: also where the browser can.
+ */
+export function steady(box, always) {
+  if (!always && CSS.supports('overflow-anchor', 'auto')) return;
+  let seen = null, // the first piece that begins in the part one sees: { el, at: how far below the upper edge, scroll }
+    last = 0, // when the reader scrolled it: a box that is still rolling stops when it is moved
+    mine = -1; // where it was moved to here
+  const top = el => el.getBoundingClientRect().top,
+    first = (el, edge) => {
+      for (const c of el.children) {
+        const r = c.getBoundingClientRect();
+        if (r.height && r.bottom > edge + 1) return r.top >= edge - 1 ? c : first(c, edge) || c;
+      }
+      return null;
+    },
+    note = () => {
+      const edge = top(box),
+        el = box.scrollTop > 0 && first(box, edge);
+      seen = el ? { el, at: top(el) - edge, scroll: box.scrollTop } : null;
+    };
+  box.addEventListener(
+    'scroll',
+    () => {
+      if (Math.abs(box.scrollTop - mine) > 1) last = Date.now();
+      note();
+    },
+    { passive: true },
+  );
+  new MutationObserver(() => {
+    if (!seen) return;
+    if (box.contains(seen.el) && Date.now() - last > 60) {
+      const by = top(seen.el) - top(box) - seen.at + box.scrollTop - seen.scroll;
+      if (Math.abs(by) > 1) {
+        box.scrollTop += by;
+        mine = box.scrollTop;
+      }
+    }
+    note();
+  }).observe(box, { childList: true, subtree: true, characterData: true });
+}
 /** A row of tabs. list: [id, label]. Arrow keys, Home and End move between them. of: the element the tabs change, if there is one. */
 export function tabs(list, cur, pick, { of, ...a } = {}) {
   const el = h('div', { class: 'tabs', role: 'tablist', ...a });

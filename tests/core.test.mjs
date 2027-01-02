@@ -898,6 +898,55 @@ const { base, close } = await serve(),
   check('a newer copy is picked up without a reload', one === two && three === stamp, [one, two, three]);
   s2.close();
 }
+/* Safari does not hold what one looks at in its place while something above it grows: the app does it there */
+{
+  const c = await context(br),
+    { p } = await open(c, base, '#/settings'),
+    grown = helped =>
+      p.evaluate(async helped => {
+        const { h, steady } = await import('./js/core/dom.js'),
+          next = () => new Promise(r => requestAnimationFrame(() => setTimeout(r))),
+          above = h('div', h('p', 'Looking up the weather…')),
+          button = h('button', 'Cameras'),
+          box = h(
+            'div',
+            {
+              style: 'position:fixed;inset:0 auto auto 0;width:200px;height:200px;overflow:auto;overflow-anchor:none;z-index:99',
+            },
+            h('div', above, h('div', { style: 'height:300px' }, 'Facts'), h('div', button), h('div', { style: 'height:400px' })),
+          ),
+          moved = [],
+          at = () => Math.round(button.getBoundingClientRect().top);
+        document.body.append(box);
+        if (helped) steady(box, true);
+        const first = at();
+        above.append(h('p', 'Wind'));
+        await next();
+        moved.push(at() > first); // nobody has scrolled: the top stays the top
+        box.scrollTop = 280;
+        await next();
+        await new Promise(r => setTimeout(r, 120));
+        for (const s of ['Temperature', 'Visibility', 'Cloud']) {
+          const was = at();
+          above.append(h('p', s));
+          await next();
+          moved.push(at() - was);
+        }
+        const was = at();
+        above.replaceChildren();
+        await next();
+        moved.push(at() - was);
+        box.remove();
+        return moved;
+      }, helped);
+  const [without, with_] = [await grown(false), await grown(true)];
+  check(
+    'a button stays under the finger when something above it arrives or goes, also in Safari',
+    with_.join() === 'true,0,0,0,0' && without.slice(1).every(Boolean),
+    [without, with_],
+  );
+  await c.close();
+}
 /* Safari's private windows refuse files in the database */
 {
   const c = await context(br),

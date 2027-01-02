@@ -202,6 +202,16 @@ export async function until(p, f, x, ms = 30000 * SLOW) {
     await new Promise(ok => setTimeout(ok, 60));
   }
 }
+/** Notes what each press in the page met, for the words of a check that fails: a button may have moved away under it. Gives a function for them. */
+export async function presses(p) {
+  await p.evaluate(() => {
+    const met = (window.met = []);
+    for (const t of ['pointerdown', 'click'])
+      document.addEventListener(t, e => met.push(`${t} ${e.target.localName} ${(e.target.textContent || '').slice(0, 20)} ${Math.round(e.clientY)}`), true); // prettier-ignore
+    addEventListener('hashchange', () => met.push(location.hash.slice(0, 24)));
+  });
+  return () => p.evaluate(() => window.met.slice(-6));
+}
 /** Only Chromium can be told to act like a finger that stays down. */
 export const chromium = (process.env.BROWSER || 'chromium') === 'chromium';
 /** Opens a screen and notes every page error and missing file. */

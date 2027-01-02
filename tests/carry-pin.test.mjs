@@ -1,5 +1,5 @@
 // A pin that is set by hand in Geoint is a place like any other: Cameras, the Night sky, the map and Crime offer it or begin with it.
-import { serve, browser, context, open, checks, phone, together, SLOW } from './lib.mjs';
+import { serve, browser, context, open, checks, phone, presses, together, SLOW } from './lib.mjs';
 const { base, close } = await serve(),
   br = await browser({ maps: true }),
   { check, done } = checks('carry-pin'),
@@ -22,6 +22,7 @@ const jobs = [
         `${on}: ${what}`,
         await comes(f, x),
         await p.evaluate(() => [
+          window.met?.slice(-6),
           location.hash,
           localStorage.getItem('hb.here'),
           [...document.querySelectorAll('.camfind button, .strip button, .crimefind button, .gsaid, .seltitle')].map(
@@ -36,6 +37,7 @@ const jobs = [
     shared = () => p.evaluate(() => JSON.parse(localStorage.getItem('hb.here'))),
     sky = x => document.querySelector('#astroplace')?.value === x;
   await p.waitForFunction(() => window.highbrowStarted, null, { timeout: 30000 * SLOW });
+  await presses(p);
   const map = p.locator('.gmap canvas');
   await map.waitFor();
   const r = await map.boundingBox();

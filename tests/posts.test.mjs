@@ -505,6 +505,10 @@ await together(
               ([a, b]) =>
                 names([post('x', a, 'https://news.example/alerts'), post('x', b, 'https://news.example/alerts')]).length > 1,
             ),
+          icymi: names([
+            post('x', 'ICYMI: Ferry aground near Oban', 'https://news.example/live'),
+            post('x', 'Minister resigns in Madrid after vote', 'https://news.example/live'),
+          ]),
           tags: `Explosions heard in the centre #Kyiv | Explosions heard in the centre #Lviv
             #Kyiv explosions heard in the centre | #Lviv explosions heard in the centre
             Night flights to Kyiv via Warsaw resume | Night flights to Kyiv via Vienna resume`
@@ -574,6 +578,7 @@ await together(
         check(`one article in two wordings is one row: ${k.slice(4)}`, groups[k].length === 1, groups[k]);
       check('an article that is posted once more with other numbers is one row', groups.update.length === 1, groups.update);
       check('a report that is posted once more as “UPDATE: …” is one row, also on a page of alerts', !groups.once.length, groups.once); // prettier-ignore
+      check('“ICYMI” on the page of a live blog does not hide what happened elsewhere', groups.icymi.length === 2, groups.icymi);
       check('two reports that only differ in a tag are two', !groups.tags.length, groups.tags);
       check('an article that its paper names twice is still one row', groups.again.join() === 'paper+paper+reader', groups.again);
       check('an app that is advertised under two earthquakes does not join them', groups.app.join() === 'a,b', groups.app);

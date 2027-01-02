@@ -275,6 +275,11 @@ const whole = async () => {
               'Building,Address,Owner\nWarehouse,1 Main Street,Acme Ltd\nWarehouse,5 High Street,Kite Ltd',
               'Building,Address,Owner\nWarehouse,5 High Street,Kite Ltd',
             ],
+            vans: [
+              'Vehicle,Plate,Owner\nWhite van,AB12 CDE,Acme Ltd\nWhite van,XY99 ZZZ,Kite Ltd',
+              'Vehicle,Plate,Owner\nWhite van,unknown,Orion Ltd',
+            ],
+            ships: ['Vessel,IMO,Owner\nAlma,unknown,Orion Ltd', 'Vessel,IMO,Owner\nAlma,9321483,Acme Ltd\nAlma,9440912,Kite Ltd'],
           }).map(([k, l]) => {
             const c = G.tidied({ name: 't' });
             for (const t of l) {
@@ -324,7 +329,17 @@ const whole = async () => {
               'Name,EIN,Town\n"Kranz, Detlef",47-1029384,Ulm\n"Moll, Hedwig",47-1029384,Ulm\n"Thackray, Oswin",47-1029384,Kiel',
             han: 'Name,Company number\n王小明,04820011\n李华,04820011\n张伟,04820011',
             twoStaff: 'Name,EIN\nKa Wai Law,47-1029384\nSiu Ming Law,47-1029384',
-            renamed: 'Company,EIN\nMaple Ltd,47-1029384\nBirch Ltd,47-1029384',
+            renamed: 'Name,LEI\nTwitter,213800D1EI4B9WTWWD28\nX Corp,213800D1EI4B9WTWWD28',
+            renamedToo: 'Company,Company number\nFacebook,07654321\nMeta Platforms,07654321',
+            branches:
+              'Organisation,EIN\nAid Foundation Leeds,52-1122334\nAid Foundation Hull,52-1122334\nHelping Hands Association,52-1122334',
+            hiredMixed: 'Contractor,EIN\nPriya Nair,52-1122330\nHeike Braun,52-1122331\nKestrel Retail Ltd,52-1122332',
+            polish: 'Vehicle,Plate,Seen at\nWhite van,AB12 CDE,Leeds\nWhite van,Polish plates,York\nWhite van,unknown,Selsey',
+            audit: 'Company,EIN,Town\nKite Ltd,52-1122334,Leeds\nKite Ltd,see audit report,York',
+            twoMmsi: 'Vessel,IMO,MMSI,Flag\nAlma,9321483,244870001,Malta\nAlma,9321483,244870002,Togo\nAlma,,,Chile',
+            schools: 'School,EIN\nLincoln School,52-1122334\nRiverside Academy,52-1122334',
+            austin:
+              'Event,Location,Date\nStorm,Austin,2026-05-04\nStorm,Texas,2026-05-04\nStorm,Kinshasa,2026-05-05\nStorm,DR Congo,2026-05-05\nStorm,Simferopol,2026-05-06\nStorm,Crimea,2026-05-06',
             bank: 'Company,EIN\nWells Fargo,47-1029384\nWells Fargo Bank,47-1029384',
             ships: 'Vessel,IMO,Flag\nAlma,9321483,Malta\nAlma,9440912,Panama\nAlma,unknown,Togo\nAlma,,Chile',
             oneShip: 'Vessel,IMO,Flag\nAlma,unknown,Togo\nAlma,9321483,Malta',
@@ -456,7 +471,13 @@ const whole = async () => {
   check('and so is whoever sells something and has the number of a firm', made.sells[3] === 'org,org,org', made.sells);
   check('contractors who share the number of their firm are people, and none of them gets lost', made.hired[3] === 'person,person,person' && made.hiredAlone[3] === 'person,person,person', [made.hired, made.hiredAlone]); // prettier-ignore
   check('so are names that begin with the family, and those in other scripts', made.turned[3] === 'person,person,person' && made.han[0] === 3 && made.twoStaff[0] === 2, [made.turned, made.han, made.twoStaff]); // prettier-ignore
-  check('one number of two firms is one firm', made.renamed[0] === 1 && made.bank[0] === 1, [made.renamed, made.bank]);
+  check('a firm under its old and its new name is one', made.renamed[0] === 1 && made.renamedToo[0] === 1 && made.bank[0] === 1, [made.renamed, made.renamedToo, made.bank]); // prettier-ignore
+  check('but the branches that share a tax number are not one', made.branches[0] === 3 && made.schools[0] === 2 && made.schools[3] === 'org,org', [made.branches, made.schools]); // prettier-ignore
+  check('contractors beside firms are still people', made.hiredMixed[3] === 'person,person,org', made.hiredMixed);
+  check('what stands under Plate and is none is kept, and is another van', made.polish[1] === 3 && JSON.stringify(made.polish).includes('AB12 CDE'), made.polish); // prettier-ignore
+  check('and what stands there beside a firm is kept as well', made.audit[1] === 1 && Object.values(made.audit[2][2]).includes('see audit report') && made.audit[2][2].EIN === '52-1122334', made.audit); // prettier-ignore
+  check('a ship with two MMSI is one ship', made.twoMmsi[1] === 1, made.twoMmsi);
+  check('a storm in Austin is the one in Texas, and one in Crimea is not in Kinshasa', made.austin[1] === 3, made.austin);
   check('a ship whose number nobody knows is none of two others with its name', made.ships[1] === 3 && made.ships[2][2].Flag === 'Malta', made.ships); // prettier-ignore
   check('and where there is only one, it is that one', made.oneShip[1] === 1 && made.oneShip[2][2]['IMO number'] === '9321483', made.oneShip); // prettier-ignore
   check('“not visible” and “pending since 12.05.2024” are no numbers', made.noPlate[0] === 4 && made.since[0] === 2, [made.noPlate, made.since]); // prettier-ignore
@@ -470,6 +491,9 @@ const whole = async () => {
   check('the second line of an address parts two units and nothing else', made.line2[1] === 1 && made.line2[0] === 5, made.line2); // prettier-ignore
   check('a number in a list of events counts people', !('House number' in made.counted[2][2]), made.counted);
   check('a town under two names is one', made.hull[1] === 1, made.hull);
+  // nor is a row without a number written onto one of two that have one in another list, whichever comes first
+  check('a van whose plate is not known is none of two in another list', is(r.twice.vans, ['AB12 CDE: Acme Ltd', 'XY99 ZZZ: Kite Ltd', 'unknown: Orion Ltd']), r.twice.vans); // prettier-ignore
+  check('nor is such a ship', is(r.twice.ships, ['unknown: Orion Ltd', '9321483: Acme Ltd', '9440912: Kite Ltd']), r.twice.ships); // prettier-ignore
   // nor do they become one when they come into a case that is open
   const joined = await p.evaluate(async () => {
     const I = await import('./js/inv/tables.js'),

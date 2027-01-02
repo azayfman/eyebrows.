@@ -214,6 +214,8 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['cabo verde', 'CV'],
     ['east timor', 'TL'],
     ['gambia', 'GM'],
+    ['ksa', 'SA'],
+    ['macedonia', 'MK'],
   ])
     COUNTRIES.set(n, landName(c));
   // “Guinea Bissau”, “Congo - Kinshasa”, and “Trinidad & Tobago” in words
@@ -353,7 +355,7 @@ export const isTown = w => TOWNS.has(w);
 const SMALL = 'van|von|der|den|de|la|le|bin|ibn|al|el|da|di|do|dos|du|del|della|ter|ten|zu|af|av|y|e|bint|abu|ben',
   NAME = new RegExp(`^\\p{Lu}[\\p{L}'’.-]*(?:\\s(?:(?:${SMALL})\\s)*\\p{Lu}[\\p{L}'’.-]*){1,4}$`, 'u'),
   FORM =
-    /\b(inc|incorporated|llc|llp|ltd|limited|corp|corporation|company|gmbh|plc|pty|sarl|srl|spa|kft|oyj|aktiengesellschaft|gesellschaft|aktiebolag|aktieselskab|aksjeselskap|technologies|bank|group|university|college|institute|ministry|department|agency|foundation|association|holdings?|partners|ventures|industries|airlines|council|committee|commission|authority|police|church|party|union|organi[sz]ation|bureau|office|trust|fund|court|embassy|hospital|museum)\b\.?/i,
+    /\b(inc|incorporated|llc|llp|ltd|limited|corp|corporation|company|gmbh|plc|pty|sarl|srl|spa|kft|oyj|aktiengesellschaft|gesellschaft|aktiebolag|aktieselskab|aksjeselskap|technologies|bank|group|university|college|school|academy|library|institute|ministry|department|agency|foundation|association|holdings?|partners|ventures|industries|airlines|council|committee|commission|authority|police|church|party|union|organi[sz]ation|bureau|office|trust|fund|court|embassy|hospital|museum)\b\.?/i,
   FORM_CASED = /(?:^|\s)(?:AG|AB|AS|ASA|A\/S|SE|BV|B\.V\.|NV|N\.V\.|SA|S\.A\.|LP|KG|OY|Oy|SpA|Co|Co\.)$/,
   // words that start topics and titles but not people's names
   WORDS = new Set(
@@ -451,13 +453,14 @@ export const isTrade = s => {
   return w.length > 1 && ((TRADE.test(w[0]) && !isFirst(w[0])) || (TRADES.test(w.at(-1)) && !(isFirst(w[0]) && ALSO_FAMILY.test(w.at(-1))))); // prettier-ignore
 };
 /**
- * Whether two names that have one company number can be one firm: both are written as firms, or one has all words of the other. “Heike
- * Braun” and “Torsten Vogt” are two people who work there.
+ * Whether two names in a list that have one number of a firm can be one firm. One of them has all words of the other, as “Wells Fargo” and
+ * “Wells Fargo Bank”. Or it is the number that a register gives to one firm only, and a name is written as a firm: “Twitter” and “X
+ * Corp”, or the list says that these are firms. A tax number can stand beside “Heike Braun” and “Torsten Vogt”, who work there, and beside each branch of a foundation.
  */
-export const isAkin = (a, b) => {
-  if (isFirm(a) && isFirm(b)) return true;
+export const isAkin = (a, b, number = '', firms = false) => {
   const [x, y] = [a, b].map(s => words(s).split(' ')).sort((p, q) => p.length - q.length);
-  return x.every(w => y.includes(w));
+  if (x.every(w => y.includes(w))) return true;
+  return /^(lei|company number|sec number|fdic number)$/i.test(number) && (firms || isFirm(a) || isFirm(b));
 };
 /** Whether the first name is one that people have. */
 export const isCalled = s => isFirst(fold(s.split(/[\s-]+/)[0])) && !isTrade(s);
@@ -1104,6 +1107,24 @@ const isNo = (k, v) => {
     !((digits.length < 5 || (longest < 5 && /(?<!\d)(?:19|20)\d\d(?!\d)/.test(v))) && UNKNOWN.test(v)) &&
     !(OF_FIRMS.test(k) && /^(\d)\1{4,}$/.test(digits) && !/\p{L}/u.test(v))
   );
+};
+/** What stands where a number belongs and is none, without the words that only say that it is not known: “Polish plates”. */
+const wordsFor = (k, v) => {
+  const t = String(v ?? '').trim();
+  return numberKey(k) &&
+    /[\p{L}\p{N}]/u.test(t) &&
+    !tidyNo(numberKey(k), t) &&
+    !NONE.test(t) &&
+    /[\p{L}\p{N}]/u.test(t.replace(UNKNOWN, ''))
+    ? t
+    : '';
+};
+/** The same of all details: [[name, text]]. */
+export const insteadOf = facts => Object.entries(facts || {}).filter(([k, v]) => wordsFor(k, v));
+/** What the details say of a number that they do not give: '' when nothing, “?” when that it is not known, or else the words. */
+export const unnumbered = facts => {
+  for (const k in facts || {}) if (numberKey(k) && /[\p{L}\p{N}]/u.test(facts[k])) return words(wordsFor(k, facts[k])) || '?';
+  return '';
 };
 const tidyNo = (k, v) =>
   /^orcid$/i.test(k)

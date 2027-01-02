@@ -54,7 +54,9 @@ const VAST = [
     [4750, 1.25],
     [5270, 1],
   ],
-  MOST = 320000; // Suns: none of them gives more light than that
+  // Suns: dust is taken off no further than to this much light, because a colour that is a little off blows up the brightest ones most. Psi¹
+  // Aurigae gives 178,000 (Taniguchi and others 2021), KW Sagittarii 176,000 (Arroyo-Torres and others 2013): both came out far above that
+  MOST = 200000;
 
 /** Gaia's colour of a star so hot without dust. */
 function gaiaColour(t) {

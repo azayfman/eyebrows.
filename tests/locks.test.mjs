@@ -197,6 +197,9 @@ await together(
         },
         start = async (own = {}, first = { claude: 'sk-ant-lock' }) => {
           await S(a.p, 'S => S.vault.clear()');
+          // the other tab has heard of it, also when it had no keys: what it gets before that would go with the old ones
+          const at = await S(a.p, 'S => S.get("keysgone").at');
+          await b.p.waitForFunction(at => +sessionStorage.getItem('hb.gone') >= at, at);
           await soon(b.p, {});
           for (const [k, v] of Object.entries(own)) await set(b.p, k, v);
           for (const [k, v] of Object.entries(first)) await set(a.p, k, v);

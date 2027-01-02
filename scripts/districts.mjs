@@ -81,8 +81,8 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     return { cc, area, city, most: +most, but: but.split('/') };
   }),
   /* Parts that are not found in any other way. Each lies in the area of its city and has no council of its own, in OpenStreetMap or by
-     what the city itself says: the towns that Tiruppur, Hosur, Vellore, Tambaram, Sivakasi, Navsari, Porbandar and Dhanbad took in, and
-     the districts of Greater Amman. */
+     what the city itself says: the towns that Tiruppur, Hosur, Vellore, Tambaram, Sivakasi, Navsari, Porbandar and Dhanbad took in, the
+     districts of Greater Amman, and the old towns of Gwangyang and Geoje. */
   ALSO = lines(`
     AE Abu_Dhabi: Khalifah_A_City
     AU Central_Coast: Umina_Beach
@@ -191,6 +191,7 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     JP Kawaguchi: Hatogaya-honchō
     JP Kawasaki: Noborito
     JP Kyoto: Arashiyama/Kamigyō-ku
+    JP Ōuda-yamaguchi: Haibara-akanedai
     JP Saitama: Yono
     JP Tokyo: Edogawe
     JP Yokohama: Azamino/Sugita
@@ -200,6 +201,8 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     KP Hamhŭng: Hŭngnam
     KP Pyongyang: Man’gyŏngdae-ri
     KR Busan: Gijang
+    KR Geoje: Sinhyeon
+    KR Gwangyang: Kwangyang
     KR Jeju_City: Seodong/Ora-dong/Ara-dong
     KW Kuwait_City: Ad_Dasmah
     LK Sri_Jayewardenepura_Kotte: Pita_Kotte
@@ -328,7 +331,6 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     CF Bimbo 4.323 18.525
     CN Bei’an 48.24 126.508
     CN Chongming 31.625 121.393
-    CN Ezhou 30.403 114.886
     CN Feicheng 36.184 116.765
     CN 1808588 22.511 103.959
     CN Huangmei 30.076 115.934
@@ -341,7 +343,6 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     CN Shenqiu 33.396 115.09
     CN Tianfu 37.195 122.083
     CN Wujiang 31.142 120.641
-    CN Xilin Hot 43.931 116.079
     CN Xuzhou 34.267 117.181
     DZ Algiers 36.773 3.059
     EG 6th of October City 29.972 30.941
@@ -364,7 +365,6 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     JP Yame 33.212 130.558
     KR Busan 35.18 129.075
     KR Geoje 34.88 128.621
-    KR Kwangyang 34.941 127.696
     KR Sejong 36.48 127.289
     KR Yangju 37.785 127.046
     KZ Astana 51.128 71.43
@@ -373,8 +373,8 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     MX Tampico 22.216 -97.858
     NP Pokhara 28.209 83.991
     PH Antipolo 14.587 121.176
-    PH Iligan City 8.229 124.237
     PH Sagay 10.896 123.415
+    PT Sintra 38.798 -9.388
     RU Tolyatti 53.51 49.419
     SA Riyadh 24.639 46.716
     TZ Kibaha -6.786 38.992
@@ -391,8 +391,8 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
   }),
   /* Towns that it has twice, by number: the second time in the wrong place, as Komárno 40 km further north, or a few streets on. */
   TWICE = `
-    110059 129664 142496 144794 193627 1332083 1335232 1679136 2241372 3059435 3403941 3428068 3456483 3621505 3688452 3896924 5406421
-    6861211 7521348 8134081 8556321 10303650 11003038 12640357 12718630`
+    110059 129664 142496 144794 193627 1332083 1335232 1679136 1711082 1811619 2033824 2241372 3059435 3403941 3428068 3456483 3621505
+    3688452 3896924 5406421 6861211 7521348 8134081 8556321 10303650 11003038 12640357 12718630`
     .trim()
     .split(/\s+/),
   /* Numbers of people that belong to another town, or to all of the country around: Kumakogen with those of Shinagawa. From Wikidata

@@ -1448,11 +1448,14 @@ Bulawayo|ZW|Bulavajas/Bulavajo/Bulavejo
 // The names in that list of towns that are called otherwise here, with "?" where another place of the country is known by it as well,
 // and the latitude where several towns have the name of today
 export const OLDNAMES = `
+E’zhou|CN|Ezhou
+Xilinhot|CN|Xilin Hot
 San Vicente de Moravia|CR|San Vicente
 Al ‘Ayn as Sukhnah|EG|Ain Sukhna
 New Cairo|EG|Al Qāhirah al Jadīdah
 Al Khārjah|EG|Al-Khārijah
 Sumayl|IQ|Simele
+Iligan|PH|Iligan City
 Changhua|TW|Chang-hua
 Las Heras|AR|Ciudad de Las Heras@-32.85
 Longchuan|CN|Zhangfeng

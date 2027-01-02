@@ -227,6 +227,7 @@ Gdańsk|PL|Wrzeszcz;Osowa~HjKgh0HiIhiJghiKfLg;Chełm@54.34;Piecki-Migowo;Przymor
 Geelong|AU|Corio~Ji;Highton
 Gelsenkirchen|DE|Buer~Gg0Ji1Kh|Herten;Marl
 Gent|BE|Wondelgem~Ig;Sint-Amandsberg;Mariakerke~FdIgh0GdHd;Gentbrugge~1GiHi|Deinze;Destelbergen
+Geoje|KR|Sinhyeon
 George Town|MY|Relau~0GhHhi;Kampung Sungai Glugur;Jelutong;Ayer Itam;Glugor;Paya Terubong|Bayan Lepas
 Gera|DE|Lusan~BiCijk0BfghCefgDdlEm|Greiz
 Getxo|ES|Algorta
@@ -246,6 +247,7 @@ Gujranwala|PK|Ladhewala Waraich
 Guye|CN|Tangjiazhuang~0KiLijMj|Tangshan
 Guédiawaye|SN|N’diareme limamoulaye
 Gwalior|IN|Morār
+Gwangyang|KR|Kwangyang~0Cgh|Yeosu
 Haikou|CN|Xiuying;Qiongshan
 Haiphong|VN|Kiến An@20.81;Đố Sơn
 Hakusan|JP|Tsurugi-asahimachi~EefFeHdJmKl0DlEklmFjklmGjklmHijklmnIijklmJijklKjk1Ge|Kanazawa;Komatsu
@@ -747,6 +749,7 @@ Tsu|JP|Hisai-motomachi~CefgDefghEfghiFghijk;Kawage~GklmHeijklmIhijklJhi0HfghIfgJ
 Tula|RU|Kosaya Gora
 Turin|IT|Vanchiglia;Borgo San Paolo;Nizza Millefonti~Gij;Lingotto;Crocetta;Santa Rita;Mirafiori Sud~FhGhi0Fg1Gg;Cenisia;Pozzo Strada~Gg;San Donato;Parella~Jf2IfgJg;Madonna di Campagna;Lucento;Vallette~2GgHfg;Barriera di Milano;Aurora;San Salvario;Mirafiori Nord;Filadelfia;Barriera di Lanzo;Città Giardino~Hh;Porta Palazzo;Vanchiglietta;Circoiscrizione I;Circoiscrizione II;Circoiscrizione III~Gg;Circoiscrizione IV~2Hg;Circoiscrizione V;Circoiscrizione VI~3Ij;Circoiscrizione VII;Circoiscrizione VIII~Gijk;Polo Nord;Centro;Barriera di Orbassano|Nichelino;Orbassano;Collegno;Settimo Torinese
 Tustin|US|Tustin Legacy~GghHhiIf0Gf1HefIg2Hg|Costa Mesa;Santa Ana;Irvine
+Uda|JP|Haibara-akanedai~KfLgMg0HeIe1Mi|Sakurai;Nara
 Udupi|IN|Malpe
 Ueda|JP|Kamimaruko~GkHjIj0BiCjkDkEkFk|Saku
 Uki|JP|Matsubase~Icdefghi0Il|Kumamoto
@@ -821,7 +824,7 @@ Zürich|CH|Zürich (Kreis 11) / Seebach~0Ih;Zürich (Kreis 11) / Oerlikon;Züric
 |BY|Smaliavičy~0Afg|Minsk
 |CA|Côte-Saint-Luc~0Hf;Dorval~0Ighi;Tecumseh~1Ff;L'Ancienne-Lorette~2Gf;Lower Sackville~3MoNo|Montréal;Windsor;Québec;Halifax
 |CH|Opfikon~0Ig|Kloten
-|CN|Changji~0BnCno;Jinnan~1Og;Tantou@26.03~2BklCl;Huangshi~3Oh;Xinle~4Dh;Sujiatun~5Gn;Shunyi~6DgEfgFefgGef;E’zhou~3Eo;Wangjia~7Ff|Ürümqi;Tianjin;Fuzhou;Ezhou;Shijiazhuang;Shenyang;Beijing;Chongqing
+|CN|Changji~0BnCno;Jinnan~1Og;Tantou@26.03~2BklCl;Huangshi~3Oh;Xinle~4Dh;Sujiatun~5Gn;Shunyi~6DgEfgFefgGef;Wangjia~7Ff|Ürümqi;Tianjin;Fuzhou;E’zhou;Shijiazhuang;Shenyang;Beijing;Chongqing
 |CO|Soledad~0Fg;Palmira~1Ic;Malambo~0Jh;Funza~2GklHk|Barranquilla;Cali;Bogotá
 |CU|Cacocum~0JhiKiLi|Holguín
 |DE|Stuhr~0Ii;Rösrath~1Ffg;Meerbusch~2Jj;Hattersheim~3Fij;Mörfelden-Walldorf~3IfgJfgh|Bremen;Köln;Düsseldorf;Frankfurt am Main

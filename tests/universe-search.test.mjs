@@ -107,6 +107,23 @@ check(
     );
   }
 }
+// "Cynus A" flew to a rock called Cynus: what is read as the first star of a pair has to be a star, or a slip of Cygnus A was never asked about
+{
+  const items = registry(),
+    rock = { id: '5123 Cynus', name: 'Cynus', also: [], rank: 10, kind: 'trojan' };
+  items.add([
+    { id: 'CygnusA', name: 'Cygnus A', also: [], rank: 50, kind: 'galaxy' },
+    { id: 'algol', name: 'Algol', also: [], rank: 63, kind: 'star' },
+  ]);
+  items.source({ kinds: { trojan: 1 }, named: { n: 1, of: () => ['Cynus'], rank: () => 10, item: () => rock } });
+  const l = async w => (await items.search(w, 5)).map(x => x.id),
+    got = [await l('cynus a'), (await items.close('cynus a')).map(x => x.id), await l('cynus'), await l('algol a')];
+  check(
+    '"cynus a" is no rock called Cynus: Cygnus A is offered for it',
+    JSON.stringify(got) === '[[],["CygnusA"],["5123 Cynus"],["algol"]]',
+    got,
+  );
+}
 /* ---- star names with the official short forms of the constellations and the usual ones of the Greek letters ---- */
 {
   const long = w => query(w).long?.key,
@@ -444,6 +461,14 @@ const SECOND = {
     Victoria: 'Victoria',
     Pekin: 'Pekin',
     Canton: 'Canton',
+    Calcutta: 'Kolkata', // and not the small one in South Africa
+    Tibet: 'Lhasa',
+    UAE: 'United Arab Emirates',
+    東京: 'Tokyo',
+    Москва: 'Moscow',
+    Mond: 'The Moon', // these two began like the names of asteroids
+    Sonne: 'The Sun',
+    Beetlejuice: 'Betelgeuse',
     'London, Canada': 'London, Canada',
   },
   called = await uni(
@@ -614,6 +639,10 @@ for (const [words, id] of [
   ['HD 150136', 'star:81702'],
   ['HD 34', 'star:435'],
   ['HR 2491', 'star:32349'],
+  ['HD 93308', 'gaia:5350358584482202880'], // Eta Carinae has no number of Hipparcos here
+  // a letter behind the number is no other number: "No star here has the number" stood there, and Enter led nowhere
+  ['HD 93129', 'gaia:5350363910256783488'],
+  ['HD 135344', 'gaia:6199395656645840384'], // the star, and not its planet
 ]) {
   await type(words);
   const top = page.locator('.ures [role=option]').first();
@@ -630,6 +659,11 @@ for (const [words, id] of [
 await type('HD 35');
 await page.waitForFunction(() => /No star here has/.test(document.querySelector('.ures').textContent), null, { timeout: 8000 * SLOW }).catch(() => {}); // prettier-ignore
 check('a number that no star here has: the box says so', /No star here has the number “HD 35”/.test(await page.innerText('.ures')), await page.innerText('.ures')); // prettier-ignore
+await type('HD 135344');
+await page.waitForFunction(() => /HD 135344 A b/.test(document.querySelector('.ures').textContent), null, { timeout: 8000 * SLOW }).catch(() => {}); // prettier-ignore
+check('but not for a number that stands here with a letter', !/No star here has/.test(await page.innerText('.ures')) && /^HD 135344 A\b/.test((await rows())[0]), await page.innerText('.ures')); // prettier-ignore
+await type('HD 35');
+await page.waitForFunction(() => /No star here has/.test(document.querySelector('.ures').textContent), null, { timeout: 8000 * SLOW }).catch(() => {}); // prettier-ignore
 await uni('U.choose(null)');
 await page.keyboard.press('Enter');
 await page.keyboard.press('Escape');

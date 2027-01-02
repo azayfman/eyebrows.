@@ -131,6 +131,7 @@ function longhand(p) {
  * and "Beta Cygni" as Albireo, which is Beta¹ Cygni.
  * points: what such a whole name is worth, and known: how much more when the thing is well known, of 100. Something that is called as it
  * was typed has at least 64, and 92 with its main name: only Sirius itself comes before a satellite called Sirius-A.
+ * star: it is read like this for stars only. "Cynus A" is no asteroid called Cynus but a slip of Cygnus A.
  */
 function otherwise(p) {
   const [, letter, no, rest] = /^([a-z])(\d?) ([a-z]{3}.*)$/.exec(p) || [],
@@ -140,8 +141,15 @@ function otherwise(p) {
       .filter(Boolean)
       .map((g, i) => [`${g}${no} ${rest}`, 59 - 4 * i, 4]);
   if (GREEK.indexOf(p.split(' ')[0]) % 2 > 0) ways.push([p, 59, 4]);
-  if (first && !OF.has(first)) ways.push([first, 62, 40]); // Cen A is the galaxy Centaurus A
-  return ways.map(([s, points, known]) => ({ key: squash(s), parts: s.split(' '), number: /\d/.test(s), points, known }));
+  if (first && !OF.has(first)) ways.push([first, 62, 40, true]); // Cen A is the galaxy Centaurus A
+  return ways.map(([s, points, known, star]) => ({
+    key: squash(s),
+    parts: s.split(' '),
+    number: /\d/.test(s),
+    points,
+    known,
+    star,
+  }));
 }
 
 /** What has been typed, ready for comparing. */
@@ -322,6 +330,10 @@ export const EVERYDAY = [
   ...Object.entries(WHY).map(([id, words]) => [id, ...Object.keys(words)]),
   ['gaia:4253084565963481856', 'Biggest star', 'Largest star', 'Biggest known star'],
   ['gaia:4152993273702130432', 'Biggest star', 'Largest star'],
+  // numbers of stars that are here by their number of Gaia: Eta Carinae, S Doradus and RS Ophiuchi
+  ['gaia:5350358584482202880', 'HD 93308', 'HR 4210'],
+  ['gaia:4658193814095915776', 'HD 35343'],
+  ['gaia:4174878674679897344', 'HD 162214'],
   ['gaia:4657685534828216192', 'Heaviest star', 'Most massive star'],
   ['gaia:4067059872964459648', 'Hottest star'],
   ['star:76976', 'Oldest star', 'Methuselah star'],
@@ -336,7 +348,7 @@ export const EVERYDAY = [
   ['star:49669', 'Heart of the Lion'],
   ['star:80763', 'Heart of the Scorpion', 'Rival of Mars'],
   ['star:21421', 'Eye of the Bull'],
-  ['star:27989', 'Shoulder of Orion', 'Star that will explode', 'Next supernova'],
+  ['star:27989', 'Shoulder of Orion', 'Star that will explode', 'Next supernova', 'Beetlejuice'],
   ['star:24436', 'Foot of Orion'],
   ['venus', 'Evening star', 'Morning star', 'Hottest planet', 'Sister of the Earth'],
   ['mars', 'Red planet'],
@@ -346,9 +358,9 @@ export const EVERYDAY = [
   ['neptune', 'Farthest planet', 'Furthest planet', 'Last planet'],
   ['uranus', 'Tilted planet', 'Planet on its side', 'Coldest planet'],
   ['pluto', 'Ninth planet', '9th planet'],
-  ['earth', 'Blue planet', 'Home', 'Our planet', 'World', 'Terra'],
-  ['moon', 'Luna', 'Our moon', 'Full moon', "Earth's moon", 'The man in the moon'],
-  ['sun', 'Closest star of all', 'Our star', 'Solar'],
+  ['earth', 'Blue planet', 'Home', 'Our planet', 'World', 'Terra', 'Erde'],
+  ['moon', 'Luna', 'Our moon', 'Full moon', "Earth's moon", 'The man in the moon', 'Mond'],
+  ['sun', 'Closest star of all', 'Our star', 'Solar', 'Sonne'],
   ['moon-apollo-11-sea-of-tranquility', 'Moon landing', 'First moon landing', 'Neil Armstrong', 'Tranquility Base', 'Apollo'],
   ['mars-gale-crater-curiosity', 'Mars rover', 'Rover', 'Curiosity rover', 'MSL'],
   ['mars-jezero-crater-perseverance', 'Mars rover', 'Rover', 'Perseverance rover', 'Percy', 'Mars helicopter'],

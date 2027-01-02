@@ -426,7 +426,15 @@ await Promise.all([
     await p.locator('.gbar button:text-is("Select several")').tap();
     await p.waitForTimeout(300);
     for (const name of ['Left', 'Right']) {
-      const at = await where(name); // the picture may still be settling, and a finger goes to where an item is now
+      // the picture may still be settling, and nobody taps at something that moves
+      let at = await where(name);
+      for (let i = 0; i < 20; i++) {
+        await p.waitForTimeout(200);
+        const now = await where(name),
+          still = at && now && Math.hypot(at.x - now.x, at.y - now.y) < 1;
+        at = now || at;
+        if (still) break;
+      }
       await p.touchscreen.tap(at.x, at.y);
       await p.waitForTimeout(400);
     }

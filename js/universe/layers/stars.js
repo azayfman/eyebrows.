@@ -3,7 +3,21 @@ import { dice } from '../glsl.js';
 import { LY, PC, SOL, length, place, say } from '../space.js';
 import { starfield, codeOfKelvin } from '../look/starfield.js';
 import { numbers } from './stars-numbers.js';
-import { RSUN, SOOT, SWINGS, UNSURE, explain, foundOf, guessed, judge, kindOf, life, power, words } from '../look/starkind.js';
+import {
+  ASTRAY,
+  RSUN,
+  SOOT,
+  SWINGS,
+  UNSURE,
+  explain,
+  foundOf,
+  guessed,
+  judge,
+  kindOf,
+  life,
+  power,
+  words,
+} from '../look/starkind.js';
 
 const TIERS = { low: 1, medium: 2, high: 3 }, // how many of the three parts of the catalogue are loaded
   COMPLETE = [9.75, 11, 11.9], // down to which brightness, seen from the Sun, nothing is missing then
@@ -83,7 +97,7 @@ export default {
       const far = length(at),
         // Dust hides much of the light of far stars, the coolest giants change theirs all the time, and some types are slips: see there
         star = judge({ ...found, abs, teff, sp, far, r, m, t, own: own.kind, unseen: !!by }),
-        { unsure, kind, real, size, how } = star,
+        { unsure, astray, kind, real, size, how } = star,
         full = how === 'type' || how === 'least';
       ({ teff, sp } = star);
       const least = how === 'least' ? 'at least ' : '',
@@ -104,7 +118,7 @@ export default {
           red: ' (usual for so faint a red dwarf)',
           white: ' (usual for a white dwarf)',
         }[how],
-        sort = unsure && kind !== 'wind' && !own.kind ? 'Star' : words(kind, teff),
+        sort = (unsure && kind !== 'wind' && !own.kind) || astray ? 'Star' : words(kind, teff),
         // nothing else stands as far away as the stars of the two Magellanic Clouds, which are all put into the middle of theirs
         placed = HOW[index.as[id] || (far > 45e3 && far < 65e3 && 'galaxy')] || '',
         lum = power(real, teff);
@@ -117,7 +131,7 @@ export default {
         rank: notable || rank,
         r: size * RSUN,
         guess: !r, // the size has not been measured
-        unsure: unsure && !r, // and nobody can tell it
+        unsure: (unsure && !r) || astray, // and nobody can tell it
         teff,
         lum,
         abs,
@@ -129,16 +143,19 @@ export default {
         at: () => (pl ??= place(U.anchor(anchor || id, at))),
         text:
           text ||
-          (sort === 'Star' ? UNSURE : `${sort}. ${explain(kind, teff)}`) +
+          (astray ? ASTRAY : sort === 'Star' ? UNSURE : `${sort}. ${explain(kind, teff)}`) +
             (kind === 'giant' && found.soot ? ' ' + SOOT : '') +
             (kind === 'giant' && found.swings ? ' ' + SWINGS : '') +
             (full || (how === 'dust' && found.dust >= 0.75) ? ' Dust on the way to us hides much of its light.' : '') +
             (v === null ? ' No catalogue says how bright it is.' : ''),
         facts: async () => {
-          const span = !unsure && life(real, teff, kind),
+          const span = !unsure && !astray && life(real, teff, kind),
             q = more ? await more().catch(() => []) : [];
           return [
-            ['Distance from the Sun', far < 3e5 ? `${number((far * PC) / LY, 4)} light years${placed}` : say(far * PC, 3)],
+            [
+              'Distance from the Sun',
+              astray ? 'not known' : far < 3e5 ? `${number((far * PC) / LY, 4)} light years${placed}` : say(far * PC, 3),
+            ],
             ...(v === undefined
               ? []
               : [
@@ -166,7 +183,7 @@ export default {
               ? [['Mass', `${m ? '' : least}${number(star.mass)} × the Sun${m ? '' : full ? ` (${usual})` : ' (estimated)'}`]]
               : []),
             // within some 300 light years there is hardly any dust. (What a pulsing giant gives at its faintest tells nothing)
-            ...(unsure || how === 'swings' || (by && !(r && t))
+            ...(unsure || astray || how === 'swings' || (by && !(r && t))
               ? []
               : [
                   [
@@ -181,7 +198,7 @@ export default {
           ];
         },
         made:
-          unsure && !r
+          (unsure && !r) || astray
             ? 'Its surface, its size and its colour are generated: nobody has seen it from close.'
             : 'Its surface is generated from its size and temperature: nobody has seen it from close.',
         ...extra,

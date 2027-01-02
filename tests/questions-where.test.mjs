@@ -968,6 +968,69 @@ const MORE = [
       [IN + 'Khan Yunis, Gaza?', 'Nasser', true],
     ],
   ],
+  // places with the same town in their names, and longer names that hold the one that is asked for
+  [
+    [
+      ['Scioto', {}, 'org', 'Dublin, Ohio'],
+      ['Tassajara', {}, 'org', 'Dublin, California'],
+      ['Avery', '5600 Post Road, Dublin, OH 43017'],
+      ['Oconee', {}, 'org', 'Dublin, Georgia'],
+      ['Caroni', 'Port of Spain, 5 Frederick Street'],
+      ['Angelopolis', 'Av. Juárez 45 Puebla, Mexico'],
+      ['Delta', 'San Isidro (Buenos Aires)'],
+      ['Salado', 'San Miguel del Monte (Buenos Aires)'],
+      ['Ubangi', 'Avenue Boganda 5, Bangui, Central African Republic'],
+      ['Kivu', 'Avenue Lumumba 2, Bukavu, Congo - Kinshasa'],
+      ['Kwilu', 'Avenue Lumumba 9, Bulungu, Congo - Kinshasa'],
+      ['Zainul', 'Plot 7, Market Road, Mymensingh'],
+      ['Chehalis', 'Washington, Olympia'],
+      ['Aliso', '24264 El Toro Rd, Laguna Woods, CA 92637'],
+      ['Moulton', '24031 El Toro Rd Laguna Woods California'],
+      ['Algiers', 'Rue Didouche 5, Bordj el Kiffan, Algeria'],
+      ['Flamingo', '5 Main Road, New Pembroke Pines, United States'],
+      ['Harbor', '5 Main Road, New Burlington, Canada'],
+    ],
+    [
+      [IN + 'Dublin, Ohio?', 'Scioto,Avery', true],
+      [IN + 'Dublin, California?', 'Tassajara', true],
+      [IN + 'Dublin, Georgia?', 'Oconee', true],
+      [IN + 'Dublin?', 'Scioto,Tassajara,Avery,Oconee', true],
+      [IN + 'Spain?', /^This was not answered/, false],
+      [IN + 'Mexico City?', '', false],
+      [IN + 'Puebla, Mexico?', 'Angelopolis', true],
+      [IN + 'San Isidro, Buenos Aires?', 'Delta', true],
+      [IN + 'Bangui, Central African Republic?', 'Ubangi', true],
+      [IN + 'Bukavu, Congo - Kinshasa?', 'Kivu', true],
+      [IN + 'Mymensingh, Dhaka?', '', false, 'Zainul'],
+      [IN + 'Washington?', 'Chehalis', true],
+      [IN + 'Laguna?', '', false, 'Aliso,Moulton'],
+      [IN + 'Kiffa?', /^This was not answered/, false],
+      [IN + 'New Pembroke Pines?', 'Flamingo', true],
+    ],
+  ],
+  // a street, a town and a country that have the name of a region beside the one that is asked for
+  [
+    [
+      ['Volcan', 'C/ Colón 41, David, Panama'],
+      ['Gaucha', 'Rua dos Andradas 5, Porto Alegre, Brazil'],
+      ['Neckar', 'Königstr. 5, 70173 Stuttgart, Baden-Württemberg'],
+      ['Isar', 'Marienplatz 1, 80331 München'],
+      ['Farroupilha', 'Rua da Praia, 1250, Porto Alegre'],
+      ['Bayou', '1201 Main St Houston'],
+      ['Jalapao', 'Porto Nacional, TO, Brazil'],
+      ['Nutmeg', "5 Main Street Saint George's, Grenada"],
+      ['Ionio', 'Via Lago di Como 5, 74123 Paolo VI'],
+    ],
+    [
+      [IN + 'Chiriquí?', '', false, 'Volcan'],
+      [IN + 'Rio Grande do Sul?', '', false, 'Gaucha,Farroupilha'],
+      [IN + 'Texas?', '', false, 'Bayou'],
+      [IN + 'Tocantins?', '', false, 'Jalapao'],
+      [IN + "Saint George's?", 'Nutmeg', true],
+      [IN + 'Paolo VI?', 'Ionio', true],
+      [IN + 'Bavaria?', '', false, 'Isar'],
+    ],
+  ],
 ];
 /* Everyday addresses for towns of all countries, each way of writing them with towns of its own: what is asked, and who then is missing or named wrongly. */
 async function everyday() {
@@ -1046,7 +1109,19 @@ async function everyday() {
       }
     }
   });
-  return { asked, wrong, towns: all.length + home.length, ways: ways.map(x => x[0]) };
+  // towns whose names have a word that says something else in a question or an address
+  const ODD = /^(?:In|Near|The|Business|City of|Lake|Port) |-si$| of | (?:City|Town|West|Center|Centre|DC)$/,
+    odd = rows
+      .filter(([name, cc]) => ODD.test(name) && landName(cc) && !K.countryOf(name))
+      .map(([t, cc]) => [`${t}, ${landName(cc)}`]);
+  G.M.c = { ...G.blank() };
+  odd.forEach(([at], j) => G.add('org', `Zz${j}`, { by: 'Register', facts: { Address: at } }));
+  G.changed();
+  for (const [j, [at]] of odd.entries()) {
+    const a = plain(`Which companies are in ${at}?`) || { t: '' };
+    if (!a.t.split('\n').includes(`Zz${j}`)) wrong.push(['odd names', at, '', a.t.slice(0, 200)]);
+  }
+  return { asked, wrong, towns: all.length + home.length, ways: ways.map(x => x[0]), odd: odd.length };
 }
 try {
   const ctx = await context(br),
@@ -1124,11 +1199,17 @@ try {
       a,
     );
   }
-  const { asked, towns, ways, wrong } = await p.evaluate(everyday);
+  const { asked, towns, ways, wrong, odd } = await p.evaluate(everyday);
   check(`everyday addresses: ${ways.length} ways of writing them, with towns of all countries`, asked > 1500 && towns > 900, {
     asked,
     towns,
   });
+  const strange = wrong.filter(x => x[0] === 'odd names');
+  check(
+    `“Sun City West”, “Goyang-si”, “In Salah” and ${odd} other towns are found by their names`,
+    odd > 300 && !strange.length,
+    strange,
+  );
   for (const way of ways) {
     const l = wrong.filter(x => x[0] === way);
     check(

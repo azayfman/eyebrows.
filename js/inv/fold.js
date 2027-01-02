@@ -193,6 +193,21 @@ function grows(short, long) {
 /** The small words of a text that say who does it to whom, and where to: “attack by Houthis”, “flights from Tel Aviv”. */
 const waysOf = t =>
     (t.toLowerCase().match(/(?<![\p{L}\p{N}])(?:by|on|off|from|to|against|before|after|without|von|nach|gegen|vor|par|contre|por|contra)(?![\p{L}\p{N}])/gu) || []).join(' '); // prettier-ignore
+const GENERAL = /^(?:live|latest|desk|user|news|home|about|blog|page|post|story|article)$/;
+/** What a post says without “UPDATE:” or “ICYMI:” before it, and with tags also without the hashtags around it and “via @…”. */
+const core = (t, tags) => {
+  let s = t.replace(/^\W*(?:(?:update\w*|breaking(?: news)?|just in|icymi|in case you missed it|eilmeldung|actualizaci[oó]n|urgente?|dernière minute)\s*[:–—|-]\s*)+/iu, ''); // prettier-ignore
+  if (tags)
+    s = s
+      .replace(/^(?:\s*#[\p{L}\p{N}_]+[:\s]\s*)+/u, '')
+      .replace(/(?:\s+(?:via\s+@[\p{L}\p{N}_.]+|[-–—|]\s+via\s+[^#@]{2,40}|#[\p{L}\p{N}_]+))+\W*$/iu, '');
+  return bare(s).toLowerCase();
+};
+/** Whether one is the beginning of the other one and says that it was cut off. */
+const isCut = (a, b) => /(?:…|\.\.\.)\s*$/.test(a) && core(b).startsWith(core(a));
+/** Whether one is the other one, posted once more. “Explosions in #Kyiv” and “Explosions in #Lviv” are two. */
+const isRepost = (a, b) =>
+  core(a) === core(b) || core(a, true) === core(b) || core(a) === core(b, true) || isCut(a, b) || isCut(b, a);
 /** Whether two posts with one address are about different things. post: { text, words: its words of weight } */
 function apart(a, [one, other]) {
   const [x, y] = [one.words, other.words],
@@ -204,12 +219,17 @@ function apart(a, [one, other]) {
     // written with a capital, a number, or in a script that has no capitals
     isName = w => /[\d@#№]/.test(w) || w !== w.toLowerCase() || w === w.toUpperCase(),
     turned = [...p, ...q].some(w => TURNS.test(w) || OVER.test(w));
+  // the same once more, as “UPDATE: …”
+  if (one.text !== other.text && x.length > 3 && isRepost(one.text, other.text)) return false;
   // “Israel attacks Iran” and “Iran attacks Israel”, “attack by …” and “attack on …”
   if (!(p.length || q.length) && (x.some((w, i) => !alike(w, y[i])) || waysOf(one.text) !== waysOf(other.text))) return true;
   // a slip of the pen
   if (x.length === y.length && x.every((w, i) => w.toLowerCase() === y[i].toLowerCase() || (w.length > 4 && w === w.toLowerCase() && !/\d/.test(w) && oneOff(w, y[i]) && /\p{Lu}/u.test(one.text)))) return false; // prettier-ignore
   // only the number of those who were harmed is another one, or the article is posted once more and says so
-  if (!isList(a) && (AGAIN.test(one.text) || AGAIN.test(other.text) || toll(one.text) === toll(other.text))) return false;
+  const again = AGAIN.test(one.text) || AGAIN.test(other.text),
+    // “/live” and “/@desk” are no articles
+    isArticle = page.length > 2 || /\d{4}/.test(a.split('/').pop()) || page.some(v => v.length > 2 && !GENERAL.test(v) && [one, other].some(t => bare(t.text).toLowerCase().split(' ').includes(v))); // prettier-ignore
+  if (!isList(a) && ((again && isArticle) || toll(one.text) === toll(other.text))) return false;
   const [s, l] = p.length ? [other, one] : [one, other];
   // “secret-service-director-resigns” is called exactly as one of them: an article, whatever words its name has
   const called = page.length > 3 && [x, y].some(l => l.length > 3 && l.every(onPage) && page.every(v => SMALL.has(v) || /^\d+$/.test(v) || l.some(w => alike(v, plain(w))))); // prettier-ignore
@@ -217,7 +237,7 @@ function apart(a, [one, other]) {
   if (isList(a) && !called) {
     const more = [...p, ...q],
       cut = s.words.length > 5 && s.words.every((w, i) => w.toLowerCase() === l.words[i].toLowerCase()) && !more.some(w => OVER.test(w) || TURNS.test(w) || isName(w)), // prettier-ignore
-      tagged = s.words.length > 3 && more.every(w => w[0] === '#');
+      tagged = s.words.length > 3 && !(p.length && q.length) && more.every(w => w[0] === '#');
     return !(cut || tagged);
   }
   // one says all that the other one says

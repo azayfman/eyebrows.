@@ -275,6 +275,11 @@ const whole = async () => {
               'Building,Address,Owner\nWarehouse,1 Main Street,Acme Ltd\nWarehouse,5 High Street,Kite Ltd',
               'Building,Address,Owner\nWarehouse,5 High Street,Kite Ltd',
             ],
+            vans: [
+              'Vehicle,Plate,Owner\nWhite van,AB12 CDE,Acme Ltd\nWhite van,XY99 ZZZ,Kite Ltd',
+              'Vehicle,Plate,Owner\nWhite van,unknown,Orion Ltd',
+            ],
+            ships: ['Vessel,IMO,Owner\nAlma,unknown,Orion Ltd', 'Vessel,IMO,Owner\nAlma,9321483,Acme Ltd\nAlma,9440912,Kite Ltd'],
           }).map(([k, l]) => {
             const c = G.tidied({ name: 't' });
             for (const t of l) {
@@ -317,6 +322,35 @@ const whole = async () => {
             trades:
               'Name,Company number\nSmith Plumbing,101\nFord Motor,102\nAllen Overy,103\nBaker Tilly,104\nMorgan Stanley,105\nGreen Farms,106',
             sells: 'Supplier,EIN\nHugo Boss,12-3456789\nJohn Lewis,98-7654321\nAnn Summers,45-1234567',
+            hired: 'Contractor,EIN,Town\nHeike Braun,47-1029384,Ulm\nTorsten Vogt,47-1029384,Ulm\nSilke Hahn,47-1029384,Kiel',
+            hiredAlone:
+              'Contractor,EIN,Town\nHeike Braun,47-1029384,Ulm\nTorsten Vogt,47-1029385,Ulm\nSilke Hahn,47-1029386,Kiel',
+            turned:
+              'Name,EIN,Town\n"Kranz, Detlef",47-1029384,Ulm\n"Moll, Hedwig",47-1029384,Ulm\n"Thackray, Oswin",47-1029384,Kiel',
+            han: 'Name,Company number\n王小明,04820011\n李华,04820011\n张伟,04820011',
+            twoStaff: 'Name,EIN\nKa Wai Law,47-1029384\nSiu Ming Law,47-1029384',
+            renamed: 'Name,LEI\nTwitter,213800D1EI4B9WTWWD28\nX Corp,213800D1EI4B9WTWWD28',
+            renamedToo: 'Company,Company number\nFacebook,07654321\nMeta Platforms,07654321',
+            branches:
+              'Organisation,EIN\nAid Foundation Leeds,52-1122334\nAid Foundation Hull,52-1122334\nHelping Hands Association,52-1122334',
+            hiredMixed: 'Contractor,EIN\nPriya Nair,52-1122330\nHeike Braun,52-1122331\nKestrel Retail Ltd,52-1122332',
+            polish: 'Vehicle,Plate,Seen at\nWhite van,AB12 CDE,Leeds\nWhite van,Polish plates,York\nWhite van,unknown,Selsey',
+            audit: 'Company,EIN,Town\nKite Ltd,52-1122334,Leeds\nKite Ltd,see audit report,York',
+            twoMmsi: 'Vessel,IMO,MMSI,Flag\nAlma,9321483,244870001,Malta\nAlma,9321483,244870002,Togo\nAlma,,,Chile',
+            schools: 'School,EIN\nLincoln School,52-1122334\nRiverside Academy,52-1122334',
+            austin:
+              'Event,Location,Date\nStorm,Austin,2026-05-04\nStorm,Texas,2026-05-04\nStorm,Kinshasa,2026-05-05\nStorm,DR Congo,2026-05-05\nStorm,Simferopol,2026-05-06\nStorm,Crimea,2026-05-06',
+            bank: 'Company,EIN\nWells Fargo,47-1029384\nWells Fargo Bank,47-1029384',
+            ships: 'Vessel,IMO,Flag\nAlma,9321483,Malta\nAlma,9440912,Panama\nAlma,unknown,Togo\nAlma,,Chile',
+            oneShip: 'Vessel,IMO,Flag\nAlma,unknown,Togo\nAlma,9321483,Malta',
+            noPlate: 'Vehicle,Plate\nVan one,not visible\nVan two,not visible\nVan three,sin placa\nVan four,sin placa',
+            since: 'Company,EIN\nAcme Ltd,pending since 12.05.2024\nKite Ltd,pending since 12.05.2024',
+            cnTower: 'Place,Location\nCN Tower,Toronto\nCN Tower,Ontario\nCN Tower,Canada',
+            pentagon: 'Place,Location\nPentagon,Arlington\nPentagon,Virginia\nPentagon,"Washington, DC"',
+            heathrow: 'Place,Location\nHeathrow Airport,London\nHeathrow Airport,Hillingdon\nHeathrow Airport,West London',
+            ownVillages: 'Place,Location\nCheckpoint,Hamburg\nCheckpoint,Novolypivka\nCheckpoint,Staroozerne\nCheckpoint,Odesa',
+            gas: 'Event,Location,Date\nGas explosion,Kassel,2026-05-04\nGas explosion,Germany,2026-05-04\nGas explosion,Lyon,2026-05-04',
+            tanks: 'Place,Street,Number,Type\nBase,Camp Road,12,tanks\nBase,Camp Road,40,trucks',
             crew2: 'Name,EIN\n王小明,12-3456789\nHeike Braun,12-3456789\nTorsten Vogt,12-3456789\nمحمد علي,12-3456789',
             villages: 'Place,Location,Date\nCheckpoint,Dolynske,1\nCheckpoint,Novosilka,2\nCheckpoint,Verkhivtsi,3',
             rooms: 'Building,Address,Room,Tenant\nTown Hall,1 Ash Road,1,Acme Ltd\nTown Hall,1 Ash Road,2,Kite Ltd',
@@ -431,16 +465,35 @@ const whole = async () => {
   check('two flats at one address are two', made.flats[1] === 2, made.flats);
   check('a row that only says the town does not join two others', made.tripoli[1] === 2, made.tripoli);
   check('“Paris” and “France” are one location', made.eiffel[1] === 1, made.eiffel);
-  check('two ships of one name are two, also when an unknown number stands above them', made.alma[1] === 2 && made.alma[2][2]['IMO number'] === '9321483', made.alma); // prettier-ignore
-  check('and so are two cars', made.vans[1] === 2 && made.vans[2][2]['Number plate'] === 'KI-AB 123', made.vans);
+  check('two ships of one name are two, also when an unknown number stands above them', made.alma[1] === 3 && made.alma[2][2]['IMO number'] === 'unknown', made.alma); // prettier-ignore
+  check('and so are two cars', made.vans[1] === 3, made.vans);
   check('firms whose names begin like those of people are firms', made.trades[3] === Array(6).fill('org').join(), made.trades);
   check('and so is whoever sells something and has the number of a firm', made.sells[3] === 'org,org,org', made.sells);
+  check('contractors who share the number of their firm are people, and none of them gets lost', made.hired[3] === 'person,person,person' && made.hiredAlone[3] === 'person,person,person', [made.hired, made.hiredAlone]); // prettier-ignore
+  check('so are names that begin with the family, and those in other scripts', made.turned[3] === 'person,person,person' && made.han[0] === 3 && made.twoStaff[0] === 2, [made.turned, made.han, made.twoStaff]); // prettier-ignore
+  check('a firm under its old and its new name is one', made.renamed[0] === 1 && made.renamedToo[0] === 1 && made.bank[0] === 1, [made.renamed, made.renamedToo, made.bank]); // prettier-ignore
+  check('but the branches that share a tax number are not one', made.branches[0] === 3 && made.schools[0] === 2 && made.schools[3] === 'org,org', [made.branches, made.schools]); // prettier-ignore
+  check('contractors beside firms are still people', made.hiredMixed[3] === 'person,person,org', made.hiredMixed);
+  check('what stands under Plate and is none is kept, and is another van', made.polish[1] === 3 && JSON.stringify(made.polish).includes('AB12 CDE'), made.polish); // prettier-ignore
+  check('and what stands there beside a firm is kept as well', made.audit[1] === 1 && Object.values(made.audit[2][2]).includes('see audit report') && made.audit[2][2].EIN === '52-1122334', made.audit); // prettier-ignore
+  check('a ship with two MMSI is one ship', made.twoMmsi[1] === 1, made.twoMmsi);
+  check('a storm in Austin is the one in Texas, and one in Crimea is not in Kinshasa', made.austin[1] === 3, made.austin);
+  check('a ship whose number nobody knows is none of two others with its name', made.ships[1] === 3 && made.ships[2][2].Flag === 'Malta', made.ships); // prettier-ignore
+  check('and where there is only one, it is that one', made.oneShip[1] === 1 && made.oneShip[2][2]['IMO number'] === '9321483', made.oneShip); // prettier-ignore
+  check('“not visible” and “pending since 12.05.2024” are no numbers', made.noPlate[0] === 4 && made.since[0] === 2, [made.noPlate, made.since]); // prettier-ignore
+  check('a sight is one in its town, its region, its country and the town next door', made.cnTower[1] === 1 && made.pentagon[1] === 1 && made.heathrow[1] === 1, [made.cnTower, made.pentagon, made.heathrow]); // prettier-ignore
+  check('each village has a checkpoint of its own, known to the app or not', made.ownVillages[1] === 4, made.ownVillages);
+  check('what happened in Kassel on that day is what happened in Germany, and not what happened in Lyon', made.gas[1] === 2 && made.gas[2][2].Location === 'Kassel; Germany', made.gas); // prettier-ignore
+  check('twelve tanks are no house number', made.tanks[1] === 1 && !('House number' in made.tanks[2][2]), made.tanks);
   check('the colleagues of people are people, in any script', made.crew2[3] === 'person,person,person,person', made.crew2);
   check('the checkpoints in villages that the app does not know are each another one', made.villages[1] === 3, made.villages);
   check('the rooms of a town hall are in one', made.rooms[1] === 1, made.rooms);
   check('the second line of an address parts two units and nothing else', made.line2[1] === 1 && made.line2[0] === 5, made.line2); // prettier-ignore
   check('a number in a list of events counts people', !('House number' in made.counted[2][2]), made.counted);
   check('a town under two names is one', made.hull[1] === 1, made.hull);
+  // nor is a row without a number written onto one of two that have one in another list, whichever comes first
+  check('a van whose plate is not known is none of two in another list', is(r.twice.vans, ['AB12 CDE: Acme Ltd', 'XY99 ZZZ: Kite Ltd', 'unknown: Orion Ltd']), r.twice.vans); // prettier-ignore
+  check('nor is such a ship', is(r.twice.ships, ['unknown: Orion Ltd', '9321483: Acme Ltd', '9440912: Kite Ltd']), r.twice.ships); // prettier-ignore
   // nor do they become one when they come into a case that is open
   const joined = await p.evaluate(async () => {
     const I = await import('./js/inv/tables.js'),

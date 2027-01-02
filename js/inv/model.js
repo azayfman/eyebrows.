@@ -2,7 +2,22 @@ import { plural } from '../core/dom.js';
 import { idb, get as pref, put, persist, saveError, casesOpen, caseLock, leaving } from '../core/store.js';
 import { parseCoords } from '../core/coords.js';
 import { changes } from './diary.js';
-import { KINDS, clean, keyOf, landLabel, dateIn, detailKey, numbersOf, agree, differ, given, pairKey } from './kinds.js';
+import {
+  unnumbered,
+  isAkin,
+  OF_FIRMS,
+  KINDS,
+  clean,
+  keyOf,
+  landLabel,
+  dateIn,
+  detailKey,
+  numbersOf,
+  agree,
+  differ,
+  given,
+  pairKey,
+} from './kinds.js';
 import { spotOf } from './spots.js';
 export { KINDS, kindName, guess, clean } from './kinds.js';
 // One case = one graph plus its notes. Saved in this browser (IndexedDB) after every change.
@@ -619,7 +634,7 @@ export const node = id => byId().get(id);
 const nameKey = (kind, label) => kind + '|' + keyOf(kind, label),
   index = () =>
     cached(C().nodes, 'index', () => {
-      const m = { names: new Map(), numbers: new Map() };
+      const m = { names: new Map(), numbers: new Map(), of: new Map() };
       for (const n of C().nodes) enter(m, n);
       return m;
     }),
@@ -637,7 +652,9 @@ function enter(m, n) {
     else if (!l.includes(n)) l.push(n);
   };
   for (const [k, l] of namesOf(n)) put(m.names, nameKey(k, l));
-  for (const [t, v] of numbersOf(n.facts, n.kind)) put(m.numbers, `${n.kind}|${t}|${v}`);
+  const l = numbersOf(n.facts, n.kind);
+  m.of.set(n, l);
+  for (const [t, v] of l) put(m.numbers, `${n.kind}|${t}|${v}`);
 }
 export const SAME = 'same name'; // the link between two people of whom only the name is known to agree
 /** Whether the person entered this item. Writing on one that a source gave does not count. */
@@ -645,7 +662,8 @@ export const byHand = n => n.by === 'You' || !!n.more?.includes('You');
 /**
  * Which item this is: { n: the item or undefined, twins: people of this name who may be the same or not }.
  * o: { facts, like: more that is known about it, lat, lon, by, far: km from which two positions are two places, not: ids it cannot be,
- * where: its town and its address come from a list, see differ() },
+ * where: its town, its address and its number come from a list, see differ() and isAkin(), several: that list has more than one number for
+ * things of this name, firms: false when it does not say whether its names are those of firms },
  * from: { node } it is linked to.
  */
 function match(kind, label, o = {}, from) {
@@ -653,17 +671,52 @@ function match(kind, label, o = {}, from) {
     x = { kind, facts: { ...o.like, ...o.facts }, lat: o.lat, lon: o.lon };
   const numbers = numbersOf(x.facts, kind);
   for (const [t, v] of numbers) {
-    // each German court counts its firms by itself, so HRB 1234 in Cologne and in Bonn are two
-    const n = m.numbers
-      .get(`${kind}|${t}|${v}`)
-      ?.find(n => !o.not?.has(n.id) && (!/^hr[ab]$/.test(t) || nameKey(kind, n.label) === nameKey(kind, label)));
+    const at = m.numbers.get(`${kind}|${t}|${v}`) || [],
+      l = at.filter(n => !o.not?.has(n.id)),
+      // each German court counts its firms by itself, so HRB 1234 in Cologne and in Bonn are two
+      n =
+        l.find(n => nameKey(kind, n.label) === nameKey(kind, label)) ||
+        (!/^hr[ab]$/.test(t) &&
+          // in a list the number of a firm also stands beside those who work there
+          l.find(
+            n =>
+              !o.where ||
+              !OF_FIRMS.test(t) ||
+              namesOf(n).some(([, l]) => isAkin(l, label, t, o.firms !== false && at.length < 2)),
+          ));
     if (n) return { n, twins: [] };
   }
   // without a number, two in different spots are two whatever else they say: that is quickly told for thousands of one name
   const elsewhere = n => o.where && !numbers.length && (n.lat == null || x.lat == null) && Array.isArray(spotOf(n, x)),
-    like = (m.names.get(nameKey(kind, label)) || []).filter(
-      n => !o.not?.has(n.id) && !elsewhere(n) && !differ(n, x, { far: o.far, where: o.where && spotOf }),
-    );
+    mine = new Map(numbers),
+    hasNo = n => m.of.get(n)?.length > 0,
+    // the same for thousands of ships of one name: another number is another ship
+    isOther = n => mine.size > 0 && m.of.get(n)?.some(([t, v]) => mine.has(t) && mine.get(t) !== v) && !m.of.get(n).some(([t, v]) => mine.get(t) === v), // prettier-ignore
+    // in a list a white van with “unknown” under Plate is none of those whose plate is there, and “Polish plates” is another one
+    mute = o.where && /^(vehicle|aircraft|topic)$/.test(kind),
+    says = mute && !mine.size ? unnumbered(x.facts) : '',
+    isMute = n => (mine.size ? !hasNo(n) && unnumbered(n.facts) : says && (hasNo(n) || ![says, ''].includes(unnumbered(n.facts)))), // prettier-ignore
+    // of several that have a number each, it is not known which one is meant
+    apart = n => o.several && mine.size > 0 !== hasNo(n);
+  let like = (m.names.get(nameKey(kind, label)) || []).filter(
+    n =>
+      !o.not?.has(n.id) &&
+      !isOther(n) &&
+      !(mute && isMute(n)) &&
+      !apart(n) &&
+      !elsewhere(n) &&
+      !differ(n, x, { far: o.far, where: o.where && spotOf }),
+  );
+  if (
+    o.where &&
+    !mine.size &&
+    like.length > 1 &&
+    /^(org|vessel|vehicle|aircraft|topic)$/.test(kind) &&
+    like.filter(hasNo).length > 1 &&
+    !like.some(n => agree(n, x))
+  )
+    // prettier-ignore
+    like = like.filter(n => !hasNo(n));
   if (kind === 'person' && from?.node && o.by !== 'You') {
     // a register names a person: that is only the one we know when something besides the name says so
     const here = like.find(
@@ -810,7 +863,12 @@ export function setPlace(n, lat, lon, zoomTo) {
  * positions may differ and still be one place (lookups give the middle of a town, each its own). like: what else is known about
  * it, only to find the right one of several with this name. not: the ids of those that it cannot be. zoomTo: see Items above.
  */
-export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon, zoomTo, color, far, not, where } = {}, from) {
+export function add(
+  kind,
+  label,
+  { facts, like, url, note, by = 'You', lat, lon, zoomTo, color, far, not, where, several, firms } = {},
+  from,
+) {
   if (!KINDS[kind]) kind = 'topic';
   label = clean(kind, label).slice(0, kind === 'url' ? 2000 : 300);
   if (!label) return null;
@@ -821,7 +879,7 @@ export function add(kind, label, { facts, like, url, note, by = 'You', lat, lon,
   const nodes = C().nodes,
     names = index(),
     ids = byId(),
-    found = match(kind, label, { facts, like, lat, lon, by, far, not, where }, from),
+    found = match(kind, label, { facts, like, lat, lon, by, far, not, where, several, firms }, from),
     fresh = !found.n;
   let n = found.n;
   if (!n) {
@@ -1278,12 +1336,25 @@ export function pour(from, ids) {
   // All are compared with what was here before, so that two things that are apart there stay apart here. The ones of which most is
   // known choose first.
   const known = o => (same(o) ? 1e6 : 0) + Object.keys(o.facts).length;
+  const numbered = new Map(); // name -> how many there have a number
+  for (const o of list) {
+    const k = nameKey(o.kind, o.label);
+    if (numbersOf(o.facts, o.kind).length) numbered.set(k, (numbered.get(k) || 0) + 1);
+  }
   for (const o of [...list].sort((a, b) => known(b) - known(a))) {
     let n = same(o),
       twins = [];
     if (n && used.has(n.id)) n = null;
     for (const [k, l] of n ? [] : namesOf(o)) {
-      const m = match(k, l, { facts: o.facts, lat: o.lat, lon: o.lon, by: byHand(o) ? 'You' : o.by, not: used, where: true });
+      const m = match(k, l, {
+        facts: o.facts,
+        lat: o.lat,
+        lon: o.lon,
+        by: byHand(o) ? 'You' : o.by,
+        not: used,
+        where: true,
+        several: numbered.get(nameKey(k, l)) > 1,
+      });
       if ((n = m.n)) break;
       twins = [...twins, ...m.twins];
     }

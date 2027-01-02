@@ -42,7 +42,7 @@ export const CORE = {
   'small-rocks.bin.gz': ['8a9fc310', 950575],
   'stars-clusters.json.gz': ['a8ee7a56', 85928],
   'stars-figures.json.gz': ['bd2ea6f6', 50650],
-  'stars-heat.json.gz': ['36d710ce', 29224],
+  'stars-heat.json.gz': ['870bf761', 29223],
   'stars-hip.bin.gz': ['2155c07d', 1229021],
   'stars-index.json': ['d8b12fa2', 48062],
   'stars-names.json.gz': ['295f22b3', 438319],

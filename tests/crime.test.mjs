@@ -2596,8 +2596,9 @@ const jobs = [
     await t.ctx.close();
   },
 
-  /* a phone: from a report that was opened in the list back to the list, which shows its circle again and the report in it */
-  async () => {
+  /* a phone: from a report that was opened in the list back to the list, which shows its circle again and the report in it. In two
+     halves, since a slow machine takes minutes for it. */
+  ...[1, 2].map(half => async () => {
     const t = await start(HERE, { 'town.test': TOWN, 'county.test': [], 'calls.test': CALLS, ...QUIET }, phone),
       { p } = t,
       { fits, fitted } = circles(p),
@@ -2619,7 +2620,7 @@ const jobs = [
         }, at);
     await t.says(/3 reported crimes/);
     await fitted();
-    for (const [way, go] of [
+    const ways = [
       ['straight back'],
       ['after Close', () => card.getByRole('button', { name: 'Close', exact: true }).first().tap()],
       ['after a look at the map alone', () => tab('Map')],
@@ -2630,7 +2631,8 @@ const jobs = [
           await t.until(() => S.map.getZoom() > 17 && !S.map.isMoving());
         },
       ],
-    ]) {
+    ];
+    for (const [way, go] of half === 1 ? ways.slice(0, 2) : ways.slice(2)) {
       const at = await opened('Reported crimes');
       await go?.();
       await tab('Board');
@@ -2638,23 +2640,25 @@ const jobs = [
       check(`a report was opened, and the list shows its circle again: ${way}`, fits(seen), seen);
       check(`and the report lies in the part that is free: ${way}`, !!at && (await inSight(at)), at);
     }
-    await p.getByRole('tab', { name: 'Happening now' }).tap();
-    await t.until(() => S.map.getZoom() < 3 && !S.map.isMoving());
-    const at = await opened('Happening now');
-    await tab('Board');
-    check(
-      'so does the list of what is happening now: it is seen from afar again, and the call too',
-      (await t.until(() => S.map.getZoom() < 3)) && (await inSight(at)),
-      at,
-    );
-    // who moves the map himself has chosen what he looks at
-    await opened('Happening now');
-    await p.evaluate(() => S.map.zoomTo(12, { duration: 0 }, { originalEvent: new Event('touchmove') }));
-    await tab('Board');
-    check('a map that was moved by hand stays', (await inSight(at)) && (await p.evaluate(() => S.map.getZoom())) > 11);
+    if (half === 2) {
+      await p.getByRole('tab', { name: 'Happening now' }).tap();
+      await t.until(() => S.map.getZoom() < 3 && !S.map.isMoving());
+      const at = await opened('Happening now');
+      await tab('Board');
+      check(
+        'so does the list of what is happening now: it is seen from afar again, and the call too',
+        (await t.until(() => S.map.getZoom() < 3)) && (await inSight(at)),
+        at,
+      );
+      // who moves the map himself has chosen what he looks at
+      await opened('Happening now');
+      await p.evaluate(() => S.map.zoomTo(12, { duration: 0 }, { originalEvent: new Event('touchmove') }));
+      await tab('Board');
+      check('a map that was moved by hand stays', (await inSight(at)) && (await p.evaluate(() => S.map.getZoom())) > 11);
+    }
     check('no errors on the way back to the list', !t.errs.length, t.errs);
     await t.ctx.close();
-  },
+  }),
 
   /* a phone, and the keyboard alone */
   async () => {

@@ -26,7 +26,7 @@ const dir = path.dirname(fileURLToPath(import.meta.url)),
   // there these are run in pieces: the jobs that such a file gives to together() are dealt out (see tests/lib.mjs)
   PIECES = process.env.CI
     ? {
-        crime: 8,
+        crime: 17, // every job by itself
         find: 2,
         'desk-places': 5,
         'map-address': 2,

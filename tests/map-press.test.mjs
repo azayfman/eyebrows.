@@ -65,7 +65,8 @@ const J = o => ({ status: 200, contentType: 'application/json', body: JSON.strin
       () => true,
       () => false,
     );
-const start = async (hash, { stored = {}, ...opts } = {}) => {
+/* early: runs in the page before the app does */
+const start = async (hash, { stored = {}, early, ...opts } = {}) => {
   const asked = [], // the weather
     ctx = await context(br, {
       answers: {
@@ -81,6 +82,7 @@ const start = async (hash, { stored = {}, ...opts } = {}) => {
     },
     { 'on.world': ['quakes', 'gdacs'], looks: { hills: false }, 'hills.keep': false, ...stored },
   );
+  if (early) await ctx.addInitScript(early);
   const s = await open(ctx, base, hash);
   await ready(s.p);
   return { ctx, asked, ...s };
@@ -311,6 +313,58 @@ const jobs = [
     await still(p);
     check('with nothing changed it only shows the globe', (await told(p)).length === said, await told(p));
     check('no errors around “Reset map”', !errs.length, errs);
+    await ctx.close();
+  },
+
+  /* Safari does not keep things in place by itself, so the app does (see steady() in dom.js): a card still has to open at its name */
+  async () => {
+    const early = () => {
+        const can = CSS.supports.bind(CSS);
+        CSS.supports = (a, ...b) => !String(a).includes('overflow-anchor') && can(a, ...b);
+        addEventListener('DOMContentLoaded', () => {
+          const s = new CSSStyleSheet();
+          s.replaceSync('* { overflow-anchor: none !important }');
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, s];
+        });
+      },
+      many = Array.from({ length: 40 }, (_, i) => quake('n' + i, [20 + (i % 8) * 0.3, 51.5 + Math.floor(i / 8) * 0.3])),
+      { p, ctx, errs } = await start('#/map/world/@52,21,6z?on=quakes', {
+        ...phone,
+        early,
+        answers: { 'earthquake.usgs.gov': () => J({ features: many }) },
+      });
+    await p.locator('.mobtabs button', { hasText: 'Details' }).tap();
+    for (const deep of [0.5, 1]) {
+      const spot = await until(p, () => document.querySelectorAll('.side.r button.item').length > 5);
+      check('the list of what is in view is there', spot);
+      await p.evaluate(deep => {
+        const r = document.querySelector('.side.r');
+        r.scrollTop = Math.max(40, (r.scrollHeight - r.clientHeight) * deep);
+      }, deep);
+      await p.waitForTimeout(300);
+      const [x, y, scrolled] = await p.evaluate(() => {
+        const r = document.querySelector('.side.r'),
+          b = [...r.querySelectorAll('button.item')].findLast(b => {
+            const q = b.getBoundingClientRect();
+            return b.contains(document.elementFromPoint(q.left + 40, q.top + q.height / 2));
+          }),
+          q = b.getBoundingClientRect();
+        return [q.left + 40, q.top + q.height / 2, r.scrollTop];
+      });
+      await p.touchscreen.tap(x, y);
+      await until(p, () => S.sel);
+      await p.waitForTimeout(600);
+      const seen = await p.evaluate(() => {
+        const t = document.querySelector('.seltitle').getBoundingClientRect(),
+          r = document.querySelector('.side.r').getBoundingClientRect();
+        return [Math.round(t.top), Math.round(r.top), Math.round(r.bottom)];
+      });
+      check('the card of an entry pressed in a scrolled list begins at its name', scrolled > 0 && seen[0] >= seen[1] && seen[0] < seen[2], [scrolled, seen]); // prettier-ignore
+      await p.evaluate(() => S.select(null));
+      await p.waitForTimeout(300);
+      if (!(await p.locator('.side.r').isVisible())) await p.locator('.mobtabs button', { hasText: 'Details' }).tap();
+    }
+    check('no errors around the cards', !errs.length, errs);
     await ctx.close();
   },
 ];

@@ -149,8 +149,12 @@ export function steady(box, always) {
   );
   new MutationObserver(() => {
     if (!seen) return;
-    if (box.contains(seen.el) && Date.now() - last > 60) {
-      const by = top(seen.el) - top(box) - seen.at + box.scrollTop - seen.scroll;
+    const now = box.scrollTop,
+      // the browser itself has taken it back because the content ends earlier now
+      cut = now > 0 && now < seen.scroll && now >= box.scrollHeight - box.clientHeight - 1;
+    // where the app has put it meanwhile, such as back to the top for the next thing, it stays
+    if (box.contains(seen.el) && Date.now() - last > 60 && (cut || Math.abs(now - seen.scroll) <= 1)) {
+      const by = top(seen.el) - top(box) - seen.at;
       if (Math.abs(by) > 1) {
         box.scrollTop += by;
         mine = box.scrollTop;
@@ -166,11 +170,13 @@ export function steady(box, always) {
 export function sure() {
   let down; // what the press began on: { el, x, y, t }
   const PRESSED = 'button, a[href], label, summary, input[type=checkbox], input[type=radio]',
+    FIELD = 'input:not([type=checkbox], [type=radio]), select, textarea',
     opts = { capture: true, passive: true };
   addEventListener(
     'pointerdown',
     e => {
-      const el = e.isPrimary && !e.button && e.target.closest?.(PRESSED);
+      // (a field within a label takes the cursor by itself, as soon as it is pressed)
+      const el = e.isPrimary && !e.button && !e.target.matches?.(FIELD) && e.target.closest?.(PRESSED);
       down = el ? { el, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
     },
     opts,
@@ -182,7 +188,7 @@ export function sure() {
       if (!e.isTrusted || !e.detail || !down) return; // (keys have no place, and the click of a label is followed by that of its box)
       const { el, x, y, t } = down;
       down = null;
-      if (el.contains(e.target) || !el.isConnected || !el.getClientRects().length || el.disabled) return;
+      if (el.contains(e.target) || !el.isConnected || !el.getClientRects().length || el.matches(':disabled')) return;
       // who slides off a button wants to take the press back
       if (Math.hypot(e.clientX - x, e.clientY - y) > 6 || e.timeStamp - t > 1000) return;
       e.preventDefault();

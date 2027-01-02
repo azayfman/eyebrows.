@@ -23,12 +23,12 @@ Alanya|TR|Konaklı;Cikcilli
 Algiers|DZ|Rais Hamidou
 Almada|PT|Piedade
 Alor Setar|MY|Anak Bukit
-Amadora|PT|Olival~0HgJh1Ii;Falagueira~1Ih;Damaia;Buraca~Gi2HiIi;Alfornelos~2Hh1Ih;Alfragide~3Gh2GiHi|Sintra;Odivelas;Lisbon;Oeiras
+Amadora|PT|Olival~0HgJh1Ii;Falagueira~1Ih;Damaia;Buraca~Gi2HiIi;Alfornelos~1Ih;Alfragide~3Gh2GiHi|Sintra;Odivelas;Lisbon;Oeiras
 Amakusa|JP|Ushibukamachi;Hondomachi-hondo
 Amami|JP|Naze
 Amersham|GB|Amersham on the Hill~Ih
 Amman|JO|Wādī as Sīr;Umm as Summāq;Khuraybat as Sūq;Ḩayy Khildā;Ḩayy al Quwaysimah;Al Jubayhah;Ṣuwayliḥ;Marj Al Hamam
-Ampang|MY|Taman Melawati~HijIijkJjklKklLl0HhIhJiKjLjk1JhKhiLhiMijkNij2Km|Ulu Kelang;Selayang Baru Utara;Kajang
+Ampang|MY|Taman Melawati~HijIijkJjklKklLl0IhJiKjLjk1JhKhiLhiMijkNij2Km|Ulu Kelang;Selayang Baru Utara;Kajang
 Amsterdam|NL|Osdorp~Gg;Jordaan;Amsterdam-Zuidoost~0Ii;Noord;Amsterdam Nieuw-West;Amsterdam-Oost;Amsterdam-Centrum;Amsterdam-Zuid~1Gg;Amsterdam-West|Diemen;Amstelveen
 Angeles City|PH|Santol~JcdefghijIg0GfgHcIb1Icd|Porac;Mabalacat City
 Ankara|TR|Etlik;Batikent~Nf;Çankaya;İncirli
@@ -36,7 +36,7 @@ Anshan|CN|Jiupu~0EcFcdGc|Haicheng
 Antakya|TR|Narlıca
 Antalya|TR|Muratpaşa
 Antibes|FR|Juan-les-Pins
-Antwerp|BE|Wilrijk;Merksem~Hh;Hoboken;Ekeren~Ii0HjIj;Deurne;Borgerhout;Berchem|Brasschaat
+Antwerp|BE|Wilrijk;Merksem;Hoboken;Ekeren~Ii0HjIj;Deurne;Borgerhout;Berchem|Brasschaat
 Aomori|JP|Namioka~EmFhiJeKefLfgMg0IeJfKg|Goshogawara
 Ar Rayyān|QA|Farīj al Amīr
 Arequipa|PE|Ciudad Satelite~Hg;Selva Alegre
@@ -44,7 +44,7 @@ Arnsberg|DE|Neheim~Eh
 Arujá|BR|Bairro da Penha~GlHkIjJiKhiLghMh0Fl1HdIcJcLd2Mefg;Bairro Parque Nossa Senhora do Carmo~DjEhijFfm0DkElGnHm|Mogi das Cruzes;Guarulhos;Santa Isabel
 Arāk|IR|Karahrūd
 Asakuchi|JP|Kamogatachō-kamogata~DgHf0IfJf|Kasaoka
-Asakura|JP|Amagi~0HfgIfgJfgKfgLfgh|Ogōri
+Asakura|JP|Amagi~0HfgIfgJfgKfgLfg|Ogōri
 Atyrau|KZ|Balykshi
 Auckland|NZ|North Shore;Manukau City;Mangere;Avondale;Takanini;Mangere East;Papatoetoe;Otahuhu;Manurewa;Otara;New Lynn;Epsom;Mount Eden;Titirangi;Remuera;Massey East;Te Atatu Peninsula;Te Atatu South;Lincoln;Henderson;Massey
 Austin|US|Jollyville~Id;University of Texas
@@ -59,9 +59,9 @@ Balashikha|RU|Zheleznodorozhnyy~0Ehi;Zarya|Lyubertsy
 Baltimore|US|Frankford@39.33
 Bamako|ML|Kalaban-Koro;Kabala
 Bandō|JP|Iwai~EfiFi0Ij|Jōsō
-Bangkok|TH|Ban Khlong Bang Bon~Fe0FfgGfg;Yan Nawa;Thon Buri;Taling Chan~Jgh;Samphanthawong;Rat Burana;Pom Prap Sattru Phai;Phra Khanong~Gg1EgFg;Phasi Charoen;Nong Khaem~GfgHefgIgJeKefLef2IeJfgKg3If;Nong Chok~Mhij4CjkDkl;Makkasan;Khlong San;Dusit;Chong Nonsi~FijGijHi;Ban Tha Kham;Ban Samae Dam~CfghiDfghiEfghiFfghiGefghHefghIefg;Ban Khlong Prawet;Ban Khlong Bang Ramat~Jgh;Bang Rak;Bangkok Yai;Bangkok Noi;Bang Khun Thian;Bang Khlo;Bang Kapi;Bang Phlat~Igh;Bang Na~EiFgGfg;Ban Bang Bamru;Din Daeng;Bang Sue~Jh;Khlong Toei~FhGg;Lat Krabang~4HmIm;Bang Khae;Bang Kho Laem;Bueng Kum;Chatuchak;Chom Thong;Huai Khwang;Khan Na Yao;Lak Si~If5GfHfJfgKg;Lat Phrao;Pathum Wan;Phaya Thai;Ratchathewi;Sai Mai~IjklJklKk6IiJghijKghijLk7Kf;Saphan Sung;Sathon;Suan Luang;Thawi Watthana~FeGcdHcdIghijJij8IfJefghKefghiLdefghMf;Thung Khru~HijIi1Gi;Wang Thonglang;Watthana;Ban Khlong Bang Phran;Ban Lak Song;Khwaeng Bang Khae;Bang Bon;Phra Nakhon;Sathorn;Bangkok Riverside;Huamak;Latkrabang;Sam Sen Nai;Inner Huai Khwang;Khetsamsenok;Chorakhe Bua;Chan Kasem;Khwaeng Bang Plat~Ih;Khlong Sam Wa~Kghi;Bang Bon Nuea~DfFeGefgHefIef0EefgFfgh;Bangbontai~0Gg;Khlong Chan;Bang Khae Nuea;Bang Phai;Tha Raeng;Anusawari;Bang Kho Laem subdistrict;Bang Yi Khan;Bang Sue subdistrict;Wong Sawang~GghIhi9HhIg;Ban Chang Lo;Bang Khun Si;Arun Amarin;Wat Tha Phra;Khlong Kum;Lat Yao@13.85~HfIg5Jg;Sena Nikhom;Chomphon;Chatuchak subdistrict~Ig|Samut Sakhon;Phra Pradaeng;Sam Phran;Krathum Baen;Chachoengsao;Pak Kret;Ban Lam Luk Ka;Pathum Thani;Bang Kruai;Mueang Nonthaburi
+Bangkok|TH|Ban Khlong Bang Bon~Fe0FfgGfg;Yan Nawa;Thon Buri;Taling Chan~Jgh;Samphanthawong;Rat Burana;Pom Prap Sattru Phai;Phra Khanong~Gg1EgFg;Phasi Charoen;Nong Khaem~GfgHefgIgJeKefLef2IeJfgKg3If;Nong Chok~Mhij4CjkDkl;Makkasan;Khlong San;Dusit;Chong Nonsi~FijGijHi;Ban Tha Kham;Ban Samae Dam~CfghiDfghiEfghiFfghiGefghHefgIefg;Ban Khlong Prawet;Ban Khlong Bang Ramat~Jgh;Bang Rak;Bangkok Yai;Bangkok Noi;Bang Khun Thian;Bang Khlo;Bang Kapi;Bang Phlat~Igh;Bang Na~EiFgGfg;Ban Bang Bamru;Din Daeng;Bang Sue~Jh;Khlong Toei~FhGg;Lat Krabang~4HmIm;Bang Khae;Bang Kho Laem;Bueng Kum;Chatuchak;Chom Thong;Huai Khwang;Khan Na Yao;Lak Si~If5GfHfJfgKg;Lat Phrao;Pathum Wan;Phaya Thai;Ratchathewi;Sai Mai~IjklJklKk6IiJghijKghijLk7Kf;Saphan Sung;Sathon;Suan Luang;Thawi Watthana~FeGcdHcdIghijJij8IfJefghKefghiLdefghMf;Thung Khru~HijIi1Gi;Wang Thonglang;Watthana;Ban Khlong Bang Phran;Ban Lak Song;Khwaeng Bang Khae;Bang Bon;Phra Nakhon;Sathorn;Bangkok Riverside;Huamak;Latkrabang;Sam Sen Nai;Inner Huai Khwang;Khetsamsenok;Chorakhe Bua;Chan Kasem;Khwaeng Bang Plat~Ih;Khlong Sam Wa~Kghi;Bang Bon Nuea~DfFeGefgHefIef0EefgFfgh;Bangbontai~0Gg;Khlong Chan;Bang Khae Nuea;Bang Phai;Tha Raeng;Anusawari;Bang Kho Laem subdistrict;Bang Yi Khan;Bang Sue subdistrict;Wong Sawang~GghIhi9HgIg;Ban Chang Lo;Bang Khun Si;Arun Amarin;Wat Tha Phra;Khlong Kum;Lat Yao@13.85~HfIg5Jg;Sena Nikhom;Chomphon;Chatuchak subdistrict~Ig|Samut Sakhon;Phra Pradaeng;Sam Phran;Krathum Baen;Chachoengsao;Pak Kret;Ban Lam Luk Ka;Pathum Thani;Bang Kruai;Mueang Nonthaburi
 Baotou|CN|Donghe~LklMj;Hondlon;Qingshan
-Barcelona|ES|Sants~Gg;Sant Andreu;La Sagrera;Sant Pere, Santa Caterina i La Ribera;Horta~Hg0Igh;Gràcia;el Raval;el Clot;la Barceloneta;Nou Barris;Eixample;Les Corts;Sarrià-Sant Gervasi;Horta-Guinardó;Sants-Montjuïc;Sant Martí~Hi;Ciutat Vella;Barri Gòtic;Poble Sec;Hostafrancs;La Bordeta~Hg;La Bonanova~Jh;Las Tres Torres;el Poblenou;El Carmel;Fort Pienc;Dreta de l'Eixample;Vallcarca~Ig;Sagrada Família;Sant Martí de Provençals;Sarrià~Jgh1Hg2Jf;l'Antiga Esquerra de l'Eixample;el Baix Guinardó;la Prosperitat;el Putxet i el Farró;Provenals del Poblenou~Hi;Sant Antoni;la Vila de Gràcia;la Nova Esquerra de l'Eixample;Porta;Sants - Badal~Gh;la Maternitat i Sant Ramon~Gh3Hg1Ig;Sant Gervasi - Galvany;el Camp d'en Grassot i Gràcia Nova;la Marina de Port~EhHg4Gg;Vilapicina i la Torre Llobeta;el Camp de l'Arpa del Clot;Navas;la Guineueta;les Roquetes~Ih0HgIg;la Verneda i la Pau~Hi;el Turó de la Peira;el Besòs i el Maresme~Hh;el Guinardó;Barri de Sant Andreu;Barri de les Corts|Cerdanyola del Vallès;Sant Just Desvern;Sant Cugat del Vallès;Esplugues de Llobregat;L'Hospitalet de Llobregat
+Barcelona|ES|Sants~Gg;Sant Andreu;La Sagrera;Sant Pere, Santa Caterina i La Ribera;Horta~Hg0Igh;Gràcia;el Raval;el Clot;la Barceloneta;Nou Barris;Eixample;Les Corts;Sarrià-Sant Gervasi;Horta-Guinardó;Sants-Montjuïc;Sant Martí~Hi;Ciutat Vella;Barri Gòtic;Poble Sec;Hostafrancs;La Bordeta~Hg;La Bonanova~Jh;Las Tres Torres;el Poblenou;El Carmel;Fort Pienc;Dreta de l'Eixample;Vallcarca~Ig;Sagrada Família;Sant Martí de Provençals;Sarrià~Jgh1Hg2Jf;l'Antiga Esquerra de l'Eixample;el Baix Guinardó;la Prosperitat;el Putxet i el Farró;Provenals del Poblenou~Hi;Sant Antoni;la Vila de Gràcia;la Nova Esquerra de l'Eixample;Porta;Sants - Badal~Gh;la Maternitat i Sant Ramon~Gh3Hg1Ig;Sant Gervasi - Galvany;el Camp d'en Grassot i Gràcia Nova;la Marina de Port~EhHg4Gg;Vilapicina i la Torre Llobeta;el Camp de l'Arpa del Clot;Navas;la Guineueta;les Roquetes~Ih0HgIg;la Verneda i la Pau~Hi;el Turó de la Peira;el Besòs i el Maresme;el Guinardó;Barri de Sant Andreu;Barri de les Corts|Cerdanyola del Vallès;Sant Just Desvern;Sant Cugat del Vallès;Esplugues de Llobregat;L'Hospitalet de Llobregat
 Bargny|SN|Bargny Guèdj~HjIi;Bargny Ngoude~IgJh
 Bari|IT|Carbonara di Bari~Gi;San Paolo~Ggh0GfHf|Bitonto
 Barnaul|RU|Novosilikatnyy
@@ -89,7 +89,7 @@ Bochum|DE|Bochum-Werne~Hi0IhJh;Wattenscheid~IgJh1EfgFfgGfHf2Ji;Querenburg~GiHi3E
 Bogotá|CO|Kennedy
 Bohumín|CZ|Starý Bohumín~Ff
 Bonn|DE|Bonn Hardtberg~GfHf0Ff1Fg|Rheinbach;Alfter
-Boston|US|Allston~GgIhJg0Ig;Ashmont~GhHjIj1Gi;Back Bay~Ih;Brighton@42.35~Ih2GgHg3Gi0Ii;Charlestown~Ii0Hg4Ih;Dorchester~Hj;East Boston~Ih;Hyde Park@42.26~FgiGi5Egh1FhGh;Jamaica Plain~3Hg;Mattapan~GhHhi;Orient Heights~GhHi6Ihi;Roslindale;Roxbury Crossing;South Boston~Fij;West Roxbury~Gf2If;Fenway/Kenmore~Gg;Mission Hill~Hh|Cambridge;Milton;Newton;Brookline;Everett;Canton;Revere
+Boston|US|Allston~GgIhJg0Ig;Ashmont~GhHjIj1Gi;Back Bay~Ih;Brighton@42.35~Ih2GgHg3Gi0Ii;Charlestown~Ii0Hg4Ih;Dorchester~Hj;East Boston~Ih;Hyde Park@42.26~FgiGi5Egh1FhGh;Jamaica Plain~3Hg;Mattapan~GhHi;Orient Heights~GhHi6Ihi;Roslindale;Roxbury Crossing;South Boston~Fij;West Roxbury~Gf2If;Fenway/Kenmore~Gg;Mission Hill|Cambridge;Milton;Newton;Brookline;Everett;Canton;Revere
 Brasília|BR|Núcleo Bandeirante~FgGgiHg0FhGhIgJg;Guará@-15.81~0Fg;Taguatinga~Gf1Gg;Vicente Pires~Gi2KeLe;Sudoeste/Octagonal;Lago Sul~EiFi3DhiEh;Lago Norte~Kh4Jj;Setor Complementar de Indústria e Abastecimento;Cruzeiro@-15.79;Plano Piloto|Park Way;Samambaia;Brazlândia;Jardim Botânico;Sobradinho
 Bratislava|SK|Vrakuňa~IklJjklKk0Kj;Staré Mesto;Podunajské Biskupice~ElGkHklmIkl;Petržalka;Karlova Ves;Dúbravka;Devínska Nová Ves~MfghiNghi1Mj;Dlhé diely|Senec;Malacky
 Breda|NL|Hoge Vucht~Kh
@@ -104,7 +104,7 @@ Bucharest|RO|Sector 1~IkJk;Sector 2~Jh;Sector 3;Sector 4~Hi;Sector 5;Sector 6
 Budapest|HU|Zugló;Újpest;Sashalom;Rákosszentmihály;Rákospalota~Hj;Rákoskeresztúr~Ggh;Pestlőrinc~HjIi0GiHiIh;Pesterzsébet;Pest;Óbuda;Naphegy;Mátyásföld;Lágymányos;Kőbánya;Kispest;Kelenföld;Ferencváros;Erzsébetváros;Budafok;Buda;Békásmegyer;Angyalföld;Újpalota~Ji;Budapest V. kerület;Budapest XII. kerület;Budapest XI. kerület;Budapest VIII. kerület;Budapest VI. kerület;Budapest XIII. kerület;Budapest IV. kerület;Budapest XV. kerület;Budapest XVI. kerület;Budapest XIX. kerület;Budapest XVIII. kerület;Budapest XXIII. kerület~1Gg;Budapest XXII. kerület;Budapest XXI. kerület;Budapest XX. kerület;Budapest XVII. kerület;Budapest III. kerület;Budapest II. kerület;Budapest I. kerület;Józsefváros;Csepel-Királyerdő~1FghGh;Csepel-Csillagtelep~Ffg1FhGi;Középső-Ferencváros;Óhegy;Újlipótváros;Alsórákos;Káposztásmegyer~GjIh2Hi3Ii|Vecsés;Szigetszentmiklós;Fót;Dunakeszi
 Buenos Aires|AR|Villa Ortúzar;Villa Lugano;Retiro;Palermo;Colegiales;Boedo;Belgrano;Barracas;Balvanera;Villa Santa Rita
 Burgos|ES|Gamonal
-Burnaby|CA|Metrotown~0Hg;Edmonds~GhHi1Fg;Lougheed~Gh2HhIh;Maywood~1DghEghFg0GgHg|Vancouver;Richmond;Coquitlam
+Burnaby|CA|Metrotown~0Hg;Edmonds~GhHi1Fg;Lougheed~Gh2Ih;Maywood~1DghEghFg0GgHg|Vancouver;Richmond;Coquitlam
 Bursa|TR|Nilüfer~Mi0LghMh|Mudanya
 Busan|KR|Gijang
 Bydgoszcz|PL|Fordon
@@ -147,20 +147,20 @@ Chilliwack|CA|Vedder Crossing~0FbGbHb;Chilliwack-Downtown|Abbotsford
 Chisinau|MD|Rîşcani;Ciocana;Buiucani~Hg;Sectorul Botanica~FhGh;Centru
 Cholula|MX|Santiago Momoxpan~0FiGijHij|Puebla
 Chongqing|CN|Yudong;Yuanyang@29.67;Shuitu~Hf;Jiangbei;Caijiagang~0IefJf;Banan;Huimin@29.46;Tongjiaxi;Lijia;Shuangfengqiao;Huixing;Cuiyun;Jieshi@29.39;Shuanglonghu|Beibei
-Ciudad Benito Juárez|MX|Jardines de la Silla~HfghIfghJghiKhiLh0BhCefghDdefgEdefFdefGe1Bi2Li|Monterrey;Cadereyta Jiménez;Guadalupe
+Ciudad Benito Juárez|MX|Jardines de la Silla~HfgIfghJghiKhiLh0BhCefghDdefgEdefFdefGe1Bi2Li|Monterrey;Cadereyta Jiménez;Guadalupe
 Cleveland|US|Collinwood~Gh0Gj1Hj;Glenville@41.53;Hough;Detroit-Shoreway;Clark-Fulton|South Euclid;Euclid
 Coatzacoalcos|MX|Fraccionamiento Ciudad Olmeca~Dgh0DfijkEghiFgh|Cosoleacaque
 Coimbatore|IN|Tudiyalūr;Singānallūr;Irugūr;Vadavalli;Vilankurichi;Vīrakeralam;Idaiyarpālaiyam;Chinnavādampatti;Vellakkinar;Srvanampatti;Kālappatti;Kurichchi;Kuniyamuttūr;Rāmachettipālaiyam
 Coimbra|PT|São Martinho do Bispo;Santo António dos Olivais
 Conakry|GN|Dixinn;Camayenne
-Copenhagen|DK|Vanløse~GgiHgi;Valby~Hh;Indre By
-Coquitlam|CA|Cariboo;Maillardville~GiHg0Gh;Westwood Plateau~Hg1In2KdLdeMe;Central Coquitlam~Ig;Coquitlam Town Centre~Gi;Coquitlam West~HgIgi3IhJgh|Surrey;Pitt Meadows;North Vancouver;Port Moody
+Copenhagen|DK|Vanløse~GgiHgi;Valby;Indre By
+Coquitlam|CA|Cariboo;Maillardville~GiHg0Gh;Westwood Plateau~Hg1In2KdLd;Central Coquitlam~Ig;Coquitlam Town Centre~Gi;Coquitlam West~HgIgi3IhJgh|Surrey;Pitt Meadows;North Vancouver;Port Moody
 Cork|IE|Douglas~EfGl;Ballincollig~Ejk
-Courbevoie|FR|La Defense~0HgIg1Hh|Nanterre;Puteaux
+Courbevoie|FR|La Defense~0HgIg|Nanterre
 Cusco|PE|Wanchaq;Santiago
 Cutler Bay|US|Cutler Ridge
 Cần Thơ|VN|Cái Răng;Bình Thủy
-Da Nang|VN|An Hải;Thanh Khê;Cẩm Lệ~0Gef;Sơn Trà;Hòa Cường~HcIc0FcdefgGcde|Bà Nà
+Da Nang|VN|An Hải;Thanh Khê;Cẩm Lệ;Sơn Trà;Hòa Cường~HcIc0FcdGcd|Bà Nà
 Daisen|JP|Ōmagari
 Dakar|SN|Yoff;Le Plateau
 Dalian|CN|Dalianwan~ElmFlmGlmnHklmnIjklmnJijkl
@@ -170,7 +170,7 @@ Darmstadt|DE|Arheilgen~GgHgIg0Jf|Weiterstadt
 Dartmouth|CA|Woodlawn~FiIjJijKj0KiLgijMgijNhi|Halifax
 Date|JP|Yanagawamachi-saiwaichō~KhLefghi;Hobaramachi~DhEg
 Dazu|CN|Longgang@29.70
-Delhi|IN|Samālka;Narela~0Hd1KdLf;Nāngloi Jāt;Najafgarh;Karol Bāgh;Dera Māndi~Ei;Delhi Cantonment;Chhatarpur@28.50;Bawāna~HcJeKfLf2Gc0Kg;Alīpur;Jharoda Kalān~EcFcdGcdHdef;Roshanpura;Dīndārpur;Pehlādpur Bāngar;Siraspur;Kādīpur;Libāspur;Burāri;Karāla;Auhammadpur Mājri;Rāni Khera;Begampur;Pūth Kalān;Kamaruddinnagar;Mūndka;Bakarwāla;Nilithi;Bāprola;Hashtsāl;Rijokri~FfgGf;Kāpas Herd~EhFghGe;Malakpur Kohi Rangpur;Kirāri Sulemānnagar;Sāhibābād Daulotpur;Mukandpur;Bhālswa Jahangirpur;Murādābād Pahāri;Deoli@28.50;Tighri;Saiyad-ul-ajaib;Sādatpur Gujran;Jharoda Mazra Burāri;Karāwalnagar;Mustafābād;Jīwanpur;Gokalpur;Mandoli~FkGl3FjGkHlIlJm;Bābarpur;Jāfarābād@28.68;Chilla Soroda Bāngar~FhGi;Dalūpura~GhHi;Ali~IjJij;Molārband;Jaitpur~Jijkl4GklmHjklmIijklm;Kondli~GiHi;Gharroli~GhijHhiJjKi4GkHjk3Ji;Mīthepur;Tikri Kalān;Nangli Sakrawat;Rohini;Sultan Pur;Neb Sarai;Kusum Pur;Bhati~ChiDhiEhijFghijGijHjIj5CgDgEg;Mir Pur Turk;Raja Pur Khurd;Dayal Pur;Shafi Pur Ranhola;Aya Nagar~GefHef6Fe;Gharonda Neemka Bangar;Kamal Pur Majra Burari;Nithari;Taj Pul;Ziauddin Pur;Pul Pehlad;Khajoori Khas;Sultan Pur Majra|Kharkhauda;Sonīpat;Bahadurgarh;Ghāziābād;Noida;Faridabad;Gurugram
+Delhi|IN|Samālka;Narela~0Hd1KdLf;Nāngloi Jāt;Najafgarh;Karol Bāgh;Dera Māndi~Ei;Delhi Cantonment;Chhatarpur@28.50;Bawāna~HcJeKfLf2Gc0Kg;Alīpur;Jharoda Kalān~EcFcdGcdHdef;Roshanpura;Dīndārpur;Pehlādpur Bāngar;Siraspur;Kādīpur;Libāspur;Burāri;Karāla;Auhammadpur Mājri;Rāni Khera;Begampur;Pūth Kalān;Kamaruddinnagar;Mūndka;Bakarwāla;Nilithi;Bāprola;Hashtsāl;Rijokri~FfgGf;Kāpas Herd~EhFghGe;Malakpur Kohi Rangpur;Kirāri Sulemānnagar;Sāhibābād Daulotpur;Mukandpur;Bhālswa Jahangirpur;Murādābād Pahāri;Deoli@28.50;Tighri;Saiyad-ul-ajaib;Sādatpur Gujran;Jharoda Mazra Burāri;Karāwalnagar;Mustafābād;Jīwanpur;Gokalpur;Mandoli~FkGl3FjGkHlIlJm;Bābarpur;Jāfarābād@28.68;Chilla Soroda Bāngar~FhGi;Dalūpura~GhHi;Ali~IjJij;Molārband;Jaitpur~Jijkl4GklmHjklmIijklm;Kondli~GiHi;Gharroli~GhijHiJjKi4GkHjk3Ji;Mīthepur;Tikri Kalān;Nangli Sakrawat;Rohini;Sultan Pur;Neb Sarai;Kusum Pur;Bhati~ChiDhiEhijFghijGijHjIj5CgDgEg;Mir Pur Turk;Raja Pur Khurd;Dayal Pur;Shafi Pur Ranhola;Aya Nagar~GefHef6Fe;Gharonda Neemka Bangar;Kamal Pur Majra Burari;Nithari;Taj Pul;Ziauddin Pur;Pul Pehlad;Khajoori Khas;Sultan Pur Majra|Kharkhauda;Sonīpat;Bahadurgarh;Ghāziābād;Noida;Faridabad;Gurugram
 Delta|CA|North Delta~Ig0GdeHef1GiHi;Tsawwassen~1Hm;Ladner~IfJgh|Richmond;Surrey
 Derby|GB|Sinfin
 Dhaka|BD|Ramna Maidan;Mātuail;Kafrul;Dukuria;Bhatara;Dhanmondi;Pallabi;Azimpur;Demra~FjGij0FikGk;Paltan;Mirpur Model Thana;Gulshan;Motijheel|Narayanganj
@@ -196,7 +196,7 @@ East Jerusalem|PS|Shu‘fāţ;Bayt Ḩanīnā;Old City
 Echizen|JP|Takefu~Jg
 Edmonton|CA|Wîhkwêntôwin
 Eindhoven|NL|Tongelre~Jh0Hi|Nuenen
-El Pueblito|MX|Venceremos~GijHhijIghi;San José de los Olvera~IhJgKf
+El Pueblito|MX|Venceremos~GijHijIghi;San José de los Olvera~IhJgKf
 El Salto|MX|Las Pintas de Arriba~Kf0FghGf1GgHefgIefghijJdefghi2Kg;San José del Quince~0DfgEfghFfghiGfghHfg1Jij3Jk|Tlajomulco de Zúñiga;Tlaquepaque;Guadalajara;Tonalá
 Elazığ|TR|Sursuru
 Elk Grove|US|Laguna~0IhJefgh|Sacramento
@@ -227,7 +227,8 @@ Gdańsk|PL|Wrzeszcz;Osowa~HjKgh0HiIhiJghiKfLg;Chełm@54.34;Piecki-Migowo;Przymor
 Geelong|AU|Corio~Ji;Highton
 Gelsenkirchen|DE|Buer~Gg0Ji1Kh|Herten;Marl
 Gent|BE|Wondelgem~Ig;Sint-Amandsberg;Mariakerke~FdIgh0GdHd;Gentbrugge~1GiHi|Deinze;Destelbergen
-George Town|MY|Relau~0GhHhi;Kampung Sungai Glugur;Jelutong;Ayer Itam;Glugor;Paya Terubong|Bayan Lepas
+Geoje|KR|Sinhyeon
+George Town|MY|Relau~0GhHi;Kampung Sungai Glugur;Jelutong;Ayer Itam;Glugor;Paya Terubong|Bayan Lepas
 Gera|DE|Lusan~BiCijk0BfghCefgDdlEm|Greiz
 Getxo|ES|Algorta
 Gijón|ES|Natahoyo
@@ -246,6 +247,7 @@ Gujranwala|PK|Ladhewala Waraich
 Guye|CN|Tangjiazhuang~0KiLijMj|Tangshan
 Guédiawaye|SN|N’diareme limamoulaye
 Gwalior|IN|Morār
+Gwangyang|KR|Kwangyang~0Cgh|Yeosu
 Haikou|CN|Xiuying;Qiongshan
 Haiphong|VN|Kiến An@20.81;Đố Sơn
 Hakusan|JP|Tsurugi-asahimachi~EefFeHdJmKl0DlEklmFjklmGjklmHijklmnIijklmJijklKjk1Ge|Kanazawa;Komatsu
@@ -253,7 +255,7 @@ Halifax|CA|Armdale;Cole Harbour~Gg;Downtown Halifax~HjIij;Halifax South End~Ij;H
 Halle (Saale)|DE|Halle-Neustadt
 Halton Hills|CA|Georgetown~GlIkJkKk0LjMj|Caledon
 Hamamatsu|JP|Hamakita~Fj0FkGkHkIkJkKk1HlIl|Iwata;Fukuroi
-Hamburg|DE|Winterhude;Wilhelmsburg~Ej;Volksdorf~GiHhiIh;Stellingen;Steilshoop;Langenhorn~GfgHfgIhi;Schnelsen~Ji0Ii;Sasel;Rotherbaum;Rissen~HgIg1Jh;Rahlstedt;Poppenbüttel~Jg;Ottensen;Othmarschen;Osdorf;Niendorf;Neugraben-Fischbek~FghGghHg2Eg;Lurup;Hummelsbüttel;Horn;Hausbruch;Harvestehude;Harburg~FijkGjk;Hamm@53.55;Wandsbek;Marienthal;Hamburg-Mitte;Eimsbüttel;Altona;Eppendorf;Eißendorf~Fh;Eilbek;Billstedt;Bahrenfeld;Alsterdorf;St. Pauli;Eidelstedt;Bergedorf;Barmbek-Nord;Barmbek-Süd;Farmsen-Berne;Hamburg-Nord;Altona-Altstadt;Altona-Nord;Dulsberg;Hoheluft-Ost|Norderstedt;Pinneberg;Neu Wulmstorf
+Hamburg|DE|Winterhude;Wilhelmsburg~Ej;Volksdorf~GiHiIh;Stellingen;Steilshoop;Langenhorn~GfgHfgIhi;Schnelsen~Ji0Ii;Sasel;Rotherbaum;Rissen~HgIg1Jh;Rahlstedt;Poppenbüttel~Jg;Ottensen;Othmarschen;Osdorf;Niendorf;Neugraben-Fischbek~FghGghHg2Eg;Lurup;Hummelsbüttel;Horn;Hausbruch;Harvestehude;Harburg~FijkGjk;Hamm@53.55;Wandsbek;Marienthal;Hamburg-Mitte;Eimsbüttel;Altona;Eppendorf;Eißendorf~Fh;Eilbek;Billstedt;Bahrenfeld;Alsterdorf;St. Pauli;Eidelstedt;Bergedorf;Barmbek-Nord;Barmbek-Süd;Farmsen-Berne;Hamburg-Nord;Altona-Altstadt;Altona-Nord;Dulsberg;Hoheluft-Ost|Norderstedt;Pinneberg;Neu Wulmstorf
 Hamhŭng|KP|Hŭngnam
 Hamilton|CA|Stoney Creek;Waterdown~GijHijIjJijKhijLijk0LghMfghijk;Ancaster|Burlington
 Hamilton|GB|Meikle Earnock
@@ -328,7 +330,7 @@ Jiangjin|CN|Degan
 Jiawang|CN|Jiawang Zhen~0LlMi|Zaozhuang
 Jinzhong|CN|Yuci~KdeLcdMc
 Johannesburg|ZA|Sandton;Alexandra;Diepsloot~0IgijkJbcdefghijklKcdefghijklLdefghijkMefghijkNfghi;Ivory Park|Pretoria
-Johor Bahru|MY|Kampung Larkin Lama;Kempas~0HghIghiJghi;Kampung Kangkar Teberau;Johor Jaya;Taman Permas Jaya;Setia Tropika~0IgJg;Taman Scientex~1Ll;Bandar Seri Alam|Iskandar Puteri;Kota Tinggi
+Johor Bahru|MY|Kampung Larkin Lama;Kempas~0HgIghiJghi;Kampung Kangkar Teberau;Johor Jaya;Taman Permas Jaya;Setia Tropika~0IgJg;Taman Scientex~1Ll;Bandar Seri Alam|Iskandar Puteri;Kota Tinggi
 Jurupa Valley|US|Glen Avon~Jhi0Iij1JeKf;Rubidoux~FfgGhijkHi2GlHjk3IjJj0Jfg4Ji|Fontana;Ontario;Riverside;Colton;Rialto
 Kaizhou|CN|Fengle~Ji0Ij;Zhendong~HfIgJg|Houba
 Kai|JP|Ryūō~Gg0GhHf1Hj|Minami-Alps;Kofu
@@ -385,7 +387,7 @@ Krefeld|DE|Uerdingen~EiFjIj0Fk1FlGkl2HkJiKh3Kg;Fischeln~GhHk0FiGijHj;Bockum|Meer
 Kremenchuk|UA|Kryukiv;Molodizhne;Rakivka
 Kropyvnytskyi|UA|Fortechnyi;Podilskyi
 Kryvyy Rih|UA|Terny;Damanskyi
-Kuala Lumpur|MY|Setapak~0Ig;Seputeh;Sentul;Kepong~IhJg1Gg0HfgIfgJf;Cheras~HijIi2Gj;Sri Petaling;Bukit Bintang;Taman Petaling;Taman Melati~0HgIghiJhiKhijLijMj;Desa Parkcity~1Ih;Mont Kiara;Taman OUG~Hf;Taman Tun Dr Ismail~Gh;Bangsar~Gf;Wangsa Maju~FiHi;Kuchai Lama;Taman Sri Sinar;Alam Damai~2GghHghIhiJi;Desa Petaling;Bukit Kerinchi~FgGgHg;Titiwangsa;Bukit Jalil~3EhFghiGghiHghi;Taman Desa|Selayang Baru Utara;Petaling Jaya;Kajang;Subang Jaya
+Kuala Lumpur|MY|Setapak~0Ig;Seputeh;Sentul;Kepong~IhJg1Gg0HfgIfgJf;Cheras~HijIi2Gj;Sri Petaling;Bukit Bintang;Taman Petaling;Taman Melati~0HgIghiJhiKhijLijMj;Desa Parkcity~1Ih;Mont Kiara;Taman OUG~Hf;Taman Tun Dr Ismail~Gh;Bangsar~Gf;Wangsa Maju~FiHi;Kuchai Lama;Taman Sri Sinar;Alam Damai~2GghHgIhiJi;Desa Petaling;Bukit Kerinchi~FgGgHg;Titiwangsa;Bukit Jalil~3EhFghiGghiHgi;Taman Desa|Selayang Baru Utara;Petaling Jaya;Kajang;Subang Jaya
 Kuki|JP|Shōbu~Ihi0Fi1Hg;Kurihashi~HfIehiJhi1IfgJefgKef2Ijk;Washinomiya~GfjHgIghJgh|Shiraoka;Kazo;Koga
 Kulai|MY|Bandar Putra Kulai~0ImJm|Kota Tinggi
 Kumagaya|JP|Menuma~HeIhi0Ie1Jefg|Fukaya;Ōta
@@ -458,7 +460,7 @@ Maple Ridge|CA|Haney
 Marikina City|PH|Calumpang~GiIg0Gh1Hfg|Pasig City;Quezon City
 Marilao|PH|Loma de Gato~Fgh0Eh1Fi|Valenzuela;Meycauayan
 Mariupol|UA|Pravyi Bereh;Livyi Bereh@47.11
-Marseille|FR|Saint-Loup;Sainte-Marguerite@43.26;Mazargues;Les Olives~Hhi;La Pomme;Marseille 01;Marseille 02;Marseille 03;Marseille 04;Marseille 05;Marseille 06;Marseille 07;Marseille 08;Marseille 10;Marseille 09;Marseille 11;Marseille 12;Marseille 13;Marseille 14;Marseille 15~HfgIg;Marseille 16~Igh;La Blancarde;Le Camas;Saint-Barthélémy
+Marseille|FR|Saint-Loup;Sainte-Marguerite@43.26;Mazargues;Les Olives~Hi;La Pomme;Marseille 01;Marseille 02;Marseille 03;Marseille 04;Marseille 05;Marseille 06;Marseille 07;Marseille 08;Marseille 10;Marseille 09;Marseille 11;Marseille 12;Marseille 13;Marseille 14;Marseille 15~HfgIg;Marseille 16~Igh;La Blancarde;Le Camas;Saint-Barthélémy
 Massa|IT|Marina di Massa~Gk
 Matosinhos|PT|Leça da Palmeira~0Ki1Mh|Maia;Vila do Conde
 Matsuyama|JP|Hōjō~GnHnIklmnJjklmKjklmLijklMjk0Fn|Imabari
@@ -471,7 +473,7 @@ Mexico City|MX|Xochimilco;Álvaro Obregón;Gustavo Adolfo Madero~GklIjklJjklKij0
 Miami Gardens|US|Carol City;Norland
 Miami|US|Allapattah;Coconut Grove~EjFhijGghijHg0CiDhiEghiFg1Ff;Flagami~0Hi2Jg;Little Havana|Coral Gables;Pinecrest;Doral
 Midori|JP|Ōmamachō-ōmama~HcijIcijkJcjkKckl
-Milan|IT|Quarto Oggiaro;Barona;Città Studi~Ii;Greco;Brera;Parco Lambro - Cimiano~0GiHi;Gallaratese;Giambellino;Bande Nere;Padova;Adriano~0Gi1Hh2Hi;Umbria - Molise;Corsica~0Gi;Selinunte;Stadera;Tortona@45.45;Duomo;Magenta - S. Vittore;Lodi - Corvetto~Hi0Ii;Washington;Navigli;Dergano;Buenos Aires - Venezia;Pagano;Sarpi;Centrale;Loreto;Isola;De Angeli - Monte Rosa;Forze Armate~Gg;Ticinese;Porta Romana;Chinatown|Segrate;Sesto San Giovanni;Cologno Monzese
+Milan|IT|Quarto Oggiaro;Barona;Città Studi~Ii;Greco;Brera;Parco Lambro - Cimiano~0GiHi;Gallaratese;Giambellino;Bande Nere;Padova;Adriano~0Gi1Hi;Umbria - Molise;Corsica~0Gi;Selinunte;Stadera;Tortona@45.45;Duomo;Magenta - S. Vittore;Lodi - Corvetto~Hi0Ii;Washington;Navigli;Dergano;Buenos Aires - Venezia;Pagano;Sarpi;Centrale;Loreto;Isola;De Angeli - Monte Rosa;Forze Armate~Gg;Ticinese;Porta Romana;Chinatown|Segrate;Cologno Monzese
 Millcreek|US|East Millcreek~GhKg0IghJghKh|Salt Lake City
 Mima|JP|Wakimachi~FkHkMg0Gk1Mf|Yoshinogawa;Takamatsu
 Minami-Alps|JP|Minamiarupusu
@@ -490,10 +492,10 @@ Miyawaka|JP|Miyata~EgFij
 Mobile|US|Tillmans Corner
 Mombasa|KE|Jomvu
 Monaco|MC|Monte-Carlo
-Montréal|CA|Ahuntsic-Cartierville~Hh;Cartierville~Hg;Notre-Dame-de-Grâce~Hi;Pierrefonds~Gi;Saint-Laurent;Saint-Léonard;Saint-Michel;Verdun;L'Île-Bizard–Sainte-Geneviève~0Ji;Ville-Émard;Snowdon;Saint-Henri;Mile End;Parc-Extension~Hh;Outremont;Desmarchais-Crawford~Fj;Ile-des-Soeurs~1GiHi;Le Plateau-Mont-Royal;Ville-Marie;Le Sud-Ouest~Ih;Mercier–Hochelaga-Maisonneuve~Ij2Hj;Montréal-Nord~Ih;Pierrefonds-Roxboro~Fh0IghijJhiKi;Rivière-des-Prairies–Pointe-aux-Trembles~0HfgIfghJhij3Kij;Rosemont–La Petite-Patrie;Villeray–Saint-Michel–Parc-Extension|Laval;Brossard;Longueuil;Terrebonne
-Moscow|RU|Zyuzino;Zyablikovo;Zhulebino~Hi0Gh1Ji;Zamoskvorech’ye;Yasenevo;Vykhino-Zhulebino;Vostryakovo@55.67;Altuf’yevskiy;Vorob’yovo;Nagornyy;Novovladykino;Veshnyaki~1Hj;Vatutino~IghJg;Vagonoremont~2Hf;Troparëvo;Tyoply Stan;Tekstil’shchiki;Taganskiy;Sviblovo;Strogino~GgHg;Solntsevo;Sokol’niki;Sokol@55.80;Slobodka;Shchukino;Severnyy~GfHkIk3GhijHijIghijJhijkKhijkLijk;Setun’;Semënovskoye;Rublëvo~GefHdefgIgi4FdGd;Rostokino;Ramenki;Kotlovka;Annino@55.58/37.60;Pokrovskoye-Streshnëvo;Ryazanskiy;Novo-Peredelkino;Otradnoye@55.87;Ostankinskiy;Orekhovo-Borisovo Severnoye;Ochakovo-Matveyevskoye;Novyye Kuz’minki;Novyye Cherëmushki;Novokuz’minki;Novokhovrino~Ig;Novogireyevo;Nikulino;Nikol’skoye@55.68;Mikhalkovo;Matveyevskoye;Mar’ino;Yaroslavskiy~HhiIg;Lyublino;Luzhniki;Likhobory;Lianozovo~IiJjKij3IhJhi;Leonovo;Leninskiye Gory;Tsaritsyno;Lefortovo;Kuz’minki;Kuskovo;Kur’yanovo;Kuntsevo;Biryulëvo Zapadnoye;Presnenskiy;Kozhukhovo;Kozeyevo;Kolomenskoye;Khoroshëvo-Mnevniki;Kastanayevo;Kapotnya~5Hi;Izmaylovo;Ivanovskoye~Hi1IiJi;Gol’yanovo~HjIjKhi1GijHiIhiJghijkKj;Fili;Dorogomilovo;Davydkovo;Cherëmushki;Brateyevo;Bol’shaya Setun’;Bogorodskoye;Biryulëvo;Bibirevo~Ii;Babushkin~HikIhi1GjHj3Ij;Amin’yevo;Alekseyevka~5GiHi;Levoberezhnyy~Ih;Chertanovo Yuzhnoye;Zagor’ye;Orekhovo-Borisovo;Metrogorodok;Vostochnoe Degunino;Obruchevo|Kotel’niki;Balashikha;Dolgoprudnyy;Mytishchi;Krasnogorsk;Lyubertsy
+Montréal|CA|Ahuntsic-Cartierville;Cartierville~Hg;Notre-Dame-de-Grâce~Hi;Pierrefonds~Gi;Saint-Laurent;Saint-Léonard;Saint-Michel;Verdun;L'Île-Bizard–Sainte-Geneviève~0Ji;Ville-Émard;Snowdon;Saint-Henri;Mile End;Parc-Extension;Outremont;Desmarchais-Crawford~Fj;Ile-des-Soeurs~1GiHi;Le Plateau-Mont-Royal;Ville-Marie;Le Sud-Ouest~Ih;Mercier–Hochelaga-Maisonneuve~Ij2Hj;Montréal-Nord~Ih;Pierrefonds-Roxboro~Fh0IghijJhiKi;Rivière-des-Prairies–Pointe-aux-Trembles~0HfgIfghJhij3Kij;Rosemont–La Petite-Patrie;Villeray–Saint-Michel–Parc-Extension|Laval;Brossard;Longueuil;Terrebonne
+Moscow|RU|Zyuzino;Zyablikovo;Zhulebino~Hi0Gh1Ji;Zamoskvorech’ye;Yasenevo;Vykhino-Zhulebino;Vostryakovo@55.67;Altuf’yevskiy;Vorob’yovo;Nagornyy;Novovladykino;Veshnyaki~1Hj;Vatutino~IghJg;Vagonoremont~2Hf;Troparëvo;Tyoply Stan;Tekstil’shchiki;Taganskiy;Sviblovo;Strogino~GgHg;Solntsevo;Sokol’niki;Sokol@55.80;Slobodka;Shchukino;Severnyy~GfHkIk3GhijHijIghijJhijkKhijkLijk;Setun’;Semënovskoye;Rublëvo~GefHdefgIgi4FdGd;Rostokino;Ramenki;Kotlovka;Annino@55.58/37.60;Pokrovskoye-Streshnëvo;Ryazanskiy;Novo-Peredelkino;Otradnoye@55.87;Ostankinskiy;Orekhovo-Borisovo Severnoye;Ochakovo-Matveyevskoye;Novyye Kuz’minki;Novyye Cherëmushki;Novokuz’minki;Novokhovrino~Ig;Novogireyevo;Nikulino;Nikol’skoye@55.68;Mikhalkovo;Matveyevskoye;Mar’ino;Yaroslavskiy~HiIg;Lyublino;Luzhniki;Likhobory;Lianozovo~IiJjKij3IhJhi;Leonovo;Leninskiye Gory;Tsaritsyno;Lefortovo;Kuz’minki;Kuskovo;Kur’yanovo;Kuntsevo;Biryulëvo Zapadnoye;Presnenskiy;Kozhukhovo;Kozeyevo;Kolomenskoye;Khoroshëvo-Mnevniki;Kastanayevo;Kapotnya~5Hi;Izmaylovo;Ivanovskoye~Hi1IiJi;Gol’yanovo~HjIjKhi1GijHiIhiJghijkKj;Fili;Dorogomilovo;Davydkovo;Cherëmushki;Brateyevo;Bol’shaya Setun’;Bogorodskoye;Biryulëvo;Bibirevo~Ii;Babushkin~HikIhi1GjHj3Ij;Amin’yevo;Alekseyevka~5GiHi;Levoberezhnyy~Ih;Chertanovo Yuzhnoye;Zagor’ye;Orekhovo-Borisovo;Metrogorodok;Vostochnoe Degunino;Obruchevo|Kotel’niki;Balashikha;Dolgoprudnyy;Mytishchi;Krasnogorsk;Lyubertsy
 Mosul|IQ|Al Mawşil al Jadīdah~Lef
-Mueang Nonthaburi|TH|Bang O~FfghGfghiHgJg0Gj1HefIef2Ig|Bangkok;Bang Kruai;Bang Len
+Mueang Nonthaburi|TH|Bang O~FfghGfghiHgJg0HefIefg|Bang Kruai
 Mumbai|IN|Gorai;Dhārāvi;Borivli~0HkIl;Powai|Thāne
 Munich|DE|Pasing;Bogenhausen
 Muntinlupa|PH|Tunasan~Ghi0GjHk;Putatan~0Hlm;Cupang~GgHgIl;Bayanan~0Hlm1Kk2Kl;Poblacion~Fh3Ffg4GeHe5Gf;Ayala Alabang~GeIgJg5HefIf|San Pedro;Taguig;Binangonan;Dasmariñas;Imus;Bacoor
@@ -524,7 +526,7 @@ Navotas|PH|Tanza~HiIi0Fcd1Ih|Manila;Malabon
 Navsari|IN|Vijalpor
 Nawāda|IN|Bhadauni~GeHdId
 New Taipei City|TW|Yingge~HfIfJghiKhiLhi;Danshui~FkGklHlmIm;Shulin~IefJeKe;Banqiao~Fl;Sanxia~0CiEg;Sanzhi~CjDjkEk;Xizhi~EeFeGlHijkIhijJhiKghLgh|Taoyuan
-New York City|US|Astoria;Bath Beach;Baychester;Bayside@40.77;Bensonhurst;Borough Park;Brighton Beach;The Bronx;Brooklyn;Brooklyn Heights;Brownsville@40.66;Bushwick;Cambria Heights;Canarsie;Chinatown@40.72;College Point;Coney Island~Cg;Corona@40.75;Cypress Hills;Dyker Heights;East Elmhurst;East Flatbush;East New York;East Tremont;East Village;Elmhurst@40.74;Emerson Hill;Far Rockaway;Flatbush;Flatlands;Fordham;Forest Hills@40.72;Fort Hamilton;Fresh Meadows;Glendale@40.70;Graniteville;Gravesend;Great Kills;Greenpoint;Harlem;Hell's Kitchen;Hillside@40.71/-73.79;Hollis;Howard Beach;Hunts Point;Jackson Heights;Jamaica;Kensington;Kew Gardens;Kings Bridge;Laurelton;Long Island City;Manhattan@40.78;Mariners Harbor~Hf0Hh1Igh2Jg;Maspeth;Melrose@40.82;Middle Village;Morris Heights;Morrisania;Mott Haven;New Springville;Ozone Park;Park Slope;Parkchester;Port Richmond@40.63~Igh1Jg;Queens Village;Queens;Rego Park;Richmond Hill;Ridgewood@40.70;Rosedale@40.66;Rossville@40.55;Sheepshead Bay;South Ozone Park;Springfield Gardens;Staten Island;Sunnyside@40.74;Terrace Heights;Throgs Neck;Tremont;Unionport;University Heights;Upper West Side;Van Nest;Wakefield@40.90;Washington Heights~Ig;Whitestone;Williamsburg@40.71;Woodhaven;Woodrow;Woodside;Manhattan Valley;Morningside Heights;East Harlem;West Village~Hg;Briarwood;Times Square;Gramercy Park;Kew Gardens Hills;Financial District~Gf3Ff;Sunset Park~If3Jf|Bayonne;Elizabeth;Newark;Jersey City
+New York City|US|Astoria;Bath Beach;Baychester;Bayside@40.77;Bensonhurst;Borough Park;Brighton Beach;The Bronx;Brooklyn;Brooklyn Heights;Brownsville@40.66;Bushwick;Cambria Heights;Canarsie;Chinatown@40.72;College Point;Coney Island~Cg;Corona@40.75;Cypress Hills;Dyker Heights;East Elmhurst;East Flatbush;East New York;East Tremont;East Village;Elmhurst@40.74;Emerson Hill;Far Rockaway;Flatbush;Flatlands;Fordham;Forest Hills@40.72;Fort Hamilton;Fresh Meadows;Glendale@40.70;Graniteville;Gravesend;Great Kills;Greenpoint;Harlem;Hell's Kitchen;Hillside@40.71/-73.79;Hollis;Howard Beach;Hunts Point;Jackson Heights;Jamaica;Kensington;Kew Gardens;Kings Bridge;Laurelton;Long Island City;Manhattan@40.78;Mariners Harbor~Hf0Igh1Jg;Maspeth;Melrose@40.82;Middle Village;Morris Heights;Morrisania;Mott Haven;New Springville;Ozone Park;Park Slope;Parkchester;Port Richmond@40.63~Igh0Jg;Queens Village;Queens;Rego Park;Richmond Hill;Ridgewood@40.70;Rosedale@40.66;Rossville@40.55;Sheepshead Bay;South Ozone Park;Springfield Gardens;Staten Island;Sunnyside@40.74;Terrace Heights;Throgs Neck;Tremont;Unionport;University Heights;Upper West Side;Van Nest;Wakefield@40.90;Washington Heights~Ig;Whitestone;Williamsburg@40.71;Woodhaven;Woodrow;Woodside;Manhattan Valley;Morningside Heights;East Harlem;West Village~Hg;Briarwood;Times Square;Gramercy Park;Kew Gardens Hills;Financial District~Gf2Ff;Sunset Park~If2Jf|Elizabeth;Newark;Jersey City
 Newcastle upon Tyne|GB|Gosforth
 Niakoul Rab|SN|Jaxaay Parcelle Niakoul Rap~Fgh
 Nice|FR|Saint-Roch;Les Moulins;Plaine du Var~HgIg
@@ -565,8 +567,8 @@ Peabody|US|South Peabody~Gg0Gf1Ghi|Lynn;Salem
 Pearl City|US|Waiau-Pacific Palisades
 Perth|AU|Scarborough;Gosnells;Canning Vale;Ballajura;Willetton;Ellenbrook;Dianella;Duncraig;Morley;Thornlie;Landsdale
 Pervouralsk|RU|Talitsa@56.88~DiFf0Djk|Yekaterinburg
-Petaling Jaya|MY|Kota Damansara~Gf0HfIfJg;Damansara Damai~0GgHg1HhiIhiJhi;Bandar Sri Damansara~1IhJh;Tropicana Indah;Ara Damansara~HfIf2Fg0Ggh;SS2;Bandar Utama|Shah Alam;Selayang Baru Utara;Subang Jaya
-Philadelphia|US|Cobbs Creek;Elmwood;Fishtown~Gi0Hj;Haddington;Hartranft;Kingsessing;Overbrook;Pennsport;Point Breeze;Port Richmond@39.99~0Fh;Rittenhouse;Strawberry Mansion;University City@39.95;Wharton;Whitman;Bustleton;Fox Chase~HfgIgh;Frankford@40.01;Holmesburg;Hunting Park;Juniata Park;Lawndale@40.05;Logan@40.03;Nicetown-Tioga;Olney@40.04;Oxford Circle;Parkwood Manor~GhHhiIhJg;Rhawnhurst;Somerton@40.12~HiIij;Tacony;West Oak Lane~IjJi1IgJgKg;Wissinoming;East Mount Airy~1IhJghKh;Center City;Lower Moyamensing|Camden;Springfield
+Petaling Jaya|MY|Kota Damansara~Gf0HfIfJg;Damansara Damai~0GgHg1HiIhiJhi;Bandar Sri Damansara~1IhJh;Tropicana Indah;Ara Damansara~HfIf2Fg0Ggh;SS2;Bandar Utama|Shah Alam;Selayang Baru Utara;Subang Jaya
+Philadelphia|US|Cobbs Creek;Elmwood;Fishtown~Gi0Hj;Haddington;Hartranft;Kingsessing;Overbrook;Pennsport;Point Breeze;Port Richmond@39.99~0Fh;Rittenhouse;Strawberry Mansion;University City@39.95;Wharton;Whitman;Bustleton;Fox Chase~HfgIgh;Frankford@40.01;Holmesburg;Hunting Park;Juniata Park;Lawndale@40.05;Logan@40.03;Nicetown-Tioga;Olney@40.04;Oxford Circle;Parkwood Manor~GhHiIhJg;Rhawnhurst;Somerton@40.12~HiIij;Tacony;West Oak Lane~IjJi1IgJgKg;Wissinoming;East Mount Airy~1IhJghKh;Center City;Lower Moyamensing|Camden;Springfield
 Phnom Penh|KH|Boeng Kak Pir
 Phoenix|US|Deer Valley~0EfFefGdefHefIef1HdIdJcdeKcdeLde;Maryvale~Idefghi;Alhambra@33.50~Ig;Ahwatukee Foothills~FijkGkHiIijkJjk2Gij3HjklIl;Encanto;Central City|Glendale;Peoria;Chandler;Tempe
 Phuket|TH|Ban Talat Yai;Ban Talat Nua;Wichit~If0Jg|Ban Ratsada
@@ -576,7 +578,7 @@ Podolsk|RU|Klimovsk~BghiCghGmIl
 Pointe-Noire|CG|Loandjili
 Poltava|UA|Podil@49.60;Kyivskyi@49.61;Shevchenko
 Pomezia|IT|Torvaianica~Gi0Ke|Rome
-Ponmana|IN|Ayanavelikulangara Vadakku~0FijGijk1Hi2Igh|Chavara;Thodiyoor;Karungappalli
+Ponmana|IN|Ayanavelikulangara Vadakku~0FijGijk1Hi2Ih|Chavara;Thodiyoor;Karungappalli
 Porac|PH|Manibaug Pasig~0Kef|Angeles City
 Porbandar|IN|Chhaya
 Port Dickson|MY|Lukut~0HmIm|Seremban
@@ -612,7 +614,7 @@ Rochester|GB|Strood
 Rockingham|AU|Baldivis~KghLij
 Rome|IT|Tor di Quinto;Nomentano;Acilia-Castel Fusano-Ostia Antica~JfgKfLf0Hf;Esquilino;Infernetto;Casal Palocco;Della Vittoria;Ostiense;Portuense;Trionfale;Gianicolense;Appio Latino;Pinciano;Labaro;Malafede;Casal de' Pazzi~1Il;Giardinetti-Tor Vergata;Casal Bertone|Fiumicino;Guidonia Montecelio
 Rostock|DE|Kröpeliner-Tor-Vorstadt
-Rotterdam|NL|Schiebroek~Ig0If;Ommoord~GjIh;Groot IJsselmonde~1Gh2HhIi3Jh|Pijnacker;Barendrecht;Ridderkerk;Capelle aan den IJssel
+Rotterdam|NL|Schiebroek~Ig0If;Ommoord~GjIh;Groot IJsselmonde~1Gh2Ii3Jh|Pijnacker;Barendrecht;Ridderkerk;Capelle aan den IJssel
 Rufisque|SN|Rufisque est
 Saanich|CA|Gordon Head;Carey
 Sado|JP|Ryōtsu-minato
@@ -620,7 +622,7 @@ Sagamihara|JP|Aihara~IefghijJdef0Id;Bunkyo~IiJi|Hachiōji
 Saguenay|CA|Chicoutimi;La Baie;Jonquière
 Sagunto|ES|Grao de Murviedro
 Saint John|CA|Saint John West
-Saint Petersburg|RU|Sosnovka;Uritsk;Staraya Derevnya;Sosnovaya Polyana~0FcdefGdefgHde;Shushary;Rybatskoye;Ozerki;Novaya Derevnya;Komendantsky aerodrom;Kupchino;Kolomyagi;Grazhdanka~HkIkJkKkLkl;Gorelovo~0DkEijkFhijklGfhijkHefijkIdefg;Dachnoye~0Dh;Avtovo;Obukhovo;Kurortnyy;Chernaya Rechka;Untolovo;Petrogradka;Vasyl'evsky Ostrov;Parnas~Im;Kalininskiy;Krasnogvargeisky~HkIjJijKi;Admiralteisky;Krestovskiy ostrov;Akademicheskoe;Finlyandskiy;Centralniy;Svetlanovskiy;Sampsonievskiy|Lomonosov
+Saint Petersburg|RU|Sosnovka;Uritsk;Staraya Derevnya;Sosnovaya Polyana~0FcdefGdefHde;Shushary;Rybatskoye;Ozerki;Novaya Derevnya;Komendantsky aerodrom;Kupchino;Kolomyagi;Grazhdanka~HkIkJkKkLkl;Gorelovo~0GfHefIdef;Dachnoye;Avtovo;Obukhovo;Kurortnyy;Chernaya Rechka;Untolovo;Petrogradka;Vasyl'evsky Ostrov;Parnas~Im;Kalininskiy;Krasnogvargeisky~HkIjJijKi;Admiralteisky;Krestovskiy ostrov;Akademicheskoe;Finlyandskiy;Centralniy;Svetlanovskiy;Sampsonievskiy|Lomonosov
 Saint-Denis|FR|Pierrefitte-sur-Seine~0Hi1Ii|Stains;Sarcelles
 Saitama|JP|Yono;Iwatsuki~HiIi0IgJg1Jh;Sashiōgi~Ji2HgIg3Jgh|Hasuda;Shiraoka;Kawagoe;Ageo
 Saito|JP|Tsuma~0Ij|Shintomi
@@ -655,12 +657,12 @@ Serekunda|GM|Manjai Kunda;Kotu;Faji Kunda;Bununka Kunda;New Jeshwang~Hh0HijIhi;T
 Seremban|MY|Taman Senawang Indah~FmGn0EkFklGlmHn1HlmIlmnJlmKlmLl;Seremban 2;Bandar Sri Sendayan~2CjDhijEefghFdefGde|Rembau;Kuala Pilah;Port Dickson
 Sevastopol|UA|Korabelna Storona
 Shah Alam|MY|Kampung Baru Subang;Elmina~0Jg;Denai Alam~1GeHe;Setia Alam~FhGgh1HgIfgJfgKfgh|Selayang Baru Utara;Klang
-Shanghai|CN|Zhabei;Yangpu;Yanghang~GiHiIi0GghHfghIfgh;Xuhui;Songnan~GghHghiIgh;Qibao~1FefgGefgHf2GcdHcdeIcdeJcde;Putuo~0Kef;Pudong;Pengpu;Minhang~1GfgHefIef;Miaohang~Ihi0Ig;Jinqiao~3LmMklNj;Jing’an@31.22;Hongkou;Gucun~Ecd0EefFfghGfghiHefghiIfghJgh4FdeGdeHd;Dachang@31.31~0HdeIefgJh;Changning@31.22;Gaojing~HhIgh;Changzheng~FbHdIbcdJcdeKde2EdGb0Kf;Huajing;Huangpu;Puxi|Baoshan;Songjiang;Qingpu;Chongming;Jiading
+Shanghai|CN|Zhabei;Yangpu;Yanghang~GiHiIi0GghHfgIfgh;Xuhui;Songnan~GghHgiIgh;Qibao~1FefgGefgHf2GcdHcdeIcdeJcde;Putuo~0Kef;Pudong;Pengpu;Minhang~1GfgHefIef;Miaohang~Ihi0Ig;Jinqiao~3LmMklNj;Jing’an@31.22;Hongkou;Gucun~Ecd0EefFfghGfghiHefgiIfghJgh4FdeGdeHd;Dachang@31.31~0HdeIefgJh;Changning@31.22;Gaojing~Igh;Changzheng~FbHdIbcdJcdeKde2EdGb0Kf;Huajing;Huangpu;Puxi|Baoshan;Songjiang;Qingpu;Chongming;Jiading
 Shantou|CN|Chenghua
 Sharjah|AE|Al Majaz;Halwan
 Sheffield|GB|Nether Edge;Fulwood~GcHcdIcdJd;Burngreave~GlHk
 Shenyang|CN|Hushitai;Dongling~HmIm
-Shenzhen|CN|Songgang~Mj0IfgJefgKefghklLefghijkMfghi;Shekou;Shajing;Nantou@22.54;Longgang@22.72~KmLhmMghiNghij1GmnHlmnIlmnJmn;Xixiang@22.59;Fuyong;Shahe@22.55;Maozhou~0IgJghKghLgMfg;Gongheyong~0HfgIefghJefghKfghLfghMghNgh;Tantou@22.75;Sanjianzai~0HcdefgIefghJfg;Houhai;Gangxia;Xili;Shajing Residential District;Shajing Town;Bao'an;Shenzhen City Centre;Lequn;Bao'an Centre;Guanlong;Shenzhenwan;Shawei;Zhuzilin;Wushipai;Luohu District|Dongguan;Huidong
+Shenzhen|CN|Songgang~Mj0IfgJefgKefghklLefghijkMfghi;Shekou;Shajing;Nantou@22.54;Longgang@22.72~KmLhmMghiNghij;Xixiang@22.59;Fuyong;Shahe@22.55;Maozhou~0IgJghKghLgMfg;Gongheyong~0HfgIefghJefghKfghLfghMghNgh;Tantou@22.75;Sanjianzai~0HcdefgIefghJfg;Houhai;Gangxia;Xili;Shajing Residential District;Shajing Town;Bao'an;Shenzhen City Centre;Lequn;Bao'an Centre;Guanlong;Shenzhenwan;Shawei;Zhuzilin;Wushipai;Luohu District|Dongguan
 Sherbrooke|CA|Rock Forest
 Shibetsu|JP|Minamishibetsuchō
 Shikokuchūō|JP|Kawanoechō~FnGn
@@ -688,7 +690,7 @@ St. John's|CA|Central St. John's;West End@47.53~0Hf;East End|Paradise
 Stockholm|SE|Vasastaden~Ih0Ji;Södermalm;Rinkeby~1Hi;Östermalm~2Hj;Kungsholmen~Ig;Hässelby Villastad;Bromma;Årsta;Tensta|Danderyd;Sundbyberg;Lidingö
 Stockport|GB|Bredbury
 Stuttgart|DE|Stuttgart Mühlhausen~Ji0HijIj1Ii2Jh;Stuttgart Feuerbach;Stuttgart-Ost|Fellbach;Remseck am Neckar;Kornwestheim
-Subang Jaya|MY|Putra Heights~0FeGdHd1FfGegJe2FjGij;Bandar Sunway~HhijIi1Ig;Bandar Kinrara~Jh|Klang;Shah Alam;Sepang
+Subang Jaya|MY|Putra Heights~0FeGdHd1FfGegJe2FjGij;Bandar Sunway~HijIi1Ig;Bandar Kinrara~Jh|Klang;Shah Alam;Sepang
 Sugar Land|US|New Territory
 Sumedang|ID|Sumedang Utara
 Sumy|UA|Kovpakivskyi;Zarichnyi
@@ -732,7 +734,7 @@ Tiruppur|IN|Andipalayam;Velampālaiyam;Chettipālaiyam@11.17;Boyampālaiyam;Neru
 Tlajomulco de Zúñiga|MX|San Sebastián el Grande~0IhiJij|Tlaquepaque
 Tlaquepaque|MX|Santa Anita~0GghHgIghJg1JhKghiLghiMgh|Tlajomulco de Zúñiga;Zapopan
 Tokai|JP|Funaishikawa~DkEijJm0FfgGf|Hitachi-Naka
-Tokyo|JP|Toyosu~CkDk;Takanawa;Sumida;Ōji;Ogikubo;Nishinippori;Nishiarai~Ig;Minami-aoyama;Komagome;Kanamachi~0IiJi1Jh;Kamata~Fij;Itabashi;Ōkubo;Higashigotanda;Tōyō;Den’enchōfu~EhFh2DfgEfg3FfgGfgh;Asakusa;Asagaya-minami;Aoto;Akasaka;Kachidoki;Ikebukuro;Katsushika;Kita;Ōta@35.56~Gef2Fef;Nukui;Ōizumi-gakuenchō~4HgIg5Ih;Ōizumimachi~Ii5Ih;Hikarigaoka;Sakuradai;Sekimachi-minami~Gg;Akatsuka;Narimasu~HgIh;Takashimadaira~Igi6IhJgh;Hasune~Ih;Ukima~6Ig7Ih;Toshima;Nagasaki@35.73;Sugamo;Yotsuya;Saginomiya;Sasazuka;Kamiigusa;Shimoigusa;Eifuku;Wakabayashi;Yōga~3FgGfg;Nakanobu;Ebara;Ikegami~FfgGf;Nakano@35.70;Minami-ōi~Gn;Togoshi;Shimo’ochiai;Ōtsuka;Igusa;Asagayakita;Yoyogi;Ebisu;Funabori;Ichinoe~8GijHj;Hirai;Horikiri;Ōjima;Arakawa;Machiya;Sendagi;Toneri~GgHi7HghIh;Ōgi;Takenotsuka~Ih9Ii;Aoi~Ji;Adachi;Kamiya~Ji;Edogawe;Chiyoda;Setagaya;Shinjuku;Akihabara;Taito;Meguro;Shibuya;Chūō@35.67;Minato City|Misato;Yashio;Yokohama;Kawasaki;Niiza;Asaka;Toda;Kawaguchi;Ichikawa;Sōka
+Tokyo|JP|Toyosu~CkDk;Takanawa;Sumida;Ōji;Ogikubo;Nishinippori;Nishiarai~Ig;Minami-aoyama;Komagome;Kanamachi~0IiJi1Jh;Kamata~Fij;Itabashi;Ōkubo;Higashigotanda;Tōyō;Den’enchōfu~EhFh2DfgEfg3FfgGfgh;Asakusa;Asagaya-minami;Aoto;Akasaka;Kachidoki;Ikebukuro;Katsushika;Kita;Ōta@35.56~Gef2Fef;Nukui;Ōizumi-gakuenchō~4HgIg5Ih;Ōizumimachi~Ii5Ih;Hikarigaoka;Sakuradai;Sekimachi-minami~Gg;Akatsuka;Narimasu~HgIh;Takashimadaira~Igi6IhJgh;Hasune~Ih;Ukima~6Ig7Ih;Toshima;Nagasaki@35.73;Sugamo;Yotsuya;Saginomiya;Sasazuka;Kamiigusa;Shimoigusa;Eifuku;Wakabayashi;Yōga~3FgGfg;Nakanobu;Ebara;Ikegami~FfgGf;Nakano@35.70;Minami-ōi~Gn;Togoshi;Shimo’ochiai;Ōtsuka;Igusa;Asagayakita;Yoyogi;Ebisu;Funabori;Ichinoe~8GijHj;Hirai;Horikiri;Ōjima;Arakawa;Machiya;Sendagi;Toneri~GgHi7HgIh;Ōgi;Takenotsuka~Ih9Ii;Aoi~Ji;Adachi;Kamiya~Ji;Edogawe;Chiyoda;Setagaya;Shinjuku;Akihabara;Taito;Meguro;Shibuya;Chūō@35.67;Minato City|Misato;Yashio;Yokohama;Kawasaki;Niiza;Asaka;Toda;Kawaguchi;Ichikawa;Sōka
 Toluca|MX|Santa María Totoltepec~0Gh1Gi;San José Guadalupe Otzacatipan~2Ij|Metepec;San Mateo Atenco;Lerma de Villada
 Toride|JP|Fujishiro~Hi0GiIiJh1Jeg|Ryūgasaki;Tsukubamirai
 Toronto|CA|Agincourt North;Bayview Village;Bendale;Cliffcrest;Dorset Park;Humbermede~IghJg;Etobicoke~EghFfghGfg;Flemingdon Park;Henry Farm;Hillcrest Village~0HfgIghJg;Kennedy Park;Malvern~JhKi;Milliken~HghIfghiJfg;Mimico~EfFfgGf;Oakwood Village;Rouge~IiJi1HjkIjkJj;Scarborough Village;Steeles~IhJh0IgJfgKg;Tam O'Shanter-Sullivan;The Beaches;West Hill;Weston;Woburn;Moss Park;High Park North;Little Portugal;Niagara;Trinity-Bellwoods;Morningside;Eglinton East;Pleasant View;Willowdale;York University Heights~Jhi;Parkwoods-Donalda;South Parkdale;South Riverdale;North St.James Town;Waterfront Communities-The Island;West Humber-Clairville~GeHdeIdef2EefFefgGfgHfg;Banbury-Don Mills;Birchcliffe-Cliffside;Islington-City Centre West~EgFfgGg;Mount Pleasant West;Eringate-Centennial-West Deane~GefgHefIgJg2HdIdefJef;Dovercourt-Wallace Emerson-Junction;Edenbridge-Humber Valley;Newtonbrook East~0Ih;Newtonbrook West~HgIg;L'Amoreaux;Taylor-Massey;Lansing-Westgate;Lawrence Park South;Leaside-Bennington;Mount Olive-Silverstone-Jamestown~HdefIdeJghiKghiLhiMh3IfJcdeKde4IgJfKfLefgMfg;Mount Pleasant East;Willowdale West;Black Creek~IfghJfghiKfg;Rockcliffe-Smythe;Rosedale-Moore Park;Stonegate-Queensway;Danforth East York;St. Andrew-Windfields;Annex;Thorncliffe Park;Victoria Village;Wexford/Maryvale;Westminster-Branson~IfghJg;Willowdale East;Willowridge-Martingrove-Richview;Church-Yonge Corridor;Brookhaven-Amesbury;O'Connor-Parkview;Kensington-Chinatown;Bay Street Corridor;Agincourt South-Malvern West;East End-Danforth;Englemount-Lawrence;Bedford Park-Nortown;Bathurst Manor;Clanton Park;Clairlea-Birchmount;Don Valley Village;Downsview-Roding-CFB;Glenfield-Jane Heights;High Park-Swansea;Kingsview Village-The Westway|Markham;Pickering;Mississauga;Brampton;Vaughan
@@ -743,10 +745,11 @@ Trois-Rivières|CA|Sainte-Catherine@46.32
 Tsubame|JP|Yoshida-kasugachō~0Cfg1Icdg|Nagaoka;Niigata
 Tsuchiura|JP|Naka@36.05~FhGeHfIg0FefGfHg1Fg|Tsukuba;Ushiku
 Tsugaru|JP|Shimokizukuri~IjJjKjLjMj
-Tsu|JP|Hisai-motomachi~CefgDefghEfghiFghijk;Kawage~GklmHeijklmIhijklJhi0HfghIfgJg|Suzuka
+Tsu|JP|Hisai-motomachi~CefgDefghEfghiFghijk;Kawage~GklmHeijklmIhijklJhi0HfgIfgJg|Suzuka
 Tula|RU|Kosaya Gora
-Turin|IT|Vanchiglia;Borgo San Paolo;Nizza Millefonti~Gij;Lingotto;Crocetta;Santa Rita;Mirafiori Sud~FhGhi0Fg1Gg;Cenisia;Pozzo Strada~Gg;San Donato;Parella~Jf2IfgJg;Madonna di Campagna;Lucento;Vallette~2GgHfg;Barriera di Milano;Aurora;San Salvario;Mirafiori Nord;Filadelfia;Barriera di Lanzo;Città Giardino~Hh;Porta Palazzo;Vanchiglietta;Circoiscrizione I;Circoiscrizione II;Circoiscrizione III~Gg;Circoiscrizione IV~2Hg;Circoiscrizione V;Circoiscrizione VI~3Ij;Circoiscrizione VII;Circoiscrizione VIII~Gijk;Polo Nord;Centro;Barriera di Orbassano|Nichelino;Orbassano;Collegno;Settimo Torinese
-Tustin|US|Tustin Legacy~GghHhiIf0Gf1HefIg2Hg|Costa Mesa;Santa Ana;Irvine
+Turin|IT|Vanchiglia;Borgo San Paolo;Nizza Millefonti~Gij;Lingotto;Crocetta;Santa Rita;Mirafiori Sud~FhGhi0Fg1Gg;Cenisia;Pozzo Strada~Gg;San Donato;Parella~Jf2IfgJg;Madonna di Campagna;Lucento;Vallette~2GgHfg;Barriera di Milano;Aurora;San Salvario;Mirafiori Nord;Filadelfia;Barriera di Lanzo;Città Giardino;Porta Palazzo;Vanchiglietta;Circoiscrizione I;Circoiscrizione II;Circoiscrizione III~Gg;Circoiscrizione IV~2Hg;Circoiscrizione V;Circoiscrizione VI~3Ij;Circoiscrizione VII;Circoiscrizione VIII~Gijk;Polo Nord;Centro;Barriera di Orbassano|Nichelino;Orbassano;Collegno;Settimo Torinese
+Tustin|US|Tustin Legacy~GghHiIf0Gf1HefIg2Hg|Costa Mesa;Santa Ana;Irvine
+Uda|JP|Haibara-akanedai~KfLgMg0HeIe1Mi|Sakurai;Nara
 Udupi|IN|Malpe
 Ueda|JP|Kamimaruko~GkHjIj0BiCjkDkEkFk|Saku
 Uki|JP|Matsubase~Icdefghi0Il|Kumamoto
@@ -787,7 +790,7 @@ Winterthur|CH|Stadt Winterthur (Kreis 1);Seen (Kreis 3);Oberwinterthur (Kreis 2)
 Wollongong|AU|Wollongong city centre
 Wrocław|PL|Gajowice;Gądów-Popowice Południowe;Pilczyce-Kozanów-Popowice Północne;Gaj;Huby;Krzyki-Partynice;Osiedle Powstańców Śląskich;Przedmieście Oławskie;Karłowice-Różanka;Psie Pole Zawidawie;Szczepin;Biskupin-Sępolno-Dąbie-Bartoszowice;Nadodrze;Ołbin;Osiedle Kosmonautów;Rejon placu Grunwaldzkiego;Rejon ulicy Traugutta;Kozanów;Rejon placu Świętego Macieja;Różanka-Polanka;Śródmieście@51.11;Psie Pole
 Wuhan|CN|Wuchang@30.54;Caidian~HcIcJc;Pánlóngchéng Jīngjì Kāifāqū~JlmKijklLfghijkldeMefghijkNghi
-Xuzhou|CN|Damiao@34.26~0DfghijkEghijkFhijkGijHj1EefFefgGfghHfghiIhi;Dahuangshan~1GghHfghijIfghijJefghijKfghijLg;Yunlong@34.25~0Eg1FkGk|Tongshan;Jiawang
+Xuzhou|CN|Damiao@34.26~0DfghijkEghijkFhijkGijHj1EefFefgGfghHfgiIhi;Dahuangshan~1GghHfgijIfghijJefghijKfghijLg;Yunlong@34.25~0Eg1FkGk|Tongshan;Jiawang
 Yamaguchi|JP|Ogōri-shimogō~FkGlKeLdeMe0FcdGcdeHbcdeIcdeJcdeKd|Ube
 Yamato|JP|Minamirinkan~Ij0Hg1Igh|Zama;Sagamihara
 Yangon|MM|Ywar Ma West;Shwe Lin Ban;Pazundaung;Mingaladon;Kyimyindine;Insein;Botataung;Ahlone;Ah Lel;Shan Chaung;Oke Kan;Nyaung;Pawgan;Sinngu;Setsan;Set Ka Lay;Myenigon;Hlaingthaya;Pauk Kone;Min Ga Lar Don Zay;Pyan Lel Nay Yar Cha Htar Ye;Kan Nar Middle;Myo Thit Ka;Kyo Kone East;Saw Bwar Gyi Kone;Taung Thu Kone;Ywar Ma East;Aung San;Da Nyin Kone;Sangyoung;Mingala Tangnyunt
@@ -821,7 +824,7 @@ Zürich|CH|Zürich (Kreis 11) / Seebach~0Ih;Zürich (Kreis 11) / Oerlikon;Züric
 |BY|Smaliavičy~0Afg|Minsk
 |CA|Côte-Saint-Luc~0Hf;Dorval~0Ighi;Tecumseh~1Ff;L'Ancienne-Lorette~2Gf;Lower Sackville~3MoNo|Montréal;Windsor;Québec;Halifax
 |CH|Opfikon~0Ig|Kloten
-|CN|Changji~0BnCno;Jinnan~1Og;Tantou@26.03~2BklCl;Huangshi~3Oh;Xinle~4Dh;Sujiatun~5Gn;Shunyi~6DgEfgFefgGef;E’zhou~3Eo;Wangjia~7Ff|Ürümqi;Tianjin;Fuzhou;Ezhou;Shijiazhuang;Shenyang;Beijing;Chongqing
+|CN|Changji~0BnCno;Jinnan~1Og;Tantou@26.03~2BklCl;Huangshi~3Oh;Xinle~4Dh;Sujiatun~5Gn;Shunyi~6DgEfgFefgGef;Wangjia~7Ff|Ürümqi;Tianjin;Fuzhou;E’zhou;Shijiazhuang;Shenyang;Beijing;Chongqing
 |CO|Soledad~0Fg;Palmira~1Ic;Malambo~0Jh;Funza~2GklHk|Barranquilla;Cali;Bogotá
 |CU|Cacocum~0JhiKiLi|Holguín
 |DE|Stuhr~0Ii;Rösrath~1Ffg;Meerbusch~2Jj;Hattersheim~3Fij;Mörfelden-Walldorf~3IfgJfgh|Bremen;Köln;Düsseldorf;Frankfurt am Main

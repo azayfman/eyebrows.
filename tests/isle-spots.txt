@@ -234,3 +234,35 @@ TW 20.7038 116.7292 Dongsha
 TW 24.16183 118.2339 Dongding
 VC 12.5305 -61.37648 beside Petit Saint Vincent
 US 48.985 -123.035 the east shore of Point Roberts
+# where the exact border line, the one of OpenStreetMap at sea and the outlines of country-coder do not agree: two of the three are right
+AR -34.1865 -58.2505 Martín García, which has grown together with Timoteo Domínguez
+AR -34.182 -58.248 the airport of Martín García
+UY -34.168 -58.2475 Timoteo Domínguez
+US 48.9985 -123.0345 Maple Beach, Point Roberts
+US 48.9995 -123.0335 the north of Maple Beach
+US 48.97164 -123.08369 the lighthouse of Point Roberts
+US 44.8556 -66.9805 Mowry Point, Lubec
+DE 53.3345 7.18 the mouth of Emden harbour
+DE 53.345 7.005 Rysumer Nacken
+HR 42.8745 17.626 the north shore of Pelješac
+HR 42.3925 18.5337 Cape Oštra
+QA 25.5587 50.735 Janan, International Court of Justice 2001
+QA 25.5975 50.7985 Ra's Madkhan
+BH 26.18509 50.89868 Qit'at Jaradah, the same court
+TR 37.6865 27.02 the north of Dilek
+TR 36.16944 29.55667 Gürmenli, convention of 1932
+TR 38.29283 26.19498 Süngükaya
+TR 38.29425 26.20969 Boğaz Adası
+CL -54.9197 -67.3664 Gemelos
+CL -54.9355 -67.265 the north-east shore of Navarino
+KP 37.62111 125.24639 Ong-do
+RU 60.42879 27.69572 Kopytin
+RU 60.5057 27.7725 Koiluoto, which the border runs across
+RU 60.5050 27.7720 the south of Koiluoto
+FI 60.5065 27.7695 the west of Koiluoto
+IN 9.1149 79.5153 Adam's Bridge, west of the line of 1974
+SA 24.5588 51.3514 the south-west of Salwa Bay
+MA 35.2767 -2.9142 the lagoon of Nador, south of Melilla
+PE -18.3171 -70.4199 the coast south of Tacna
+GR 39.66797 19.858 the cape of Kommeno, Corfu
+CR 10.91941 -83.66128 Isla Portillos, International Court of Justice 2015

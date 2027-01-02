@@ -119,8 +119,8 @@ export const borders = async () => {
   ]);
 };
 /* The borders as one long row of numbers, since two hundred thousand small lists would take long to make: xy holds longitude and
-   latitude of point after point, of the number of the line that each point is on, sides the countries left and right of each line,
-   and cells the points whose way to the next one runs through a square. */
+   latitude of point after point, of the number of the line that each point is on, sides the countries left and right of each line and how
+   long it is if that is less than three kilometres, and cells the points whose way to the next one runs through a square. */
 function readLines(text, land) {
   const lines = text.trim().split('\n'),
     xy = new Float64Array(text.length / 2),
@@ -133,6 +133,7 @@ function readLines(text, land) {
       start = l.indexOf('|', mid + 1);
     let [x, y, v, minus, odd] = [0, 0, 0, false, false];
     const first = n;
+    let long = 0; // no more than three kilometres of it are measured
     for (let i = start + 1; i <= l.length; i++) {
       const c = l.charCodeAt(i); // NaN at the end
       if (c > 47 && c < 58) v = v * 10 + c - 48;
@@ -153,6 +154,7 @@ function readLines(text, land) {
     for (let i = first; i < n - 1; i++) {
       const [ax, ay, bx, by] = [xy[2 * i], xy[2 * i + 1], xy[2 * i + 2], xy[2 * i + 3]],
         [e, t] = [cell(Math.max(ax, bx)), cell(Math.max(ay, by))];
+      if (long < 3) long += km(ay, ax, by, bx);
       for (let p = cell(Math.min(ax, bx)); p <= e; p++)
         for (let q = cell(Math.min(ay, by)); q <= t; q++) {
           const k = p * 10000 + q,
@@ -160,7 +162,7 @@ function readLines(text, land) {
           had ? had.push(i) : cells.set(k, [i]);
         }
     }
-    sides.push([l.slice(0, mid), l.slice(mid + 1, start)].map(k => k && land(k)));
+    sides.push([...[l.slice(0, mid), l.slice(mid + 1, start)].map(k => k && land(k)), long]);
   }
   return { xy, of, cells, sides };
 }
@@ -233,7 +235,7 @@ function fromEdge(lat, lon, a, b) {
   return { t, far: Math.hypot(ax + t * dx, ay + t * dy), side: (ax * by - ay * bx) / (Math.hypot(dx, dy) || 1) };
 }
 /* The nearest border, or nothing when none is near: { far: in km, side: the country on this side of it, end: true when the
-   spot lies far beyond its end }. told: the country that the outlines say, if any. Where a river belongs to both countries each bank is
+   spot lies far beyond its end, which is not far at all for the 85 metres by which the Peñón de Vélez hangs on Morocco }. told: the country that the outlines say, if any. Where a river belongs to both countries each bank is
    a line of its own, with nobody on the side of the water; there the country of the closer bank is given. */
 function nearestBorder(lat, lon, told) {
   const { lines } = grid(),
@@ -247,7 +249,8 @@ function nearestBorder(lat, lon, told) {
     parts = 0, // how many parts are equally near, and whether the spot is beside the nearest one or past its end
     past,
     pair,
-    side;
+    side,
+    long;
   for (let x = cell(lon) - wide; x <= cell(lon) + wide; x++)
     for (let y = cell(lat) - 1; y <= cell(lat) + 1; y++)
       for (const i of lines.cells.get(x * 10000 + y) || []) {
@@ -259,12 +262,12 @@ function nearestBorder(lat, lon, told) {
         // where the line has a corner, two parts are equally near: the one that the spot lies further beside of knows the side
         const closer = (far, off) => e.far < far - 1e-6 || (e.far < far + 1e-6 && b > off);
         if (e.far >= BORDER) continue;
-        const [left, right] = lines.sides[lines.of[i]],
+        const [left, right, size] = lines.sides[lines.of[i]],
           both = [left || right, right || left],
           here = both[e.side > 0 ? 0 : 1],
           dry = !!(e.side > 0 ? left : right);
         parts = e.far < d - 1e-3 ? 1 : parts + (e.far < d + 1e-3);
-        if (closer(d, off)) [d, off, past, pair, side] = [Math.min(d, e.far), b, !(e.t % 1), both, here];
+        if (closer(d, off)) [d, off, past, pair, side, long] = [Math.min(d, e.far), b, !(e.t % 1), both, here, size];
         if (told && both[0] !== both[1] && both.includes(told) && closer(...(near.get(told) || [BORDER, 0])))
           near.set(told, [e.far, b, here]);
         if (closer(...(each.get(lines.of[i]) || [BORDER, 0]))) each.set(lines.of[i], [e.far, b, here, dry]);
@@ -278,7 +281,7 @@ function nearestBorder(lat, lon, told) {
   const level = [...each.values()].filter(l => l[0] < d + 0.025);
   if (level.some(l => !l[3])) side = level.sort((a, b) => a[0] - b[0]).find(l => l[3])?.[2] || side;
   if (told && d > 2 && level.some(l => l[2] === told)) side = told;
-  return pair && { far: d, side, end: past && parts === 1 && d > 3 };
+  return pair && { far: d, side, end: past && parts === 1 && d > Math.min(3, long) };
 }
 /* The country on this side of the nearest border, if that says anything. Far beyond its end at the sea a border has no sides: Corfu lies
    off the one of Greece and Albania, La Unión in El Salvador past the one with Honduras. There the outlines count, unless the closest
@@ -321,9 +324,10 @@ function findCountry(lat, lon) {
     if (far < (coast.get(c) ?? 9.5)) coast.set(c, far);
   });
   const l = [...coast].sort((a, b) => a[1] - b[1]);
-  // on a shore that the outlines lack, close to where a border reaches the sea
-  const side = l.length > 1 && besideBorder(lat, lon);
-  if (coast.has(side)) return side;
+  // on a shore that the outlines lack: a border that is near knows better whose it is than the closest town or outline, unless it is far
+  // off and land of one country only is close, as on Corfu
+  const side = (l.length !== 1 || l[0][1] > 2 || nearestBorder(lat, lon)?.far < 8) && besideBorder(lat, lon);
+  if (side) return side;
   // a small island close to the shore of another country, such as Kastellorizo
   let isle,
     gap = 5;
@@ -331,9 +335,10 @@ function findCountry(lat, lon) {
     const x = Math.hypot(Math.max(b[0] - lon, lon - b[2], 0) * k, Math.max(b[1] - lat, lat - b[3], 0) * 111.2);
     if (x < gap) [isle, gap] = [c, x];
   });
-  if (gap === 0) return isle;
+  // on it, or in the water right beside it
+  if (gap === 0 || gap < Math.min(0.4, l[0]?.[1] ?? 1)) return isle;
   if (l.length && l[0][1] < 8 && (l.length === 1 || !town || l[1][1] > l[0][1] + 1.5)) return l[0][0];
-  if (town && d < 20) return besideBorder(lat, lon) || byTown();
+  if (town && d < 20) return byTown();
   return l[0]?.[1] < 8 ? l[0][0] : isle;
 }
 const placeName = code => landName(code) || code;

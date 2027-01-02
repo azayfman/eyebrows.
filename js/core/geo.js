@@ -464,8 +464,9 @@ export function seaAt(lat, lon, what = 'Sea') {
     );
   for (const a of DISPUTED) shores(a, a.g);
   for (const [[w, s, e, n], c] of grid().boxes) {
-    const x = Math.max(w, Math.min(e, turn(w) === w ? lon : lon + w - turn(w))),
-      y = Math.max(s, Math.min(n, lat));
+    // a metre inside of it: its own edge can count as the neighbour's
+    const x = Math.max(w + 1e-5, Math.min(e - 1e-5, turn(w) === w ? lon : lon + w - turn(w))),
+      y = Math.max(s + 1e-5, Math.min(n - 1e-5, lat));
     put(c, km(lat, lon, y, x), y, x);
   }
   const l = [...near].sort((a, b) => a[1][0] - b[1][0]).slice(0, 4),

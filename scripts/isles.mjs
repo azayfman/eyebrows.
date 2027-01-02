@@ -436,7 +436,8 @@ console.log('Land is read');
 const T = FINE * N,
   mixed = new Set(),
   tiny = new Map(),
-  shore = new Set(); // and the coast of the mainland wherever countries meet
+  shore = new Set(), // and the coast of the mainland wherever countries meet
+  beach = new Map(); // and of the islands there that are all of one country, with that country
 for (const [k, own] of isle) {
   let odd = !own;
   if (own && has(main, k)) around(k, 1, n => (odd ||= truth(n) !== own || ![undefined, own].includes(plain(...spot(n))?.[0])));
@@ -450,7 +451,9 @@ for (const [k, own] of isle) {
       mine = [],
       owner = owners[i];
     for (let y = s; y <= n; y++) for (const x of lat.get(y) || []) if (x >= w && x <= e) mine.push([x, y]);
-    if (!mine.length && owner) return;
+    let close = false; // to a border
+    if (owner) for (let y = s; !close && y <= n; y += WIDE) for (let x = w; !close && x <= e; x += WIDE) close = meets(y * W + x);
+    if (!mine.length && owner && !close) return;
     const rings = read(),
       add = (x, y) => {
         if (!mixed.has(Math.floor(y / FINE) * W + Math.floor(x / FINE))) return;
@@ -466,7 +469,12 @@ for (const [k, own] of isle) {
       };
     for (const r of rings) {
       if (mine.length) along(r, T, add);
-      if (!owner) along(r, T, (x, y) => meets(Math.floor(y / FINE) * W + Math.floor(x / FINE)) && shore.add(y * 360 * T + x));
+      along(r, T, (x, y) => {
+        const k = Math.floor(y / FINE) * W + Math.floor(x / FINE);
+        if (!meets(k)) return;
+        if (!owner) shore.add(y * 360 * T + x);
+        else if (!mixed.has(k)) beach.set(y * 360 * T + x, owner);
+      });
     }
     if (owner)
       for (const [x, y] of mine)
@@ -476,7 +484,14 @@ for (const [k, own] of isle) {
         }
   });
 }
-console.log(mixed.size, 'squares with land of two countries,', shore.size, 'tiny ones along the mainland where countries meet');
+console.log(
+  mixed.size,
+  'squares with land of two countries,',
+  shore.size,
+  'tiny ones along the mainland where countries meet,',
+  beach.size,
+  'along islands',
+);
 
 /* Whether a small square of the mainland is this country's beyond doubt, which it is when all around it is too. */
 function clearly(k, own) {
@@ -602,7 +617,8 @@ for (let turn = 1, more = true; more; turn++) {
     toldAt = k => told(...spot(k)),
     seen = bits(),
     few = {},
-    before = wrong + rocks.size;
+    size = () => large.size + small.size + rocks.size,
+    before = size();
   /* Looks at one small square. on: the country of the island it is on, if it is on one. Gives true when its land is told as sea or as
      another country's. Where several countries share the land, the exact borders of the app know better who is on which side. */
   const look = (k, on) => {
@@ -648,6 +664,15 @@ for (let turn = 1, more = true; more; turn++) {
     (few[`${own} is ${is || 'sea'} (tiny)`] ||= []).push(Math.floor(k / 360 / T / FINE) * W + Math.floor((k % (360 * T)) / FINE));
     rocks.set(k, own);
   }
+  // the beach of an island close to another country, where the middle of the square can be told right and a part of it wrong
+  for (const [k, own] of beach) {
+    const [is, claimed] = told(...tinyAt(k)) || [],
+      q = squareOf(...tinyAt(k).reverse());
+    if (claimed || is === own || small.has(q) || large.has((Math.floor(q / W / WIDE) * W) / WIDE + Math.floor((q % W) / WIDE)))
+      continue;
+    (few[`${own} is ${is || 'sea'} (beach)`] ||= []).push(q);
+    add(q, own);
+  }
   /* The coast of the mainland where countries meet, and the land up to three kilometres behind it where it is told wrong too: there the
      exact lines run through a mouth of a river or a bay another way than two other sources say. Then the water off it, half a kilometre
      far, as far as the land has not put that right. */
@@ -677,6 +702,9 @@ for (let turn = 1, more = true; more; turn++) {
       if (rocks.has(k) || y > 30 || x > 30 * wide) continue;
       const beside = shore.has(k) || tinyLand(k) || (turn > 1 && y < 6 && x < 6 * wide);
       if (k !== start && !(beside && tinyWrong(k, told))) continue;
+      // not the water around an island of the other country
+      const there = !shore.has(k) && !tinyLand(k) && isle.get(squareOf(...tinyAt(k).reverse()));
+      if (there && there !== tinyTruth(k)) continue;
       (few[`${tinyTruth(k)} is ${told(...tinyAt(k))?.[0] || 'sea'} (shore)`] ||= []).push(squareOf(...tinyAt(k).reverse()));
       rocks.set(k, tinyTruth(k));
       todo.push(k - 1, k + 1, k - row, k + row);
@@ -695,7 +723,7 @@ for (let turn = 1, more = true; more; turn++) {
       String(l.length).padStart(7),
       [0.1, 0.5, 0.9].map(q => at_(l[Math.floor(q * l.length)])).join('  '),
     );
-  more = wrong + rocks.size > before;
+  more = size() > before;
   if (more) text = list();
 }
 const OUT = new URL('js/core/isles.js', ROOT);

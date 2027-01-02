@@ -161,12 +161,12 @@ function landAbroad(s) {
   }
   return '';
 }
-/* The end of a street in front of a town without a comma: “5 Main St Boston”, “9 King Street West Hamilton”, “12 Elm Ave Suite 200 Toledo”. */
-const STREET_END = new RegExp(`(?: \\d.* ${ROAD}(?: (?:[nsew]|north|south|east|west))?| (?!fort|port|mont|mount|lake|new|old|north|south|east|west|saint)\\S{3,} st)(?: (?:suite|ste|unit|floor|apt))?(?: [\\p{L}\\d]*\\d[\\p{L}\\d]*){0,2} $`, 'u'); // prettier-ignore
+/* The end of a street in front of a town without a comma: “5 Main St Boston”, “9 King Street West Hamilton”, “12 Elm Ave Suite 200 Toledo”, “Via Roma 5 Torino”. */
+const STREET_END = new RegExp(`(?: \\d.* ${ROAD}(?: (?:[nsew]|north|south|east|west))?| (?!fort|port|mont|mount|lake|new|old|north|south|east|west|saint)\\S{3,} st| \\p{L}[^\\d]* \\d{1,4}\\p{L}?)(?: (?:suite|ste|unit|floor|apt))?(?: [\\p{L}\\d]*\\d[\\p{L}\\d]*){0,2} $`, 'u'); // prettier-ignore
 /** Whether an address has only a street in front of this name, both in words: “ 5 main st boston ”. */
 export const isBehindStreet = (s, name) => STREET_END.test(s.slice(0, s.indexOf(` ${name} `) + 1));
 /** The towns that can stand there, the longest name first: “East Orange” and “Orange” in “5 Main Street East Orange”. */
-const townsBehind = x => {
+export const townsBehind = x => {
   const l = x.split(' '),
     s = ` ${words(x)} `;
   return [4, 3, 2, 1]
@@ -257,7 +257,11 @@ export function lies(a, b) {
     return l.length ? l.some(c => c[1] === 'GB' && partOfTown(c) === words(b)) : null;
   }
   const code = provinceOf(words(b).replace(/^victoria$/, 'state of victoria'));
-  if (!code) return inside(a, b);
+  if (!code) {
+    // “San Isidro, Buenos Aires”: the region that is called after its town
+    const is = inside(a, b);
+    return is === false && regionsNamed(words(b)).some(r => townsNamed(a).some(c => isInRegion(c, r))) ? true : is;
+  }
   if (provinceOf(words(a)) === code) return true;
   const [w, s, e, n] = PROVINCES.get(code).box,
     l = [...townsNamed(a), ...townsNamed(a.replace(/’/g, "'"))].filter(c => c[1] === code.slice(0, 2));
@@ -479,7 +483,7 @@ const ends = remembered(text => {
       const was = s;
       s = parts.slice(0, -1).join(', ');
       zipAt();
-      const m = !isSomewhere(bareTown(s.split(', ').at(-1))) && /(?:^|, | )([A-Z]{2})$/.exec(s); // “Paolo VI” is a town
+      const m = !(last().includes(' ') && isSomewhere(bareTown(last()))) && /(?:^|, | )([A-Z]{2})$/.exec(s); // “Paolo VI” is a town
       if (
         m &&
         !(m[1] in STATES && codeName(end) && lies(bareTown(parts.at(-2)), STATES[m[1]]) === true) &&

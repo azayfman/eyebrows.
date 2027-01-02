@@ -45,6 +45,7 @@ import {
   lies,
   endOf,
   landIn,
+  areaIn,
   STREET,
   nameFinder,
   isRoadName,
@@ -54,6 +55,7 @@ import {
   textOf,
   reader,
   THERE,
+  MAY,
   VAGUE,
   PASSING,
   ELSEWHERE,
@@ -63,6 +65,7 @@ import {
   isLand,
   inBoth,
   onlyStreet,
+  onlyLonger,
 } from './where.js';
 import { regionsCalled } from './areas.js';
 // Questions about the graph that can be answered by counting, without Claude, and the case as text for the others.
@@ -363,11 +366,17 @@ function spellOut(q) {
   });
   return { q, either };
 }
-/** The question with the town and the country of a place on the graph, such as “München, BY, DE”, instead of its name there. */
+/** The question with the town and the state or country of a place on the graph, such as “München, BY, DE”, instead of its name there. */
 function placeItem(s, n) {
   const [town, more] = n.label.split(','),
-    land = more && landIn([n, '', n.label]);
+    land = more && liesIn(n);
   return land ? s.replaceAll(` ${words(n.label)} `, ` ${words(town)} ${words(land)} `) : s;
+}
+/** The state, the province or the country that the name of a place says, or ''. */
+function liesIn(n) {
+  const p = [n, '', n.label],
+    area = !countryOf(n.label.split(',').at(-1)) && areaIn(p); // “Washington, United States”
+  return STATES[area] || PROVINCES.get(area)?.name || landIn(p);
 }
 /** The places of a question in the words of conditions(), where one is written in several ways. */
 const placeNames = s =>
@@ -380,7 +389,7 @@ const placeNames = s =>
       ` ${['CG', 'CD'].map(c => words(codeName(c))).join(' or ')}`,
     )
     .replace(
-      / (\p{L}{3,}) congo(?= )/gu,
+      / (\p{L}{3,}) congo(?! (?:kinshasa|brazzaville) )(?= )/gu,
       (all, x) => ` ${x} ${words(['CG', 'CD'].map(codeName).find(y => lies(x, y) === true) || 'congo')}`,
     )
     .replace(/ (\p{L}+) \1(?= )/gu, (all, x) => (isLand(x) && calledCity(x) ? ` city of ${x} ${x}` : all))
@@ -411,7 +420,7 @@ function conditions(rest, places = [], sent = false) {
     placeAt = (i, asked) => {
       const x = placeOrName(i, asked),
         // “Kingston upon Thames” and “Rue de Rivoli” are in no list, and an address on the graph has them. “Lyon France” is two names
-        own = asked && at(i, y => isWritten(y) && (isRoadName(y) || !(x && (isSomewhere(x.x) || sizeOf(x.x)) && nextLand(i + x.n))) && !/^(?:the|(?:city|town|state|province|county) of) | (?:and|or|in|from) /.test(y)); // prettier-ignore
+        own = asked && at(i, (y, n) => isWritten(y) && (isRoadName(y) || !(x && (isSomewhere(x.x) || sizeOf(x.x)) && x.n + (nextLand(i + x.n)?.n || -n) >= n)) && !/^(?:the|(?:city|town|state|province|county) of) | (?:and|or|in|from) /.test(y)); // prettier-ignore
       if (own && own.n > (x?.n || 0)) return { ...own, own: true };
       return sent && asked && prep === 'from' && x?.n === 1 && !sizeOf(x.x) && isSender(l[i]) && !nextLand(i + 1) ? null : x;
     },
@@ -424,9 +433,10 @@ function conditions(rest, places = [], sent = false) {
         land = state || landAt(l, i),
         // “Monaco di Baviera” is Munich
         longer = asked && !state && at(i, x => x.includes(' ') && !x.startsWith('the ') && isOther(x, prep));
-      // “San Luis del Palmar” is not San Luis
+      // “San Luis del Palmar” is not San Luis, and “Rio Grande do Sul” not Rio Grande
       const listed = asked && at(i, (x, n) => x.includes(' ') && !x.startsWith('the ') && townsNamed(x).length > 0 && (i + n >= l.length || !x.split(' ').some(y => TURNS.has(y) || KIND.has(y)) || !!nextLand(i + n))); // prettier-ignore
-      if (listed && listed.n > Math.max(land?.n || 0, longer?.n || 0)) return listed;
+      const region = asked && at(i, x => x.includes(' ') && isArea(x, prep));
+      if (listed && listed.n > Math.max(land?.n || 0, longer?.n || 0, region?.n || 0)) return listed;
       if (longer && longer.n > (land?.n || 0)) return longer;
       if (land) return { n: land.n, x: l.slice(i, i + land.n).join(' ').replace(/^the /, '') }; // prettier-ignore
       if (!asked || i >= l.length || EMPTY.has(l[i])) return null;
@@ -758,7 +768,11 @@ function narrow(l, { w, or, here, spot, how, asked }, read = reader(), told = ()
         if (srcs.some(a => t(n).by.has(a))) return THERE;
         if (place) return inIt(n, x);
         if (/^subdomains?$/.test(x)) return n.kind === 'domain' && regBase(n.label) !== (ascii(n.label) || n.label) ? THERE : 0;
-        if (holds(t(n).own, x)) return inStreet && onlyStreet(t(n).own, x) ? PASSING : THERE;
+        if (holds(t(n).own, x)) {
+          if (!inStreet) return THERE;
+          if (onlyStreet(t(n).own, x)) return PASSING;
+          return onlyLonger(t(n).own, x) ? (why.set(n, 'longer'), MAY) : THERE;
+        }
         if (own) return 0;
         return holds(t(n).far, x) || holds(t(n).web, x) || (!here.has(x) && holds(textOf([...t(n).by]), x)) ? THERE : 0;
       },
@@ -1478,7 +1492,7 @@ function worked(q) {
             .filter(x => !kindWords.has(x))
             .join(' '),
         ),
-        spots.map(n => words(n.label)),
+        spots.filter(n => !(n.label.includes(',') && liesIn(n))).map(n => words(n.label)),
         ks.some(x => /^(?:email|phone|username|account|document|file)$/.test(x)),
       ),
       asked,

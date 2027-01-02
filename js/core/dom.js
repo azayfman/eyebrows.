@@ -145,7 +145,7 @@ export function steady(box, always) {
       if (Math.abs(box.scrollTop - mine) > 1) last = Date.now();
       note();
     },
-    { passive: true },
+    { passive: true, capture: true }, // also of what scrolls by itself in it
   );
   new MutationObserver(() => {
     if (!seen) return;
@@ -153,7 +153,8 @@ export function steady(box, always) {
       // the browser itself has taken it back because the content ends earlier now
       cut = now > 0 && now < seen.scroll && now >= box.scrollHeight - box.clientHeight - 1;
     // where the app has put it meanwhile, such as back to the top for the next thing, it stays
-    if (box.contains(seen.el) && Date.now() - last > 60 && (cut || Math.abs(now - seen.scroll) <= 1)) {
+    const stands = now > 0 && (cut || Math.abs(now - seen.scroll) <= 1);
+    if (stands && Date.now() - last > 60 && box.contains(seen.el) && seen.el.getClientRects().length) {
       const by = top(seen.el) - top(box) - seen.at;
       if (Math.abs(by) > 1) {
         box.scrollTop += by;
@@ -169,13 +170,14 @@ export function steady(box, always) {
  */
 export function sure() {
   let down; // what the press began on: { el, x, y, t }
-  const PRESSED = 'button, a[href], label, summary, input[type=checkbox], input[type=radio]',
-    FIELD = 'input:not([type=checkbox], [type=radio]), select, textarea',
+  const BOXES = '[type=checkbox], [type=radio], [type=file], [type=color]',
+    PRESSED = `button, a[href], label, summary, input:is(${BOXES})`,
+    FIELD = `input:not(${BOXES}), select, textarea`,
     opts = { capture: true, passive: true };
   addEventListener(
     'pointerdown',
     e => {
-      // (a field within a label takes the cursor by itself, as soon as it is pressed)
+      // (not for a field one writes in: the label around it would put the cursor into its first one)
       const el = e.isPrimary && !e.button && !e.target.matches?.(FIELD) && e.target.closest?.(PRESSED);
       down = el ? { el, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
     },

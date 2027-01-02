@@ -954,8 +954,39 @@ const { base, close } = await serve(),
         await next();
         await next();
         const back = box.scrollTop;
+        // the same when it was hardly scrolled at all
+        box.scrollTop = 1;
+        await next();
+        await new Promise(r => setTimeout(r, 120));
+        box.scrollTop = 0;
+        const card = h('div', { style: 'height:150px' }, 'The card of the next thing');
+        box.prepend(card);
+        await next();
+        await next();
+        const hardly = box.scrollTop;
+        card.remove();
+        // what is in the box may scroll by itself: where it was before that is no measure
+        const inner = h(
+          'div',
+          { style: 'height:150px;overflow:auto;overflow-anchor:none' },
+          Array.from({ length: 30 }, (_, i) => h('p', 'Line ' + i)),
+        );
+        box.firstChild.replaceChildren(above, inner, h('div', { style: 'height:400px' }));
+        box.scrollTop = above.offsetHeight + 20;
+        inner.scrollTop = 400;
+        await next();
+        await new Promise(r => setTimeout(r, 120));
+        inner.firstChild.textContent = 'Line one';
+        await next();
+        const stood = box.scrollTop;
+        inner.scrollTop = 310;
+        await next();
+        await new Promise(r => setTimeout(r, 120));
+        inner.firstChild.textContent = 'Line two';
+        await next();
+        const within = box.scrollTop - stood;
         box.remove();
-        return { moved, end, back };
+        return { moved, end, back, hardly, within };
       }, helped);
   const [without, with_] = [await grown(false), await grown(true)];
   check(
@@ -967,7 +998,8 @@ const { base, close } = await serve(),
     [without, with_],
   );
   check('at the end of a card nothing jumps when something above goes', Math.abs(with_.end) <= 1, [without, with_]);
-  check('a card that the app puts back to its top stays there', with_.back === 0, [without, with_]);
+  check('a card that the app puts back to its top stays there', with_.back === 0 && with_.hardly === 0, [without, with_]);
+  check('scrolling within a card does not move the column around it', Math.abs(with_.within) <= 1, [without, with_]);
   /* and where it does move between pressing and letting go, the press still counts for it, once */
   await p.evaluate(() => {
     const box = document.createElement('div');

@@ -264,6 +264,7 @@ for (const [name, ...some] of [
   // small towns that the lists do not have: an island, a country or a lake on another side of the world is not taken for them
   ['Cuba, Portugal', 'Cuba, Island'],
   ['Bol, Croatia', 'Bolivia, Country'],
+  ['Bø, Norway', 'Bolivia, Country'],
   ['Geneva, Indiana', 'Lake Geneva, Lake'],
 ]) {
   r = await use('items_near', { place: name });

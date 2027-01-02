@@ -100,6 +100,8 @@ const MONTH = `(?:${MONTHS.join('|')}|${MONTHS.map(m => m.slice(0, 3)).join('|')
       const no = w => DAYS.findIndex(d => d.startsWith(w.slice(0, 3).toLowerCase())),
         words = l.split(/(,? (?:and|or|nor|&) |, ?| ?[-–] ?| (?:to|through|till|until) )/i),
         days = [no(words[0])];
+      // “Fridays and Sundays” stay as they were written
+      if (words.every((w, i) => (i % 2 ? !/[-–t]/i.test(w) : /day/i.test(w)))) return l;
       for (let i = 2; i < words.length; i += 2) {
         const to = no(words[i]);
         if (/[-–t]/i.test(words[i - 1])) for (let d = (days.at(-1) + 1) % 7; d !== to; d = (d + 1) % 7) days.push(d);

@@ -42,6 +42,7 @@ const FILES = [
   'js/cams/wall.js',
   'js/check.js',
   'js/look.js',
+  'js/core/across.js',
   'js/core/charts.js',
   'js/core/claude.js',
   'js/core/coords.js',
@@ -270,7 +271,6 @@ const LATER = [
   'js/core/borderlines.js', // where countries meet, for telling which one a spot is in
   'js/core/isles.js', // small islands and tips of land, for the same
   'js/core/districts.js', // names that are parts of a city
-  'js/core/across.js', // where the closest town can be in another country
   'js/core/regions.js', // names of states, seas and deserts for the search
   'js/core/moreplaces.js', // lesser known places, for the look-ups of Claude
   'assets/levels-pasted.webp', // examples in Media forensics

@@ -5,8 +5,11 @@
 // It compares two things at every stretch of coast in the world: what countryAt() in js/core/geo.js says without this list, and what the
 // coastlines of OpenStreetMap (ODbL) say together with country-coder, the outlines that editors of OpenStreetMap use to tell in which
 // country an island lies (ISC licence), and the islands in the list of places of GeoNames (CC BY 4.0), for those that country-coder
-// lacks. Then it asks again with the list, until nothing is told wrong any more: a new square can also lead a neighbour astray. Run it by
-// hand after scripts/places.mjs or when data/countries.json has changed. It takes about half an hour and a folder with these three files:
+// lacks. Where two countries meet, none of them is right everywhere, so there five are asked and most of them decide: country-coder, the
+// exact border of js/core/borderlines.js, the border of OpenStreetMap, which also runs at sea (scripts/seaborders.mjs), the outline that
+// the app has, and GeoNames. Then it asks again with the list, until nothing is told wrong any more: a new square can also lead a
+// neighbour astray. Run it by hand after scripts/places.mjs or when data/countries.json has changed. It takes about an hour, some fifteen
+// hundred map tiles the first time, and a folder with these three files:
 //   land_polygons.shp   from https://osmdata.openstreetmap.de/download/land-polygons-complete-4326.zip (900 MB, 1.3 GB unpacked)
 //   borders.json        src/data/borders.json of the package @rapideditor/country-coder (npm pack @rapideditor/country-coder)
 //   allCountries.txt    from https://download.geonames.org/export/dump/allCountries.zip (400 MB, 1.8 GB unpacked)
@@ -16,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { pathToFileURL } from 'node:url';
+import { seaBorders } from './seaborders.mjs';
 
 const DIR = process.argv[2];
 if (!DIR) throw new Error('Which folder has land_polygons.shp, borders.json and allCountries.txt?');
@@ -79,20 +83,8 @@ const inRing = (r, x, y) => {
     return several((c + 0.5) / N - 180, (r + 0.5) / N - 90) || rows[r].find(([a, b]) => c >= a && c < b)?.[2];
   };
 
-/* What GeoNames has: for each small square the country and the exact spot of every island, cape and lighthouse in it. */
-const listed = new Map(),
-  LAND = new Set(['ISL', 'ISLT', 'ISLS', 'ATOL', 'RK', 'PT', 'CAPE', 'LTHSE', 'AIRP']),
-  squareOf = (x, y) =>
-    Math.min(H - 1, Math.max(0, Math.floor((y + 90) * N))) * W + Math.min(W - 1, Math.max(0, Math.floor((x + 180) * N)));
-for await (const line of readline.createInterface({ input: fs.createReadStream(path.join(DIR, 'allCountries.txt')) })) {
-  const [, , , , lat, lon, , what, cc] = line.split('\t', 9);
-  if (!LAND.has(what)) continue;
-  const code = COUNTRIES.find(c => c.a2 === (PART[cc] || cc))?.a2;
-  if (!code) continue;
-  const k = squareOf(+lon, +lat);
-  (listed.get(k) || listed.set(k, []).get(k)).push([code, +lon, +lat]);
-}
-console.log('GeoNames is read');
+const squareOf = (x, y) =>
+  Math.min(H - 1, Math.max(0, Math.floor((y + 90) * N))) * W + Math.min(W - 1, Math.max(0, Math.floor((x + 180) * N)));
 
 /* ---- what the app says ---- */
 Object.assign(globalThis, {
@@ -111,16 +103,107 @@ async function appWith(text) {
   fs.cpSync(new URL('js/core', ROOT), core, { recursive: true });
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
   fs.writeFileSync(path.join(core, 'isles.js'), text);
-  const { borders, countryAt } = await import(pathToFileURL(path.join(core, 'geo.js')));
+  fs.appendFileSync(path.join(core, 'geo.js'), '\nexport { nearestBorder, inOutline };\n');
+  const { borders, countryAt, nearestBorder, inOutline } = await import(pathToFileURL(path.join(core, 'geo.js')));
   await borders();
   fs.rmSync(dir, { recursive: true });
-  return (lat, lon) => {
-    const c = countryAt(lat, lon);
-    return c && [c.a2 === '-99' ? c.short || c.n : c.a2, c.a2 === '-99'];
-  };
+  return Object.assign(
+    (lat, lon) => {
+      const c = countryAt(lat, lon);
+      return c && [c.a2 === '-99' ? c.short || c.n : c.a2, c.a2 === '-99'];
+    },
+    { nearestBorder, inOutline },
+  );
 }
 const EMPTY = "export const ISLES = '';\nexport const PARTS = '';\nexport const ROCKS = '';\n",
   plain = await appWith(EMPTY); // what it says without the list
+
+/* ---- who is right where countries meet ---- */
+/* Each source is wrong in some places: the outlines of country-coder are drawn with few points, the exact lines of the State Department
+   end at the sea and run through the Ems where Germany does not see the border, and the lines of OpenStreetMap at sea lack some treaties. So
+   the three vote, and the rough outlines of the app and the name of an island in GeoNames count half. */
+const CODES = new Map(COUNTRIES.map(c => [c.a3, c.a2])),
+  // three letters that countries.json writes another way, and parts that it counts to a country
+  THREE = { ESH: 'EH', PSE: 'PS', SSD: 'SS', XKX: 'XK', GLP: 'FR', MTQ: 'FR', REU: 'FR', GUF: 'FR', MYT: 'FR', BES: 'NL', SJM: 'NO', CXR: 'AU', CCK: 'AU', TKL: 'NZ' }, // prettier-ignore
+  // OpenStreetMap gives the lines around these to the country that they belong to
+  UNDER = { AX: 'FI', HK: 'CN', MO: 'CN', GL: 'DK', FO: 'DK', PR: 'US', VI: 'US', GU: 'US', MP: 'US', AS: 'US', AW: 'NL', CW: 'NL', SX: 'NL', MF: 'FR', BL: 'FR', PM: 'FR', NC: 'FR', WF: 'FR', PF: 'FR', VG: 'GB', AI: 'GB', KY: 'GB', TC: 'GB', MS: 'GB', BM: 'GB', GG: 'GB', JE: 'GB', IM: 'GB' }, // prettier-ignore
+  blocks = new Map(),
+  owners5 = new Map(),
+  /* Whether outlines of two countries are within ten kilometres of a small square. Not on Cyprus, whose British bases are in none of the
+     lines. */
+  meets = k => {
+    const [r, c] = [Math.floor(Math.floor(k / W) / WIDE), Math.floor((k % W) / WIDE)],
+      b = (r * W) / WIDE + c;
+    if (!blocks.has(b)) {
+      const all = new Set();
+      for (let i = -2; i <= 2; i++)
+        for (let j = -2; j <= 2; j++) {
+          const [y, x] = [Math.max(0, Math.min(H / WIDE - 1, r + i)), (c + j + W / WIDE) % (W / WIDE)],
+            n = (y * W) / WIDE + x;
+          if (!owners5.has(n)) owners5.set(n, whose((y * WIDE + 2) * W + x * WIDE + 2));
+          if (owners5.get(n)) all.add(owners5.get(n));
+        }
+      const [lat, lon] = [(r * WIDE) / N - 90, (c * WIDE) / N - 180];
+      blocks.set(b, all.size > 1 && !(lat > 34 && lat < 36 && lon > 32 && lon < 35));
+    }
+    return blocks.get(b);
+  };
+let seaBorder; // the borders of OpenStreetMap, once the coast is known
+/* The country that most say, or '' when none has more than the next. name: what GeoNames says of the island that the spot is on, main:
+   whether it is on the mainland or off its beach, where what stands next to it says more. least: how many have to say so. */
+function voted(lat, lon, { name, main, least = 0 } = {}) {
+  const rough = ownerAt(lon, lat);
+  if (rough === '' || several(lon, lat)) return rough;
+  if (plain(lat, lon)?.[1]) return ''; // claimed by two, or Somaliland, which the others count to Somalia
+  const votes = new Map(),
+    vote = (code, n) => code && code !== '-99' && votes.set(code, (votes.get(code) || 0) + n),
+    line = plain.nearestBorder(lat, lon),
+    at = seaBorder(lat, lon);
+  vote(rough, 1);
+  if (!line?.end) vote(line?.side?.a2, 1);
+  vote(plain.inOutline(lat, lon)?.a2, 0.5);
+  vote(name, 0.5);
+  if (main) vote(thingNear(lat, lon), 1);
+  // a line that runs right through a rock says nothing about it
+  if (at?.side && !at.disputed && at.far > 0.05) {
+    const code = THREE[at.side] || CODES.get(at.side),
+      parts = [...votes.keys()].filter(k => UNDER[k] === code);
+    // a little more than one, since of two that say different things it is mostly right
+    if (!parts.length) vote(code, 1.1);
+    else if (!votes.has(code)) vote(parts[0], 1.1);
+  }
+  const [a, b] = [...votes].sort((a, b) => b[1] - a[1]);
+  return a && a[1] >= least && (!b || a[1] > b[1] + 0.01) ? a[0] : '';
+}
+
+/* What GeoNames has: for each small square the country and the exact spot of every island, cape and lighthouse in it, and where countries
+   meet also of every town, house, road, wood and hill. */
+const listed = new Map(),
+  things = new Map(),
+  LAND = new Set(['ISL', 'ISLT', 'ISLS', 'ATOL', 'RK', 'PT', 'CAPE', 'LTHSE', 'AIRP']);
+for await (const line of readline.createInterface({ input: fs.createReadStream(path.join(DIR, 'allCountries.txt')) })) {
+  const [, , , , lat, lon, kind, what, cc] = line.split('\t', 9),
+    code = PART[cc] || cc;
+  if (!known.has(code)) continue;
+  const k = squareOf(+lon, +lat),
+    place = [code, +lon, +lat, what];
+  if (LAND.has(what)) (listed.get(k) || listed.set(k, []).get(k)).push(place);
+  if ('PSTLR'.includes(kind) && meets(k)) (things.get(k) || things.set(k, []).get(k)).push(place);
+}
+console.log('GeoNames is read');
+/* The country of the closest thing within a kilometre, which a place on the mainland shares mostly. */
+function thingNear(lat, lon) {
+  let far = 1,
+    code;
+  const wide = Math.cos((lat * Math.PI) / 180) * 111.2;
+  around(squareOf(lon, lat), 2, n => {
+    for (const [c, x, y] of things.get(n) || []) {
+      const d = Math.hypot((x - lon) * wide, (y - lat) * 111.2);
+      if (d < far) [far, code] = [d, c];
+    }
+  });
+  return code;
+}
 
 /* ---- where land is ---- */
 const bits = () => new Uint8Array((W * H) / 8),
@@ -209,47 +292,19 @@ for (const l of (await import('../js/core/borderlines.js')).LINES.trim().split('
     [x, y] = [x + v[i], y + v[i + 1]];
   }
 }
-/* Islands that country-coder gives to the wrong side of a border at sea, or to nobody, by a spot on each: latitude, longitude, country.
-   Looked up one by one where GeoNames says something else. What is not in here although the two differ is right in country-coder (Hawar,
-   Peaked Hill, Table Island), not clear (islets off Chios and Kastellorizo) or told as claimed by several. */
+/* Islands that the vote gives to the wrong side, or to nobody, by a spot on each: latitude, longitude, country, what is beside it in
+   degrees where it is a group of rocks, and what says so. */
 const FIXED = [
-  // off Kep, north of the line that Cambodia and Vietnam agreed on in 1982
-  [10.35828, 104.32008, 'KH'],
-  [10.36271, 104.30865, 'KH'],
-  [10.3962, 104.32847, 'KH'],
-  [10.42488, 104.34448, 'KH'],
-  [10.437, 104.325, 'KH'],
-  [1.33027, 104.40588, 'SG'], // Pedra Branca, International Court of Justice 2008
-  [4.11471, 118.62871, 'MY'], // Sipadan, the same court 2002
-  [26.25525, 50.31811, 'SA'], // the larger Lubaynah, agreement of 1958
-  [24.39537, 51.5023, 'SA'], // Huwaysat, agreement of 1974
-  [24.16183, 118.2339, 'TW'], // Dongding, part of Kinmen
-  [26.25185, 119.82583, 'CN'], // close to the mainland, not part of Matsu
-  [26.2316, 119.8062, 'CN'],
-  [26.2329, 119.8063, 'CN'],
-  [37.67788, 126.02839, 'KP'],
-  [37.69724, 125.99943, 'KP'],
-  [37.71465, 125.84933, 'KP'],
+  [1.32146, 104.40781, 'MY', 0.003], // Middle Rocks, International Court of Justice 2008; the lines at sea stop halfway to Pedra Branca
+  [26.25525, 50.31811, 'SA'], // the larger Lubaynah, agreement of Bahrain and Saudi Arabia of 1958
+  [24.39537, 51.5023, 'SA'], // Huwaysat, agreement of Saudi Arabia and the Emirates of 1974
+  // Tai Yu and Simu Yu, close to the mainland and not part of Matsu (GeoNames)
+  [26.25185, 119.82583, 'CN'],
+  [26.2316, 119.8058, 'CN', 0.004],
+  [26.3838, 120.0835, 'TW', 0.003], // Hei Yan (GeoNames)
+  [37.67788, 126.02839, 'KP'], // GeoNames, north of the Northern Limit Line
   [23.872, -15.785, 'EH'], // Herne, in the bay of Dakhla
-  [37.00556, 27.18111, 'TR'],
-  [46.86374, -56.09488, 'CA'], // Green Island and its little ones, off Newfoundland
-  [46.87862, -56.08894, 'CA'],
-  [54.78469, -130.60878, 'CA'],
-  [12.5305, -61.37648, 'VC'],
-  [-54.92425, -67.32993, 'CL'],
-  [-54.92297, -67.31157, 'CL'],
-  [-54.92418, -67.28113, 'CL'],
-  [-3.41056, -80.26827, 'EC'],
-  [-3.43024, -80.21667, 'EC'],
-  [4.88496, 115.04343, 'BN'],
-  [59.10455, 11.29283, 'NO'],
-  [60.41985, 27.71125, 'RU'],
-  [60.3252, 27.61627, 'FI'],
-  [60.33104, 27.62205, 'FI'],
-  [60.50568, 27.77098, 'FI'],
-  [60.50922, 27.77367, 'FI'],
-  [60.51175, 27.77341, 'FI'],
-  [65.78962, 24.1384, 'FI'],
+  // on the border of Åland, which runs through its archipelago
   [59.75836, 21.29304, 'FI'],
   [60.33054, 21.09113, 'FI'],
   [60.33575, 21.09755, 'FI'],
@@ -263,11 +318,14 @@ const FIXED = [
 /* The country of a piece of land, as far as it is all of one: nearly all islands are, though the outlines of country-coder cut
    off an end of some. Where it has nothing, GeoNames knows many. */
 function ownerOfLand(own, rings, [west, south, east, north]) {
-  const close = new Set();
+  const close = new Set(),
+    near = own.size < 5000 && [...own].some(meets);
   for (const k of own) close.add(whose(k));
   if (own.size < 5000) {
     for (const k of own) around(k, 1, n => close.add(whose(n)));
-    const fixed = FIXED.find(([y, x]) => x > west && x < east && y > south && y < north && within(rings, x, y));
+    const fixed = FIXED.find(
+      ([y, x, , by = 0]) => x > west - by && x < east + by && y > south - by && y < north + by && (by > 0 || within(rings, x, y)),
+    );
     if (fixed) return [fixed[2], true];
     // a border on land runs across some, such as Sebatik
     if (close.size > 1 && [...own].flatMap(k => lineAt.get(k) || []).filter(([x, y]) => within(rings, x, y)).length > 2) {
@@ -275,14 +333,21 @@ function ownerOfLand(own, rings, [west, south, east, north]) {
       return [undefined, true];
     }
   }
-  if (close.size === 1 && [...close][0]) return [[...close][0], false];
+  if (!near && close.size === 1 && [...close][0]) return [[...close][0], false];
   const votes = new Map(),
     ring = rings[0],
-    step = 2 * Math.ceil(ring.length / 2 / (own.size < 5000 ? 400 : 4000));
+    step = 2 * Math.ceil(ring.length / 2 / (near ? 100 : own.size < 5000 ? 400 : 4000)),
+    names = new Set(near ? [...own].flatMap(k => listed.get(k) || []).filter(l => within(rings, l[1], l[2])).map(l => l[0]) : []), // prettier-ignore
+    rough = new Map();
   for (let i = 0; i < ring.length; i += step) {
-    const c = ownerAt(ring[i], ring[i + 1]);
+    const at = ownerAt(ring[i], ring[i + 1]),
+      c = near ? voted(ring[i + 1], ring[i], { name: names.size === 1 && [...names][0] }) || at : at;
     if (c !== undefined) votes.set(c, (votes.get(c) || 0) + 1);
+    if (at !== undefined) rough.set(at, (rough.get(at) || 0) + 1);
   }
+  const most = m => [...m].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (near && most(rough) !== most(votes))
+    console.log('Voted:', most(votes), 'and not', most(rough), [...votes].map(v => v.join(' ')).join(', '), 'GeoNames', [...names].join(' ') || '-', `${ring[1].toFixed(5)},${ring[0].toFixed(5)}`, own.size); // prettier-ignore
   const all = [...votes.values()].reduce((a, b) => a + b, 0),
     [first, n] = [...votes].sort((a, b) => b[1] - a[1])[0] || [];
   if (first !== undefined) {
@@ -300,6 +365,18 @@ function ownerOfLand(own, rings, [west, south, east, north]) {
   }
   console.log('Nobody knows:', at_(own.values().next().value), own.size);
   return [undefined, true];
+}
+{
+  const spots = new Map(); // one for each block with a coast where countries meet
+  eachLand((i, box, read) => {
+    for (const r of read())
+      for (let j = 0; j < r.length; j += 2) {
+        const k = squareOf(r[j], r[j + 1]);
+        if (meets(k)) spots.set(Math.floor(k / W / WIDE) * W + Math.floor((k % W) / WIDE), spot(k));
+      }
+  });
+  console.log(spots.size, 'blocks of coast where countries meet');
+  seaBorder = await seaBorders(path.join(DIR, 'tiles'), [...spots.values()]);
 }
 eachLand((i, box, read) => {
   const own = new Set(), // the squares along this coast
@@ -344,6 +421,13 @@ for (let r = 0; r < H; r++)
     if (on) put(inside, q);
     else inside[q >> 3] &= ~(1 << (q & 7));
   }
+const truths = new Map(),
+  /* whose land a small square of the mainland is */
+  truth = k => {
+    if (!meets(k)) return whose(k);
+    if (!truths.has(k)) truths.set(k, voted(...spot(k), { main: true }));
+    return truths.get(k);
+  };
 const isLand = k => has(inside, k) || has(coast, k);
 console.log('Land is read');
 
@@ -351,10 +435,11 @@ console.log('Land is read');
    the country of each, '' where it is not clear. On the mainland the exact borders have to agree. */
 const T = FINE * N,
   mixed = new Set(),
-  tiny = new Map();
+  tiny = new Map(),
+  shore = new Set(); // and the coast of the mainland wherever countries meet
 for (const [k, own] of isle) {
   let odd = !own;
-  if (own && has(main, k)) around(k, 1, n => (odd ||= whose(n) !== own || ![undefined, own].includes(plain(...spot(n))?.[0])));
+  if (own && has(main, k)) around(k, 1, n => (odd ||= truth(n) !== own || ![undefined, own].includes(plain(...spot(n))?.[0])));
   if (odd) mixed.add(k);
 }
 {
@@ -362,19 +447,27 @@ for (const [k, own] of isle) {
   for (const k of mixed) (lat.get(Math.floor(k / W)) || lat.set(Math.floor(k / W), []).get(Math.floor(k / W))).push(k % W);
   eachLand((i, box, read) => {
     const [w, s, e, n] = box.map((v, i) => Math.floor((v + (i % 2 ? 90 : 180)) * N)),
-      mine = [];
+      mine = [],
+      owner = owners[i];
     for (let y = s; y <= n; y++) for (const x of lat.get(y) || []) if (x >= w && x <= e) mine.push([x, y]);
-    if (!mine.length) return;
+    if (!mine.length && owner) return;
     const rings = read(),
-      owner = owners[i],
       add = (x, y) => {
         if (!mixed.has(Math.floor(y / FINE) * W + Math.floor(x / FINE))) return;
         const k = y * 360 * T + x,
           [lon, lat] = [(x + 0.5) / T - 180, (y + 0.5) / T - 90],
-          own = owner || [ownerAt(lon, lat)].find(c => [undefined, c].includes(plain(lat, lon)?.[0])) || '';
+          own =
+            owner ||
+            (meets(squareOf(lon, lat))
+              ? voted(lat, lon)
+              : [ownerAt(lon, lat)].find(c => [undefined, c].includes(plain(lat, lon)?.[0]))) ||
+            '';
         tiny.set(k, tiny.has(k) && tiny.get(k) !== own ? '' : own);
       };
-    for (const r of rings) along(r, T, add);
+    for (const r of rings) {
+      if (mine.length) along(r, T, add);
+      if (!owner) along(r, T, (x, y) => meets(Math.floor(y / FINE) * W + Math.floor(x / FINE)) && shore.add(y * 360 * T + x));
+    }
     if (owner)
       for (const [x, y] of mine)
         for (let j = 0; j < FINE * FINE; j++) {
@@ -383,26 +476,63 @@ for (const [k, own] of isle) {
         }
   });
 }
-console.log(mixed.size, 'squares with land of two countries');
+console.log(mixed.size, 'squares with land of two countries,', shore.size, 'tiny ones along the mainland where countries meet');
 
-/* Whether a small square of the mainland is this country's beyond doubt, for country-coder all around it and for the closest border, if
-   one is within five kilometres. */
+/* Whether a small square of the mainland is this country's beyond doubt, which it is when all around it is too. */
 function clearly(k, own) {
-  let all = isle.get(k) === undefined || isle.get(k) === own,
-    near,
-    far = Infinity;
-  around(k, 1, n => (all &&= whose(n) === own));
-  if (!all) return false;
-  const [lat, lon] = spot(k);
-  around(k, 5, n => {
-    for (const l of lineAt.get(n) || []) {
-      const d = Math.hypot((l[0] - lon) * Math.cos((lat * Math.PI) / 180), l[1] - lat);
-      if (d < far) [near, far] = [l, d];
-    }
-  });
-  return !near || near[near[4] * (lat - near[1]) > near[5] * (lon - near[0]) ? 2 : 3] === own;
+  let all = isle.get(k) === undefined || isle.get(k) === own;
+  around(k, 1, n => (all &&= truth(n) === own));
+  return all;
 }
-/* The list. Large squares whose land is all of one country, also a small square further, and small ones elsewhere, such as where a
+/* The same in tiny squares, a hundred metres each: whose the land of one is, '' where that is not clear. */
+const tinyAt = k => [(Math.floor(k / 360 / T) + 0.5) / T - 90, ((k % (360 * T)) + 0.5) / T - 180],
+  tinyTruths = new Map(),
+  tinyTruth = k => {
+    if (!tinyTruths.has(k)) tinyTruths.set(k, voted(...tinyAt(k), { main: true }));
+    return tinyTruths.get(k);
+  },
+  /* Whether it is told wrong, and the squares that are on the list by now do not put it right. Within 150 metres of an exact line that line is right, since no other source is that exact. */
+  tinyWrong = (k, told) => {
+    const [lat, lon] = tinyAt(k),
+      [is, claimed] = told(lat, lon) || [],
+      own = !claimed && tinyTruth(k);
+    if (!own || own === is) return false;
+    const q = squareOf(lon, lat);
+    if ((small.get(q) ?? large.get((Math.floor(q / W / WIDE) * W) / WIDE + Math.floor((q % W) / WIDE))) === own) return false;
+    const line = plain.nearestBorder(lat, lon);
+    return !(is && line?.far < 0.15 && line.side?.a2 === is);
+  },
+  cuts = new Map(); // for each row of tiny squares that is asked for, where land begins and ends
+/* Reads where land is in these rows of tiny squares. */
+function readRows(rows) {
+  for (const r of rows) if (!cuts.has(r)) cuts.set(r, []);
+  eachLand((i, [, south, , north], read) => {
+    const [from, to] = [south, north].map(v => Math.floor((v + 90) * T));
+    let any = false;
+    for (let r = from; !any && r <= to; r++) any = rows.has(r);
+    if (!any) return;
+    for (const ring of read())
+      for (let j = 2; j < ring.length; j += 2) {
+        const [px, py, x, y] = [ring[j - 2], ring[j - 1], ring[j], ring[j + 1]],
+          [a, b] = [(py + 90) * T - 0.5, (y + 90) * T - 0.5];
+        for (let r = Math.ceil(Math.min(a, b)); r < Math.ceil(Math.max(a, b)); r++)
+          if (rows.has(r)) cuts.get(r).push((px + ((x - px) * (r - a)) / (b - a) + 180) * T - 0.5);
+      }
+  });
+  for (const r of rows) cuts.set(r, Float64Array.from(cuts.get(r)).sort());
+}
+const tinyLand = k => {
+  const l = cuts.get(Math.floor(k / 360 / T)) || [],
+    x = k % (360 * T);
+  let [a, b] = [0, l.length];
+  while (a < b) {
+    const mid = (a + b) >> 1;
+    if (l[mid] <= x) a = mid + 1;
+    else b = mid;
+  }
+  return a % 2 === 1;
+};
+/* The list. Large squares whose land, also a small square further, and small ones elsewhere, such as where a
    border reaches the sea. */
 const large = new Map(),
   small = new Map(),
@@ -426,7 +556,7 @@ const lines = (m, row) => {
     .join('\n');
 };
 const ownerOf = k =>
-    has(main, k) ? (isle.has(k) && isle.get(k) !== whose(k) ? '' : whose(k)) : isle.has(k) ? isle.get(k) : whose(k),
+    has(main, k) ? (isle.has(k) && isle.get(k) !== truth(k) ? '' : truth(k)) : isle.has(k) ? isle.get(k) : truth(k),
   /* Whether the land of a small square is this country's, and on the mainland the exact borders do not say otherwise. */
   isOf = (k, own) => ownerOf(k) === own && (!has(main, k) || [undefined, own].includes(plain(...spot(k))?.[0]));
 /* Puts a small square that is told wrong on the list. */
@@ -478,9 +608,9 @@ for (let turn = 1, more = true; more; turn++) {
   const look = (k, on) => {
     if (has(seen, k)) return false;
     put(seen, k);
-    const own = on || whose(k),
-      [lat, lon] = spot(k),
-      [is, claimed] = told(lat, lon) || [];
+    const [lat, lon] = spot(k),
+      [is, claimed] = told(lat, lon) || [],
+      own = on || truth(k) || (is ? '' : whose(k));
     if (!own || claimed) return false; // claimed by several
     // its middle can be right and a corner told as sea, where the outlines are just too far away
     if (is === own && [-0.49, 0.49].every(a => [-0.49, 0.49].every(b => told(lat + a / N, lon + b / N)))) return false;
@@ -500,7 +630,7 @@ for (let turn = 1, more = true; more; turn++) {
             n >= 0 &&
             n < W * H &&
             isLand(n) &&
-            (has(coast, n) || isle.has(n) ? isle.get(n) === on && !(on && has(main, n)) : !on || whose(n) === on)
+            (has(coast, n) || isle.has(n) ? isle.get(n) === on && !(on && has(main, n)) : !on || truth(n) === on)
           )
             todo.push(n);
     }
@@ -517,6 +647,46 @@ for (let turn = 1, more = true; more; turn++) {
     if (claimed || is === own) continue;
     (few[`${own} is ${is || 'sea'} (tiny)`] ||= []).push(Math.floor(k / 360 / T / FINE) * W + Math.floor((k % (360 * T)) / FINE));
     rocks.set(k, own);
+  }
+  /* The coast of the mainland where countries meet, and the land up to three kilometres behind it where it is told wrong too: there the
+     exact lines run through a mouth of a river or a bay another way than two other sources say. Then the water off it, half a kilometre
+     far, as far as the land has not put that right. */
+  const row = 360 * T,
+    off = (a, b) => [Math.abs(Math.floor(a / row) - Math.floor(b / row)), Math.abs((a % row) - (b % row))],
+    starts = [...shore].flatMap(k => (turn === 1 ? k : [k, k - 3, k + 3, k - 3 * row, k + 3 * row])),
+    first = [...new Set(starts)].filter(k => !rocks.has(k) && tinyWrong(k, told)),
+    // islands that GeoNames has and OpenStreetMap does not draw, where two others agree with it
+    bare = [...listed].flatMap(([k, l]) =>
+      turn === 1 || !meets(k)
+        ? []
+        : l.filter(([code, lon, lat, what]) => {
+            const [is, claimed] = told(lat, lon) || [];
+            return /^ISL|^RK|^ATOL/.test(what) && !claimed && is !== code && voted(lat, lon, { name: code, least: 2 }) === code;
+          }),
+    ),
+    fresh = new Set();
+  for (const k of first)
+    for (let i = -30; i <= 30; i++) if (!cuts.has(Math.floor(k / row) + i)) fresh.add(Math.floor(k / row) + i);
+  for (const [, , lat] of bare) if (!cuts.has(Math.floor((lat + 90) * T))) fresh.add(Math.floor((lat + 90) * T));
+  if (fresh.size) readRows(fresh);
+  for (const start of first) {
+    const wide = 1 / Math.cos((tinyAt(start)[0] * Math.PI) / 180);
+    for (const todo = [start]; todo.length;) {
+      const k = todo.pop(),
+        [y, x] = off(k, start);
+      if (rocks.has(k) || y > 30 || x > 30 * wide) continue;
+      const beside = shore.has(k) || tinyLand(k) || (turn > 1 && y < 6 && x < 6 * wide);
+      if (k !== start && !(beside && tinyWrong(k, told))) continue;
+      (few[`${tinyTruth(k)} is ${told(...tinyAt(k))?.[0] || 'sea'} (shore)`] ||= []).push(squareOf(...tinyAt(k).reverse()));
+      rocks.set(k, tinyTruth(k));
+      todo.push(k - 1, k + 1, k - row, k + row);
+    }
+  }
+  for (const [code, lon, lat] of bare) {
+    const k = Math.floor((lat + 90) * T) * row + Math.floor((lon + 180) * T);
+    if (rocks.has(k) || tinyLand(k)) continue;
+    console.log('Only GeoNames has it:', code, 'told', told(lat, lon)?.[0], `${lat},${lon}`);
+    rocks.set(k, code);
   }
   console.log(`\nTurn ${turn}`);
   for (const [pair, l] of Object.entries(few).sort((a, b) => b[1].length - a[1].length))

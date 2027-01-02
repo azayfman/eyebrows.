@@ -9,14 +9,15 @@ const set = s => new Set(s.split(' ')),
   /* What stands above the words that say where something lies, in the languages that lists are often in. */
   LIES = {
     street:
-      /^((street|full|postal) address|address|address ?(line ?)?1|street|adresse|anschrift|stra(ß|ss)e|straat|адрес|улица|адреса|вулиця|rue|calle|direcci[oó]n|indirizzo|endere[cç]o|adres|adress|location|venue|ubicaci[oó]n|lieu|lugar|luogo)$/i,
+      /^((street|full|postal) address|address|address ?(line ?)?1|street|adresse|anschrift|stra(ß|ss)e|straat|адрес|улица|адреса|вулиця|rue|gata|ulica|calle|direcci[oó]n|indirizzo|endere[cç]o|adres|adress|location|venue|ubicaci[oó]n|lieu|lugar|luogo)$/i,
     land: /^(country|land|pays|pa[ií]s|paese|kraj|страна|країна)$/i,
     state: /^(state|province|bundesland|kanton|canton|oblast|provinz|provincia|d[eé]partement)$/i,
     town: /^(town|city|ort|stadt|municipality|village|settlement|locality|ville|commune|ciudad|citt[aà]|cidade|miasto|gemeinde|kommune|comune|municipio|localit[eé]|localidad|plaats|stad|город|місто)$/i,
     zip: /^(post ?code|zip( ?code)?|plz|postal ?code|postleitzahl|code postal|c[oó]digo postal|postnummer)$/i,
     region: /^region$/i,
     county: /^(county|landkreis|kreis)$/i,
-    district: /^(address ?(line ?)?2|district|borough|suburb|neighbou?rhood|bezirk|stadtteil|arrondissement|quartier|barrio)$/i,
+    line: /^address ?(line ?)?[23]$/i,
+    district: /^(district|borough|suburb|neighbou?rhood|bezirk|stadtteil|arrondissement|quartier|barrio)$/i,
     no: /^((house|street|building) ?(no\.?|nr\.?|num(ber)?)|haus ?(nummer|nr\.?))$/i,
     unit: /^(unit|flat|apartment|apt\.?|suite|room|floor|level|etage|stockwerk|wohnung|zimmer|hangar|plot)( ?(no\.?|nr\.?|num(ber)?))?$/i,
   },
@@ -126,6 +127,8 @@ const NICK = new Map(
       'washington d c': 'washington',
       philly: 'philadelphia',
       hk: 'hong kong',
+      'kingston upon hull': 'hull',
+      'tel aviv yafo': 'tel aviv',
     }),
   ),
   town = s => {
@@ -164,7 +167,7 @@ const NICK = new Map(
   },
   isKnown = w => about(w).rows.size > 0 || about(w).also.size > 0,
   // what may stand behind the name of a town without making another one of it: “Freiburg im Breisgau”, “Dublin 1”
-  BEHIND = /^(?:kommune|municipality|gemeinde|am|an der|im|in der|bei|ob der|vor der|upon|on|sur|sous|under|d c|dc|a \p{L}|\p{L}$|\d{1,2}(?:e|er)?$)(?: |$)/u, // prettier-ignore
+  BEHIND = /^(?:kommune?|municipality|gemeinde|am|an der|im|in der|bei|ob der|vor der|upon|on|sur|sous|under|d c|dc|a \p{L}|\p{L}$|\d{1,2}(?:e|er)?$)(?: |$)/u, // prettier-ignore
   // and when the two together are no town of their own: “Derby City”, but not “Jersey City”
   CALLED = /^(?:stadt|city|town|commune)$/,
   /** Whether a name alone rather means another town: “Stratford” is larger than Stratford-upon-Avon, but no Frankfurt than that on the Main. */
@@ -396,12 +399,23 @@ const left = (x, y, same = (a, b) => a === b) => x.filter(p => !y.some(q => same
   apart = s => s.split(' ').filter(w => !LITTLE.has(w)).map(plain), // prettier-ignore
   glued = o => [...o.core, o.way].join(''),
   DULL = set('hall hotel house building centre center town city central main old new station road street'),
+  names = new Map(),
+  /** What the comparison of two names asks of each: its words, without spaces, as a town, and whether a town is called so. */
+  ofName = n => {
+    let o = names.get(n);
+    if (!o) {
+      o = { flat: n.replaceAll(' ', ''), words: apart(n), town: town(n), known: isKnown(n) };
+      if (names.size > 50000) names.clear();
+      names.set(n, o);
+    }
+    return o;
+  },
   /** “Hilton Hotel” and “The Hilton”, but not “Hyde Park” and “Finsbury Park”. One has to hold all words of the other. */
   sameName = (n, m) => {
-    if (n === m || n.replaceAll(' ', '') === m.replaceAll(' ', '')) return true;
-    const [x, y] = [apart(n), apart(m)],
-      [s, l] = x.length < y.length ? [x, y] : [y, x];
-    if (isKnown(n) && isKnown(m)) return sameTown(town(n), town(m));
+    const [a, b] = [ofName(n), ofName(m)];
+    if (n === m || a.flat === b.flat) return true;
+    if (a.known && b.known) return sameTown(a.town, b.town);
+    const [s, l] = a.words.length < b.words.length ? [a.words, b.words] : [b.words, a.words];
     return s.some(w => !DULL.has(w)) && !left(s, l).length;
   };
 /** Whether two streets with their numbers can be one. */
@@ -410,9 +424,11 @@ function sameStreet(a, b) {
   for (const [k, v] of a.units) if (b.units.has(k) && b.units.get(k) !== v) return false;
   if (a.units.size && b.units.size && parted([...a.units.keys()], [...b.units.keys()])) return false; // “Flat 4” and “Shop 2”
   if (!a.street || !b.street) {
-    const names = a.names.some(n => b.names.some(m => sameName(n, m) || (!a.street && !b.street && sameTown(town(n), town(m))))),
+    const names = a.names.some(n =>
+        b.names.some(m => sameName(n, m) || (!a.street && !b.street && sameTown(ofName(n).town, ofName(m).town))),
+      ),
       // “Town Hall, York” and “Town Hall, 1 High Street, York”. One that only says the town is no other place
-      within = (x, y) => !x.street && x.names.some(n => y.towns.some(t => sameTown(town(n), t)));
+      within = (x, y) => !x.street && x.names.some(n => y.towns.some(t => sameTown(ofName(n).town, t)));
     return (!a.street && !a.names.length) || (!b.street && !b.names.length) || names || within(a, b) || within(b, a);
   }
   if (parted(a.sides, b.sides)) return false;
@@ -477,9 +493,14 @@ function said(facts) {
       if (/\d|^\s*\p{L}\s*$/u.test(facts[k])) is.units[words(plainKey(k))] = words(facts[k]);
       continue;
     }
+    if (t === 'line') {
+      // “Flat 2” says more than “12 Mill Lane” does, and “Mill House” or “Derbyshire” may say the same
+      for (const [u, n] of parsed('street', facts[k]).units) is.units[u] = n;
+      continue;
+    }
     let l = String(facts[k]).split('; ');
     // “1 Main Street; York; UK” is one address, and “Tripoli, Libya; Tripoli” stood in two rows
-    if (t === 'street' && l.length > 1 && l.filter(x => address(x).street).length < 2 && !l.some((x, i) => l.some((y, j) => i !== j && within(words(x), words(y))))) l = [l.join(', ')]; // prettier-ignore
+    if (t === 'street' && l.length > 1 && l.filter(x => parsed('street', x).street).length < 2 && !l.some((x, i) => l.some((y, j) => i !== j && within(words(x), words(y))))) l = [l.join(', ')]; // prettier-ignore
     // what stood beside each of them in the list: “York (Owner Acme Ltd); York, UK (Owner Kite Ltd)”
     if (l.length > 1 && l.every(x => x.endsWith(')'))) l = l.map(x => x.replace(/ \([^()]*(?:\([^()]*\)[^()]*)*\)$/, ''));
     for (const v of l) {
@@ -506,6 +527,13 @@ const within = (x, y) => ` ${y} `.includes(` ${x} `),
   STEPS = [['lands', is], ['parts', is], ['states', is], ['regions', is], ['county', is], ['district', is], ['houses', is], ['zips', sameZip]]; // prettier-ignore
 /** Whether it says a town, and no more. */
 const isPlace = o => !o.street && o.names.length === 1 && isKnown(o.names[0]) && !landOf(o.names[0]),
+  /** Whether it says something that much lies in: a country, a town or a part of one. */
+  holds = (o, v) =>
+    (o.holds ??=
+      isPlace(o) ||
+      !!landOf(v) ||
+      statesOf(v).length > 0 ||
+      /(?<!\p{L})(?:district|quarter|borough|arrondissement|bezirk|stadtteil|region|province|county|oblast|old town|altstadt|city cent(?:re|er)|downtown|island|valley|desert|mountains)(?!\p{L})/iu.test(v)),
   // in these are many rooms, floors and flats, and they are one all the same
   WHOLE = /(?<!\p{L})(?:hotel|hostel|inn|motel|tower|building|centre|center|mall|plaza|house|hospital|school|university|airport|station|camp|base|castle|palace|prison|embassy|ministry|court|arcade|turm|haus|hochhaus|krankenhaus|schule|torre|edificio|tour|immeuble|hôtel)(?!\p{L})/iu; // prettier-ignore
 /* What many are called: of these each floor and each room is another one. */
@@ -526,18 +554,28 @@ export function spotOf(a, b) {
     if (!one(l[k], m[k], same)) return [l[k][0][1], m[k][0][1]];
     found = true;
   }
-  // a hotel has many rooms and a tower many floors, but each flat or office is one, and so is each café at one address
+  // a town hall has many rooms and a tower many floors, but each flat or office is one, and so is each café in a unit at one address
   const name = a.label || b.label || '',
-    each = MANY.test(name) || (l.streets.length && m.streets.length && !WHOLE.test(name));
+    many = MANY.test(name),
+    each = l.streets.length && m.streets.length && !WHOLE.test(name);
   for (const k in l.units)
-    if (each && k in m.units) {
+    if (
+      (many ||
+        (each &&
+          !/^(?:room|floor|level|etage|stock|stockwerk|raum|zimmer|hall|gate|block|salle|[eé]tage|piso|sala|planta|piano)$/.test(
+            k,
+          ))) &&
+      k in m.units
+    ) {
       if (l.units[k] !== m.units[k]) return [`${k} ${l.units[k]}`, `${k} ${m.units[k]}`];
       found = true;
     }
   for (const [v, o, vague] of l.streets)
     for (const [w, p, loose] of m.streets) {
-      // the Eiffel Tower lies in “Paris”, in “France” and in the “7th arrondissement”
-      if (v !== w && (vague || loose) && a.kind === 'place' && !(o.street && p.street) && !(isPlace(o) && isPlace(p))) continue;
+      // the Eiffel Tower lies in “Paris”, in “France” and in the “7th arrondissement”. But of the checkpoints in two villages that nobody
+      // knows, each is another one
+      if (v !== w && (vague || loose) && a.kind === 'place' && !(o.street && p.street) && holds(o, v) !== holds(p, w)) continue;
+      if (v !== w && (vague || loose) && a.kind === 'place' && holds(o, v) && !(isPlace(o) && isPlace(p))) continue;
       if (v !== w && !sameStreet(o, p)) return [v, w];
       found = true;
     }

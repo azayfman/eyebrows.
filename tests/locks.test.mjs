@@ -197,6 +197,9 @@ await together(
         },
         start = async (own = {}, first = { claude: 'sk-ant-lock' }) => {
           await S(a.p, 'S => S.vault.clear()');
+          // the other tab has heard of it, also when it had no keys: what it gets before that would go with the old ones
+          const at = await S(a.p, 'S => S.get("keysgone").at');
+          await b.p.waitForFunction(at => +sessionStorage.getItem('hb.gone') >= at, at);
           await soon(b.p, {});
           for (const [k, v] of Object.entries(own)) await set(b.p, k, v);
           for (const [k, v] of Object.entries(first)) await set(a.p, k, v);
@@ -326,6 +329,26 @@ await together(
         await a.p.waitForFunction(() => !document.querySelector('dialog'));
         check(`of two keys one is kept openly, and the reader says which: ${answer}`, (await a.p.evaluate(() => localStorage['hb.key.claude'])) === left && /yours is gone when you close this tab/.test(said), [said, await all(a.p)]); // prettier-ignore
       }
+      // whoever empties the box has no key of this tab to choose, and closing a question is no answer to it
+      await S(a.p, 'S => S.vault.clear()');
+      await set(a.p, 'claude', 'sk-ant-mine');
+      await a.p.evaluate(() => localStorage.setItem('hb.key.claude', 'sk-ant-kept'));
+      await a.p.click('#top button:text-is("Settings")');
+      await a.p.locator('dialog input[placeholder^="sk-ant"]').fill('');
+      await a.p.locator('dialog select:has(option[value="open"])').selectOption('open');
+      await a.p.click('dialog button:text-is("Save")');
+      await a.p.waitForSelector('dialog button:text-is("Keep it")');
+      check(
+        'a box that was emptied is not asked about as a key',
+        !(await a.p.locator('dialog button:text-is("The one of this tab")').count()),
+      );
+      const both = () => a.p.evaluate(() => [localStorage['hb.key.claude'], sessionStorage['hb.key.claude']]);
+      await a.p.keyboard.press('Escape');
+      await a.p.waitForFunction(() => document.querySelectorAll('dialog').length === 1);
+      await a.p.waitForTimeout(300);
+      check('a question that is closed without an answer changes nothing, and Settings stays open', (await both()).join() === 'sk-ant-kept,sk-ant-mine' && (await a.p.locator('dialog button:text-is("Save")').isVisible()), await both()); // prettier-ignore
+      await a.p.keyboard.press('Escape');
+      await a.p.waitForFunction(() => !document.querySelector('dialog'));
       // the same when the keys are locked: what was kept openly is still there after the lock has been opened again
       await S(a.p, 'S => S.vault.clear()');
       await set(a.p, 'claude', 'sk-ant-mine');

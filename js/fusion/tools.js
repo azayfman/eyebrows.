@@ -205,7 +205,7 @@ async function alike(q) {
   return Object.assign(l, { clear: l.length === 1 && sure(l[0], rest.length > 0) && (await beside(l[0], rest.at(-1))) });
 }
 /* These have islands and lands far away: "Guam, United States", "Tahiti, France", "Greenland, Denmark". */
-const OVERSEAS = /^(AU|DK|FR|GB|NL|NO|NZ|US)$/;
+const OVERSEAS = /^(AU|DK|FR|GB|NL|NZ|US)$/;
 /** Whether a country, an island, a sea or another area lies in or beside the land that was named with it: Cuba in Portugal is a town. */
 async function beside(x, name) {
   const land = name && x.box && (x.area || x.country) && (await known(name).catch(() => []))[0];

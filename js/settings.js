@@ -235,8 +235,17 @@ export function show(at) {
     const openly = how.value === 'open',
       all = chose || how.value === 'pass',
       goes = secret.twins().filter(k => (all ? true : mine.some(([n, x]) => n === k && (!x || openly)))),
-      spare = goes.length && !(await (openly && some ? oneOpen : alsoOpen)(goes)) ? goes : [],
-      removed = pref('keysgone', {}).at;
+      removed = pref('keysgone', {}).at,
+      spare = [];
+    // where the box is empty now, there is no key of this tab to choose
+    for (const [l, ask] of [
+      [goes.filter(k => openly && v[k]), oneOpen],
+      [goes.filter(k => !(openly && v[k])), alsoOpen],
+    ]) {
+      const yes = !l.length || (await ask(l));
+      if (yes === null) return; // closed without an answer
+      if (!yes) spare.push(...l);
+    }
     let ok = keepAddress();
     if (newPass) ok = ok && (await vault.close(pass.value, v, { spare }));
     else if (ok) {
@@ -257,7 +266,7 @@ export function show(at) {
     d.close();
     toast('Saved');
   };
-  /** Asks a question about the keys with these names. yes, no: what the buttons say. Gives true for yes, and false when it is closed. */
+  /** Asks a question about the keys with these names. yes, no: what the buttons say. Gives true, false, or null when it is closed. */
   const askKeys = (title, words, names, yes, no) =>
     new Promise(done => {
       const what = names.map(k => ({ claude: 'Claude key', shodan: 'Shodan key', relay: 'relay password' })[k]),
@@ -268,10 +277,10 @@ export function show(at) {
             'div',
             { class: 'row', style: { marginTop: '12px' } },
             btn(yes, () => (done(true), q.close()), 'hot'),
-            btn(no, () => q.close()),
+            btn(no, () => (done(false), q.close())),
           ),
         );
-      q.addEventListener('close', () => done(false));
+      q.addEventListener('close', () => done(null));
     });
   /** This tab has keys of its own, and the lock holds others under the same names. Gives true when those are to be used. */
   const whichKeys = names =>

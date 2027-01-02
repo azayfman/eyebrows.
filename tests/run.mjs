@@ -14,28 +14,28 @@ const dir = path.dirname(fileURLToPath(import.meta.url)),
   // parts get the same work. A file that is not here counts as OTHER; the end of a run says which numbers have grown wrong.
   // prettier-ignore
   LONG = {
-    crime: 560, 'map-near': 145, 'map-view': 90, 'map-boards': 60, find: 125, 'desk-safe': 70, 'universe-whole': 90,
-    carry: 65, 'carry-back': 105, 'map-see': 60, 'map-kinds': 180, 'map-tables': 30, 'map-wait': 20, 'map-aloft': 45, 'map-address': 70, 'desk-places': 150, 'map-handy': 50, 'map-room': 135, 'map-ways': 1, 'universe-speed': 60, 'universe-rest': 45, 'universe-planets': 85, 'universe-worlds': 80, screens: 35, geoint: 60, 'geoint-more': 50, geomath: 1,
-    'universe-galaxies': 75, shell: 30, 'universe-milkyway': 25, 'universe-search': 35, 'universe-early': 40, 'universe-stars': 45, fusion: 25, 'fusion-launches': 1, astro: 25,
+    crime: 720, 'map-near': 145, 'map-view': 130, 'map-boards': 60, find: 125, 'desk-safe': 70, 'universe-whole': 90,
+    carry: 65, 'carry-back': 105, 'map-see': 60, 'map-kinds': 180, 'map-tables': 30, 'map-wait': 20, 'map-aloft': 65, 'map-address': 120, 'desk-places': 260, 'map-handy': 50, 'map-room': 220, 'map-ways': 1, 'universe-speed': 60, 'universe-rest': 45, 'universe-planets': 85, 'universe-worlds': 80, screens: 35, geoint: 60, 'geoint-more': 75, geomath: 1,
+    'universe-galaxies': 75, shell: 30, 'universe-milkyway': 25, 'universe-search': 60, 'universe-early': 40, 'universe-stars': 75, fusion: 25, 'fusion-launches': 1, astro: 25,
     phone: 25, media: 25, intel: 25, around: 25, stamp: 25, offline: 20, cameras: 35,
     'map-data': 5, 'map-geo': 5, core: 5, cases: 5, sanctions: 2, publishing: 3, investigate: 5, 'universe-small': 7,
     'desk-look': 5, 'questions-where': 2, 'desk-kinds': 2, 'desk-model': 2, 'desk-same': 3, branches: 3, 'astro-numbers': 1, craft: 1, dated: 1,
-    'map-press': 40, 'map-ground': 90, 'desk-watch': 60, 'claude-tools': 35, 'media-read': 35, 'map-where': 35, 'fusion-kept': 35, caselock: 45, 'desk-intake': 35, 'universe-frame': 30, 'universe-flight': 30, 'carry-pin': 30, relay: 1, size: 1, sources: 1, weekly: 1, 'camera-lists': 1, 'data-jobs': 5, 'data-runner': 3, 'media-notes': 3,
+    'map-press': 90, 'map-ground': 120, 'desk-watch': 60, 'claude-tools': 35, 'media-read': 35, 'map-where': 35, 'fusion-kept': 35, caselock: 45, 'desk-intake': 35, 'universe-frame': 30, 'universe-flight': 30, 'carry-pin': 75, relay: 1, size: 1, sources: 1, weekly: 1, 'camera-lists': 1, 'data-jobs': 5, 'data-runner': 3, 'media-notes': 3,
   },
   OTHER = 15,
   // there these are run in pieces: the jobs that such a file gives to together() are dealt out (see tests/lib.mjs)
   PIECES = process.env.CI
     ? {
-        crime: 5,
+        crime: 8,
         find: 2,
-        'desk-places': 3,
+        'desk-places': 5,
         'map-address': 2,
         'map-near': 2,
         'map-view': 2,
         'map-boards': 2,
         'map-kinds': 2,
         'map-handy': 2,
-        'map-room': 3,
+        'map-room': 4,
       }
     : {},
   name = f => f.replace('.test.mjs', ''),

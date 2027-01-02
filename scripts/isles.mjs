@@ -304,6 +304,9 @@ const FIXED = [
   [26.3838, 120.0835, 'TW', 0.003], // Hei Yan (GeoNames)
   [37.67788, 126.02839, 'KP'], // GeoNames, north of the Northern Limit Line
   [23.872, -15.785, 'EH'], // Herne, in the bay of Dakhla
+  // Peñón de Vélez de la Gomera, which hangs on Morocco by 85 metres of sand: the exact border runs across that
+  [35.1729, -4.301, 'ES', 0.0012],
+  [35.172, -4.2985, 'ES', 0.0012],
   // on the border of Åland, which runs through its archipelago
   [59.75836, 21.29304, 'FI'],
   [60.33054, 21.09113, 'FI'],
@@ -503,7 +506,10 @@ function clearly(k, own) {
 const tinyAt = k => [(Math.floor(k / 360 / T) + 0.5) / T - 90, ((k % (360 * T)) + 0.5) / T - 180],
   tinyTruths = new Map(),
   tinyTruth = k => {
-    if (!tinyTruths.has(k)) tinyTruths.set(k, voted(...tinyAt(k), { main: true }));
+    const [lat, lon] = tinyAt(k),
+      fixed = FIXED.find(([y, x, , by]) => Math.abs(lat - y) < by && Math.abs(lon - x) < by);
+    if (fixed) return fixed[2];
+    if (!tinyTruths.has(k)) tinyTruths.set(k, voted(lat, lon, { main: true }));
     return tinyTruths.get(k);
   },
   /* Whether it is told wrong, and the squares that are on the list by now do not put it right. Within 150 metres of an exact line that line is right, since no other source is that exact. */
@@ -576,6 +582,8 @@ const ownerOf = k =>
   isOf = (k, own) => ownerOf(k) === own && (!has(main, k) || [undefined, own].includes(plain(...spot(k))?.[0]));
 /* Puts a small square that is told wrong on the list. */
 function add(k, own) {
+  // not where a place of another country is that is set by hand: the exact line has the Peñón de Vélez, and the square around it is Moroccan
+  if (FIXED.some(([y, x, c, by]) => by && c !== own && squareOf(x, y) === k)) return;
   const [y, x] = [Math.floor(k / W / WIDE), Math.floor((k % W) / WIDE)],
     q = (y * W) / WIDE + x;
   wrong++;

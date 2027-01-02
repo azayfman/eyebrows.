@@ -51,6 +51,8 @@ import {
   nameFinder,
   isRoadName,
   AT_RIVER,
+  JOINED,
+  SAINTS,
 } from './sites.js';
 import {
   stem,
@@ -436,8 +438,15 @@ function conditions(rest, places = [], sent = false) {
         land = state || landAt(l, i),
         // “Monaco di Baviera” is Munich
         longer = asked && !state && at(i, x => x.includes(' ') && !x.startsWith('the ') && isOther(x, prep));
+      // “La Seyne” is the one sur Mer, “Bad Soden” the one am Taunus, and “San Benedetto” the one del Tronto
+      const isShort = x => townsFrom(x).some(c => (SAINTS.test(x) ? JOINED : AT_RIVER).test(`${words(c[0]).slice(x.length)} `));
       // “San Luis del Palmar” is not San Luis, and “Rio Grande do Sul” not Rio Grande
-      const listed = asked && at(i, (x, n) => x.includes(' ') && !/^the \S+$/.test(x) && townsNamed(x).length > 0 && (i + n >= l.length || !x.split(' ').some(y => TURNS.has(y) || KIND.has(y)) || !!nextLand(i + n))); // prettier-ignore
+      const listed = asked && at(i, (x, n) => {
+        if (!x.includes(' ') || /^the \S+$/.test(x)) return false;
+        const isEnd = i + n >= l.length || !!nextLand(i + n),
+          isName = !x.split(' ').some(y => TURNS.has(y) || KIND.has(y));
+        return townsNamed(x).length ? isEnd || isName : isEnd && isName && isShort(x);
+      });
       // “Kayes, Republic of the Congo” is not the republic of Kayes, and “Guangdong Province of China” is in Guangdong
       const goesOn = n => l[i + n] === 'of' && !!(landAt(l, i + n - 1) || at(i + n - 1, x => x.includes(' of ') && isArea(x, prep)));
       const region = asked && at(i, (x, n) => x.includes(' ') && isArea(x, prep) && !goesOn(n));
@@ -451,8 +460,6 @@ function conditions(rest, places = [], sent = false) {
       return (
         at(i, x => x.endsWith(' s') && (isSomewhere(x) || isSomewhere(x.replace(/^st /, 'saint ')))) || // “St. George’s”
         at(i, x => places.includes(x) || isTown(x) || (x.includes(' ') && isSomewhere(x) && !x.split(' ').some(y => TURNS.has(y) || KIND.has(y))) || isOther(x, prep) || (isArea(x, prep, i + x.split(' ').length >= l.length) && !goesOn(x.split(' ').length) && !at(i, y => y.length > x.length && isSomewhere(y))) || REGIONS.has(x) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)) ||
-        // “La Seyne” is the one sur Mer, and “Bad Soden” the one am Taunus
-        at(i, (x, n) => x.includes(' ') && (i + n >= l.length || !!nextLand(i + n)) && !x.split(' ').some(y => TURNS.has(y) || KIND.has(y)) && townsFrom(x).some(c => AT_RIVER.test(` ${words(c[0]).replace(`${x} `, '')} `))) || // prettier-ignore
         // “St Peter Port” is in no list, and its words belong together
         at(i, x => /^(?:st|saint) \S/.test(x) && !x.split(' ').some(y => (y !== 's' && EMPTY.has(y)) || TURNS.has(y) || /^(?:and|or|in|from)$/.test(y)) && !sizeOf(x.split(' ').at(-1))) ||
         // a small town, where a country or state comes after it

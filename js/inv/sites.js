@@ -333,7 +333,7 @@ export const BEHIND =
 /* What only says where a town is, so that many leave it out: “Newcastle upon Tyne”, “St. Anton am Arlberg”, “Brandenburg an der Havel”. */
 export const AT_RIVER = /^ (?:upon|on|under|by|am|an de[rn]|im|in|ob|bei|vor|nad|pod|na|en|sur|sous|les|lez|sul|aan|op) /;
 /* “San Juan Chamula” and “Santiago Ixcuintla” are not in San Juan and Santiago: many towns are called after a saint and something else. */
-export const SAINTS = /^(?:san|santa|santo|santiago|sao|saint|st|sankt) ?/;
+export const SAINTS = /^(?:san|santa?|santo|santiago|sao|sainte?|st|sankt)(?= |$)/;
 /* What nobody calls a town of its own, but the middle of one. */
 const MIDDLE = /^ (?:cent(?:er|re|ro|rum)|centre ville|mitte|city) $/;
 /** The town of “Berlin-Mitte”, “Jakarta Pusat”, “Milano Centro” and “Freiburg i. Br.”, which name a part of it or are its name in full. */

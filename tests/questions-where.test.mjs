@@ -1098,8 +1098,10 @@ const MORE = [
 ];
 /* Everyday addresses for towns of all countries, each way of writing them with towns of its own: what is asked, and who then is missing or named wrongly. */
 async function everyday() {
-  const [G, { plain }, K, { zipState }, { STATES }, { landName }] = await Promise.all(
-      ['inv/model', 'inv/questions', 'inv/kinds', 'inv/addresses', 'core/geo', 'core/lands'].map(x => import(`./js/${x}.js`)),
+  const [G, { plain }, K, { zipState }, { STATES }, { landName }, { regionsNamed }] = await Promise.all(
+      ['inv/model', 'inv/questions', 'inv/kinds', 'inv/addresses', 'core/geo', 'core/lands', 'inv/areas'].map(
+        x => import(`./js/${x}.js`),
+      ),
     ),
     // [number, town, country, postcode, state, its letters] -> the address, the details, or the name of a place
     ways = [
@@ -1212,16 +1214,35 @@ async function everyday() {
   ))
     // prettier-ignore
     for (const land of ['México', 'Mexico']) alone.push(['letters in Mexico', `Av. Juárez 5, ${x}, ${land}`, 'Mexico City', false]);
+  // a town with ’s in its name, which one side writes without the apostrophe or with a curly one
+  for (const name of [...rows.filter(c => /\p{L}['’‘]s(?= )|^Saint John’s$/u.test(c[0])).map(c => `${c[0]}, ${landName(c[1])}`), 'Bishop’s Stortford, UK', 'St. Mary’s, GA 31558']) {
+    const [a, b, c] = ['', "'", '’'].map(x => name.replace(/['’‘](?=s(?!\p{L}))/u, x));
+    for (const [says, x] of [[a, b], [a, c], [b, a], [b, c], [c, a], [c, b]]) for (const place of [x.split(',')[0], x.replace(/ \d+$/, '')]) alone.push(['towns with ’s', `5 Main Road, ${says}`, place, true]);
+  } // prettier-ignore
+  // a town called after a saint, by its short name and the country: surely only where no larger one of that country begins so
+  const SAINT =
+    /^(Santiago|(?:San|Santa?|Santo|São|Sainte?|Sankt|St\.)[ -].+?)[ -](?:de|del|do|da|dos|das|di|am|im|an|in|en|sur|sous|les)[ -]/;
+  for (const c of rows) {
+    const [, name] = SAINT.exec(c[0]) || [],
+      like = name ? K.townsFrom(K.words(name)).filter(x => x[1] === c[1] && x !== c) : [],
+      isFar = x => Math.abs(x[3] - c[3]) > 0.3 || Math.abs(x[4] - c[4]) > 0.3;
+    if (!name) continue;
+    const isOne =
+      like.every(x => x[5] < c[5] && K.words(x[0]) !== K.words(name)) && !regionsNamed(K.words(name)).some(r => r.cc === c[1]);
+    alone.push(['saints', `5 Main Road, ${c[0]}, ${landName(c[1])}`, `${name}, ${landName(c[1])}`, isOne || (like.some(x => x[5] > c[5] && isFar(x)) ? false : null)]); // prettier-ignore
+  }
   for (const [kind, Address, place, sure] of alone) {
     G.M.c = { ...G.blank() };
     G.add('org', 'Zz1', { by: 'Register', facts: { Address } });
     G.add('org', 'Other', { by: 'Register', facts: { Note: 'x' } });
     G.changed();
     const { t } = plain(`Which companies are in ${place}?`) || { t: '' };
-    if (t.split('\n').includes('Zz1') !== sure || (kind === 'letters in Mexico' && t.includes('may belong here')))
+    const isSure = t.split('\n').includes('Zz1'),
+      isMay = /may belong here\.[^\n]*Zz1/.test(t);
+    if ((sure !== null && isSure !== sure) || (kind === 'letters in Mexico' && isMay) || (kind === 'saints' && !isSure && !isMay))
       wrong.push([kind, place, Address, t.slice(0, 200)]);
   }
-  const count = Object.fromEntries(['regions with their word', 'short names', 'letters in Mexico'].map(k => [k, alone.filter(x => x[0] === k).length])); // prettier-ignore
+  const count = Object.fromEntries(['regions with their word', 'short names', 'letters in Mexico', 'towns with ’s', 'saints'].map(k => [k, alone.filter(x => x[0] === k).length])); // prettier-ignore
   return { asked, wrong, towns: all.length + home.length, ways: ways.map(x => x[0]), odd: odd.length, count };
 }
 try {
@@ -1315,9 +1336,15 @@ try {
     ['regions with their word', '“Zhejiang Province” and “Canton of Aargau” are found as Zhejiang and Aargau', 200],
     ['short names', 'Newcastle upon Tyne is surely Newcastle, and Newcastle under Lyme only perhaps', 100],
     ['letters in Mexico', '“Saltillo, Coah. 25240, México” is not in Mexico City', 30],
+    ['towns with ’s', '“Kings Lynn” and “King’s Lynn” are one town', 100],
+    ['saints', '“Santiago, Spain” is the one de Compostela, and “San Miguel, Argentina” perhaps the one de Tucumán', 150],
   ]) {
     const l = wrong.filter(x => x[0] === kind);
-    check(`${what}: ${count[kind]} of the kind`, count[kind] >= least && !l.length, l.slice(0, 8));
+    check(
+      `${what}: ${count[kind]} of the kind`,
+      count[kind] >= least && !l.length,
+      l.slice(0, 40).map(x => x.slice(1, 3).join(' | ') + x[3].slice(-90)),
+    );
   }
   for (const way of ways) {
     const l = wrong.filter(x => x[0] === way);

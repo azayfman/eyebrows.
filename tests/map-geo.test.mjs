@@ -970,13 +970,19 @@ const STANDS = [
   ['Bang Len beside Nonthaburi', 13.86, 100.43, 'Bang Kruai'],
   ['Lomonosov district, beside Saint Petersburg', 59.778, 30.253, 'Saint Petersburg'],
   ['Lomonosov', 59.906, 29.773, 'Lomonosov'],
+  ['Wyndmoor in a Springfield Township, beside Philadelphia', 40.086, -75.1915, 'Philadelphia'],
+  ['Flourtown in the same', 40.104, -75.214, 'Philadelphia'],
+  ['Springfield, on the other side of Philadelphia', 39.931, -75.32, 'Springfield'],
+  // quarters of a town that lies in the area of another one
+  ['Bandar Tasik Puteri, Rawang', 3.285, 101.474, 'Rawang'],
+  ['Massamá, Queluz, in the area of Sintra', 38.753, -9.281, 'Queluz'],
+  ['North of Dartmouth, in the area of Halifax', 44.748, -63.5, 'Dartmouth'],
   // between two parts of a city that are far from it and from each other
   ['Campo Grande, Rio', -22.902, -43.56, 'Rio de Janeiro'],
   ['Guaratiba, Rio', -22.985, -43.53, 'Rio de Janeiro'],
   ['Santa Cruz, Rio', -22.919, -43.684, 'Rio de Janeiro'],
   // in the area of a town that the list has under another name
   ['Hirugaya, Makinohara', 34.728, 138.174, 'Makinohara'],
-  ['Massamá, in the area of Sintra', 38.753, -9.281, 'Sintra'],
   ['City hall, Gwangyang', 34.9407, 127.6959, 'Gwangyang'],
   ['City hall, Geoje', 34.8806, 128.6211, 'Geoje'],
 ];

@@ -46,6 +46,8 @@ import {
   endOf,
   landIn,
   STREET,
+  nameFinder,
+  isRoadName,
 } from './sites.js';
 import {
   stem,
@@ -228,12 +230,14 @@ const inFull = q =>
     .replace(/\b(?:can['’´]t|cannot)\b/gi, 'can not')
     .replace(/\bwon['’´]t\b/gi, 'will not');
 const PLACED = /^(?:based|located|registered|situated|sits?|li(?:ves?|ving)|comes?|came|headquartered)$/;
-/** Whether a word stands in a text, whatever its ending. Short ones must stand alone: “AI” is not in “air”. */
+/** Whether a word stands in a text, whatever its ending. Short ones must stand alone: “AI” is not in “air”, and Kiffa is not in “Bordj el Kiffan”. */
 const holds = ({ t, stems }, w) =>
   // whoever is a founder was not found
   w === 'found'
     ? t.includes(' found ')
-    : (w.includes(' ') && t.includes(` ${w} `)) || stems.has(stem(w)) || (stem(w).length > 4 && t.includes(' ' + stem(w)));
+    : (w.includes(' ') && t.includes(` ${w} `)) ||
+      stems.has(stem(w)) ||
+      (stem(w).length > 4 && !isSomewhere(w) && t.includes(' ' + stem(w)));
 /* Regions whose names are words: “in the north” and “in central Oslo” are something else. */
 const GENERAL =
   /^(?:(?:north|south|east|west|central)(?:ern)?|cent(?:er|re)|coast|highlands?|lakes|rivers|gulf|capital|delta|unity|free|union|atlantic|pool|meta)$/;
@@ -401,21 +405,28 @@ function conditions(rest, places = [], sent = false) {
     how = new Map(),
     row = [], // all words in their order, with “or”, as [word, whether it is a place]
     /** The name that begins at this word, if f() knows it, as landAt() gives it. */
-    at = (i, f) => [5, 4, 3, 2, 1].map(n => ({ n, x: l.slice(i, i + n).join(' ') })).find(({ n, x }) => i + n <= l.length && f(x)),
+    at = (i, f) => [7, 6, 5, 4, 3, 2, 1].map(n => ({ n, x: l.slice(i, i + n).join(' ') })).find(({ n, x }) => i + n <= l.length && f(x, n)), // prettier-ignore
+    isWritten = nameFinder(M.c.nodes),
     /** The place whose name begins at this word: { n: how many words, x: its name }. asked: it stands after “in”. */
     placeAt = (i, asked) => {
-      const x = placeOrName(i, asked);
+      const x = placeOrName(i, asked),
+        // “Kingston upon Thames” and “Rue de Rivoli” are in no list, and an address on the graph has them. “Lyon France” is two names
+        own = asked && at(i, y => isWritten(y) && (isRoadName(y) || !(x && (isSomewhere(x.x) || sizeOf(x.x)) && nextLand(i + x.n))) && !/^(?:the|(?:city|town|state|province|county) of) | (?:and|or|in|from) /.test(y)); // prettier-ignore
+      if (own && own.n > (x?.n || 0)) return { ...own, own: true };
       return sent && asked && prep === 'from' && x?.n === 1 && !sizeOf(x.x) && isSender(l[i]) && !nextLand(i + 1) ? null : x;
     },
     placeOrName = (i, asked) => {
       const city = asked && cityAt(l, i);
       if (city) return city;
       const nyc = asked && at(i, x => alsoCalled(x).some(e => e.own.has('new york city')));
-      if (nyc) return { n: nyc.n, x: 'city of new york' }; // “Nueva York”
+      if (nyc && !townsNamed(nyc.x).length) return { n: nyc.n, x: 'city of new york' }; // “Nueva York”
       const state = at(i, x => (asked ? IN_BRITAIN.test(x) : x === 'northern ireland') || STATE.test(x) || x === 'city of new york' || (x.includes(' ') && (STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)))),
         land = state || landAt(l, i),
         // “Monaco di Baviera” is Munich
         longer = asked && !state && at(i, x => x.includes(' ') && !x.startsWith('the ') && isOther(x, prep));
+      // “San Luis del Palmar” is not San Luis
+      const listed = asked && at(i, (x, n) => x.includes(' ') && !x.startsWith('the ') && townsNamed(x).length > 0 && (i + n >= l.length || !x.split(' ').some(y => TURNS.has(y) || KIND.has(y)) || !!nextLand(i + n))); // prettier-ignore
+      if (listed && listed.n > Math.max(land?.n || 0, longer?.n || 0)) return listed;
       if (longer && longer.n > (land?.n || 0)) return longer;
       if (land) return { n: land.n, x: l.slice(i, i + land.n).join(' ').replace(/^the /, '') }; // prettier-ignore
       if (!asked || i >= l.length || EMPTY.has(l[i])) return null;
@@ -423,8 +434,6 @@ function conditions(rest, places = [], sent = false) {
       if (far) return { n: far.n, x: words(abroad(far.x)) };
       return (
         at(i, x => x.endsWith(' s') && (isSomewhere(x) || isSomewhere(x.replace(/^st /, 'saint ')))) || // “St. George’s”
-        // “Miami Shores” is in no list, and an address on the graph has it
-        (isTown(l[i]) && at(i, x => x.includes(' ') && !isSomewhere(x) && !EMPTY.has(x.split(' ')[1]) && onGraph(x))) ||
         at(i, x => places.includes(x) || isTown(x) || (x.includes(' ') && isSomewhere(x) && !x.split(' ').some(y => TURNS.has(y) || KIND.has(y))) || isOther(x, prep) || (isArea(x, prep, i + x.split(' ').length >= l.length) && !at(i, y => y.length > x.length && isSomewhere(y))) || REGIONS.has(x) || STATE_NAMES.has(x) || PROVINCE_NAMES.has(x)) ||
         // “St Peter Port” is in no list, and its words belong together
         at(i, x => /^(?:st|saint) \S/.test(x) && !x.split(' ').some(y => (y !== 's' && EMPTY.has(y)) || TURNS.has(y) || /^(?:and|or|in|from)$/.test(y)) && !sizeOf(x.split(' ').at(-1))) ||
@@ -502,7 +511,8 @@ function conditions(rest, places = [], sent = false) {
         rows.push((last = { of: [], how: now, both: false, apart: new Set() }));
       const g = last.of.at(-1);
       if (joint) last.apart.add(last.of.length);
-      if (joint || !g || !goesWith(g, name)) last.of.push([name]);
+      // “Rue de Rivoli, Paris”
+      if (joint || !g || !(goesWith(g, name) || (last.own && last.end === i))) last.of.push([name]);
       else if (!g.includes(name) && (sizeOf(name) || !g.includes(`city of ${name}`)))
         g[sizeOf(name) < sizeOf(g[0]) ? 'unshift' : 'push'](name);
       last.joined ||= !!joint;
@@ -510,6 +520,7 @@ function conditions(rest, places = [], sent = false) {
       joint = '';
       i += place.n - 1;
       last.end = i + 1;
+      last.own = place.own;
       if (last.of.length === 1 && last.of[0].length === 1) row.push([last, true]);
       continue;
     }
@@ -747,7 +758,7 @@ function narrow(l, { w, or, here, spot, how, asked }, read = reader(), told = ()
         if (srcs.some(a => t(n).by.has(a))) return THERE;
         if (place) return inIt(n, x);
         if (/^subdomains?$/.test(x)) return n.kind === 'domain' && regBase(n.label) !== (ascii(n.label) || n.label) ? THERE : 0;
-        if (holds(t(n).own, x)) return inStreet && onlyStreet(t(n).own.t, x) ? PASSING : THERE;
+        if (holds(t(n).own, x)) return inStreet && onlyStreet(t(n).own, x) ? PASSING : THERE;
         if (own) return 0;
         return holds(t(n).far, x) || holds(t(n).web, x) || (!here.has(x) && holds(textOf([...t(n).by]), x)) ? THERE : 0;
       },
@@ -803,7 +814,7 @@ const leftOver = l => (l.length ? `\nNot used, because it cannot be worked out b
 const saying = (l, skip) => l.filter(x => x && !EMPTY.has(x) && !skip.has(x));
 // who or what is linked most
 const MOST =
-  / (?:most (?:linked|connected|important|links|connections|ties)|(?:linked|connected) (?:the )?most|best connected|(?<! (?:in|from|of|at|near|around|to)(?: the)? )central|key (?:player|players|item|items)) /;
+  / (?:most (?:linked|connected|important|links|connections|ties)|(?:linked|connected) (?:the )?most|best connected|(?<! (?:in|from|of|at|near|around|to)(?: the)? )central(?! african)|key (?:player|players|item|items)) /;
 /* What an item has of a kind can also stand in its details: a company has its address there, and seldom as an item of its own. */
 const ADDRESS = /^(?!.*\b(?:e ?mail|mail|web|internet|ip|mac|wallet)\b).*\baddress(?:es)?\b/i,
   IN_DETAILS = {
@@ -1426,9 +1437,10 @@ function plainOne(q) {
   const a = worked(q);
   // whatever was worked out: the opposite of what was asked for is never a full answer
   if (!a?.sure || a.turned || !M.c.nodes.length) return a;
-  const left = spaced(named(q).reduce((x, n) => x.replaceAll(` ${words(n.label)} `, ' '), spaced(q)))
-    .split(' ')
-    .filter(x => NOT.test(x));
+  const towns = [...a.t.split('\n')[0].matchAll(/“([^”,]+)/g)].map(x => words(x[1])).filter(x => townsNamed(x).length), // “Nor Nork”
+    left = spaced([...named(q).map(n => words(n.label)), ...towns].reduce((l, x) => l.replaceAll(` ${x} `, ' '), spaced(q)))
+      .split(' ')
+      .filter(x => NOT.test(x));
   return left.length ? { ...a, t: a.t + leftOver([...new Set(left)]), sure: false } : a;
 }
 function worked(q) {
@@ -1698,7 +1710,8 @@ function worked(q) {
       const noBoth = no.filter(x => x.includes(', ')),
         noWord = no.filter(x => !x.includes(', ')),
         why = [
-          passing.length > 0 && `nothing says that ${base === 1 ? 'it' : 'one of them'} is in ${quote(used.filter(isSpot))}`,
+          passing.length > 0 &&
+            `nothing says that ${base === 1 ? 'it' : 'one of them'} ${used.some(isSpot) ? `is in ${quote(used.filter(isSpot))}` : `fits ${quote(used)}`}`,
           noWord.length > 0 && `nothing about ${them} mentions ${quote(noWord)}`,
           // the town may be there, and then in another country
           noBoth.length > 0 && `nothing says that ${base === 1 ? 'it' : 'one of them'} is in ${noBoth.map(quoted).join(' or ')}`,

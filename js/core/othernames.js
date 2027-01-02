@@ -1448,6 +1448,12 @@ Bulawayo|ZW|Bulavajas/Bulavajo/Bulavejo
 // The names in that list of towns that are called otherwise here, with "?" where another place of the country is known by it as well,
 // and the latitude where several towns have the name of today
 export const OLDNAMES = `
+San Vicente de Moravia|CR|San Vicente
+Al ‘Ayn as Sukhnah|EG|Ain Sukhna
+New Cairo|EG|Al Qāhirah al Jadīdah
+Al Khārjah|EG|Al-Khārijah
+Sumayl|IQ|Simele
+Changhua|TW|Chang-hua
 Las Heras|AR|Ciudad de Las Heras@-32.85
 Longchuan|CN|Zhangfeng
 Eryuan|CN|Zibihu
@@ -1642,7 +1648,7 @@ Yatsushiro|JP|Honmachi
 Yasugi|JP|Yasugichō
 Konan|JP|Yamashita@33.57
 Kami|JP|Tosayamadachō-nakano@33.60
-Kitahiroshima|JP|Yae@34.68
+Kitahiroshima|JP|Yae@34.67
 Kotoura|JP|Yabase
 Asago|JP|Wadayama
 Seiyo|JP|Uwa
@@ -1672,7 +1678,7 @@ Seki|JP|Sekimachi
 Ashikita|JP|Sashiki
 Sanda|JP|Sandachō
 Sakaide|JP|Sakaidechō
-Meiwa|JP|Saikū@34.53
+Meiwa|JP|Saikū@34.55
 Makinohara|JP|Sagara?
 Shika|JP|Oshima?
 Kumatori|JP|Ōkubo-naka
@@ -1714,7 +1720,7 @@ Kashima|JP|Kashima-shi@35.97
 Kaita|JP|Kaitaichi
 Kamisato|JP|Ishigami
 Imari|JP|Imarichō-kō
-Ikeda|JP|Ikeno@35.43
+Ikeda|JP|Ikeno@35.44
 Miyoshi|JP|Ikedachō@34.03
 Ibigawa|JP|Ibi
 Takanezawa|JP|Hōshakuji
@@ -1752,7 +1758,7 @@ Ogawara|JP|Ōkawara
 Natori|JP|Natori-shi
 Kami|JP|Naka-niida@38.57
 Nishigo|JP|Kumakura
-Misato|JP|Kogota-ekimae@38.53
+Misato|JP|Kogota-ekimae@38.54
 Katori|JP|Katori-shi
 Shirosato|JP|Ishitsuka
 Naka|JP|Inada@36.46
@@ -1789,8 +1795,8 @@ Sangō|JP|Tatsuno-kita
 Heguri|JP|Fuki
 Seika|JP|Sugai
 Eiheiji|JP|Iijima?
-Nakagawa|JP|Katanawa@33.52
-Shiroishi|JP|Higashigō@33.16
+Nakagawa|JP|Katanawa@33.50
+Shiroishi|JP|Higashigō@33.18
 Yoshinogari|JP|Ishinari
 Miyaki|JP|Nakatsukuma
 Kiyama|JP|Sonobe

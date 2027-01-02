@@ -1,5 +1,5 @@
 // Writes js/core/othernames.js: other names of the large cities, such as Bombay for Mumbai and München for Munich, from the list of
-// cities of GeoNames (CC BY 4.0), and the names that list has for towns that are called otherwise here, by geonames.json: Puqi for Chibi.
+// cities of GeoNames (CC BY 4.0), and the names that list has for towns that are called otherwise here or were there twice, by geonames.json: Puqi for Chibi.
 // They hardly ever change, so they are part of the code and not of the hourly data. Run it by hand after changing something here:
 // node scripts/othernames.mjs [cities15000.txt]
 import fs from 'node:fs/promises';
@@ -22,11 +22,19 @@ const CLUTTER =
   /lungsod|dakbayan|bandar|^kota |city of|ciudad( de)? |cidade|cathair|vila de|villa de|greater|kuorat|osh$|[ -]ville$|stad$|paris of|new york van|borg$|byen$| kenti|varos|^tp\.?|[-/|]|^.{23}/;
 const lines = [],
   older = [],
-  rows = text
+  every = text
     .split('\n')
     .map(l => l.split('\t'))
-    .filter(r => r[14] && !twice.includes(r[0])),
+    .filter(r => r[14]),
+  rows = every.filter(r => !twice.includes(r[0])),
   list = Map.groupBy(rows, ([id, old, , , , , , , cc]) => `${fold(names[id] || old)}|${cc}`);
+/* A town that was there twice under two names, as Simele and Sumayl: the name that went leads to the one that stayed, the closest. */
+for (const [id, old, , , lat, lon, , , cc] of every) {
+  if (!twice.includes(id) || list.has(`${fold(old)}|${cc}`)) continue;
+  const far = r => Math.hypot(r[4] - lat, (r[5] - lon) * Math.cos((lat * Math.PI) / 180)),
+    stays = rows.filter(r => r[8] === cc).sort((a, b) => far(a) - far(b))[0];
+  older.push(`${names[stays[0]] || stays[1]}|${cc}|${old}`);
+}
 let n = 0;
 for (const r of rows) {
   const [id, old, , all, , , , , cc] = r,

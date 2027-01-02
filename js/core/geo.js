@@ -308,38 +308,50 @@ function closest(lat, lon, d) {
 }
 /** The country that a row of cities() is in: Réunion is a part of France. */
 export const codeOf = town => town && (PART[town[1]] || town[1]);
-function findCountry(lat, lon) {
+/* What lies around a spot that is on no land: l: the coasts within 9.5 km, the closest first, the closest town and how far it is, and the
+   closest small island, such as Kastellorizo beside the shore of another country, and how far that is. */
+function surroundings(lat, lon) {
   const g = grid(),
-    sure = g.isles
-      .get(square(lon) * 1000 + square(lat))
-      ?.find(([b, , all]) => all && lon >= b[0] && lon < b[2] && lat >= b[1] && lat < b[3]),
-    c = sure?.[1] || onLand(lat, lon);
-  if (c) return c;
-  const k = Math.cos(lat * R) * 111.2;
-  const [town, d] = closest(lat, lon, 25),
-    byTown = () => g.by.get(codeOf(town)) || bare(town[1]);
-  const coast = new Map();
+    k = Math.cos(lat * R) * 111.2,
+    [town, d] = closest(lat, lon, 25),
+    coast = new Map();
   nearby(g.edges, lat, lon, ([a, b, c]) => {
     const { far } = fromEdge(lat, lon, a, b);
     if (far < (coast.get(c) ?? 9.5)) coast.set(c, far);
   });
-  const l = [...coast].sort((a, b) => a[1] - b[1]);
-  // on a shore that the outlines lack: a border that is near knows better whose it is than the closest town or outline, unless it is far
-  // off and land of one country only is close, as on Corfu
-  const side = (l.length !== 1 || l[0][1] > 2 || nearestBorder(lat, lon)?.far < 8) && besideBorder(lat, lon);
-  if (side) return side;
-  // a small island close to the shore of another country, such as Kastellorizo
   let isle,
     gap = 5;
   nearby(g.isles, lat, lon, ([b, c]) => {
     const x = Math.hypot(Math.max(b[0] - lon, lon - b[2], 0) * k, Math.max(b[1] - lat, lat - b[3], 0) * 111.2);
     if (x < gap) [isle, gap] = [c, x];
   });
-  // on it, or in the water right beside it
+  return { l: [...coast].sort((a, b) => a[1] - b[1]), town, d, isle, gap };
+}
+// the country whose land a spot is on by the lists
+const landHere = (lat, lon) =>
+  grid()
+    .isles.get(square(lon) * 1000 + square(lat))
+    ?.find(([b, , all]) => all && lon >= b[0] && lon < b[2] && lat >= b[1] && lat < b[3])?.[1] || onLand(lat, lon);
+function findCountry(lat, lon) {
+  const c = landHere(lat, lon);
+  if (c) return c;
+  const { l, town, d, isle, gap } = surroundings(lat, lon);
+  // on a shore that the outlines lack: a border that is near knows better whose it is than the closest town or outline, unless it is far
+  // off and land of one country only is close, as on Corfu
+  const side = (l.length !== 1 || l[0][1] > 2 || nearestBorder(lat, lon)?.far < 8) && besideBorder(lat, lon);
+  if (side) return side;
+  // on the island, or in the water right beside it
   if (gap === 0 || gap < Math.min(0.4, l[0]?.[1] ?? 1)) return isle;
   if (l.length && l[0][1] < 8 && (l.length === 1 || !town || l[1][1] > l[0][1] + 1.5)) return l[0][0];
-  if (town && d < 20) return byTown();
+  if (town && d < 20) return grid().by.get(codeOf(town)) || bare(town[1]);
   return l[0]?.[1] < 8 ? l[0][0] : isle;
+}
+/** Whether no coast, island or town that is known lies around. countryAt() can name a country there all the same, by the line between the
+ * waters of two: right for a rock that no list has, but the sea there is called after both coasts. */
+export function offshore(lat, lon) {
+  if (!cs || claimedAt(lat, lon) || landHere(lat, lon)) return false;
+  const { l, town, d, isle } = surroundings(lat, lon);
+  return !l.length && !isle && !(town && d < 20);
 }
 const placeName = code => landName(code) || code;
 /** What to call a country where somebody reads it. c: what countryAt() gives, or a code. lon: where, since one of them is two groups of islands. */
@@ -392,6 +404,8 @@ function besideLine(lat, lon, area) {
   if (strip && (side !== 'PS' || line.far > 0.6)) return;
   return close.find(d => d.side === side && beside(d, lat, lon, strip ? 0.6 : 3));
 }
+// the disputed area at a spot, if it is in one or right beside it
+const claimedAt = (lat, lon) => besideLine(lat, lon, claimed(lat, lon)) || besideClaimed(lat, lon);
 /* A spot just outside a disputed area, in the water or on land that the outlines draw as one piece with it. Crimea is a part of its
    own there, a little larger than its exact shape, and what is over must not be told as the land of one side. */
 const besideClaimed = (lat, lon) => {
@@ -425,7 +439,7 @@ const besideClaimed = (lat, lon) => {
  */
 export function countryAt(lat, lon) {
   if (!cs) return;
-  const area = besideLine(lat, lon, claimed(lat, lon)) || besideClaimed(lat, lon);
+  const area = claimedAt(lat, lon);
   if (area) return asClaimed(area);
   const c = findCountry(lat, lon),
     say = c && (CLAIMED[c.a2] || CLAIMED[c.n]);

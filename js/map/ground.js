@@ -1,5 +1,5 @@
 // What is at a spot of the map where nothing of a layer lies: the country or the sea, the nearest city, the clock and the weather.
-import { borders, commonName, countryAt, nearestCity, seaAt, STATES, STREET } from '../core/geo.js';
+import { borders, commonName, countryAt, nearestCity, offshore, seaAt, STATES, STREET } from '../core/geo.js';
 import { dist } from '../core/units.js';
 import { NOW, sunWords } from './spot.js';
 
@@ -20,7 +20,8 @@ export function groundAt(S, P) {
     const c = countryAt(lat, lng),
       { on, fine } = ground(lng, lat);
     // the outlines are some kilometres off and count the water along the coast to the country: the squares of the map know it better
-    if (c && !(fine && on === 'sea')) return { title: commonName(c, lng), c };
+    // and far from every coast only land that they show is somebody's: the strait between two countries is called after both
+    if (c && !(on === 'sea' && fine) && (on === 'land' || !offshore(lat, lng))) return { title: commonName(c, lng), c };
     const sea = seaAt(lat, lng, on === 'water' ? 'Water' : 'Sea'),
       far =
         sea.km < 10

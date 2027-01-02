@@ -161,6 +161,7 @@ const jobs = [
         [14.242, 40.5505, ''], // Capri
         [-40, 40, ''], // a rock that no list has
         [6.6, 46.48, 'lake'], // Lake Geneva
+        [-122.9714, 48.789], // Patos Island, which no outline has
       ],
       {
         ctx,
@@ -208,6 +209,10 @@ const jobs = [
       ['a rock in the Atlantic', 40, -40, 12],
       ['an island from far away', 43, -40, 6],
       ['Pyongyang', 39.03, 125.75, 6],
+      ['the Strait of Juan de Fuca', 48.379, -124.35, 8],
+      ['the sea south of the Öresund', 55.35184, 12.64519, 8],
+      ['the lighthouse of Patos Island', 48.789, -122.9714, 12],
+      ['a reef that three claim', 15.17, 117.76, 8],
       ['off Korea', 38.55, 128.7, 12],
     ])
       told[k] = await press(...at);
@@ -220,8 +225,13 @@ const jobs = [
       'Lake Geneva': 'Switzerland',
       Pyongyang: 'North Korea',
       'off Korea': 'Sea near South Korea | South Korea, about 25 km',
+      'the lighthouse of Patos Island': 'United States',
     }))
       check(`a spot is called what it is: ${k}`, told[k] === v, told[k]);
+    // the line between the waters of two countries does not make the sea a part of either, far from both their coasts
+    check('a strait lies between its two coasts', /^Sea between (the United States and Canada|Canada and the United States) \| /.test(told['the Strait of Juan de Fuca']), told); // prettier-ignore
+    check('a reef far out that is claimed keeps its name', /^Scarborough Shoal/.test(told['a reef that three claim']), told);
+    check('and so does the sea south of the Öresund', /^Sea (near|between) /.test(told['the sea south of the Öresund']), told);
     check('and no country is made up for a rock', /^A small island \| Portugal, about \d+ km$/.test(told['a rock in the Atlantic']), told); // prettier-ignore
     check(
       'an island that is seen from far away is no open water',

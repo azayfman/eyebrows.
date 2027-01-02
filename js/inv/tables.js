@@ -312,6 +312,9 @@ const SELLS =
   /^((sub-?)?contractor|supplier|vendor|manufacturer|provider|dealer|retailer|merchant|brand|marke|(business|trading|trade) name|lieferant|anbieter|hersteller|auftragnehmer|fournisseur|prestataire|proveedor|fornitore|dostawca|leverancier|leverantör)(s|en|es)?$/i;
 /** And under these of one person as well. */
 const WORKS = /^((sub-?)?contractor|vendor|provider|auftragnehmer|prestataire|proveedor)(s|en|es)?$/i;
+/* Words that no family is called by, in the names of firms that say no trade: “Northern Lights”, “Quick Fix”. */
+const PLAIN =
+  /(?<!\p{L})(?:lights?|peaks?|ridge|horizons?|eagle|falcon|hawk|lion|tiger|phoenix|clean|metro|quick|rapid|fast|smart|sunny|sun|star|sky|ocean|river|lake|valley|creek|mountain|summit|alpine|pioneer|harbou?rs?|retail|glass|hardware|bright|natural|universal|global|national|united|allied|premier|superior|elite|prime|total|modern|golden|silver|diamond|crystal|dawn|sunrise|sunset|oak|pine|cedar|tree|green|blue|red|northern|southern|eastern|western|central|city|first|best|home|house|hands|team|crew|days|fix|works?|world|palo|rolls)(?!\p{L})/iu;
 const FIGURE = /^[+-]?[\d.,\s%€$£]+$/,
   /** Something that is written in one way only, such as a number, a date or a web address, and never stands above a column. */
   typed = x => FIGURE.test(x) || ['event', 'url', 'email', 'ip', 'phone', 'domain', 'hash', 'asn', 'crypto', 'cve'].includes(guess(x)), // prettier-ignore
@@ -380,7 +383,7 @@ function kindUnder(head, x, row = [], staff) {
     somebody = staff?.has(x) || (g === 'person' && !/^Company number$/i.test(ofFirm) && ((isNamed(x) && !isTrade(x)) || isCalled(x))),
     k =
       saidKind(title) ||
-      ((staff?.sure.has(x) || (WORKS.test(title) && g === 'person' && isCalled(x) && !isTrade(x) && !isFirm(x) && !/^Company number$/i.test(ofFirm))) && 'person') ||
+      ((staff?.sure.has(x) || (WORKS.test(title) && g === 'person' && !isTrade(x) && !isFirm(x) && (isCalled(x) || isSomebody(x) || !PLAIN.test(x)) && !/^Company number$/i.test(ofFirm))) && 'person') ||
       // “Hugo Boss” with a number of his own is a supplier, and “Heike Braun” with a tax number of hers can be a contractor herself
       (ofFirm && SELLS.test(title) && 'org') ||
       (staff?.has(x) && 'person') ||

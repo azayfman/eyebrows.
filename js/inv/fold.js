@@ -228,7 +228,7 @@ function apart(a, [one, other]) {
   // only the number of those who were harmed is another one, or the article is posted once more and says so
   const again = AGAIN.test(one.text) || AGAIN.test(other.text),
     // “/live” and “/@desk” are no articles
-    isArticle = page.length > 2 || /\d{4}/.test(a.split('/').pop()) || page.some(v => v.length > 2 && !GENERAL.test(v) && [one, other].some(t => bare(t.text).toLowerCase().split(' ').includes(v))); // prettier-ignore
+    isArticle = page.length > 2 || (/\d{5}/.test(a.split('/').pop()) && !/\/(?:u|users?|profiles?|members?|authors?)\/[^/]+\/?$/i.test(a)) || page.some(v => v.length > 2 && !GENERAL.test(v) && [one, other].some(t => bare(t.text).toLowerCase().split(' ').includes(v))); // prettier-ignore
   if (!isList(a) && ((again && isArticle) || toll(one.text) === toll(other.text))) return false;
   const [s, l] = p.length ? [other, one] : [one, other];
   // “secret-service-director-resigns” is called exactly as one of them: an article, whatever words its name has

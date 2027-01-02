@@ -15,7 +15,7 @@ import { makeTours } from './hud/tours.js';
 import { makeIntro } from './hud/intro.js';
 import { makeFull, makeRounds, makeStick } from './hud/touch.js';
 import { makeComing } from './hud/coming.js';
-import { gap, one, say, the } from './hud/words.js';
+import { far, gap, one, the } from './hud/words.js';
 
 const REST = 5000, // after this long without input the buttons fade
   REST2 = 30000, // and after this long the panels too
@@ -374,7 +374,7 @@ export function makeHud(U, { el, back, time } = {}) {
     awake();
     if (!item) return;
     const pl = item.at(U.days());
-    H.tell([item.name, H.kindOf(item), pl && `${say(gap(U.cam.at, item, U.days()))} away`].filter(Boolean).join(', ') + '.');
+    H.tell([item.name, H.kindOf(item), pl && far(item, gap(U.cam.at, item, U.days()))].filter(Boolean).join(', ') + '.');
   });
   U.on('arrive', item => {
     if (!item?.name) return;

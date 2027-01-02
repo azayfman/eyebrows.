@@ -361,7 +361,10 @@ const keepClear = () => {
     at = () => box.getBoundingClientRect(),
     now = at();
   if (!now.height || document.hidden || box.matches(':hover')) return; // it does not move away from under a finger
-  const was = box.style.bottom;
+  const was = box.style.bottom,
+    // it is looked at once more where it stays: until the next picture, whoever asks for its place from outside (a helper, a test) would
+    // be told the one it had in between
+    put = s => ((box.style.bottom = s), void at());
   box.style.bottom = '100px'; // what a pixel is here: the box can be zoomed
   const up = at().bottom;
   box.style.bottom = '';
@@ -371,14 +374,14 @@ const keepClear = () => {
     stay = ways.filter(w => w.stays),
     lies = (y, l) => l.filter(w => w.top < y + APART - 1 && w.bottom > y - b.height).length;
   // as long as its place is good it stays there
-  if (was && !lies(now.bottom, ways)) return void (box.style.bottom = was);
+  if (was && !lies(now.bottom, ways)) return put(was);
   const places = [b.bottom, ...ways.map(w => w.top - APART)].filter(y => y <= b.bottom && y - b.height > 0).sort((p, q) => q - p),
     y =
       places.find(y => y - b.height > innerHeight * 0.4 && !lies(y, ways)) ??
       places.find(y => !lies(y, stay)) ??
       [...places].sort((p, q) => lies(p, stay) - lies(q, stay))[0] ??
       b.bottom;
-  if (y < b.bottom) box.style.bottom = `${(innerHeight - y) / px}px`;
+  if (y < b.bottom) put(`${(innerHeight - y) / px}px`);
 };
 /* Messages stand above an open window, but never above a menu, where they would lie on what is to be pressed. */
 const rise = () => {
@@ -397,6 +400,7 @@ const onMove = () => {
 /**
  * A short message. kind 'bad' stays longer and is announced at once, 'stay' waits until it is closed, and is given back. It is shown
  * above any open window. act: { t: word, run } puts a button into it, such as Undo, and gives time to reach it.
+ * Where the page draws only a few pictures a second, pressing takes longer, and so a button stays longer there.
  * One message stands there at a time: the next one takes its place, and so does the same one said again. Only one with a button that
  * could still be wanted, or one that says what went wrong, stays above the next.
  */
@@ -434,7 +438,18 @@ export function toast(t, kind, act) {
   };
   if (stay) return d; // a tap beside its button must not lose it
   d.addEventListener('click', drop);
-  setTimeout(drop, act ? 12000 : Math.min(12000, (kind === 'bad' ? 6000 : 3000) + String(t).length * 40));
+  let more = act ? 2 : 0;
+  const end = () => {
+    if (!more-- || !d.isConnected || document.hidden) return drop();
+    // at fewer than five pictures a second it stays twelve seconds more, twice at most
+    const from = performance.now();
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => (performance.now() - from > 600 ? setTimeout(end, 12000) : drop())),
+      ),
+    );
+  };
+  setTimeout(end, act ? 12000 : Math.min(12000, (kind === 'bad' ? 6000 : 3000) + String(t).length * 40));
 }
 export async function copy(t) {
   try {

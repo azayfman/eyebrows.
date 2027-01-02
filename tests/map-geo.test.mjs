@@ -319,6 +319,25 @@ check('the cities of the list are in their own countries, and none is at sea', l
       .map(([cc, la, lo, , c]) => `${cc} ${la},${lo} ${c?.n} ${c?.say || ''}`);
   });
   check('the land around islands and pieces that two countries claim is told as what it is', !around.length, around);
+  /* The Shebaa Farms lie where Israel, Lebanon and Syria meet: claimed like the Golan beside them, and the villages around as they are. */
+  const farms = await p.evaluate(async () => {
+    const g = await import(new URL('js/core/geo.js', document.baseURI).href);
+    return [
+      ['Shebaa Farms (claimed by Israel, Lebanon and Syria)', 33.29, 35.69],
+      ['Shebaa Farms (claimed by Israel, Lebanon and Syria)', 33.275, 35.66],
+      ['Golan Heights (claimed by Israel and Syria)', 33.2667, 35.7697], // Majdal Shams
+      ['Golan Heights (claimed by Israel and Syria)', 33.2383, 35.73], // Ein Qiniyye
+      ['Lebanon', 33.3486, 35.7464], // Shebaa
+      ['Lebanon', 33.3297, 35.6953], // Kfarchouba
+      ['Lebanon', 33.31, 35.645], // Halta
+      ['Israel', 33.2792, 35.5786], // Metula
+      ['Israel', 33.2386, 35.6528], // Dan
+      ['Syria', 33.2828, 35.8344], // Hader
+    ]
+      .map(([n, la, lo]) => [n, g.countryAt(la, lo)?.n])
+      .filter(([n, is]) => n !== is);
+  });
+  check('the Shebaa Farms are told as claimed by three, and what lies around them as before', !farms.length, farms);
 }
 /* What the water is called. */
 {

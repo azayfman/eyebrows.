@@ -323,6 +323,7 @@ const AREAS = [
   ['Shaksgam Valley', ['Shaksam Valley'], 'China and India', 'Held by China.'],
   ['Arunachal Pradesh', ['Arunachal Pradesh'], 'China and India', 'Held by India.', 'IN'],
   ['Golan Heights', ['Golan Heights'], 'Israel and Syria', 'Held by Israel since 1967. The UN counts it as occupied Syrian land.', 'IL'],
+  ['Shebaa Farms', ['Shebaa Farms'], 'Israel, Lebanon and Syria', 'Held by Israel since 1967. Lebanon says it is Lebanese, the UN counts it with the Golan Heights.', 'IL'],
   ['East Jerusalem', ['East Jerusalem'], 'Israel and Palestine', 'Held by Israel since 1967. The UN counts it as occupied Palestinian land.', 'PS'],
   ['Abkhazia', ['Abkhazia'], 'its own government and Georgia', 'It runs itself with the help of Russia. Most countries count it as part of Georgia.', 'GE'],
   ['South Ossetia', ['South Ossetia'], 'its own government and Georgia', 'It runs itself with the help of Russia. Most countries count it as part of Georgia.', 'GE'],
@@ -362,7 +363,7 @@ const out = AREAS.map(([n, from, by, say, side]) => ({
   side,
   g: shape(
     fine.filter(f => from.includes(f.properties.BRK_NAME)),
-    n === 'Gibraltar' ? 0 : 0.002,
+    /^(Gibraltar|Shebaa Farms)$/.test(n) ? 0 : 0.002, // small, but on land: their own outline and no square
   ),
 }));
 for (const a of out) if (!a.g.length) throw new Error('No outline for ' + a.n);

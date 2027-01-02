@@ -774,9 +774,9 @@ check('the names are plain text', names.names.length > 9000 && !JSON.stringify(n
   check(
     'CWISEP J193518.59-154620.3 and others are brown dwarfs, and a white dwarf with a planet is no Wolf-Rayet star',
     ['CWISEP J193518.59-154620.3', 'OGLE-2016-BLG-1266L', 'MOA-2015-BLG-337L', 'Oph 11', '2MASS J04414489+2301513'].every(
-      n => wordsFor(n).kind === 'brown' && wordsFor(n).size < 0.3,
-    ) && wordsFor('KMT-2020-BLG-0414L').kind === 'white',
-    wordsFor('CWISEP J193518.59-154620.3'),
+      n => named(n).kind === 'brown' && named(n).size < 0.3,
+    ) && named('KMT-2020-BLG-0414L').kind === 'white',
+    named('CWISEP J193518.59-154620.3'),
   );
 }
 

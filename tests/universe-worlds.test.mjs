@@ -19,7 +19,7 @@ import {
 } from '../js/universe/look/world-kind.js';
 import { styleOf } from '../js/universe/look/world-style.js';
 import { horizon } from '../js/universe/look/hole.js';
-import { AU, length } from '../js/universe/space.js';
+import { AU, PC, length } from '../js/universe/space.js';
 import { weighed } from '../scripts/universe/worlds.mjs';
 const { check, done } = checks('universe-worlds'),
   // ordinary planets to which the archive gives the warmth of a wrong star or orbit
@@ -509,8 +509,21 @@ check('no row of any planet has a gap in it', !odd.all.length && / Gaia /.test(o
 }
 check('a mass that cannot be is told as such', /nothing is that dense/.test(tell[1]), tell[1]);
 
+// Who flies to a planet has to find it there. SR 12 c got the distance at which it was photographed, and its system was no longer drawn so far out
+const gone = await uni(
+  (U, [AU, PC]) => {
+    const { systems, open } = U.layers.get('worlds');
+    return systems.flatMap(s =>
+      open(s)
+        .worlds.filter(x => x.a * (1 + x.e) * AU * 1.5 > s.reach * PC)
+        .map(x => [x.name, x.a]),
+    );
+  },
+  [AU, PC],
+);
+check('no planet is so far out that its system is not drawn there', !gone.length, gone);
 // from system to system: the planet is always in the middle of the picture, with a ground of its own
-for (const name of ['HD 189733 b', '55 Cancri e']) {
+for (const name of ['HD 189733 b', '55 Cancri e', 'SR 12 AB c', 'UCAC4 328-061594 b']) {
   await uni((U, n) => U.jump('planet:' + n), name);
   const seen = await until((U, n) => {
     for (const L of U.layers.get('worlds').live)

@@ -177,10 +177,13 @@ export function makeFind(U, H) {
       const first = top?.whole && top.rank >= 50 ? byKind([top]) : [];
       return [...first, ['Lists', whole], ...byKind(first.length ? got.slice(1) : got)];
     }
-    // HD 34 is another star than HD 34085: where no star has this number, Enter leads nowhere
+    // HD 34 is another star than HD 34085: where no star has this number, Enter leads nowhere. But a letter behind the number says which star
+    // of a pair it is: HD 93129 is HD 93129 A, and then come its planets
     if (got.length && starNumber(mine.words) && !got.some(x => x.whole)) {
-      mine.none = true;
-      return [['Numbers that begin like it', got]];
+      const same = got.filter(x => x.begun).sort((a, b) => (b.item.kind === 'star') - (a.item.kind === 'star')),
+        other = got.filter(x => !x.begun);
+      mine.none = !same.length;
+      return [...byKind(same), ['Numbers that begin like it', other]];
     }
     // a few things that only begin like this, and nothing that is called so: perhaps it was meant to be something else
     if (got.length > 3 || got.some(x => x.whole) || H.loading() || warming) return byKind(got);

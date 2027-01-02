@@ -493,6 +493,31 @@ await together(
             post('paper', 'Bridge collapse in Springfield kills 3', 'https://news.example/bridge'),
             post('paper', 'UPDATE: Bridge collapse in Springfield kills 5', 'https://news.example/bridge'),
           ]),
+          // on a page that can be a list: the same words once more, and two that differ in a tag alone
+          once: `Victims of Texas flood identified by county | UPDATE: Victims of Texas flood identified by county
+            Heat warnings for Seville extended until Friday | #ÚLTIMAHORA Heat warnings for Seville extended until Friday
+            Live Nation sued over hidden fees | Live Nation sued over hidden fees - via Example News
+            School closures spark anger among parents in Leeds | School closures spark anger among parents…
+            ICYMI: Postal service outage hits millions | UPDATE: Postal service outage hits millions`
+            .split('\n')
+            .map(l => l.trim().split(' | '))
+            .filter(
+              ([a, b]) =>
+                names([post('x', a, 'https://news.example/alerts'), post('x', b, 'https://news.example/alerts')]).length > 1,
+            ),
+          icymi: names([
+            post('x', 'ICYMI: Ferry aground near Oban', 'https://news.example/live'),
+            post('x', 'Minister resigns in Madrid after vote', 'https://news.example/live'),
+          ]),
+          tags: `Explosions heard in the centre #Kyiv | Explosions heard in the centre #Lviv
+            #Kyiv explosions heard in the centre | #Lviv explosions heard in the centre
+            Night flights to Kyiv via Warsaw resume | Night flights to Kyiv via Vienna resume`
+            .split('\n')
+            .map(l => l.trim().split(' | '))
+            .filter(
+              ([a, b]) =>
+                names([post('x', a, 'https://news.example/alerts'), post('x', b, 'https://news.example/alerts')]).length < 2,
+            ),
           kana: names([
             post('kisho', '大雨 警報 熊本県', 'https://warn.example/alerts/list'),
             post('kisho', '大雨 警報 鹿児島県', 'https://warn.example/alerts/list'),
@@ -552,6 +577,9 @@ await together(
       for (const k of Object.keys(groups).filter(k => k.startsWith('one_')))
         check(`one article in two wordings is one row: ${k.slice(4)}`, groups[k].length === 1, groups[k]);
       check('an article that is posted once more with other numbers is one row', groups.update.length === 1, groups.update);
+      check('a report that is posted once more as “UPDATE: …” is one row, also on a page of alerts', !groups.once.length, groups.once); // prettier-ignore
+      check('“ICYMI” on the page of a live blog does not hide what happened elsewhere', groups.icymi.length === 2, groups.icymi);
+      check('two reports that only differ in a tag are two', !groups.tags.length, groups.tags);
       check('an article that its paper names twice is still one row', groups.again.join() === 'paper+paper+reader', groups.again);
       check('an app that is advertised under two earthquakes does not join them', groups.app.join() === 'a,b', groups.app);
       check('robots: no errors', !errs.length, errs.join(' | '));

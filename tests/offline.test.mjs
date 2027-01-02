@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { serve, browser, context, open, checks, root } from './lib.mjs';
+import { serve, browser, context, open, checks, root, until } from './lib.mjs';
 const firefox = process.env.BROWSER === 'firefox';
 const { check, done } = checks('offline');
 const sw = await fs.readFile(path.join(root, 'sw.js'), 'utf8'),
@@ -84,12 +84,13 @@ await p.evaluate(() => fetch('data/volcanoes.json?v=1')); // stands in for data 
 await p.evaluate(async () => (await caches.open('highbrow-data-1')).delete('data/volcanoes.json?v=1'));
 await read();
 await p.waitForTimeout(3500); // the data of the first visit and the larger libraries follow a little later
-check(
-  'data of the first visit is stored too',
-  await p.evaluate(
-    async () => !!(await (await caches.open('highbrow-data-1')).match('data/volcanoes.json', { ignoreSearch: true })),
-  ),
-);
+// on a busy computer later still
+const kept = () =>
+  caches
+    .open('highbrow-data-1')
+    .then(c => c.match('data/volcanoes.json', { ignoreSearch: true }))
+    .then(r => !!r);
+check('data of the first visit is stored too', await until(p, kept).catch(() => false));
 const first = await cached();
 stamp = '2026-12-29T11:00:00.000Z';
 await p.evaluate(async () => (await import('./js/core/net.js')).recheck());

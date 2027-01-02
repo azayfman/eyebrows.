@@ -81,8 +81,8 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     return { cc, area, city, most: +most, but: but.split('/') };
   }),
   /* Parts that are not found in any other way. Each lies in the area of its city and has no council of its own, in OpenStreetMap or by
-     what the city itself says: the towns that Tiruppur, Hosur, Vellore, Tambaram, Sivakasi, Navsari, Porbandar and Dhanbad took in, and
-     the districts of Greater Amman. */
+     what the city itself says: the towns that Tiruppur, Hosur, Vellore, Tambaram, Sivakasi, Navsari, Porbandar and Dhanbad took in, the
+     districts of Greater Amman, and the old towns of Gwangyang and Geoje. */
   ALSO = lines(`
     AE Abu_Dhabi: Khalifah_A_City
     AU Central_Coast: Umina_Beach
@@ -191,6 +191,7 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     JP Kawaguchi: Hatogaya-honchō
     JP Kawasaki: Noborito
     JP Kyoto: Arashiyama/Kamigyō-ku
+    JP Ōuda-yamaguchi: Haibara-akanedai
     JP Saitama: Yono
     JP Tokyo: Edogawe
     JP Yokohama: Azamino/Sugita
@@ -200,6 +201,8 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     KP Hamhŭng: Hŭngnam
     KP Pyongyang: Man’gyŏngdae-ri
     KR Busan: Gijang
+    KR Geoje: Sinhyeon
+    KR Gwangyang: Kwangyang
     KR Jeju_City: Seodong/Ora-dong/Ara-dong
     KW Kuwait_City: Ad_Dasmah
     LK Sri_Jayewardenepura_Kotte: Pita_Kotte
@@ -328,7 +331,6 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     CF Bimbo 4.323 18.525
     CN Bei’an 48.24 126.508
     CN Chongming 31.625 121.393
-    CN Ezhou 30.403 114.886
     CN Feicheng 36.184 116.765
     CN 1808588 22.511 103.959
     CN Huangmei 30.076 115.934
@@ -341,7 +343,6 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     CN Shenqiu 33.396 115.09
     CN Tianfu 37.195 122.083
     CN Wujiang 31.142 120.641
-    CN Xilin Hot 43.931 116.079
     CN Xuzhou 34.267 117.181
     DZ Algiers 36.773 3.059
     EG 6th of October City 29.972 30.941
@@ -364,7 +365,6 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     JP Yame 33.212 130.558
     KR Busan 35.18 129.075
     KR Geoje 34.88 128.621
-    KR Kwangyang 34.941 127.696
     KR Sejong 36.48 127.289
     KR Yangju 37.785 127.046
     KZ Astana 51.128 71.43
@@ -373,8 +373,8 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
     MX Tampico 22.216 -97.858
     NP Pokhara 28.209 83.991
     PH Antipolo 14.587 121.176
-    PH Iligan City 8.229 124.237
     PH Sagay 10.896 123.415
+    PT Sintra 38.798 -9.388
     RU Tolyatti 53.51 49.419
     SA Riyadh 24.639 46.716
     TZ Kibaha -6.786 38.992
@@ -391,8 +391,8 @@ const NUMBERED = /^\p{Lu}[\p{L}-]+ \d\d( |$)/u, // "Paris 16 Passy" and "Marseil
   }),
   /* Towns that it has twice, by number: the second time in the wrong place, as Komárno 40 km further north, or a few streets on. */
   TWICE = `
-    110059 129664 142496 144794 193627 1332083 1335232 1679136 2241372 3059435 3403941 3428068 3456483 3621505 3688452 3896924 5406421
-    6861211 7521348 8134081 8556321 10303650 11003038 12640357 12718630`
+    110059 129664 142496 144794 193627 1332083 1335232 1679136 1711082 1811619 2033824 2241372 3059435 3403941 3428068 3456483 3621505
+    3688452 3896924 5406421 6861211 7521348 8134081 8556321 10303650 11003038 12640357 12718630`
     .trim()
     .split(/\s+/),
   /* Numbers of people that belong to another town, or to all of the country around: Kumakogen with those of Shinagawa. From Wikidata
@@ -811,7 +811,11 @@ function cityOf(p) {
   return p.of || whole || drawn(p);
 }
 for (const p of all) if (p.part) p.of = cityOf(p);
-for (const [t, name] of called) t.name = name;
+for (const [t, name] of called) {
+  t.name = name;
+  // the area of that name is the town then. In Peru it is a district of a larger one
+  if (/^(CN|JP)$/.test(t.cc)) t.names.add(plain(name));
+}
 /* Evington is in Leicester, and GeoNames has it two kilometres further out, in the next town. Where OpenStreetMap has such a part inside of
    its city and GeoNames outside, the list gets the place of OpenStreetMap. */
 const astray = all.filter(p => p.of && known[p.id]?.p && spot(p)?.[4] > 1000),
@@ -947,26 +951,62 @@ await ask(
   around(t => [t.lat, t.lon]),
   once(squares),
 );
+/** The areas that say in which town a square lies, the smallest first. */
+const telling = (x, l) => {
+    const may = [...usual(x.p.cc), ...levels(x.p.of)];
+    return l.filter(a => a[0] > 3 && (may.includes(a[0]) || (!usual(x.p.cc).length && a[0] > 4))).sort((a, b) => b[0] - a[0]);
+  },
+  isCity = (x, a) => has(a.slice(0, 3)).some(y => x.p.of.names.has(y)),
+  /** The towns with the name of an area, the closest first. */
+  namesakes = (x, a) => {
+    const { cc } = x.p,
+      n = has(a.slice(0, 3)),
+      to = c => km(x.lat, x.lon, c.lat, c.lon);
+    // the state of Brandenburg is not the town of Brandenburg an der Havel
+    return usual(cc).includes(a[0]) || !usual(cc).length
+      ? land
+          .get(cc)
+          .filter(c => n.some(y => c.names.has(y)) && to(c) < 50)
+          .sort((a, b) => to(a) - to(b))
+      : [];
+  },
+  /* Whether a town lies in that very area. Bang Len has an area of its own, and another one of the name is 30 km away beside Bangkok; and
+     the town of Huidong was called Pingshan, as a district of Shenzhen is. */
+  inside = (c, a) => ['a', 'in'].some(k => known[c.id]?.[k]?.some(x => x[0] === a[0] && x[1] === a[1])),
+  /** Asks where those lie that do not lie in the area with their name as far as is known. k: the kind of answer that has the areas. */
+  askInside = (l, k) =>
+    ask(
+      'in',
+      60,
+      around(t => [t.lat, t.lon]),
+      [
+        ...new Set(
+          l.flatMap(x =>
+            telling(x, known[x.id][k])
+              .filter(a => !isCity(x, a))
+              .flatMap(a => namesakes(x, a).filter(c => !inside(c, a))),
+          ),
+        ),
+      ],
+    );
+/** The town that an area is, or is a part of. One that lies elsewhere only has its name, and then it counts where it is closer than the city. */
+function whose(x, a) {
+  const { of: city } = x.p;
+  if (isCity(x, a)) return city;
+  const to = c => km(x.lat, x.lon, c.lat, c.lon),
+    l = namesakes(x, a),
+    there = l.filter(c => inside(c, a)),
+    c = there.find(c => !c.part) || there[0] || l.find(c => !c.part && to(c) < to(city));
+  return c?.part && c.of ? c.of : c;
+}
 /** The town in which most of a square lies, nothing when that is not in the list. l: areas, with the share they have of it. near: in the
     district of the closest town too. */
 function most(x, l, near = true) {
   const { of: city, cc } = x.p,
-    may = [...usual(cc), ...levels(city)],
     got = new Map();
   let left = 1;
-  for (const a of l
-    .filter(a => a[0] > 3 && (may.includes(a[0]) || (!usual(cc).length && a[0] > 4)))
-    .sort((a, b) => b[0] - a[0])) {
-    const n = has(a.slice(0, 3)),
-      c = n.some(y => city.names.has(y))
-        ? city
-        : // the state of Brandenburg is not the town of Brandenburg an der Havel
-          (usual(cc).includes(a[0]) || !usual(cc).length) &&
-          land
-            .get(cc)
-            .filter(c => n.some(y => c.names.has(y)) && km(x.lat, x.lon, c.lat, c.lon) < 50)
-            .sort((a, b) => km(x.lat, x.lon, a.lat, a.lon) - km(x.lat, x.lon, b.lat, b.lon))[0],
-      town = c?.part && c.of ? c.of : c,
+  for (const a of telling(x, l)) {
+    const town = whose(x, a),
       // the smallest area counts first: a town in the county of its name is the town
       share = Math.min(a[3] ?? 1, left);
     if (!town) continue;
@@ -984,6 +1024,7 @@ function most(x, l, near = true) {
     .reduce((a, b) => (b[0] < a[0] ? b : a), [20])[1];
   return next && l.some(a => a[0] > 4 && (a[3] ?? 1) > 0.5 && has(a.slice(0, 3)).some(y => next.names.has(y))) ? next : undefined;
 }
+await askInside(squares, 'c');
 for (const x of squares) x.town = most(x, known[x.id].c) || x.p.of;
 /* At an edge the middle says little, so there the land itself is measured. */
 const beside2 = (x, i, j) => x.p.squares.get(String.fromCharCode(x.at.charCodeAt(0) + i, x.at.charCodeAt(1) + j)),
@@ -1011,7 +1052,14 @@ await ask(
       .map(r => ({ id: r.id, is: [+r.k, r.n, r.e, +r.s] })),
   once(edge),
 );
+await askInside(edge, 's');
 for (const x of edge) x.town = most(x, known[x.id].s) || x.p.of;
+/* Where the row itself stands it counts where that is, and not the rest of its square: Merksem is in Antwerp, though more of the two
+   kilometres around its middle are not. */
+for (const x of squares) {
+  const at = { p: x.p, lat: x.p.lat, lon: x.p.lon };
+  if (x.at === 'hh' && telling(at, known[x.p.id]?.a || known[x.id].c).some(a => whose(at, a) === x.p.of)) x.town = x.p.of;
+}
 /* A large airport is one place, and has one town everywhere: the one around its middle, or where that is not in the list the one it serves,
    if that is close. That of Chicago is beside the small town of Bensenville, but in Chicago. */
 const AIRPORTS = JSON.parse(await fs.readFile(new URL('../data/airports.json', import.meta.url), 'utf8')).data,
@@ -1051,6 +1099,7 @@ await ask(
   around(t => [t.lat, t.lon]),
   ports,
 );
+await askInside(ports, 'c');
 await ask(
   'air',
   60,

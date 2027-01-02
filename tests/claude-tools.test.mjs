@@ -166,6 +166,8 @@ for (const [name, ...some] of [
   // the one with the nuclear plant, and a larger one; the port of Shizuoka, and a town beside it
   ['Mihama, Japan', 'Mihama, near Osaka, Japan', 'Mihama in Fukui, Town, Japan'],
   ['Shimizu, Japan', 'Port of Shimizu, Port, Japan'],
+  // a town, and a province 700 km away that some write like it
+  ['Sühbaatar, Mongolia', 'Sühbaatar, near Darhan, Mongolia'],
 ]) {
   r = await use('items_near', { place: name });
   const l = (r.bad || '').split('\n').flatMap(x => (x.startsWith('- ') ? [x.slice(2)] : [])),
@@ -189,6 +191,7 @@ for (const [name, want] of Object.entries({
   'Donetsk Oblast, Ukraine': /^Place: Donetsk, Region, Ukraine/,
   'Strait of Hormuz': /^Place: Strait of Hormuz \(26/,
   Bosphorus: /^Place: Bosporus Strait \(41/,
+  'Durham, UK': /^Place: Durham, United Kingdom \(54\.7/,
   'The Netherlands': /^Place: Netherlands, Country/,
   Mediterranean: /^Place: Mediterranean Sea/,
   '37.94, 23.65': /\(37\.94, 23\.65\)/,

@@ -320,6 +320,17 @@ const jobs = [
       setTimeout(() => history.back(), 300);
     });
     check('Back during the flight leads to where it began', await at('Tokyo', 0.6), await state());
+    // the same on a phone so busy that the map has not moved yet when the address is opened
+    await p.evaluate(() => {
+      const paint = window.requestAnimationFrame;
+      window.requestAnimationFrame = f => paint(() => setTimeout(f, 1500));
+      setTimeout(() => ((window.requestAnimationFrame = paint), (window.calm = true)), 2500);
+      window.later();
+      S.go({ lat: -33.868, lon: 151.207, name: 'Sydney', sub: 'Australia', zoom: 9 });
+      setTimeout(() => history.back(), 50);
+    });
+    await until(p, () => window.calm);
+    check('also when the flight has hardly begun', await at('Tokyo', 0.6), await state());
     check(
       'the app really heard of every step late',
       (await p.evaluate(() => window.HELD)) >= 9,

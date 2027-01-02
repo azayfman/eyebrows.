@@ -214,6 +214,8 @@ const COUNTRIES = new Map(), // folded name -> the usual English name
     ['cabo verde', 'CV'],
     ['east timor', 'TL'],
     ['gambia', 'GM'],
+    ['ksa', 'SA'],
+    ['macedonia', 'MK'],
   ])
     COUNTRIES.set(n, landName(c));
   // “Guinea Bissau”, “Congo - Kinshasa”, and “Trinidad & Tobago” in words
@@ -353,7 +355,7 @@ export const isTown = w => TOWNS.has(w);
 const SMALL = 'van|von|der|den|de|la|le|bin|ibn|al|el|da|di|do|dos|du|del|della|ter|ten|zu|af|av|y|e|bint|abu|ben',
   NAME = new RegExp(`^\\p{Lu}[\\p{L}'’.-]*(?:\\s(?:(?:${SMALL})\\s)*\\p{Lu}[\\p{L}'’.-]*){1,4}$`, 'u'),
   FORM =
-    /\b(inc|incorporated|llc|llp|ltd|limited|corp|corporation|company|gmbh|plc|pty|sarl|srl|spa|kft|oyj|aktiengesellschaft|gesellschaft|aktiebolag|aktieselskab|aksjeselskap|technologies|bank|group|university|college|institute|ministry|department|agency|foundation|association|holdings?|partners|ventures|industries|airlines|council|committee|commission|authority|police|church|party|union|organi[sz]ation|bureau|office|trust|fund|court|embassy|hospital|museum)\b\.?/i,
+    /\b(inc|incorporated|llc|llp|ltd|limited|corp|corporation|company|gmbh|plc|pty|sarl|srl|spa|kft|oyj|aktiengesellschaft|gesellschaft|aktiebolag|aktieselskab|aksjeselskap|technologies|bank|group|university|college|(?:school|academy|library)(?=$| of | for | district| board)|institute|ministry|department|agency|foundation|association|holdings?|partners|ventures|industries|airlines|council|committee|commission|authority|police|church|party|union|organi[sz]ation|bureau|office|trust|fund|court|embassy|hospital|museum)\b\.?/i,
   FORM_CASED = /(?:^|\s)(?:AG|AB|AS|ASA|A\/S|SE|BV|B\.V\.|NV|N\.V\.|SA|S\.A\.|LP|KG|OY|Oy|SpA|Co|Co\.)$/,
   // words that start topics and titles but not people's names
   WORDS = new Set(
@@ -449,6 +451,27 @@ export const isTrade = s => {
   const w = s.split(/[\s-]+/).map(fold);
   // “Valerie Roe” and “Jude Law” are people
   return w.length > 1 && ((TRADE.test(w[0]) && !isFirst(w[0])) || (TRADES.test(w.at(-1)) && !(isFirst(w[0]) && ALSO_FAMILY.test(w.at(-1))))); // prettier-ignore
+};
+/* The name of a firm without its legal form, “the” and “and”, and without what it also leaves out itself: “Wells Fargo Bank”. */
+const coreOf = remembered(s => {
+  const w = bare(s)
+    .replace(/\band\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return w.replace(/(?<=\S )(?:bank|banking|group|holdings?|trading|international)$/, '').trim();
+});
+/**
+ * Whether two names in a list that have one number of a firm can be one firm. A tax number can stand beside “Heike Braun” and “Torsten
+ * Vogt”, who work there, beside a town and its fire department, and beside each branch of a foundation: there the names are the same but
+ * for the legal form. A register gives its number to one firm only, so “Twitter” and “X Corp” are one. firms: the list says that these
+ * are firms.
+ */
+export const isAkin = (a, b, number = '', firms = false) => {
+  if (coreOf(a) === coreOf(b)) return true;
+  if (!/^(lei|company number|sec number|fdic number)$/i.test(number)) return false;
+  if (firms || isFirm(a) || isFirm(b) || !(isCalled(a) || isCalled(b))) return true;
+  const [x, y] = [a, b].map(s => words(s).split(' ')).sort((p, q) => p.length - q.length);
+  return x.every(w => y.includes(w));
 };
 /** Whether the first name is one that people have. */
 export const isCalled = s => isFirst(fold(s.split(/[\s-]+/)[0])) && !isTrade(s);
@@ -1067,7 +1090,7 @@ const ALIKE = {
 export const OF_FIRMS = /^(LEI|Company number|SEC number|FDIC number|EIN|SIREN|KRS|OGRN|CNPJ|KvK|CVR|ABN|ACN|UEN|HR[AB])$/i;
 /* What stands where a number is not known: “n/a”, “unknown”, “pending”, “applied for in 2024”, “see note 3”, “0”, “XXXXX”. */
 const UNKNOWN =
-    /(?<![\p{L}\d])(?:unknown|pending|applied|various|multiple|several|missing|exempt|redacted|withheld|confidential|unregistered|foreign|same as|see (?:note|above|below|file|row|page)|not (?:known|given|available|applicable|registered|found|yet|stated|provided|disclosed|assigned)|unbekannt|beantragt|siehe|inconnue?|en cours|desconocid[oa]|pendiente|sconosciut[oa]|onbekend|okänt|ukendt|ukjent|nieznany|tuntematon|desconhecid[oa]|неизвестно)(?![\p{L}\d])/iu,
+    /(?<![\p{L}\d])(?:unknown|pending|applied|various|multiple|several|missing|exempt|redacted|withheld|confidential|unregistered|foreign|same as|see (?:note|above|below|file|row|page)|not (?:known|given|available|applicable|registered|found|yet|stated|provided|disclosed|assigned)|unbekannt|beantragt|siehe|inconnue?|en cours|desconocid[oa]|pendiente|sconosciut[oa]|onbekend|okänt|ukendt|ukjent|nieznany|tuntematon|desconhecid[oa]|неизвестно|невідомо|lost|obscured|covered|removed|unk|ukn)(?![\p{L}\d])/iu,
   NONE =
     /^(?:n\W?a|nil|not|none|null|nan|no|same|ditto|tb[acd]|keine?[rs]?|ohne|fehlt|entfällt|aucune?|néant|ningun[oa]|sin|nessun[oa]?|geen|saknas|ingen|brak|não|sem|нет|x*)$/iu,
   // plates and the numbers that makers give can be letters alone
@@ -1075,13 +1098,44 @@ const UNKNOWN =
 /** Whether what stands under the name of a number is one. */
 const isNo = (k, v) => {
   const digits = v.replace(/\D/g, '');
-  if (!digits) return LETTERS_TOO.test(k) && !NONE.test(v.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')) && !UNKNOWN.test(v);
+  // letters alone are a plate in capitals, as on the car: “BADGER”, but not “not visible” or “sin placa”
+  if (!digits)
+    return (
+      LETTERS_TOO.test(k) &&
+      /\p{Lu}/u.test(v) &&
+      v === v.toUpperCase() &&
+      !NONE.test(v.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')) &&
+      !UNKNOWN.test(v)
+    );
   if (
     /^0+$/.test(digits) &&
     !/\p{L}{2}/u.test(v.replace(/^\W*(?:imo|mmsi|hr[ab]|krs|siren|ein|ogrn|cnpj|kvk|cvr|abn|acn|uen|no|nr)\b/i, ''))
   )
     return false;
-  return !(digits.length < 5 && UNKNOWN.test(v)) && !(OF_FIRMS.test(k) && /^(\d)\1{4,}$/.test(digits) && !/\p{L}/u.test(v));
+  // “pending since 12.05.2024” has a date and no number
+  const longest = Math.max(...v.match(/\d+/g).map(x => x.length));
+  return (
+    !((digits.length < 5 || (longest < 5 && /(?<!\d)(?:19|20)\d\d(?!\d)/.test(v))) && UNKNOWN.test(v)) &&
+    !(OF_FIRMS.test(k) && /^(\d)\1{4,}$/.test(digits) && !/\p{L}/u.test(v))
+  );
+};
+/** What stands where a number belongs and is none, without the words that only say that it is not known: “Polish plates”. */
+const wordsFor = (k, v) => {
+  const t = String(v ?? '').trim();
+  return numberKey(k) &&
+    /[\p{L}\p{N}]/u.test(t) &&
+    !tidyNo(numberKey(k), t) &&
+    !NONE.test(t) &&
+    /[\p{L}\p{N}]/u.test(t.replace(UNKNOWN, ''))
+    ? t
+    : '';
+};
+/** The same of all details: [[name, text]]. */
+export const insteadOf = facts => Object.entries(facts || {}).filter(([k, v]) => wordsFor(k, v));
+/** What the details say of a number that they do not give: '' when nothing, “?” when that it is not known, or else the words. */
+export const unnumbered = facts => {
+  for (const k in facts || {}) if (numberKey(k) && /[\p{L}\p{N}]/u.test(facts[k])) return words(wordsFor(k, facts[k])) || '?';
+  return '';
 };
 const tidyNo = (k, v) =>
   /^orcid$/i.test(k)

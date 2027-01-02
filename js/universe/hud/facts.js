@@ -6,7 +6,7 @@ import { local, told } from '../../astro/lengths.js';
 import * as O from '../../astro/objects.js';
 import { pictures, skyPicture } from '../../astro/pictures.js';
 import { LY, PC, parsecs, toEq } from '../space.js';
-import { gap, say, solid } from './words.js';
+import { far, gap, solid } from './words.js';
 import { makeSheet } from './sheet.js';
 import { comparable, compare } from './compare.js';
 import { famous, hasFamous } from './photos.js';
@@ -218,7 +218,7 @@ export function makeFacts(U, H) {
     if (!item || el.hidden) return;
     const pl = item.at(U.days()),
       km = pl && gap(U.cam.at, item, U.days()),
-      t = [H.kindOf(item), pl ? `${say(km)} away` : 'nobody knows where it is on this date'].filter(Boolean).join(', ');
+      t = [H.kindOf(item), pl ? far(item, km) : 'nobody knows where it is on this date'].filter(Boolean).join(', ');
     if (line.textContent !== t) line.textContent = t;
     orbitB?.setAttribute('aria-pressed', !!U.fly.orbiting);
     const kept = H.kept(item);

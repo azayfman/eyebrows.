@@ -2,7 +2,7 @@
 // spot. Nobody can know all ways to write an address. So two are only one spot when at most one of them says something that the other
 // one does not speak of: “12 Oak Road” and “12 Oak Road, Leeds”. What is left over on both sides makes two: “12 Oak Road” and “12 Oak
 // Grove”. One spot that stands there twice is soon seen and joined, but two that became one are not.
-import { STATES } from '../core/geo.js';
+import { STATES, km } from '../core/geo.js';
 import { alsoCalled, codeName, countryOf, given, plainKey, regionsOf, townsCalled, townsNamed, words } from './kinds.js';
 
 const set = s => new Set(s.split(' ')),
@@ -472,6 +472,9 @@ const plainArea = v =>
     words(v).replace(/^(?:county|district|region|landkreis|kreis) (?=\p{L})| (?:county|district|region|oblast)$/u, ''),
   PLAIN = ['lands', 'parts', 'states', 'regions', 'county', 'district', 'houses', 'zips', 'towns'],
   known = new WeakMap(); // the details of an item -> { n: how many, of: the ones that say where, is: what they say }
+const listed = new WeakSet();
+/** These details come from the rows of a list: what stands under one heading after “; ” is from another row, and no part of an address. */
+export const fromRows = facts => listed.add(facts);
 /**
  * All that the details of an item say about where it lies, or null: { streets: [[text, taken apart]], units: {name: value}, and under
  * each of PLAIN [[what, text]] }. One detail can hold several texts, when it stood in several rows: “1 Main Street; 1 Main Street, York”.
@@ -500,7 +503,7 @@ function said(facts) {
     }
     let l = String(facts[k]).split('; ');
     // “1 Main Street; York; UK” is one address, and “Tripoli, Libya; Tripoli” stood in two rows
-    if (t === 'street' && l.length > 1 && l.filter(x => parsed('street', x).street).length < 2 && !l.some((x, i) => l.some((y, j) => i !== j && within(words(x), words(y))))) l = [l.join(', ')]; // prettier-ignore
+    if (t === 'street' && l.length > 1 && !listed.has(facts) && l.filter(x => parsed('street', x).street).length < 2 && !l.some((x, i) => l.some((y, j) => i !== j && within(words(x), words(y))))) l = [l.join(', ')]; // prettier-ignore
     // what stood beside each of them in the list: “York (Owner Acme Ltd); York, UK (Owner Kite Ltd)”
     if (l.length > 1 && l.every(x => x.endsWith(')'))) l = l.map(x => x.replace(/ \([^()]*(?:\([^()]*\)[^()]*)*\)$/, ''));
     for (const v of l) {
@@ -525,15 +528,91 @@ const within = (x, y) => ` ${y} `.includes(` ${x} `),
   one = (l, m, same) => l.some(p => m.some(q => same(p[0], q[0]))),
   /* One thing that both say after the other, and how two of it are compared. */
   STEPS = [['lands', is], ['parts', is], ['states', is], ['regions', is], ['county', is], ['district', is], ['houses', is], ['zips', sameZip]]; // prettier-ignore
+/* Names that hundreds have: in a list of these each village has another one, whether the app knows it or not. “Eiffel Tower” is none. */
+const COMMON =
+  /^(?:the |a |an )?(?:(?:military|police|army|border|road|old|new|local|central|main|public|primary|secondary|gas|petrol|power|railway|train|bus|fire|water|field|naval|air|oil|fuel|ammunition|ammo|weapons|arms) )*(?:check ?point|road ?block|post|command post|caf[eé]|restaurant|bar|pub|kiosk|bakery|pharmacy|clinic|lab|laboratory|workshop|cache|arms cache|safe ?house|monument|memorial|square|station|outpost|church|mosque|synagogue|temple|clinic|hospital|school|kindergarten|camp|base|barracks|depot|dump|warehouse|factory|plant|farm|mill|mine|quarry|bridge|crossing|port|harbou?r|pier|airfield|airstrip|heliport|helipad|market|shop|store|office|house|home|building|tower|bunker|trench|cemetery|grave|mass grave|prison|jail|garage|hotel|bank|court|library|park|substation|refinery|pipeline|well|dam|reservoir|silo|shelter|stadium|flat|apartment|unit|hangar|storage|kirche|schule|krankenhaus|bahnhof|brücke|lager|halle|église|école|hôpital|gare|pont|iglesia|escuela|hospital|puente|puesto|retén)s?(?: (?:\d+|\p{L}|\p{Lu}?\d+))?$/iu;
+/* Parts of the world that are often named and have no outline in the lists: west, south, east, north. */
+const AREAS = {
+    crimea: [32.4, 44.3, 36.7, 46.3],
+    krim: [32.4, 44.3, 36.7, 46.3],
+    donbas: [36.5, 46.8, 40.3, 50.1],
+    darfur: [21.8, 8.6, 27.5, 20],
+    tigray: [36.4, 12.2, 40, 14.9],
+    kashmir: [72.5, 32.2, 80.4, 37.1],
+    somaliland: [42.6, 7.9, 49.1, 11.5],
+    gaza: [34.2, 31.2, 34.6, 31.6],
+    transnistria: [28.1, 46.5, 29.9, 48.2],
+    kurdistan: [41, 34, 46.4, 37.4],
+  },
+  areaOf = v => AREAS[words(v).replace(/^the /, '')],
+  /* “Donetsk Oblast” is in the list as “Donetsk” */
+  boxesOf = v => {
+    const l = regionsOf(v);
+    return l.length
+      ? l
+      : regionsOf(v.trim().replace(/\s(?:oblast|region|province|governorate|prefecture|voivodeship|state|krai)$/i, ''));
+  },
+  PARENT = { HK: 'CN', MO: 'CN', PR: 'US', GU: 'US', GL: 'DK', FO: 'DK' },
+  isIn = (cc, land) => [cc, PARENT[cc]].some(c => c && (codeName(c) === land || landOf(codeName(c)) === land));
+/** Whether a town or a region lies in that country or region: “Toronto” in “Ontario”, “Hesse” in “Germany”. undefined: the lists do not say. */
+const liesIn = known2((v, w) => {
+  const land = landOf(w),
+    area = areaOf(w),
+    boxes = area ? [{ box: area }] : boxesOf(w),
+    isIt = cc => isIn(cc, land) || (cc === 'CD' && words(w) === 'congo');
+  if (!land && !boxes.length) return undefined;
+  if (land && statesOf(v).some(s => isIt(s[1]))) return true;
+  const l = [...about(town(v)).rows];
+  // “Duhok” in “Kurdistan”: the middle of the one is in the other
+  if (!l.length && boxes.length && boxesOf(v).length)
+    return boxesOf(v).some(
+      ({ cc, box: [a, b, c, d] }) =>
+      boxes.some(r => (!r.cc || r.cc === cc) && (c - a) * (d - b) < (r.box[2] - r.box[0]) * (r.box[3] - r.box[1]) && (a + c) / 2 >= r.box[0] && (a + c) / 2 <= r.box[2] && (b + d) / 2 >= r.box[1] && (b + d) / 2 <= r.box[3]), // prettier-ignore
+    );
+  if (!l.length) return undefined;
+  const inside = (r, c) =>
+    (!r.cc || r.cc === c[1]) && +c[4] >= r.box[0] && +c[4] <= r.box[2] && +c[3] >= r.box[1] && +c[3] <= r.box[3];
+  return l.some(c => (land && isIt(c[1])) || boxes.some(r => inside(r, c)));
+});
+/* “Odesa” is a town in the region of that name, and “Mykolaiv” one that the list calls “Mykolayiv”. “Texas” is none, though there is a
+   Texas City, and “New York” is the state as well, in which Brooklyn lies. */
+const isTownToo = v =>
+  liesIn(v, v) && (townsNamed(words(v)).length > 0 || [...about(town(v)).rows].some(c => c[5] > 2e5 && c[1] !== 'US'));
+/** Whether two towns are next to each other, so that what is said to be in the one can lie in the other: “Arlington” and “Washington”. */
+const nextTo = known2((v, w) =>
+  [...about(town(v)).rows].some(c => [...about(town(w)).rows].some(d => km(+c[3], +c[4], +d[3], +d[4]) < 15)),
+);
+/** f() of two texts, worked out once for each pair. */
+function known2(f) {
+  const had = new Map();
+  return (v, w) => {
+    const k = `${v}|${w}`;
+    let is = had.get(k);
+    if (is === undefined) {
+      if (had.size > 50000) had.clear();
+      had.set(k, (is = f(v, w)));
+    }
+    return is;
+  };
+}
+/** Whether one of two texts has all words of the other: “Dolna Vyska” and “hill above Dolna Vyska”. */
+const hasAll = (v, w) => {
+  const [x, y] = [v, w].map(t => words(t).split(' ')).sort((p, q) => p.length - q.length);
+  return x.some(t => t.length > 3) && x.every(t => y.includes(t));
+};
 /** Whether it says a town, and no more. */
 const isPlace = o => !o.street && o.names.length === 1 && isKnown(o.names[0]) && !landOf(o.names[0]),
+  /** Whether it says a country, a state or a region. isOnly: and no town that is called like one, as “New York” and “Odesa” are. */
+  // “DR Congo” is no Congo Drive
+  isWide = (o, v) => (o.wide ??= !!landOf(v) || !!areaOf(v) || (!o.street && (statesOf(v).length > 0 || boxesOf(v).length > 0))),
+  isOnly = (o, v) => isWide(o, v) && !(!areaOf(v) && isPlace(o) && isTownToo(v)),
   /** Whether it says something that much lies in: a country, a town or a part of one. */
   holds = (o, v) =>
     (o.holds ??=
       isPlace(o) ||
       !!landOf(v) ||
       statesOf(v).length > 0 ||
-      /(?<!\p{L})(?:district|quarter|borough|arrondissement|bezirk|stadtteil|region|province|county|oblast|old town|altstadt|city cent(?:re|er)|downtown|island|valley|desert|mountains)(?!\p{L})/iu.test(v)),
+      /(?<!\p{L})(?:district|quarter|borough|arrondissement|bezirk|stadtteil|region|province|county|oblast|old town|altstadt|city cent(?:re|er)|downtown|island|valley|desert|mountains|peninsula|sea|ocean|gulf|strait|channel|bay|lake|river|coast|near|nahe|close to|outside|crimea|krim|donbas)(?!\p{L})/iu.test(v)),
   // in these are many rooms, floors and flats, and they are one all the same
   WHOLE = /(?<!\p{L})(?:hotel|hostel|inn|motel|tower|building|centre|center|mall|plaza|house|hospital|school|university|airport|station|camp|base|castle|palace|prison|embassy|ministry|court|arcade|turm|haus|hochhaus|krankenhaus|schule|torre|edificio|tour|immeuble|hôtel)(?!\p{L})/iu; // prettier-ignore
 /* What many are called: of these each floor and each room is another one. */
@@ -557,6 +636,7 @@ export function spotOf(a, b) {
   // a town hall has many rooms and a tower many floors, but each flat or office is one, and so is each café in a unit at one address
   const name = a.label || b.label || '',
     many = MANY.test(name),
+    sight = a.kind === 'place' && !COMMON.test(name),
     each = l.streets.length && m.streets.length && !WHOLE.test(name);
   for (const k in l.units)
     if (
@@ -570,15 +650,32 @@ export function spotOf(a, b) {
       if (l.units[k] !== m.units[k]) return [`${k} ${l.units[k]}`, `${k} ${m.units[k]}`];
       found = true;
     }
+  let odd = null, // two texts about one sight that the lists cannot compare: “Hillingdon” and “West London”
+    alike = false; // and two that do agree: “London” and “West London”
   for (const [v, o, vague] of l.streets)
     for (const [w, p, loose] of m.streets) {
-      // the Eiffel Tower lies in “Paris”, in “France” and in the “7th arrondissement”. But of the checkpoints in two villages that nobody
-      // knows, each is another one
-      if (v !== w && (vague || loose) && a.kind === 'place' && !(o.street && p.street) && holds(o, v) !== holds(p, w)) continue;
-      if (v !== w && (vague || loose) && a.kind === 'place' && holds(o, v) && !(isPlace(o) && isPlace(p))) continue;
+      // the Eiffel Tower lies in “Paris”, in “France” and in the “7th arrondissement”. But of the checkpoints in two villages each is
+      // another one, whether the lists know the villages or not
+      if (v !== w && (vague || loose) && !(o.street && p.street)) {
+        const [x, y] = sight ? [isWide(o, v), isWide(p, w)] : [isOnly(o, v), isOnly(p, w)],
+          [n, q] = [o.names[0] || v, p.names[0] || w];
+        if (sight && hasAll(n, q) && !(isPlace(o) && isPlace(p))) {
+          alike = true;
+          continue;
+        }
+        // “Kassel” and “Germany” can be one spot, “Kassel” and “France” not
+        if (x !== y && (sight || (y ? liesIn(n, w) : liesIn(q, v)) !== false)) continue;
+        if (x && y && (liesIn(v, w) || liesIn(w, v))) continue;
+        if (sight && !(isPlace(o) && isPlace(p))) {
+          if (!holds(o, v) && !holds(p, w) && !sameStreet(o, p)) odd ||= [v, w];
+          continue;
+        }
+        if (sight && nextTo(n, q)) continue;
+      }
       if (v !== w && !sameStreet(o, p)) return [v, w];
-      found = true;
+      found = alike = true;
     }
+  if (odd && !alike) return odd;
   const [x, y] = [l.towns, m.towns];
   if (!x.length || !y.length) return found;
   // the first town of one has to be among those of the other: two towns of one county are two. And “Ashford, Kent” and “Ashford,

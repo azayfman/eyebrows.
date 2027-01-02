@@ -1,5 +1,5 @@
 // One place for the whole app: looked up once, it is there in Crime, Cameras, the Night sky and Geoint, and the card on the map leads on.
-import { SLOW, serve, browser, context, open, checks, phone } from './lib.mjs';
+import { SLOW, serve, browser, context, open, checks, phone, presses } from './lib.mjs';
 const { base, close } = await serve(),
   br = await browser({ maps: true }),
   { check, done } = checks('carry');
@@ -24,6 +24,7 @@ for (const [on, opts] of [
       await comes(x => document.querySelector('.seltitle')?.textContent === x, place);
     };
   await p.waitForFunction(() => window.highbrowStarted, null, { timeout: 30000 });
+  const met = await presses(p);
   await look('Chicago');
   check(
     `${on}: the card of a place leads on to the other parts`,
@@ -67,11 +68,10 @@ for (const [on, opts] of [
     await p.waitForSelector('.mapview');
     await look(place);
     await p.click(`${card} button:text-is("${button}")`);
-    check(
-      `${on}: ${button} opens at ${place}`,
-      await comes(right),
+    check(`${on}: ${button} opens at ${place}`, await comes(right), [
+      await met(),
       await p.evaluate(() => [location.hash, document.querySelector('#view').innerText.slice(0, 300)]),
-    );
+    ]);
   }
   check(`${on}: without errors`, !errs.length, errs.join(' | '));
   await c.close();

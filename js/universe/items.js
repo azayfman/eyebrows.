@@ -40,8 +40,11 @@ export function registry() {
       );
     return pools.get(s);
   }
-  /** How well names fit what has been typed, with how well known the thing is: [points, the name that fitted, points of the name alone]. */
-  function fit(q, names, rank, begin) {
+  /**
+   * How well names fit what has been typed, with how well known the thing is: [points, the name that fitted, points of the name alone].
+   * star: it may be a star.
+   */
+  function fit(q, names, rank, { begin, star } = {}) {
     let best = 0,
       by,
       more; // from another way to read the words
@@ -64,7 +67,7 @@ export function registry() {
     const all = best && [best + rank, by, best];
     // "o Ceti" is Mira, unless something is called o Ceti itself: that comes first, however little known
     if (best < 60 && !begin)
-      for (const o of q.other)
+      for (const o of q.other.filter(o => star || !o.star))
         for (const t of names) {
           const r = rate(o, o.number ? t : t.replace(/[¹²³]/g, '')), // Albireo is Beta¹ Cygni
             points = r >= 100 ? o.points + (well * o.known) / 100 : (r === 20 || r === 40 ? 19 : -99) + well / 25;
@@ -226,9 +229,9 @@ export function registry() {
       const rock = /^asteroid (\d+)$/.exec(words)?.[1],
         q = query(rock || words),
         ways = [q, rock && query(words), q.long].filter(Boolean),
-        best = (names, rank, begin) =>
+        best = (names, rank, how) =>
           ways.reduce((a, w) => {
-            const b = fit(w, names, rank, begin);
+            const b = fit(w, names, rank, how);
             return b && !(a?.[0] >= b[0]) ? b : a;
           }, null);
       if (!q.key) return [];
@@ -242,19 +245,20 @@ export function registry() {
       for (const x of byId.values()) {
         let all = own.get(x);
         if (!all) own.set(x, (all = joined(namesOf(x))));
-        if (maybe(q, all)) put(x, best(namesOf(x), x.rank || 0));
+        if (maybe(q, all)) put(x, best(namesOf(x), x.rank || 0, { star: x.kind === 'star' }));
       }
       const done = new Set(),
         scan = async s => {
           done.add(s);
           if (s.named) {
             const all = await pool(s),
+              how = { begin: s.named.begin, star: !!s.kinds?.star },
               few = [];
             for (let i = 0; i < all.length; i++) {
               // one letter fits nearly everything; what is typed next must not wait for that
               if (i % 500 === 0) await breath(20);
               if (stale()) return;
-              const f = maybe(q, all[i]) && best(apart(s.named.of(i)), s.named.rank(i), s.named.begin);
+              const f = maybe(q, all[i]) && best(apart(s.named.of(i)), s.named.rank(i), how);
               if (f) few.push([f, i]);
             }
             // only the best become items

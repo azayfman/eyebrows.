@@ -47,7 +47,7 @@ for (const [on, opts] of [
   let t = await says(row('License plate readers'));
   check(`${on}: how many there are, how far the nearest is`, /2 within 5 km.*(1\.1|1\.2) km/.test(t), t);
   t = await says(row('Earthquakes'));
-  check(`${on}: the newest and the nearest need not be the same`, /2 within 200 km.*42 km.*60 min ago|1 h ago/.test(t), t);
+  check(`${on}: the newest and the nearest need not be the same`, /2 within 200 km.*42 km.*(6\d min|1 h) ago/.test(t), t);
   t = await says(row('Temporary no-fly zones (US)'));
   check(`${on}: inside an area is “right here”`, /1 within 50 km.*Right here/.test(t), t);
   t = await says(out.locator('.noanswer'));
